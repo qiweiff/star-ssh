@@ -12,6 +12,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"time"
@@ -59,7 +60,12 @@ func main() {
 			}
 			return nil, &ssh.PartialSuccessError{Next: ssh.ServerAuthCallbacks{KeyboardInteractiveCallback: otp}}
 		},
-		AuthLogCallback: func(_ ssh.ConnMetadata, method string, _ error) {
+		AuthLogCallback: func(_ ssh.ConnMetadata, method string, err error) {
+			// On cancellation the client closes the connection without answering.
+			// EOF may reach this callback before the test stops the server.
+			if method == "keyboard-interactive" && errors.Is(err, io.EOF) {
+				return
+			}
 			output.Encode(map[string]string{"method": method})
 		},
 	}
