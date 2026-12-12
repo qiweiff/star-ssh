@@ -1,0 +1,295 @@
+import { Button, Checkbox, Form, InputNumber, Space, Switch, Typography } from "antd";
+import { RefreshCw } from "lucide-react";
+import { useState, type ComponentProps, type ReactNode } from "react";
+import type { ConnectionPayload, SiteCertsCertRecord, SiteCertsCertRemoteStatus } from "../../types";
+import { ScopedModal as Modal } from "../../utils/tabScopedModal";
+import {
+  canRenewCert,
+  certRecordDomains,
+  certRecordIssuer,
+  certRecordKind,
+  cloudflareCertMethod,
+  formatRecordExpiry,
+  managedCertIssuerId,
+} from "../../utils/siteCerts";
+import { CloudflareTokenField, PublicCertActions, PublicCertForm } from "./CertModals";
+import { PanelTabs } from "../PanelTabs";
+import { RemoteCertStatusBadge, SiteCertMeta, SiteCertPath } from "./shared";
+import styles from "./CertRecordModal.module.css";
+
+export type AutoRenewFormValues = {
+  enabled: boolean;
+  renewBeforeDays: number;
+  httpPort?: number;
+  cloudflareToken?: string;
+};
+
+type CertRecordModalProps = {
+  mode: "manage" | "delete";
+  record: SiteCertsCertRecord;
+  status?: SiteCertsCertRemoteStatus;
+  action: string | null;
+  connection?: ConnectionPayload;
+  renewalForm: ComponentProps<typeof PublicCertForm>;
+  renewalActions: ComponentProps<typeof PublicCertActions>;
+  onClose: () => void;
+  onCheck: () => void;
+  onDelete: (files: boolean) => void;
+  onSaveAutoRenew: (values: AutoRenewFormValues) => Promise<boolean>;
+  onFillCertForm: () => void;
+  onReissue: () => void;
+};
+
+export function CertRecordModal({
+  mode,
+  record,
+  status,
+  action,
+  connection,
+  renewalForm,
+  renewalActions,
+  onClose,
+  onCheck,
+  onDelete,
+  onSaveAutoRenew,
+  onFillCertForm,
+  onReissue,
+}: CertRecordModalProps) {
+  const kind = certRecordKind(record);
+  const renewable = canRenewCert(record);
+  const checking = action === `check-cert:${record.id}`;
+  const deleting = action === `delete-cert:${record.id}`;
+  const autoRenewSaving = action === `auto-renew:${record.id}`;
+  const reissuing = action === `issue-cert:${record.id}`;
+  const busy = deleting || autoRenewSaving || reissuing || renewalForm.saving;
+  const [activeTab, setActiveTab] = useState(kind === "external" ? "details" : "renew");
+  const standaloneDelete = mode === "delete";
+  const deleteContent = (
+    <DeleteCertificate record={record} deleting={deleting} onDelete={onDelete} onCancel={standaloneDelete ? onClose : undefined} />
+  );
+
+  let renewContent: ReactNode;
+  if (renewable) {
+    renewContent = (
+      <div className={styles.renewPanel}>
+        <div>
+          <PublicCertForm {...renewalForm} renewal />
+        </div>
+        <PublicCertActions {...renewalActions} renewal />
+      </div>
+    );
+  } else if (kind === "selfSigned") {
+    renewContent = (
+      <Space wrap>
+        <Button onClick={onFillCertForm} disabled={reissuing}>编辑签发参数</Button>
+        <Button type="primary" onClick={onReissue} loading={reissuing}>重新签发</Button>
+      </Space>
+    );
+  } else {
+    renewContent = <Typography.Text type="secondary">请在管理该外部证书的服务中续期。</Typography.Text>;
+  }
+
+  return (
+    <Modal
+      open
+      title={`${standaloneDelete ? "删除证书" : "证书管理"} · ${record.name}`}
+      width={standaloneDelete ? 520 : 760}
+      className="site-certs-form-modal"
+      footer={null}
+      closable={!busy}
+      keyboard={!busy}
+      mask={{ closable: !busy }}
+      onCancel={onClose}
+    >
+      {standaloneDelete ? deleteContent : (
+        <PanelTabs
+          activeKey={activeTab}
+          onChange={setActiveTab}
+          items={[
+            { key: "renew", label: "续期", children: renewContent },
+            {
+              key: "details",
+              label: "详情",
+              children: <CertDetails record={record} status={status} checking={checking} onCheck={onCheck} />,
+            },
+            {
+              key: "autoRenew",
+              label: "自动续期设置",
+              children: renewable ? (
+                <AutoRenewForm
+                  key={JSON.stringify([
+                    managedCertIssuerId(record),
+                    record.autoRenewEnabled,
+                    record.renewBeforeDays,
+                    record.renewalHttpPort,
+                  ])}
+                  record={record}
+                  connection={connection}
+                  saving={autoRenewSaving}
+                  onSave={onSaveAutoRenew}
+                />
+              ) : <Typography.Text type="secondary">此签发方式不支持自动续期。</Typography.Text>,
+            },
+            { key: "delete", label: "删除", children: deleteContent },
+          ].map((tab) => ({ ...tab, disabled: (busy || checking) && tab.key !== activeTab }))}
+        />
+      )}
+    </Modal>
+  );
+}
+
+function CertDetails({ record, status, checking, onCheck }: {
+  record: SiteCertsCertRecord;
+  status?: SiteCertsCertRemoteStatus;
+  checking: boolean;
+  onCheck: () => void;
+}) {
+  const kind = certRecordKind(record);
+  return (
+    <div className={styles.details}>
+      <div className="site-certs-meta-grid">
+        <SiteCertMeta label="证书名称" value={record.name} />
+        <SiteCertMeta label="域名" value={certRecordDomains(record)} />
+        <SiteCertMeta label="签发方式" value={certRecordIssuer(record)} />
+        <SiteCertMeta label="过期时间" value={formatRecordExpiry(record, status)} />
+        <SiteCertMeta label="SSH 连接" value={`${record.connectionUsername}@${record.connectionHost}:${record.connectionPort}`} />
+        <SiteCertMeta label="更新时间" value={new Date(record.updatedAt * 1000).toLocaleString()} />
+        {canRenewCert(record) && (
+          <>
+            <SiteCertMeta label="证书类型" value={kind === "public" ? "公网证书" : "源站证书"} />
+            <SiteCertMeta label="自动续期" value={record.autoRenewEnabled ? `提前 ${record.renewBeforeDays || 30} 天` : "关闭"} />
+          </>
+        )}
+      </div>
+      <Space size={8} wrap>
+        <RemoteCertStatusBadge status={status} checkCa={kind !== "external" && kind !== "cloudflareOrigin"} />
+        <Button
+          size="small"
+          aria-label="校验"
+          aria-busy={checking || undefined}
+          disabled={checking}
+          icon={<RefreshCw size={14} className={checking ? styles.spinning : undefined} aria-hidden="true" />}
+          onClick={onCheck}
+        >
+          校验
+        </Button>
+        {record.lastRenewError && <Typography.Text type="danger">续期失败 {record.lastRenewError}</Typography.Text>}
+      </Space>
+      <div className="site-certs-path-list">
+        <SiteCertPath label="远端目录" value={record.certDir} />
+        <SiteCertPath label="证书" value={record.certPath} />
+        <SiteCertPath label="私钥" value={record.keyPath} />
+        {record.caCertPath && <SiteCertPath label="CA 证书" value={record.caCertPath} />}
+      </div>
+    </div>
+  );
+}
+
+function DeleteCertificate({
+  record,
+  deleting,
+  onDelete,
+  onCancel,
+}: {
+  record: SiteCertsCertRecord;
+  deleting: boolean;
+  onDelete: (files: boolean) => void;
+  onCancel?: () => void;
+}) {
+  const [deleteFiles, setDeleteFiles] = useState(false);
+  return (
+    <div className={styles.details}>
+      <Typography.Text>确定删除证书「{record.name}」？默认仅删除 StarSSH 中的证书记录，保留远端证书文件。</Typography.Text>
+      <Checkbox checked={deleteFiles} disabled={deleting} onChange={(event) => setDeleteFiles(event.target.checked)}>
+        是否删除证书文件
+      </Checkbox>
+      {deleteFiles && (
+        <div className="site-certs-path-list">
+          <Typography.Text type="warning">正在使用这些文件的网站可能会受影响。</Typography.Text>
+          {certRecordKind(record) === "external" ? (
+            <>
+              <SiteCertPath label="证书" value={record.certPath} />
+              <SiteCertPath label="私钥" value={record.keyPath} />
+            </>
+          ) : <SiteCertPath label="远端证书目录" value={record.certDir} />}
+        </div>
+      )}
+      <div className="site-certs-issue-footer">
+        {onCancel && <Button onClick={onCancel} disabled={deleting}>取消</Button>}
+        <Button danger type="primary" loading={deleting} onClick={() => onDelete(deleteFiles)}>
+          {deleteFiles ? "删除文件和记录" : "删除记录"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function AutoRenewForm({
+  record,
+  connection,
+  saving,
+  onSave,
+}: {
+  record: SiteCertsCertRecord;
+  connection?: ConnectionPayload;
+  saving: boolean;
+  onSave: (values: AutoRenewFormValues) => Promise<boolean>;
+}) {
+  const [form] = Form.useForm<AutoRenewFormValues>();
+  const enabled = Form.useWatch("enabled", form);
+  const method = cloudflareCertMethod(managedCertIssuerId(record));
+  return (
+    <Form
+      form={form}
+      layout="vertical"
+      className={styles.autoRenewForm}
+      disabled={saving}
+      initialValues={{
+        enabled: record.autoRenewEnabled ?? true,
+        renewBeforeDays: record.renewBeforeDays || 30,
+        httpPort: record.renewalHttpPort || 80,
+      }}
+      onFinish={async (values) => {
+        if (await onSave(values)) form.setFieldValue("cloudflareToken", undefined);
+      }}
+    >
+      <Typography.Paragraph type="secondary" className="site-certs-note">
+        设置保存在远端。开启后会注册定时任务，需要服务器上的 cron 正常运行。
+      </Typography.Paragraph>
+      <div className={styles.autoRenewFields}>
+        <Form.Item name="enabled" label="自动续期" valuePropName="checked">
+          <Switch checkedChildren="开启" unCheckedChildren="关闭" />
+        </Form.Item>
+        <Form.Item name="renewBeforeDays" label="提前续期" rules={[{ required: true, message: "请输入提前续期天数" }]}>
+          <InputNumber min={1} max={89} addonAfter="天" />
+        </Form.Item>
+        {!method && (
+          <Form.Item
+            name="httpPort"
+            label="HTTP 验证端口"
+            rules={[{ required: true, message: "请输入 HTTP 验证端口" }]}
+            extra="公网 80 的 ACME 验证请求需要转发到该端口。"
+          >
+            <InputNumber min={1} max={65535} />
+          </Form.Item>
+        )}
+      </div>
+      {method && enabled && (
+        <CloudflareTokenField
+          connection={connection}
+          getName={() => record.name}
+          getToken={() => form.getFieldValue("cloudflareToken")}
+          getDomains={() => record.hosts}
+          method={method}
+          hasSavedToken={Boolean(record.autoRenewEnabled)}
+          detail={record.autoRenewEnabled
+            ? "留空会保留现有 Token，填写可替换。"
+            : "Token 将保存到远端供续期任务使用，关闭自动续期会移除。"}
+        />
+      )}
+      <div className="site-certs-issue-footer">
+        <Button type="primary" htmlType="submit" loading={saving}>保存设置</Button>
+      </div>
+    </Form>
+  );
+}

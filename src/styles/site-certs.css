@@ -1,0 +1,427 @@
+.site-certs-workspace {
+  container: site-certs-panel / inline-size;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.site-certs-kind-select {
+  width: 150px;
+  max-width: 100%;
+}
+
+.site-certs-panel {
+  display: grid;
+  grid-template-columns: 172px minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.site-certs-nav-item strong {
+  color: var(--app-text-dim);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.site-certs-content {
+  container: site-certs-content / inline-size;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 14px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@container site-certs-panel (max-width: 560px) {
+  .site-certs-panel {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .site-certs-sidebar {
+    flex-flow: row wrap;
+    padding: 6px 10px;
+    border-right: 0;
+    border-bottom: 1px solid var(--app-border-soft);
+  }
+
+  .site-certs-sidebar-title {
+    display: none;
+  }
+
+  .site-certs-nav-item {
+    width: auto;
+    grid-template-columns: auto auto auto;
+    gap: 6px;
+    padding: 6px 8px;
+  }
+}
+
+.site-certs-toolbar {
+  display: flex;
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--app-border-soft);
+  background: var(--app-panel);
+}
+
+.site-certs-title {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.site-certs-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.site-certs-title-help {
+  display: grid;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--app-radius);
+  background: transparent;
+  color: var(--app-text-muted);
+  cursor: help;
+}
+
+.site-certs-title-help:hover,
+.site-certs-title-help:focus-visible {
+  color: var(--app-accent);
+}
+
+.site-certs-issue-steps {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 12px;
+  padding: 12px 12px 8px;
+  list-style: none;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius);
+  background: var(--app-panel-soft);
+}
+
+.site-certs-issue-step {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  color: var(--app-text-muted);
+}
+
+.site-certs-issue-step.is-running {
+  color: var(--app-text);
+}
+
+.site-certs-issue-step.is-done {
+  color: var(--app-success);
+}
+
+.site-certs-issue-step.is-error {
+  color: var(--app-danger);
+}
+
+.site-certs-issue-step-icon {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+}
+
+.site-certs-issue-spin {
+  animation: app-spin 0.8s linear infinite;
+}
+
+.site-certs-issue-step-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.site-certs-issue-step-copy strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.site-certs-issue-step-copy span {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--app-text-muted);
+  word-break: break-all;
+}
+
+.site-certs-issue-error {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--app-danger-border);
+  border-radius: var(--app-radius);
+  color: var(--app-danger);
+  background: var(--app-danger-soft);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.site-certs-issue-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.site-certs-card {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin: 0 14px;
+  padding: 16px;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius);
+  background: var(--app-panel-soft);
+}
+
+.site-certs-card-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.site-certs-ca-summary {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.site-certs-ca-select {
+  width: min(100%, 360px);
+}
+
+.site-certs-card-header h5.ant-typography {
+  margin: 0;
+}
+
+.site-certs-card-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid var(--app-accent-border);
+  border-radius: var(--app-radius);
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+}
+
+.site-certs-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.site-certs-meta {
+  display: grid;
+  grid-column: span 4;
+  min-width: 0;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius);
+  background: var(--app-panel);
+}
+
+.site-certs-meta.is-wide {
+  grid-column: span 6;
+}
+
+.site-certs-meta span {
+  color: var(--app-text-muted);
+  font-size: 12px;
+}
+
+.site-certs-meta strong {
+  min-width: 0;
+  color: var(--app-text);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.site-certs-path-list {
+  display: grid;
+  gap: 6px;
+}
+
+.site-certs-path-item {
+  display: grid;
+  gap: 4px;
+}
+
+.site-certs-path-item span {
+  color: var(--app-text-muted);
+  font-size: 12px;
+}
+
+.site-certs-path-item code {
+  display: block;
+  overflow: hidden;
+  max-width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius);
+  background: var(--app-panel);
+  color: var(--app-text);
+  font-family: var(--app-mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.site-certs-note.ant-typography {
+  margin: 0;
+  color: var(--app-text-muted);
+}
+
+.site-certs-log {
+  max-height: 180px;
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  border: 1px solid var(--app-warning-border);
+  border-radius: var(--app-radius);
+  background: var(--app-warning-soft);
+  color: var(--app-warning);
+  font-family: var(--app-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.site-certs-command {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--app-accent-border);
+  border-radius: var(--app-radius);
+  background: var(--app-accent-soft);
+}
+
+.site-certs-command > div {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.site-certs-command span {
+  color: var(--app-text-muted);
+  font-size: 12px;
+}
+
+.site-certs-command code {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--app-text);
+  font-family: var(--app-mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.site-certs-form-modal .ant-modal-body {
+  max-height: calc(100vh - 220px);
+  overflow-y: auto;
+}
+
+.site-certs-website-form {
+  display: grid;
+  gap: 12px;
+}
+
+.site-certs-website-form .ant-form-item {
+  margin: 0;
+}
+
+.site-certs-website-form .ant-input-number,
+.site-certs-website-form .ant-select {
+  width: 100%;
+}
+
+.site-certs-website-form .ant-form-item-label {
+  padding-bottom: 3px;
+}
+
+.site-certs-website-form .ant-form-item-label > label {
+  height: auto;
+  color: var(--app-text-dim);
+  font-size: 12px;
+}
+
+.site-certs-website-form .ant-form-item-extra {
+  padding-top: 3px;
+  color: var(--app-text-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.site-certs-token-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+@container site-certs-content (max-width: 820px) {
+  .site-certs-card-header:has(> .site-certs-card-header-actions) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .site-certs-card-header-actions {
+    grid-column: 1 / -1;
+  }
+}
+
+.site-certs-cert-status {
+  width: fit-content;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+
+.site-certs-cert-status.is-unknown {
+  background: var(--app-panel-soft);
+  color: var(--app-text-muted);
+}
+
+.site-certs-cert-status.is-ok {
+  background: var(--app-success-soft);
+  color: var(--app-success);
+}
+
+.site-certs-cert-status.is-missing {
+  background: var(--app-warning-soft);
+  color: var(--app-warning);
+}
+
+@media (max-width: 860px) {
+  .site-certs-website-form {
+    grid-template-columns: 1fr;
+  }
+
+  .site-certs-meta,
+  .site-certs-meta.is-wide {
+    grid-column: 1 / -1;
+  }
+}

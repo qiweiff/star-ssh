@@ -1,0 +1,16 @@
+/bin/
+/server
+*.exe
+*.tar
+
+logs/
+data/logs/
+
+.env
+!.env.docker.example
+
+.idea/
+.vscode/
+*.swp
+
+.DS_Store

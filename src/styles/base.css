@@ -1,0 +1,69 @@
+:root {
+  font-family: var(--app-font);
+  font-size: 16px;
+  color: var(--app-text);
+  background: var(--app-bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-text-size-adjust: 100%;
+}
+
+* {
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-scrollbar) transparent;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background: var(--app-bg);
+  user-select: text;
+}
+
+body, #root {
+  height: 100vh;
+}
+
+.full-width {
+  width: 100%;
+}
+
+.monospace-field {
+  font-family: var(--app-mono);
+}
+
+::selection {
+  background: var(--app-accent-soft);
+  color: var(--app-text);
+}
+
+/* Ant's default keyboard outline uses the primary color for every button. */
+.ant-btn-color-dangerous,
+.ant-dropdown-menu-item-danger,
+.window-close-button {
+  --app-control-focus: var(--app-danger);
+}
+
+.app-warning-button {
+  --app-control-focus: var(--app-warning);
+}
+
+:where(button, a[href], [role="button"], [role="treeitem"], [tabindex="0"]):focus-visible,
+:root .ant-btn:not(:disabled):focus-visible,
+:root .ant-dropdown-menu .ant-dropdown-menu-item.ant-dropdown-menu-item-danger:focus-visible {
+  outline: 2px solid var(--app-control-focus, var(--app-accent));
+  outline-offset: -2px;
+}
+
+/* A solid button needs a gap between its fill and its focus outline. */
+:root .ant-btn-variant-solid:not(:disabled):focus-visible {
+  outline-offset: 2px;
+}
+
+@keyframes app-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}

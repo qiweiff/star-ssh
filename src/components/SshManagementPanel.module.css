@@ -1,0 +1,82 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding: 12px;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.content,
+.fields {
+  display: grid;
+  gap: 12px;
+}
+
+.card {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.policy {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  align-items: center;
+  gap: 8px 20px;
+  margin: 0;
+}
+
+.policy dd {
+  margin: 0;
+}
+
+.rows {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius);
+}
+
+.row > .heading {
+  width: 100%;
+}
+
+.breakable {
+  overflow-wrap: anywhere;
+}
+
+.ruleError {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.fields label {
+  display: grid;
+  gap: 5px;
+}
+
+.select {
+  width: 100%;
+}

@@ -1,0 +1,13 @@
+{
+  "persistent": {
+    "acme": "acme",
+    "certs": "certs",
+    "nginx": "nginx",
+    "websites": "websites",
+    "programs": "programs"
+  },
+  "runtime": {
+    "nginxConfigLock": "nginx-config.lock",
+    "cloudflareOriginLock": "cloudflare-origin.lock"
+  }
+}

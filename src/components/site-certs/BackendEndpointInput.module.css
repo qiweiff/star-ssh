@@ -1,0 +1,32 @@
+.field {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.row > :global(.ant-input),
+.addressWithProtocol {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.addressWithProtocol :global(.ant-input) {
+  flex: 1;
+  min-width: 0;
+}
+
+.row > button {
+  flex: none;
+}
+
+.feedback {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}

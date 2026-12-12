@@ -1,0 +1,58 @@
+.list {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.table :global(.ant-table) {
+  background: transparent;
+}
+
+.table :is(th, td) {
+  overflow-wrap: anywhere;
+}
+
+.ellipsis {
+  min-width: 0;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (max-width: 420px) {
+  .table colgroup,
+  .headerRow .actionCell {
+    display: none;
+  }
+
+  .headerRow,
+  .recordRow {
+    display: grid;
+    grid-template-columns: repeat(var(--site-cert-list-columns), minmax(0, 1fr));
+  }
+
+  .table .recordRow > td:not(.actionCell) {
+    border-bottom: 0;
+  }
+
+  .recordRow .actionCell {
+    grid-column: 1 / -1;
+  }
+}

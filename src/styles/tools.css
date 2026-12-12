@@ -1,0 +1,152 @@
+.port-forward-panel {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.port-forward-add-form {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--app-border-soft);
+  background: var(--app-panel);
+  flex-wrap: wrap;
+}
+
+.port-forward-add-form > .ant-form-item {
+  margin-bottom: 0;
+}
+
+.port-forward-add-form .ant-select {
+  width: 144px;
+}
+
+.port-forward-add-form .ant-input {
+  width: 170px;
+}
+
+.port-forward-add-form > .ant-form-item:last-child {
+  align-self: flex-end;
+}
+
+.tmux-panel,
+.cron-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  overflow: hidden;
+}
+
+.tmux-toolbar,
+.cron-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  border-bottom-color: var(--app-border-soft);
+  background: var(--app-panel);
+}
+
+.tmux-toolbar .ant-input-affix-wrapper,
+.cron-toolbar .ant-input-affix-wrapper {
+  max-width: 260px;
+}
+
+.cron-section-list {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cron-card,
+.tmux-session {
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius);
+  padding: 10px;
+  background: var(--app-panel-soft);
+}
+
+.cron-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.cron-schedule,
+.cron-command {
+  font-family: var(--app-mono);
+  font-size: 12px;
+}
+
+.cron-modal-form,
+.tmux-modal-form {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.cron-presets {
+  margin-top: 6px;
+}
+
+.cron-preset-tag {
+  cursor: pointer;
+  user-select: none;
+}
+
+.cron-periodic {
+  width: 100%;
+}
+
+.cron-periodic-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 4px;
+}
+
+.cron-periodic-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.tmux-session-list {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tmux-empty-state {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tmux-session-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tmux-action-modal .ant-modal-confirm-body {
+  align-items: stretch;
+}
+
+.port-forward-table {
+  min-height: 0;
+  overflow: auto;
+}

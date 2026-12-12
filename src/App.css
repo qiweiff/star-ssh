@@ -1,0 +1,16 @@
+@import "./styles/base.css";
+@import "./styles/appearance.css";
+@import "./styles/modals.css";
+@import "./styles/panels.css";
+@import "./styles/shell.css";
+@import "./styles/connections.css";
+@import "./styles/mcp.css";
+@import "./styles/terminal.css";
+@import "./styles/docker.css";
+@import "./styles/site-certs.css";
+@import "./styles/remote-path.css";
+@import "./styles/hosts-system.css";
+@import "./styles/files.css";
+@import "./styles/editor.css";
+@import "./styles/tools.css";
+@import "./styles/scripts.css";

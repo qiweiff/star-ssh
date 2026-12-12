@@ -1,0 +1,16 @@
+.tabs .item {
+  padding-inline: 10px;
+}
+
+.tabs > .header {
+  margin-block-end: 12px;
+}
+
+.tabs > .header::before {
+  border-bottom-color: var(--app-border);
+}
+
+.inset > .header {
+  margin-inline: 14px;
+}
+

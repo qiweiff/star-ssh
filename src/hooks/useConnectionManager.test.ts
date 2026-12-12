@@ -1,0 +1,157 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { hookDriver } from "../test/hookDriver";
+import type { ConnectionForm, SavedConnection } from "../types";
+import { initialConnectionFormValues, toConnectionPayload } from "../utils/connections";
+import { useConnectionManager } from "./useConnectionManager";
+
+const ipc = vi.hoisted(() => ({ invoke: vi.fn(), confirm: vi.fn() }));
+vi.mock("react", async (original) => ({
+  ...await original<typeof import("react")>(), ...(await import("../test/hookDriver")).hookDriver.react,
+}));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: ipc.invoke }));
+vi.mock("../utils/tabScopedModal", () => ({ useScopedModal: () => ({ confirm: ipc.confirm }) }));
+vi.mock("./usePanelData", () => ({ usePanelData: () => ({ refresh: async () => [] }) }));
+vi.mock("./useConfigSync", () => ({
+  useConfigSync: (callback: typeof applied) => { applied = callback; return {}; },
+}));
+vi.mock("antd", () => ({
+  App: { useApp: () => ({ message: { info: vi.fn(), error: vi.fn(), success: vi.fn() } }) },
+  Form: { useForm: () => [form], useWatch: () => values.authType },
+}));
+
+const initial: SavedConnection = {
+  ...toConnectionPayload({ ...initialConnectionFormValues, authType: "keyboardInteractive" }),
+  id: "conn-test", name: "Test", group: "", notes: "", createdAt: 1, updatedAt: 1, order: 0,
+};
+const synced = { ...initial, totpSecret: "JBSWY3DPEHPK3PXP" };
+let stored: SavedConnection;
+let nextRead: Promise<SavedConnection[]> | undefined;
+let applied: (profileChanged: boolean) => void;
+let values: ConnectionForm;
+const form = {
+  getFieldsValue: () => values,
+  getFieldValue: (field: keyof ConnectionForm) => values[field],
+  setFieldsValue: (fields: Partial<ConnectionForm>) => Object.assign(values, structuredClone(fields)),
+  resetFields: () => { values = structuredClone(initialConnectionFormValues); },
+  validateFields: async () => structuredClone(values),
+};
+const preferences = { values: { restoreWorkspaceOnStartup: false, notifyAiAuthentication: false }, saving: false, onChange: vi.fn() };
+const tabs = { connect: vi.fn(), restoreWorkspace: vi.fn() };
+let manager: ReturnType<typeof useConnectionManager>;
+function render() {
+  manager = hookDriver.render(() => useConnectionManager(tabs, true, vi.fn(), preferences));
+}
+async function settle() {
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  render();
+}
+
+beforeEach(async () => {
+  stored = initial;
+  nextRead = undefined;
+  form.resetFields();
+  ipc.confirm.mockReset().mockResolvedValue(false);
+  ipc.invoke.mockReset().mockImplementation(async (cmd, args) => {
+    if (cmd === "list_saved_connections") {
+      const pending = nextRead;
+      nextRead = undefined;
+      return pending ?? [structuredClone(stored)];
+    }
+    if (cmd === "save_connection") {
+      if (args.expected?.totpSecret !== stored.totpSecret) throw "连接草稿版本已过期";
+      return stored;
+    }
+    return [];
+  });
+  render();
+  await settle();
+});
+afterEach(() => hookDriver.reset());
+
+it("refreshes an untouched open form and its save baseline, even when the update timestamp is unchanged", async () => {
+  manager.pageProps.onEditSaved(initial);
+  await settle();
+  expect(values.sshTotpEnabled).toBe(false);
+  stored = synced;
+  applied(false);
+  await settle();
+  expect(values).toMatchObject({ sshTotpEnabled: true, sshTotpSeed: synced.totpSecret });
+  await manager.pageProps.onSaveOnly();
+  expect(ipc.invoke).toHaveBeenCalledWith("save_connection", {
+    request: expect.objectContaining({ totpSecret: synced.totpSecret }), expected: synced,
+  });
+});
+
+it("keeps a real draft and its conflict check on mask close, then reads the current record after Cancel", async () => {
+  manager.pageProps.onEditSaved(initial);
+  await settle();
+  form.setFieldsValue({ notes: "unsaved" });
+  stored = synced;
+  applied(false);
+  await settle();
+  expect(values.notes).toBe("unsaved");
+  manager.pageProps.onCloseEditor();
+  manager.pageProps.onEditSaved(initial);
+  await settle();
+  expect(values.notes).toBe("unsaved");
+  await manager.pageProps.onSaveOnly();
+  expect(ipc.confirm).toHaveBeenCalledOnce();
+  manager.pageProps.onCancelEditor();
+  stored = { ...synced, notes: "latest on disk" };
+  manager.pageProps.onEditSaved(initial);
+  await settle();
+  expect(values).toMatchObject({ notes: stored.notes, sshTotpEnabled: true, sshTotpSeed: synced.totpSecret });
+});
+
+it("does not retain an untouched form on mask close or reopen a workspace connection from its session snapshot", async () => {
+  manager.pageProps.onEditSaved(initial);
+  await settle();
+  manager.pageProps.onCloseEditor();
+  stored = synced;
+  manager.editWorkspaceConnection(initial);
+  await settle();
+  expect(values.sshTotpSeed).toBe(synced.totpSecret);
+  stored = initial;
+  applied(false);
+  await settle();
+  expect(values).toMatchObject({ sshTotpEnabled: false, sshTotpSeed: "" });
+});
+
+it("ignores an older list response and a pending editor open cancelled by a profile change", async () => {
+  let finish!: (rows: SavedConnection[]) => void;
+  nextRead = new Promise((resolve) => { finish = resolve; });
+  manager.pageProps.onEditSaved(initial);
+  stored = synced;
+  applied(false);
+  await settle();
+  finish([initial]);
+  await settle();
+  expect(manager.pageProps.savedConnections).toEqual([synced]);
+  expect(values.sshTotpEnabled).toBe(true);
+
+  nextRead = new Promise((resolve) => { finish = resolve; });
+  manager.pageProps.onEditSaved(synced);
+  applied(true);
+  finish([synced]);
+  await settle();
+  expect(manager.pageProps.editorOpen).toBe(false);
+});
+
+it("keeps the newest recent order when the pre-sync request finishes last", async () => {
+  const other = { ...initial, id: "other" };
+  let finish!: (rows: unknown[]) => void;
+  let reads = 0;
+  ipc.invoke.mockImplementation(async (command) => {
+    if (command === "list_saved_connections") return [initial, other];
+    if (command !== "list_recent_connection_metadata") return [];
+    if (++reads === 1) return new Promise((resolve) => { finish = resolve; });
+    return [{ id: other.id, lastConnectedAt: 2 }];
+  });
+  applied(false);
+  applied(false);
+  await settle();
+  expect(manager.pageProps.recentConnections[0].id).toBe(other.id);
+  finish([{ id: initial.id, lastConnectedAt: 1 }]);
+  await settle();
+  expect(manager.pageProps.recentConnections[0].id).toBe(other.id);
+});

@@ -1,0 +1,31 @@
+services:
+  star-ssh-sync:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: star-ssh-sync-backend:2.0.0
+    container_name: star-ssh-sync_${STAR_SSH_SYNC_INSTANCE_NO:-1}
+    restart: unless-stopped
+    networks:
+      - 1panel-network
+    ports:
+      - "${STAR_SSH_SYNC_BIND_ADDRESS:-127.0.0.1}:${STAR_SSH_SYNC_PORT:-14403}:14403"
+    volumes:
+      - ./data:/app/data
+    environment:
+      TZ: Asia/Shanghai
+      STAR_SSH_SYNC_ADDR: :14403
+      STAR_SSH_SYNC_DATA_DIR: /app/data
+      STAR_SSH_SYNC_LOG_DIR: /app/data/logs
+      STAR_SSH_SYNC_MASTER_KEY: ${STAR_SSH_SYNC_MASTER_KEY:-}
+      STAR_SSH_SYNC_INSTANCE_NO: ${STAR_SSH_SYNC_INSTANCE_NO:-1}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:14403/health >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  1panel-network:
+    external: true

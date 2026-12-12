@@ -1,0 +1,85 @@
+.settings {
+  container-type: inline-size;
+}
+
+.header {
+  padding: 12px 16px;
+  border-block-end: 1px solid var(--app-border-soft);
+}
+
+.saveError {
+  margin: 12px 16px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.scrollArea {
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.layout {
+  display: grid;
+  flex: 1 0 auto;
+  grid-template-columns: 156px minmax(0, 1fr);
+}
+
+.navigation {
+  display: flex;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 10px;
+  border-inline-end: 1px solid var(--app-border-soft);
+}
+
+.navigation .navButton {
+  justify-content: flex-start;
+  color: var(--app-text-muted);
+}
+
+.navigation .navButton[aria-current="page"] {
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+}
+
+.content {
+  min-width: 0;
+  padding: 12px 16px 16px;
+}
+
+@container (max-width: 520px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .navigation {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding: 6px 10px;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--app-border-soft);
+  }
+}
+
+.panel {
+  display: grid;
+  gap: 12px;
+  padding-block-end: 12px;
+}
+
+.path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+
+.path > :first-child {
+  flex: 1 1 250px;
+  min-width: 0;
+}

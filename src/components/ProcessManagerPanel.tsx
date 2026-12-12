@@ -1,0 +1,512 @@
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { usePanelData } from "../hooks/usePanelData";
+import { PanelData } from "./PanelData";
+import {
+  App as AntApp,
+  Button,
+  Input,
+  InputNumber,
+  Pagination,
+  Select,
+  Space,
+  Switch,
+  Table,
+  Tag,
+  Typography,
+} from "antd";
+import { RefreshCw, Skull } from "lucide-react";
+import type { ConnectionPayload, RemoteProcessInfo, RemoteProcessList } from "../types";
+import type { ColumnsType, SortOrder } from "antd/es/table/interface";
+import { useScopedModal } from "../utils/tabScopedModal";
+
+type ProcessManagerPanelProps = {
+  connection: ConnectionPayload;
+};
+
+const SIGNAL_OPTIONS = [
+  { label: "TERM", value: "TERM" },
+  { label: "KILL", value: "KILL" },
+  { label: "HUP", value: "HUP" },
+  { label: "INT", value: "INT" },
+];
+
+const PROCESS_POLL_INTERVAL_MS = 2_500;
+
+type ProcessSortField = "pid" | "ppid" | "cpuPercent" | "memoryRss";
+type ProcessSortState = {
+  field: ProcessSortField;
+  order: SortOrder;
+};
+
+export function ProcessManagerPanel({ connection }: ProcessManagerPanelProps) {
+  const { message } = AntApp.useApp();
+  const modal = useScopedModal();
+  const sortStateRef = useRef<ProcessSortState>({ field: "cpuPercent", order: "descend" });
+  const [keyword, setKeyword] = useState("");
+  const [portFilter, setPortFilter] = useState<number | null>(null);
+  const [signal, setSignal] = useState("TERM");
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+  const [sortField, setSortField] = useState<ProcessSortField>("cpuPercent");
+  const [sortOrder, setSortOrder] = useState<SortOrder>("descend");
+  const [processOrder, setProcessOrder] = useState<number[]>([]);
+  const readProcesses = useCallback(() =>
+    invoke<RemoteProcessList>("get_star_ssh_process_list", { request: { connection } }),
+  [connection]);
+  const state = usePanelData(connection, readProcesses, {
+    pollMs: autoRefresh ? PROCESS_POLL_INTERVAL_MS : undefined,
+  });
+  const { refresh: loadProcesses } = state;
+  const deferredProcessList = useDeferredValue(state.data);
+
+  useEffect(() => {
+    sortStateRef.current = { field: sortField, order: sortOrder };
+  }, [sortField, sortOrder]);
+
+  useEffect(() => {
+    if (!deferredProcessList) return;
+    const { field, order } = sortStateRef.current;
+    setProcessOrder((previous) => mergeProcessOrder(previous, deferredProcessList.processes, field, order));
+  }, [deferredProcessList]);
+
+  const filteredProcesses = useMemo(() => {
+    const value = keyword.trim().toLowerCase();
+    const processes = deferredProcessList?.processes ?? [];
+    return processes.filter((process) => {
+      const matchesPort =
+        portFilter === null ||
+        process.listeningPorts?.some((port) => port.port === portFilter);
+      if (!matchesPort) {
+        return false;
+      }
+      return !value || processMatchesKeyword(process, value);
+    });
+  }, [deferredProcessList, keyword, portFilter]);
+
+  const sortedProcesses = useMemo(
+    () => orderProcesses(filteredProcesses, processOrder, sortField, sortOrder),
+    [filteredProcesses, processOrder, sortField, sortOrder],
+  );
+
+  const pagedProcesses = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return sortedProcesses.slice(start, start + pageSize);
+  }, [page, pageSize, sortedProcesses]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [keyword, portFilter]);
+
+  useEffect(() => {
+    const maxPage = Math.max(1, Math.ceil(sortedProcesses.length / pageSize));
+    if (page > maxPage) {
+      setPage(maxPage);
+    }
+  }, [page, pageSize, sortedProcesses.length]);
+
+  const killProcess = useCallback(async (process: RemoteProcessInfo) => {
+
+    modal.confirm({
+      title: `向进程 ${process.pid} 发送 ${signal}？`,
+      content: process.command || process.name,
+      okText: signal === "KILL" ? "强制结束" : "发送信号",
+      okButtonProps: { danger: true },
+      cancelText: "取消",
+      onOk: async () => {
+        try {
+          await invoke("kill_star_ssh_process", {
+            request: { connection, pid: process.pid, signal },
+          });
+          message.success("已发送信号");
+          await loadProcesses();
+        } catch (error) {
+          message.error(String(error));
+        }
+      },
+    });
+  }, [connection, loadProcesses, message, modal, signal]);
+
+  const columns = useMemo<ColumnsType<RemoteProcessInfo>>(
+    () => [
+      {
+        title: "PID",
+        dataIndex: "pid",
+        width: 82,
+        sorter: true,
+        sortOrder: sortField === "pid" ? sortOrder : null,
+        shouldCellUpdate: (record, previous) => record.pid !== previous.pid,
+      },
+      {
+        title: "PPID",
+        dataIndex: "ppid",
+        width: 150,
+        sorter: true,
+        sortOrder: sortField === "ppid" ? sortOrder : null,
+        render: (value: number, process) =>
+          process.parentName ? `${value} ${process.parentName}` : value,
+        shouldCellUpdate: (record, previous) =>
+          record.ppid !== previous.ppid || record.parentName !== previous.parentName,
+      },
+      {
+        title: "线程",
+        dataIndex: "threads",
+        width: 72,
+        render: (value?: number) => value || "-",
+        shouldCellUpdate: (record, previous) => record.threads !== previous.threads,
+      },
+      {
+        title: "用户",
+        dataIndex: "user",
+        width: 120,
+        ellipsis: true,
+        shouldCellUpdate: (record, previous) => record.user !== previous.user,
+      },
+      {
+        title: "状态",
+        dataIndex: "state",
+        width: 112,
+        render: (state?: string) => <Tag>{formatProcessState(state)}</Tag>,
+        shouldCellUpdate: (record, previous) => record.state !== previous.state,
+      },
+      {
+        title: "监听端口",
+        dataIndex: "listeningPorts",
+        width: 180,
+        ellipsis: true,
+        render: (_: unknown, process) =>
+          process.listeningPorts?.length
+            ? process.listeningPorts.map((port) => (
+                <Tag key={`${port.protocol}-${port.address}-${port.port}`}>
+                  {port.protocol.toUpperCase()} {port.port}
+                </Tag>
+              ))
+            : "-",
+        shouldCellUpdate: (record, previous) =>
+          record.listeningPorts !== previous.listeningPorts,
+      },
+      {
+        title: "CPU",
+        dataIndex: "cpuPercent",
+        width: 82,
+        sorter: true,
+        sortOrder: sortField === "cpuPercent" ? sortOrder : null,
+        render: (value?: number) => `${(value ?? 0).toFixed(1)}%`,
+        shouldCellUpdate: (record, previous) => record.cpuPercent !== previous.cpuPercent,
+      },
+      {
+        title: "内存",
+        dataIndex: "memoryRss",
+        width: 96,
+        sorter: true,
+        sortOrder: sortField === "memoryRss" ? sortOrder : null,
+        render: (value?: number) => formatBytes(value),
+        shouldCellUpdate: (record, previous) => record.memoryRss !== previous.memoryRss,
+      },
+      {
+        title: "运行时长",
+        dataIndex: "startedAt",
+        width: 98,
+        render: (value?: string) => formatDurationSince(value),
+        shouldCellUpdate: (record, previous) => record.startedAt !== previous.startedAt,
+      },
+      {
+        title: "命令",
+        dataIndex: "command",
+        ellipsis: true,
+        render: (_: string, process) => process.command || process.name,
+        shouldCellUpdate: (record, previous) =>
+          record.command !== previous.command || record.name !== previous.name,
+      },
+      {
+        title: "",
+        width: 60,
+        render: (_, process) => (
+          <Button
+            danger
+            size="small"
+            type="text"
+            icon={<Skull size={14} />}
+            onClick={() => void killProcess(process)}
+          />
+        ),
+        shouldCellUpdate: (record, previous) => record.pid !== previous.pid,
+      },
+    ],
+    [killProcess, sortField, sortOrder],
+  );
+
+  return (
+    <section className="workspace-panel workspace-panel-framed process-manager-panel">
+      <div className="process-manager-toolbar">
+        <div className="process-manager-title">
+          <Typography.Text strong>进程管理器</Typography.Text>
+          <Typography.Text type="secondary">
+            {formatProcessCount(keyword, portFilter, filteredProcesses.length, deferredProcessList?.processes.length)}
+          </Typography.Text>
+        </div>
+        <Pagination
+          className="process-manager-pagination"
+          size="small"
+          current={page}
+          pageSize={pageSize}
+          total={sortedProcesses.length}
+          showSizeChanger
+          pageSizeOptions={[20, 50, 100, 200]}
+          onChange={(nextPage, nextPageSize) => {
+            setPage(nextPage);
+            setPageSize(nextPageSize);
+          }}
+        />
+        <Space.Compact size="small">
+          <InputNumber
+            className="process-manager-port-search"
+            min={1}
+            max={65535}
+            controls={false}
+            placeholder="端口"
+            value={portFilter}
+            onChange={(value) => setPortFilter(typeof value === "number" ? value : null)}
+          />
+          <Input.Search
+            allowClear
+            placeholder="搜索 PID / 用户 / 命令 / 端口"
+            value={keyword}
+            onChange={(event) => setKeyword(event.target.value)}
+          />
+          <Select value={signal} options={SIGNAL_OPTIONS} onChange={setSignal} />
+          <Switch
+            checked={autoRefresh}
+            checkedChildren="轮询"
+            unCheckedChildren="暂停"
+            onChange={setAutoRefresh}
+          />
+          <Button icon={<RefreshCw size={14} />} loading={state.loading} onClick={() => void loadProcesses()} />
+        </Space.Compact>
+      </div>
+      <PanelData state={state} empty={pagedProcesses.length ? undefined : "没有匹配的进程"}>
+        <Table<RemoteProcessInfo>
+          className="process-manager-table"
+          size="small"
+          rowKey="pid"
+          loading={state.loading}
+          pagination={false}
+          dataSource={pagedProcesses}
+          expandable={{
+            expandedRowRender: (process) => <ProcessDetails process={process} />,
+            rowExpandable: () => true,
+          }}
+          onChange={(_, __, sorter) => {
+            const activeSorter = Array.isArray(sorter) ? sorter[0] : sorter;
+            const field = activeSorter.field;
+            if (isProcessSortField(field) && activeSorter.order) {
+              setSortField(field);
+              setSortOrder(activeSorter.order);
+              setProcessOrder(sortProcessesByField(deferredProcessList?.processes ?? [], field, activeSorter.order));
+            }
+          }}
+          columns={columns}
+        />
+      </PanelData>
+    </section>
+  );
+}
+
+function ProcessDetails({ process }: { process: RemoteProcessInfo }) {
+  const rows = processDetailRows(process);
+
+  return (
+    <div className="process-manager-details">
+      {rows.map(([label, value]) => (
+        <div className="process-manager-detail-item" key={label}>
+          <Typography.Text type="secondary">{label}</Typography.Text>
+          <Typography.Text>{value}</Typography.Text>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function processMatchesKeyword(process: RemoteProcessInfo, keyword: string) {
+  return [
+    String(process.pid),
+    String(process.ppid),
+    process.user,
+    process.state,
+    process.name,
+    process.parentName,
+    process.command,
+    process.executable,
+    process.cwd,
+    ...(process.listeningPorts?.map(formatProcessPort) ?? []),
+  ]
+    .filter(Boolean)
+    .some((field) => field!.toLowerCase().includes(keyword));
+}
+
+function processDetailRows(process: RemoteProcessInfo) {
+  return [
+    ["命令", process.command || process.name],
+    ["可执行文件", process.executable || "-"],
+    ["工作目录", process.cwd || "-"],
+    ["启动时间", formatDateTime(process.startedAt)],
+    ["运行时长", formatDurationSince(process.startedAt)],
+    ["线程数", process.threads ? String(process.threads) : "-"],
+    ["优先级 / Nice", `${process.priority ?? "-"} / ${process.nice ?? "-"}`],
+    ["虚拟内存", formatBytes(process.memoryVsz)],
+    ["打开文件数", process.fdCount ? String(process.fdCount) : "-"],
+    ["监听端口", process.listeningPorts?.length ? process.listeningPorts.map(formatProcessPort).join("  ") : "-"],
+    ["读取 / 写入", `${formatBytes(process.readBytes)} / ${formatBytes(process.writeBytes)}`],
+    ["cgroup", process.cgroup || "-"],
+  ];
+}
+
+function formatBytes(value?: number) {
+  if (!value) {
+    return "-";
+  }
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let size = value;
+  let unitIndex = 0;
+  while (size >= 1024 && unitIndex < units.length - 1) {
+    size /= 1024;
+    unitIndex += 1;
+  }
+  return `${size.toFixed(size >= 10 || unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`;
+}
+
+function formatDateTime(value?: string) {
+  if (!value) {
+    return "-";
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  return date.toLocaleString();
+}
+
+function formatDurationSince(value?: string) {
+  if (!value) {
+    return "-";
+  }
+  const startedAt = new Date(value).getTime();
+  if (Number.isNaN(startedAt)) {
+    return "-";
+  }
+  const seconds = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (days > 0) {
+    return `${days}天 ${hours}时`;
+  }
+  if (hours > 0) {
+    return `${hours}时 ${minutes}分`;
+  }
+  if (minutes > 0) {
+    return `${minutes}分`;
+  }
+  return `${seconds}秒`;
+}
+
+function formatProcessState(state?: string) {
+  if (!state) {
+    return "-";
+  }
+  const labels: Record<string, string> = {
+    R: "运行",
+    S: "睡眠",
+    D: "不可中断",
+    Z: "僵尸",
+    T: "停止",
+    t: "跟踪停止",
+    I: "空闲",
+    X: "死亡",
+    x: "死亡",
+    K: "唤醒中",
+    P: "暂停",
+    W: "分页",
+    L: "锁定内存",
+  };
+  return `${state} ${labels[state] ?? "未知"}`;
+}
+
+function isProcessSortField(value: unknown): value is ProcessSortField {
+  return value === "pid" || value === "ppid" || value === "cpuPercent" || value === "memoryRss";
+}
+
+function formatProcessCount(keyword: string, portFilter: number | null, visibleCount: number, totalCount?: number) {
+  if (totalCount === undefined) {
+    return "等待加载";
+  }
+  if (!keyword.trim() && portFilter === null) {
+    return `${totalCount} 个进程`;
+  }
+  return `${visibleCount} 个匹配 / 共 ${totalCount} 个`;
+}
+
+function formatProcessPort(port: NonNullable<RemoteProcessInfo["listeningPorts"]>[number]) {
+  return `${port.protocol.toUpperCase()} ${port.address}:${port.port}`;
+}
+
+function mergeProcessOrder(
+  currentOrder: number[],
+  processes: RemoteProcessInfo[],
+  sortField: ProcessSortField,
+  sortOrder: SortOrder,
+) {
+  if (currentOrder.length === 0) {
+    return sortProcessesByField(processes, sortField, sortOrder);
+  }
+
+  const processIds = new Set(processes.map((process) => process.pid));
+  const orderedIds = currentOrder.filter((pid) => processIds.has(pid));
+  const orderedIdSet = new Set(orderedIds);
+  const newProcesses = processes.filter((process) => !orderedIdSet.has(process.pid));
+  return [...orderedIds, ...sortProcessesByField(newProcesses, sortField, sortOrder)];
+}
+
+function orderProcesses(
+  processes: RemoteProcessInfo[],
+  processOrder: number[],
+  sortField: ProcessSortField,
+  sortOrder: SortOrder,
+) {
+  if (processOrder.length === 0) {
+    return sortProcessesByFieldValues(processes, sortField, sortOrder);
+  }
+
+  const byPid = new Map(processes.map((process) => [process.pid, process]));
+  const ordered = processOrder
+    .map((pid) => byPid.get(pid))
+    .filter((process): process is RemoteProcessInfo => Boolean(process));
+  const orderedIds = new Set(ordered.map((process) => process.pid));
+  const unordered = processes.filter((process) => !orderedIds.has(process.pid));
+  return [...ordered, ...sortProcessesByFieldValues(unordered, sortField, sortOrder)];
+}
+
+function sortProcessesByField(
+  processes: RemoteProcessInfo[],
+  sortField: ProcessSortField,
+  sortOrder: SortOrder,
+) {
+  return sortProcessesByFieldValues(processes, sortField, sortOrder).map((process) => process.pid);
+}
+
+function sortProcessesByFieldValues(
+  processes: RemoteProcessInfo[],
+  sortField: ProcessSortField,
+  sortOrder: SortOrder,
+) {
+  const direction = sortOrder === "ascend" ? 1 : -1;
+  return [...processes].sort((first, second) => {
+    const firstValue = first[sortField] ?? 0;
+    const secondValue = second[sortField] ?? 0;
+    if (firstValue === secondValue) {
+      return first.pid - second.pid;
+    }
+    return (firstValue - secondValue) * direction;
+  });
+}

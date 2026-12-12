@@ -1,0 +1,53 @@
+.renewPanel,
+.details,
+.autoRenewForm {
+  display: grid;
+  gap: 12px;
+}
+
+.autoRenewFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  align-items: start;
+  gap: 12px;
+}
+
+.autoRenewFields :global(.ant-form-item) {
+  margin: 0;
+}
+
+.autoRenewFields :global(.ant-form-item-label) {
+  padding-bottom: 3px;
+}
+
+.autoRenewFields :global(.ant-form-item-label) > label {
+  height: auto;
+  color: var(--app-text-dim);
+  font-size: 12px;
+}
+
+.autoRenewFields :global(.ant-form-item-extra) {
+  padding-top: 3px;
+  color: var(--app-text-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.autoRenewFields :global(.ant-input-number) {
+  width: 100%;
+}
+
+.spinning {
+  color: var(--app-accent);
+  animation: spin 900ms linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinning {
+    animation: none;
+  }
+}

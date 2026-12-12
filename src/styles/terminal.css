@@ -1,0 +1,125 @@
+.terminal-card {
+  container: terminal / inline-size;
+  display: grid;
+  position: relative;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  padding: 10px;
+  overflow: hidden;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius);
+  background: var(--app-panel);
+}
+
+.terminal-helper-status {
+  position: absolute;
+  z-index: 2;
+  top: 48px;
+  right: 10px;
+  max-width: calc(100% - 20px);
+}
+
+.terminal-helper-status > .workspace-helper-status {
+  padding: 4px 6px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
+  background: var(--app-panel);
+}
+
+.terminal-floating-actions {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  right: 10px;
+  padding: 4px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
+  background: var(--app-panel-raised);
+}
+
+.terminal-output {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: var(--app-panel);
+  color: var(--app-text);
+  cursor: text;
+  outline: none;
+  font-family: var(--app-mono);
+  font-size: 14px;
+  line-height: 1.45;
+  user-select: text;
+  scrollbar-color: var(--app-scrollbar) var(--app-panel);
+}
+
+.terminal-output .xterm {
+  height: 100%;
+}
+
+.terminal-output .composition-view {
+  background: var(--app-panel-raised);
+  color: var(--app-text);
+}
+
+.terminal-output .xterm-viewport::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+.terminal-output .xterm-viewport::-webkit-scrollbar-track,
+.terminal-output .xterm-viewport::-webkit-scrollbar-corner {
+  background: var(--app-panel);
+}
+
+.terminal-output .xterm-viewport::-webkit-scrollbar-thumb {
+  border: 2px solid var(--app-panel);
+  border-radius: 999px;
+  background: var(--app-scrollbar);
+}
+
+.terminal-output .xterm-viewport::-webkit-scrollbar-thumb:hover {
+  background: var(--app-text-dim);
+}
+
+.terminal-pane {
+  display: grid;
+  height: 100%;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.terminal-search-bar {
+  position: absolute;
+  z-index: 3;
+  top: 8px;
+  right: 196px;
+  width: min(280px, calc(100% - 20px));
+}
+
+.terminal-card.tools-collapsed .terminal-search-bar {
+  right: 56px;
+}
+
+@container terminal (max-width: 480px) {
+  .terminal-search-bar,
+  .terminal-card.tools-collapsed .terminal-search-bar {
+    top: 48px;
+    right: 10px;
+  }
+}
+
+.terminal-paste-preview {
+  max-height: 220px;
+  margin: 10px 0 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: var(--app-text-muted);
+  background: var(--app-hover);
+  border-radius: var(--app-radius);
+  padding: 10px;
+}

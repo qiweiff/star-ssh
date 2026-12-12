@@ -1,0 +1,16 @@
+.name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.open {
+  flex: none;
+}
+
+.expiry {
+  max-width: 100%;
+  margin-inline-end: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

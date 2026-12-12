@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="star-ssh logo">
+  <defs>
+    <filter id="shadow" x="-35%" y="-35%" width="170%" height="170%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#020812" flood-opacity="0.45" />
+      <feDropShadow dx="0" dy="0" stdDeviation="7" flood-color="#33c2ff" flood-opacity="0.36" />
+    </filter>
+    <linearGradient id="star-blue" x1="72" x2="184" y1="48" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3bd4ff" />
+      <stop offset="0.55" stop-color="#16aef5" />
+      <stop offset="1" stop-color="#087bd4" />
+    </linearGradient>
+  </defs>
+  <path
+    d="M128 22 159.8 91.3 235.5 100.3 179.6 152.1 194.4 226.9 128 189.5 61.6 226.9 76.4 152.1 20.5 100.3 96.2 91.3 128 22Z"
+    fill="url(#star-blue)"
+    stroke="#9beaff"
+    stroke-width="10"
+    stroke-linejoin="round"
+    filter="url(#shadow)"
+  />
+</svg>

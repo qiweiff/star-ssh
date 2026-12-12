@@ -1,0 +1,65 @@
+.panel,
+.form {
+  container-type: inline-size;
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.form {
+  padding: 14px;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+  gap: 10px;
+}
+
+.node {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 86px) auto;
+  align-items: start;
+  gap: 8px;
+}
+
+.node > button {
+  margin-top: 30px;
+}
+
+@container (max-width: 360px) {
+  .node {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .node > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .node > :nth-child(2) {
+    max-width: 86px;
+  }
+}
+
+.form :global(.ant-form-item) {
+  margin: 0;
+}
+
+.form :global(.ant-input-number) {
+  width: 100%;
+}
+
+.nodes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.nodes :global(.ant-tag) {
+  max-width: 100%;
+  margin-inline-end: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

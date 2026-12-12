@@ -1,0 +1,211 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { isValidElement, type ReactNode } from "react";
+import { hookDriver } from "../test/hookDriver";
+import { ScriptLibraryPanel } from "./ScriptLibraryPanel";
+import { HostManagerPanel } from "./HostManagerPanel";
+import { CronPanel } from "./CronPanel";
+import { ConnectionManagerPage } from "./ConnectionManagerPage";
+import { SyncSettingsPanel } from "./SyncSettingsPanel";
+import { useConfigSync, type ConfigSync } from "../hooks/useConfigSync";
+import type { ConnectionPayload, CronEntry, ScriptLibraryItem } from "../types";
+
+const ipc = vi.hoisted(() => ({ invoke: vi.fn(), confirm: vi.fn(), message: { error: vi.fn(), success: vi.fn() } }));
+vi.mock("react", async (original) => {
+  const { react } = (await import("../test/hookDriver")).hookDriver;
+  return { ...await original<typeof import("react")>(), ...react, useLayoutEffect: react.useEffect };
+});
+vi.mock("antd", async (original) => {
+  const ant = await original<typeof import("antd")>();
+  return { ...ant, App: { useApp: () => ({ message: ipc.message }) },
+    Form: Object.assign(() => null, ant.Form, { useForm: () => [form] }) };
+});
+vi.mock("@tauri-apps/api/core", () => ({ invoke: ipc.invoke }));
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({
+  onDragDropEvent: async () => () => {}, onFocusChanged: async () => () => {},
+}) }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
+vi.mock("../utils/workspaceActivity", () => ({ useWorkspaceActive: () => true }));
+vi.mock("../utils/tabScopedModal", () => ({
+  ScopedModal: "modal", WorkspaceContainerProvider: "provider", useScopedModal: () => ({ confirm: ipc.confirm }),
+}));
+
+let fields: Record<string, unknown>;
+const form = {
+  setFieldsValue: (next: typeof fields) => Object.assign(fields, next),
+  getFieldsValue: () => ({ ...fields }),
+  validateFields: async () => ({ ...fields }),
+  resetFields: () => { fields = {}; },
+};
+
+type Props = Record<string, unknown>;
+function find(node: ReactNode, predicate: (props: Props) => boolean): Props | undefined {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const match = find(child, predicate);
+      if (match) return match;
+    }
+  }
+  if (!isValidElement<Props>(node)) return;
+  return predicate(node.props) ? node.props : find(node.props.children as ReactNode, predicate);
+}
+function element<T>(node: ReactNode, predicate: (props: Props) => boolean) {
+  const props = find(node, predicate);
+  if (!props) throw new Error("Expected element was missing");
+  return props as T;
+}
+function click(node: ReactNode, predicate: (props: Props) => boolean) {
+  element<{ onClick: () => void }>(node, predicate).onClick();
+}
+beforeEach(() => {
+  fields = {};
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { setInterval, clearInterval }));
+  vi.stubGlobal("document", new EventTarget());
+});
+afterEach(() => { hookDriver.reset(); vi.resetAllMocks(); vi.unstubAllGlobals(); });
+
+const script: ScriptLibraryItem = { id: "a", name: "Demo", content: "old", description: "", sortOrder: 0, createdAt: 1, updatedAt: 1 };
+function scriptEditor() {
+  const state = { data: [script], loaded: true, loading: false, refresh: async () => {} };
+  const save = vi.fn();
+  const render = () => hookDriver.render(() => ScriptLibraryPanel({ mode: "manage", state, onSaveScripts: save }));
+  const table = element<{ columns: { render: (value: undefined, row: ScriptLibraryItem) => ReactNode }[] }>(render(), (p) => Array.isArray(p.columns));
+  click(table.columns[table.columns.length - 1].render(undefined, script), (p) => p["aria-label"] === "编辑脚本");
+  const editor = () => element<{ open: boolean; onSave: () => void }>(render(), (p) => "editing" in p && "onSave" in p);
+  return { state, editor, save };
+}
+it("refreshes an untouched script and closes it on deletion without saving a copy", () => {
+  const { state, editor, save } = scriptEditor();
+  state.data = [{ ...script, content: "new" }];
+  expect(editor().open).toBe(true);
+  expect(fields.content).toBe("new");
+  state.data = [];
+  expect(editor().open).toBe(false);
+  expect(save).not.toHaveBeenCalled();
+});
+it.each([true, false])("keeps a dirty script as a separate draft after a concurrent change (deleted=%s)", async (deleted) => {
+  const { state, editor, save } = scriptEditor();
+  fields.content = "draft";
+  state.data = deleted ? [] : [{ ...script, content: "synced" }];
+  editor().onSave();
+  await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+  const rows = save.mock.calls[0][0] as ScriptLibraryItem[];
+  expect(rows.filter((row) => row.id === script.id)).toEqual(state.data);
+  expect(rows.find((row) => row.id !== script.id)?.content).toBe("draft");
+});
+
+it("keeps an open MCP dialog on its group across a rename and closes it after deletion", async () => {
+  let name = "old";
+  let refreshKey = 0;
+  ipc.invoke.mockImplementation(async (cmd) => cmd === "connection_group_catalog"
+    ? { groups: name ? [name] : [], ids: name ? { [name]: "same-id" } : {} } : []);
+  const props = { active: true, activeSection: "connections", savedConnections: [], recentConnections: [], form } as unknown as Parameters<typeof ConnectionManagerPage>[0];
+  const render = () => hookDriver.render(() => ConnectionManagerPage({ ...props, refreshKey }));
+  render();
+  await vi.waitFor(() => expect(Boolean(find(render(), (p) => "onManageGroupMcp" in p))).toBe(true));
+  element<{ onManageGroupMcp: (name: string) => void }>(render(), (p) => "onManageGroupMcp" in p).onManageGroupMcp(name);
+  type Target = { target: { group: string } };
+  const dialog = () => find(render(), (p) => "controller" in p && "target" in p) as Target | undefined;
+  expect(dialog()?.target.group).toBe("old");
+  name = "new";
+  refreshKey++;
+  await vi.waitFor(() => expect(dialog()?.target.group).toBe("new"));
+  name = "";
+  refreshKey++;
+  await vi.waitFor(() => expect(dialog()?.target.group).toBeUndefined());
+});
+
+it("submits the exact hosts bytes and keeps the draft when a concurrent edit is detected", async () => {
+  const original = "# note\r\n127.0.0.1    localhost\r\n";
+  const connection = {} as ConnectionPayload;
+  ipc.invoke.mockImplementation(async (cmd) => {
+    if (cmd === "file_read") return original;
+    throw "远端配置已变更";
+  });
+  const render = () => hookDriver.render(() => HostManagerPanel({ connection }));
+  const names = () => element<{ value: string; onChange: (e: { target: { value: string } }) => void }>(render(),
+    (p) => p.placeholder === "localhost example.local");
+  render();
+  await vi.waitFor(() => expect(names().value).toBe("localhost"));
+  names().onChange({ target: { value: "draft-host" } });
+  click(render(), (p) => p.children === "保存");
+  await vi.waitFor(() => expect(ipc.message.error).toHaveBeenCalledWith("远端配置已变更"));
+  expect(ipc.invoke).toHaveBeenCalledWith("file_write", { request: expect.objectContaining({ expectedContent: original, content: expect.stringContaining("draft-host") }) });
+  expect(names().value).toBe("draft-host");
+});
+
+it.each(["user", "file"])("compares the displayed %s crontab on toggle, add, edit and delete", async (kind) => {
+  const connection = {} as ConnectionPayload;
+  const entry: CronEntry = { raw: "* * * * * echo old", kind: "job", line: 1, disabled: false, command: "echo old" };
+  const content = entry.raw + "\n";
+  const target = { user: "test", path: "/etc/cron.d/example", entries: [entry], content };
+  const command = kind === "file" ? "cron_save_file" : "cron_save_user";
+  ipc.invoke.mockImplementation(async (cmd) => cmd === "cron_status" ? { installed: true } :
+    { crontabs: kind === "user" ? [target] : [], files: kind === "file" ? [target] : [], periodic: [] });
+  const render = () => hookDriver.render(() => CronPanel({ connection, onOpenPath: vi.fn() }));
+  const card = () => element<{ onToggle: (row: CronEntry) => void; onAdd: () => void; onEdit: (row: CronEntry) => void; onDelete: (row: CronEntry) => void }>(
+    render(), (p) => "onToggle" in p && "onDelete" in p);
+  render();
+  await vi.waitFor(() => expect(typeof card().onAdd).toBe("function"));
+  card().onToggle(entry);
+  for (const operation of ["add", "edit", "delete"]) {
+    if (operation === "add") card().onAdd();
+    else if (operation === "edit") card().onEdit(entry);
+    else card().onDelete(entry);
+    const [dialog] = ipc.confirm.mock.lastCall!;
+    if (operation !== "delete") dialog.content.props.registerSubmit(async () => "0 1 * * * echo next");
+    await dialog.onOk();
+  }
+  const writes = ipc.invoke.mock.calls.filter(([cmd]) => cmd === command);
+  expect(writes).toHaveLength(4);
+  for (const [, args] of writes) expect(args.request.expectedContent).toBe(content);
+});
+
+it("reloads expanded history and conflict details, and confirms the revision shown", async () => {
+  const row = { id: "conflict", item: "script:a", name: "Demo" };
+  const state = { username: "test", server: "local", mfa: false, revision: 1, pending: 0, lastSync: 1, conflicts: [row] };
+  let marker = "old";
+  let changes = 0;
+  const action = vi.fn(async (name: string) => name === "history" ? [{ revision: state.revision, stamp: 1 }]
+    : { version: marker, fields: [{ field: "name", current: marker, saved: "draft" }] });
+  const render = () => hookDriver.render(() => {
+    const outer = SyncSettingsPanel({ sync: { status: state, action, changeNumber: changes } as unknown as ConfigSync });
+    const signedIn = outer.type as (props: typeof outer.props) => ReactNode;
+    return signedIn(outer.props);
+  });
+  click(render(), (p) => p.children === "版本历史");
+  const list = element<{ renderItem: (conflict: typeof row) => ReactNode }>(render(), (p) => typeof p.header === "string" && p.header.startsWith("待处理冲突"));
+  click(element<{actions: ReactNode}>(list.renderItem(row), (p) => "actions" in p).actions, (p) => p.children === "查看差异");
+  const history = () => element<{ dataSource?: { revision: number }[] }>(render(), (p) => p.header === "最近五个版本").dataSource;
+  const differences = () => find(render(), (p) => Array.isArray(p.dataSource) && p.dataSource[0]?.field === "name")?.dataSource;
+  await vi.waitFor(() => expect(history()?.[0].revision).toBe(1));
+  await vi.waitFor(() => expect(differences()).toMatchObject([{ current: "old" }]));
+  state.revision = 2;
+  marker = "synced";
+  await vi.waitFor(() => expect(history()?.[0].revision).toBe(2));
+  await vi.waitFor(() => expect(differences()).toMatchObject([{ current: "synced" }]));
+  changes++;
+  marker = "local-edit";
+  await vi.waitFor(() => expect(differences()).toMatchObject([{ current: marker }]));
+  const confirm = element<{ onConfirm: () => Promise<void> }>(render(), (p) => p.title === "将保留的版本应用到当前配置？");
+  await confirm.onConfirm();
+  expect(action).toHaveBeenCalledWith("resolve", { id: row.id, useSaved: true, version: marker });
+});
+
+it("keeps sync enabled on a network failure and returns to login after the session is revoked", async () => {
+  vi.stubGlobal("localStorage", { removeItem() {} });
+  vi.stubGlobal("navigator", { onLine: true });
+  let signedIn = true;
+  const account = { username: "test", server: "local", mfa: false, revision: 1, pending: 0, lastSync: 1, conflicts: [] };
+  const run = vi.fn(async () => { throw new Error(signedIn ? "offline" : "sign in again"); });
+  ipc.invoke.mockImplementation(async (cmd) => cmd === "sync_status" ? (signedIn ? account : null) : run());
+  const render = () => hookDriver.render(() => useConfigSync(() => {}));
+  render();
+  await vi.waitFor(() => expect(render().status?.username).toBe("test"));
+  await render().run();
+  expect(render().status?.username).toBe("test");
+  signedIn = false;
+  await render().run();
+  expect(render().status).toBeNull();
+  await render().run();
+  expect(run).toHaveBeenCalledTimes(2);
+});

@@ -1,0 +1,441 @@
+.remote-editor-mount {
+  display: contents;
+}
+
+.ssh-workspace .remote-editor-modal-root.ant-modal-root {
+  position: absolute;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+}
+
+.ssh-workspace .remote-editor-modal-root .ant-modal-mask,
+.ssh-workspace .remote-editor-modal-root .ant-modal-wrap {
+  pointer-events: auto;
+}
+
+.remote-editor-modal-wrap.ant-modal-wrap {
+  /* 保留弹窗关闭时由 antd 设置的内联 display: none。 */
+  display: block;
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.remote-editor-modal-wrap .ant-modal-render {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.ant-modal.remote-editor-modal {
+  display: flex;
+  position: absolute;
+  inset: 12px;
+  box-sizing: border-box;
+  flex-direction: column;
+  margin: 0;
+  max-width: none;
+  height: calc(100% - 24px);
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.ant-modal.remote-editor-modal .ant-modal-container {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-color: var(--app-border-soft);
+  background: var(--app-panel);
+}
+
+.ant-modal.remote-editor-modal .ant-modal-header {
+  flex: 0 0 auto;
+  padding: 9px 44px 9px 14px;
+  border-bottom-color: var(--app-border-soft);
+  background: var(--app-panel-soft);
+}
+
+.ant-modal.remote-editor-modal .ant-modal-body {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.ant-modal.remote-editor-modal .ant-modal-title {
+  color: var(--app-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.remote-editor-modal-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--app-text);
+}
+
+.ant-modal.remote-editor-modal .ant-modal-close {
+  color: var(--app-text);
+}
+
+.remote-editor-shell {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.remote-editor-workspace {
+  display: flex;
+  position: relative;
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--app-border-soft);
+  background: var(--app-panel);
+  color: var(--app-text);
+}
+
+.remote-editor-sidebar {
+  display: flex;
+  flex: 0 0 232px;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-right: 1px solid var(--app-border-soft);
+  background: var(--app-panel-soft);
+}
+
+.remote-editor-sidebar-title {
+  flex: 0 0 auto;
+  padding: 11px 14px 9px;
+  color: var(--app-text-muted);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.remote-editor-sidebar-section {
+  flex: 0 0 auto;
+  padding: 6px 14px;
+  background: var(--app-panel-raised);
+  color: var(--app-text);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.remote-editor-folder-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.remote-editor-refresh-button {
+  display: inline-grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--app-radius);
+  background: transparent;
+  color: var(--app-text-muted);
+  cursor: pointer;
+}
+
+.remote-editor-refresh-button:hover {
+  background: var(--app-hover);
+  color: var(--app-text);
+}
+
+.remote-editor-open-list,
+.remote-editor-folder-list {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.remote-editor-open-list {
+  flex: 0 1 42%;
+  min-height: 84px;
+}
+
+.remote-editor-folder-list {
+  flex: 1 1 0%;
+  min-height: 0;
+}
+
+.remote-editor-open-item,
+.remote-editor-folder-item,
+.remote-editor-tab {
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.remote-editor-open-item,
+.remote-editor-folder-item {
+  display: grid;
+  align-items: center;
+  gap: 7px;
+  background: transparent;
+  font-size: 12px;
+  text-align: left;
+  min-width: 0;
+}
+
+.remote-editor-open-item {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  padding: 5px 12px 5px 18px;
+}
+
+.remote-editor-folder-item {
+  grid-template-columns: 14px auto minmax(0, 1fr);
+  padding: 5px 12px 5px 18px;
+}
+
+.remote-editor-open-item.is-active,
+.remote-editor-folder-item:is(.is-active, .is-selected, .is-drop-target) {
+  background: var(--app-accent-soft);
+  color: var(--app-text);
+}
+
+.remote-editor-open-item:where(:not(.is-active)):hover,
+.remote-editor-folder-item:where(:not(.is-active, .is-selected, .is-drop-target)):hover {
+  background: var(--app-hover);
+}
+
+.remote-editor-folder-item:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
+
+.remote-editor-folder-item:disabled:hover {
+  background: transparent;
+}
+
+.remote-editor-tree-toggle,
+.remote-editor-tree-spacer {
+  display: inline-grid;
+  width: 14px;
+  height: 14px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--app-text);
+}
+
+.remote-editor-tree-toggle {
+  cursor: pointer;
+}
+
+.remote-editor-tree-toggle:hover {
+  color: var(--app-text);
+}
+
+.remote-editor-open-item span,
+.remote-editor-folder-item span,
+.remote-editor-tab span,
+.remote-editor-root {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remote-editor-root.ant-typography {
+  display: block;
+  flex: 0 0 auto;
+  padding: 7px 14px;
+  color: var(--app-text-muted);
+  font-size: 12px;
+}
+
+.remote-editor-empty {
+  padding: 8px 14px 8px 18px;
+  color: var(--app-text-dim);
+  font-size: 12px;
+}
+
+.remote-editor-problem-badge {
+  color: var(--app-danger);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.remote-editor-open-item .is-error,
+.remote-editor-tab .is-error {
+  color: var(--app-danger);
+}
+
+.remote-editor-main {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.remote-editor-tabs-bar {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  border-bottom: 1px solid var(--app-panel-soft);
+  background: var(--app-panel-soft);
+}
+
+.remote-editor-tabs {
+  display: flex;
+  min-width: 0;
+  overflow: auto hidden;
+}
+
+.remote-editor-tab {
+  display: inline-grid;
+  min-width: 132px;
+  max-width: 240px;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 7px;
+  padding: 0 4px 0 10px;
+  border-right: 1px solid var(--app-panel);
+  background: var(--app-panel-raised);
+  font-size: 12px;
+  line-height: 34px;
+}
+
+.remote-editor-tab:hover {
+  background: var(--app-hover);
+}
+
+.remote-editor-tab.is-active {
+  background: var(--app-panel);
+  color: var(--app-text);
+}
+
+.remote-editor-tab-close {
+  display: inline-grid;
+  position: relative;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: var(--app-radius);
+  color: var(--app-text-muted);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.remote-editor-tab-close::after {
+  position: absolute;
+  inset: -6px -4px;
+  content: "";
+}
+
+.remote-editor-tab-close:hover {
+  background: var(--app-hover);
+  color: var(--app-text);
+}
+
+.remote-editor-tabs-bar .ant-btn {
+  align-self: center;
+  margin: 4px 10px;
+}
+
+.remote-editor-breadcrumb {
+  display: flex;
+  flex: 0 0 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--app-border-soft);
+  background: var(--app-panel);
+  color: var(--app-text-muted);
+  font-size: 12px;
+}
+
+.remote-editor-breadcrumb .ant-typography {
+  min-width: 0;
+  color: var(--app-text);
+}
+
+.remote-editor-breadcrumb span {
+  flex: 0 0 auto;
+}
+
+.remote-editor-body {
+  position: relative;
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--app-panel);
+}
+
+.remote-editor-monaco {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.remote-editor-notice {
+  display: grid;
+  height: 100%;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 32px;
+  color: var(--app-text);
+  text-align: center;
+}
+
+.remote-editor-notice svg {
+  color: var(--app-warning);
+}
+
+.remote-editor-notice-title {
+  max-width: 620px;
+  color: var(--app-text);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.remote-editor-notice-detail {
+  max-width: 620px;
+  color: var(--app-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}

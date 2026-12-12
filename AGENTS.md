@@ -1,0 +1,54 @@
+# AGENTS.md
+
+## 项目说明索引
+
+- 自动补全规避规则：`docs/autocomplete-guidelines.md`
+- 第三方工作流接入 Nginx 切流：`docs/nginx-upstream-cli.md`
+
+## 界面主题
+
+- 在 `src/theme/palettes.ts` 的 `themes` 注册主题。每套主题提供界面基础色和 Shiki 语法配色。CSS 变量、ANSI 终端色、Monaco 主题与偏好设置中的预览由同一份注册表生成。
+- 业务样式使用 `--app-*` 语义变量，布局放在对应面板的 CSS 中。Ant Design 控件的外观集中在 `src/theme/antd.ts`，键盘焦点在 `src/styles/base.css`。危险操作用 `danger`，状态标签用 `success`、`warning`、`error` 或 `processing`。
+- 悬浮说明统一使用 Ant Design 的 `<Tooltip title="说明">…</Tooltip>`，省略文本可用 `Typography` 的 `ellipsis.tooltip`。图标按钮同时提供 `aria-label`。原生元素和按钮上的 `title` 由 `npm test` 检查，弹窗标题、表头等内容仍使用组件的 `title` 属性。
+- `npm test` 包含样式重复定义、硬编码颜色、主题对比度和渲染器配色的一致性检查。
+
+## Helper 变更
+
+- helper 在远端数据目录创建顶层条目时，在 `helper/data-layout.json` 声明其用途，并通过 `dataLayout` 引用名称。桌面端读取同一份定义来识别目录和选择迁移内容。
+- 修改 helper 行为、输出协议或前端依赖的 helper 语义时，更新 `helper/schema-version.txt`，不要误改应用版本号。
+- 更新 schema 后重新构建 helper 二进制到 Tauri resources：`/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -Command npm run build:helper`
+
+## 工作区面板菜单
+
+- 左右工作区“添加面板”下拉菜单按主次分组，不是单纯全局排序。分隔线上方是当前侧的主功能，分隔线下方是另一侧或次要功能。
+- 菜单定义在 `src/utils/workspaceTabs.ts`：`LEFT_PRIMARY_ADD_KEYS` 控制左侧上半部分，`RIGHT_PRIMARY_ADD_KEYS` 控制右侧上半部分，`workspaceAddMenuItems` 负责生成上下分组。
+- 菜单由 `src/workspace/SshWorkspace.tsx` 的 `renderSide` 渲染。点击走 `useWorkspacePanels.openItem`，面板归属和排序由 `src/workspace/layout.ts` 的 `placePanel` 更新。
+- 左侧主功能依次是文件管理器、脚本库和 Tmux。
+- 右侧主功能是终端。右侧菜单的脚本库保留在分隔线下方。
+- SSH 工作区左上角的悬浮页面菜单由 `src/workspace/WorkspaceSidebar.tsx` 渲染，支持点击或悬停打开。第一项「工作区」显示文件和终端分栏，后面依次是进程管理器、程序运行、端口转发、证书/网站、Docker 和系统。「系统」下依次是 SSH 管理、系统信息、Cron、host 管理器和环境变量五个标签页。
+
+## UI 名词对照表
+
+| 用户常说 | 代码/专业名词 | 主要路径 | 定位关键词 |
+| --- | --- | --- | --- |
+| 编辑器、类似 VS Code 的编辑器 | 每个 SSH 标签共享的远程文件编辑器，可从工作区标题栏最右端重新打开 | `src/components/WorkspaceFileEditor.tsx`、`src/components/RemoteEditorWorkspace.tsx`、`src/components/RemoteFileEditor.tsx`、`src/editor/*`、样式在 `src/styles/editor.css` | `WorkspaceFileEditor`、`RemoteEditorWorkspace`、`RemoteFileEditor`、`monaco` |
+| 证书/网站、网站/证书 | 证书网站面板 | `src/components/SiteCertsPanel.tsx`、`src/components/SiteCertsSections.tsx`、`src/components/site-certs/*`、样式在 `src/styles/site-certs.css` | `SiteCertsPanel`、`site-certs`、`site-certs-panel` |
+| 文件管理器 | 文件工作区 / 远程文件管理器 | `src/components/FileWorkspaceTabs.tsx`、`src/components/RemoteFileManager.tsx`、`src/components/RemoteFileActionPanel.tsx`、样式在 `src/styles/files.css` | `FileWorkspaceTabs`、`RemoteFileManager`、`file-workspace-tabs`、`file-action-panel` |
+| 左上角星标 | 根标签栏左侧的配置中心入口。没有 SSH 标签时直接显示配置中心 | `src/App.tsx`，样式在 `src/styles/shell.css` | `connection-icon`、`terminal-tabs` |
+| 左右面板 | SSH 工作区左右分栏 | `src/workspace/SshWorkspace.tsx`、`src/workspace/layout.ts`，布局工具在 `src/utils/workspaceTabs.ts`，样式在 `src/styles/shell.css` | `ssh-workspace`、`file-workspace-tabs`、`workspace-tabs`、`workspaceGridTemplateColumns` |
+| 左面板侧边栏 | 左侧工作区标签栏 / 左侧面板 TabBar | `src/workspace/SshWorkspace.tsx`，样式在 `src/styles/shell.css` | `file-workspace-tabs`、`renderSide("left")`、`useWorkspacePanels` |
+| 右面板侧边栏 | 右侧工作区标签栏 / 右侧面板 TabBar | `src/workspace/SshWorkspace.tsx`，样式在 `src/styles/shell.css` | `workspace-tabs`、`renderSide("right")`、`useWorkspacePanels` |
+| 配置中心 | 左上角星标打开的独立页面 | `src/App.tsx`、`src/components/ConnectionManagerPage.tsx`、表单在 `src/components/connection-manager/`，数据和操作在 `src/hooks/useConnectionManager.ts` | `ConnectionManagerPage`、`connection-manager`、`openConnectionManager` |
+| 配置同步 | 自动双向同步、账号和双重验证 | `src/components/SyncSettingsPanel.tsx`、`src/hooks/useConfigSync.ts`、`src-tauri/src/config_sync/`、`backend/internal/syncv2/` | `SyncSettingsPanel`、`SyncScheduler`、`sync_action` |
+| 脚本库 | 脚本库面板 / 脚本库管理 | `src/components/ScriptLibraryPanel.tsx`、菜单定义在 `src/utils/workspaceTabs.ts`、数据命令在 `src-tauri/src/saved_connections.rs` | `ScriptLibraryPanel`、`list_script_library`、`save_script_library`、`_scripts.json` |
+| 终端 | xterm 终端面板 / SSH 会话 Pane | `src/components/TerminalPanel.tsx`、状态逻辑在 `src/hooks/useTerminalTabs.ts`、后端命令在 `src-tauri/src/session.rs` | `TerminalPanel`、`useTerminalTabs`、`ssh_write`、`terminalPanes` |
+| 任务、传输任务 | 文件传输悬浮面板（文件标签页右下角的悬浮按钮+面板，不再是工作区面板） | `src/components/FileTransferDock.tsx`、入口在 `src/components/FileWorkspaceTabs.tsx`、任务状态在 `src/hooks/useFileTransfers.ts`，上传下载在 `src/utils/fileTransferActions.ts` | `FileTransferDock`、`transferTasksByTabId`、`file-transfer-progress`、`file-transfer-dock` |
+| host 管理器 | hosts 文件管理面板 | `src/components/HostManagerPanel.tsx` | `HostManagerPanel`、`host-manager-panel` |
+| 环境变量 | 远端环境变量面板 | `src/components/EnvironmentManagerPanel.tsx` | `EnvironmentManagerPanel`、`list_remote_environment` |
+| 系统、系统信息 | 工作区「系统」页面及其系统信息标签页 | `src/workspace/WorkspaceSidebar.tsx`、`src/utils/workspaceTabs.ts`、`src/components/SystemInfoPanel.tsx` | `WORKSPACE_SIDEBAR_SYSTEM_KEYS`、`SystemInfoPanel`、`get_star_ssh_system_info` |
+| 进程管理器 | 远端进程管理面板 | `src/components/ProcessManagerPanel.tsx` | `ProcessManagerPanel`、`get_star_ssh_process_list` |
+| 程序运行 | 由 systemd 或 OpenRC 管理的远端程序及其日志 | `src/components/ProgramsPanel.tsx`、`src-tauri/src/programs.rs`、`helper/programs.go`、`helper/program_runner.go` | `ProgramsPanel`、`programs_action`、`programService` |
+| Docker | Docker 面板 | `src/components/DockerPanel.tsx`、后端在 `src-tauri/src/docker.rs` | `DockerPanel`、`docker_container_list` |
+| 端口转发 | SSH 端口转发规则面板 | `src/components/PortForwardPanel.tsx`、规则管理在 `src-tauri/src/port_forward/rules.rs` | `PortForwardPanel`、`set_ssh_port_forward_enabled` |
+| Tmux | Tmux 会话面板 | `src/components/TmuxPanel.tsx`、后端在 `src-tauri/src/tmux.rs` | `TmuxPanel`、`tmux_list`、`tmux_status` |
+| Cron、定时任务 | Cron 管理器面板（用户 crontab + 系统级 /etc/crontab、/etc/cron.d、周期目录；系统级仅 root 可见可改） | `src/components/CronPanel.tsx`、后端在 `src-tauri/src/cron.rs` | `CronPanel`、`cron_list`、`cron_save_user`、`cron_save_file`、`cron-panel` |

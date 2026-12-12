@@ -1,0 +1,694 @@
+export type AuthType = "password" | "keyboardInteractive" | "privateKey";
+
+export type KeyboardInteractivePrompt = {
+  prompt: string;
+  echo: boolean;
+};
+
+export type KeyboardInteractiveRequest = {
+  requestId: string;
+  attemptId?: string;
+  host: string;
+  port?: number;
+  username: string;
+  name: string;
+  instructions: string;
+  prompts: KeyboardInteractivePrompt[];
+  source: "app" | "mcp";
+  command?: string;
+  hostKey?: { port: number; fingerprint: string; previousFingerprint?: string | null };
+};
+
+export type PortForwardEntry = {
+  forwardType: "local" | "remote";
+  listenAddr: string;
+  targetAddr: string;
+};
+
+export type ScriptLibraryItem = {
+  id: string;
+  name: string;
+  content: string;
+  description?: string;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type PortForwardRule = PortForwardEntry & {
+  id: string;
+  enabled: boolean;
+};
+
+export type ConnectionForm = {
+  name?: string;
+  host: string;
+  port: number;
+  sshUser: string;
+  authType: AuthType;
+  sshSecret: string;
+  sshTotpEnabled?: boolean;
+  sshTotpSeed?: string;
+  privateKeySource: "file" | "paste";
+  privateKeyFile?: { path?: string; content: string };
+  pastedPrivateKey: string;
+  privateKeyPassphrase?: string;
+  autoLoadFileManager: boolean;
+  installStarSshHelper: boolean;
+  enableX11Forwarding: boolean;
+  x11Display: string;
+  group: string;
+  notes: string;
+};
+
+export type ConnectionPayload = {
+  id?: string;
+  name?: string;
+  host: string;
+  port: number;
+  username: string;
+  authType: AuthType;
+  password: string;
+  totpSecret?: string;
+  privateKey: string;
+  privateKeyPassphrase?: string;
+  autoLoadFileManager: boolean;
+  installStarSshHelper: boolean;
+  enableX11Forwarding: boolean;
+  x11Display: string;
+};
+
+export type SaveConnectionRequest = ConnectionPayload & {
+  id?: string;
+  group?: string;
+  notes?: string;
+};
+
+export type SavedConnection = ConnectionPayload & {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+  group: string;
+  notes: string;
+  order: number;
+};
+
+export type AiConnectionIdRecord = {
+  id: string;
+  connectionId: string;
+  group?: string;
+  label: string;
+  enabled: boolean;
+  createdAt: number;
+};
+
+export type RecentConnectionMeta = {
+  id: string;
+  lastConnectedAt: number;
+  pinned: boolean;
+  order: number;
+  updatedAt: number;
+  pinnedUpdatedAt: number;
+  orderUpdatedAt: number;
+};
+
+export type ConnectionGroup = {
+  name: string; // empty string = ungrouped
+  label: string;
+  connections: SavedConnection[];
+};
+
+export type TerminalEvent = { kind: "output"; data: string } | { kind: "closed" };
+
+export type RemoteDataDirInfo = {
+  configured: boolean;
+  path: string;
+  suggestedPath: string;
+  pointerPath: string;
+};
+
+export type HelperSetup =
+  | { status: "installing" | "checking-directory" | "ready" | "stopped" }
+  | { status: "needs-directory"; info: RemoteDataDirInfo }
+  | { status: "incompatible"; localSchemaVersion: number; remoteSchemaVersion: number }
+  | { status: "failed"; message: string };
+
+export type TerminalTab = {
+  id: string;
+  title: string;
+  target: string;
+  connection?: ConnectionPayload;
+  connectionId?: string;
+  terminalPanes: TerminalPane[];
+  activeTerminalPaneId: string;
+  helperSetup?: HelperSetup;
+};
+
+export type TerminalPane = {
+  id: string;
+  title: string;
+  connection?: ConnectionPayload;
+  path?: string;
+  sessionId: string | null;
+  output: import("./utils/terminalOutput").TerminalOutput;
+  connecting: boolean;
+  connectionError?: string;
+  connectAttemptId?: string;
+};
+
+export type RemoteFileKind = "file" | "directory" | "symlink" | "other";
+
+export type RemoteFileEntry = {
+  name: string;
+  path: string;
+  kind: RemoteFileKind;
+  size: number;
+  permissions: string;
+  modifiedAt?: number;
+};
+
+export type RemoteEditorAfterSave = (
+  file: RemoteFileEntry,
+) => void | Promise<void>;
+
+export type RemoteFileList = {
+  path: string;
+  items: RemoteFileEntry[];
+};
+
+export type RemoteEditorOpenRequest = {
+  id: number;
+  file: RemoteFileEntry;
+  afterSave?: RemoteEditorAfterSave;
+  sourceDirectory?: RemoteFileList;
+};
+
+export type LocalFileEntry = {
+  name: string;
+  path: string;
+  kind: RemoteFileKind;
+  size: number;
+  modifiedAt?: number;
+};
+
+export type LocalFileList = {
+  path: string;
+  parentPath?: string;
+  items: LocalFileEntry[];
+};
+
+export type RemoteFileTextProbe = {
+  isText: boolean;
+  reason?: string;
+};
+
+export type RemoteFileTextContent = RemoteFileTextProbe & {
+  content: string;
+};
+
+export type FileTransferProgress = {
+  taskId: string;
+  transferredBytes: number;
+  totalBytes: number;
+  phase?: "scanning" | "transferring";
+};
+
+export type OsClipboardDownloadEvent = {
+  taskId: string;
+  name: string;
+  sourcePath: string;
+  status: "started" | "completed" | "failed" | string;
+  error?: string | null;
+};
+
+export type FileTransferTaskStatus =
+  | "queued"
+  | "running"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
+export type FileTransferTask = {
+  id: string;
+  direction: "upload" | "download";
+  name: string;
+  sourcePath: string;
+  targetPath: string;
+  transferredBytes: number;
+  totalBytes: number;
+  status: FileTransferTaskStatus;
+  phase?: "scanning" | "transferring";
+  error?: string;
+  retry?: () => void;
+  createdAt: number;
+};
+
+export type FileTransferTaskDraft = Omit<
+  FileTransferTask,
+  "id" | "transferredBytes" | "totalBytes" | "status" | "createdAt"
+> & {
+  totalBytes?: number;
+  status?: FileTransferTaskStatus;
+};
+
+export type LocalUploadWalkEntry = {
+  path: string;
+  relativePath: string;
+  name: string;
+  size: number;
+};
+
+export type TmuxSessionInfo = {
+  name: string;
+  socket: "default";
+  windows: number;
+  attached: boolean;
+  createdAt: string;
+  lastActivity: string;
+  size: { cols: number; rows: number };
+};
+
+export type TmuxStatus = {
+  installed: boolean;
+  version?: string;
+  path?: string;
+};
+
+export type TmuxWindowInfo = {
+  index: number;
+  name: string;
+  active: boolean;
+  command: string;
+};
+
+export type CronStatus = {
+  installed: boolean;
+  currentUser: string;
+  isRoot: boolean;
+  daemon: boolean;
+};
+
+export type CronEntry = {
+  line: number;
+  raw: string;
+  disabled: boolean;
+  kind: "job" | "env" | "other";
+  schedule?: string;
+  user?: string;
+  command?: string;
+};
+
+export type CronUserCrontab = {
+  user: string;
+  content: string;
+  entries: CronEntry[];
+};
+
+export type CronSystemFile = {
+  path: string;
+  content: string;
+  entries: CronEntry[];
+};
+
+export type CronPeriodicScript = {
+  dir: string;
+  name: string;
+};
+
+export type CronOverview = {
+  crontabs: CronUserCrontab[];
+  files: CronSystemFile[];
+  periodic: CronPeriodicScript[];
+};
+
+export type InstallHelperResult = {
+  remotePath: string;
+  platform: string;
+  version: string;
+  installed: boolean;
+  systemInfo: RemoteSystemInfo;
+};
+
+export type RemoteSystemInfo = {
+  name: string;
+  version: string;
+  schemaVersion?: number;
+  goos: string;
+  goarch: string;
+  hostname?: string;
+  username?: string;
+  cpuCount: number;
+  collectedAt: string;
+  time?: {
+    local: string;
+    utc: string;
+    timezone: string;
+    utcOffsetSeconds: number;
+  };
+  osRelease?: Record<string, string>;
+  cpu?: {
+    model?: string;
+    cores: number;
+    threads: number;
+  };
+  gpus?: Array<{ name: string }>;
+  load?: {
+    oneMinute: number;
+    fiveMinutes: number;
+    fifteenMinutes: number;
+  };
+  rootDisk?: RemoteDiskInfo;
+  storage?: RemoteDiskInfo[];
+  memoryTotalKb?: number;
+  memoryFreeKb?: number;
+  memoryAvailableKb?: number;
+};
+
+export type RemoteDiskInfo = {
+  mountPoint: string;
+  device?: string;
+  fileSystem?: string;
+  totalBytes: number;
+  availableBytes: number;
+  usedBytes: number;
+};
+
+export type RemoteProcessInfo = {
+  pid: number;
+  ppid: number;
+  user?: string;
+  state?: string;
+  name: string;
+  parentName?: string;
+  command?: string;
+  cpuPercent?: number;
+  memoryRss?: number;
+  memoryVsz?: number;
+  startedAt?: string;
+  threads?: number;
+  priority?: number;
+  nice?: number;
+  executable?: string;
+  cwd?: string;
+  fdCount?: number;
+  listeningPorts?: RemoteProcessPort[];
+  readBytes?: number;
+  writeBytes?: number;
+  cgroup?: string;
+};
+
+export type RemoteProcessPort = {
+  protocol: string;
+  address: string;
+  port: number;
+};
+
+export type RemoteProcessList = {
+  name: string;
+  version: string;
+  schemaVersion?: number;
+  collectedAt: string;
+  processes: RemoteProcessInfo[];
+};
+
+export type DockerContainerState =
+  | "running"
+  | "paused"
+  | "restarting"
+  | "exited"
+  | "dead"
+  | "created";
+
+export type DockerContainerInfo = {
+  id: string;
+  name: string;
+  image: string;
+  state: DockerContainerState;
+  status: string;
+  ports: { host: string; container: string }[];
+  networks: { name: string; ip: string; gateway: string }[];
+  cpuPercent: number;
+  memUsage: string;
+  memLimit: string;
+  createdAt: string;
+  composeProject?: string;
+  composeService?: string;
+};
+
+export type DockerContainerDetail = {
+  id: string;
+  name: string;
+  image: string;
+  state: DockerContainerState;
+  platform: string;
+  restartPolicy: string;
+  hostname?: string;
+  networkMode?: string;
+  entrypoint?: string[];
+  cmd?: string[];
+  env: string[];
+  workingDir: string;
+  networks: { name: string; ip: string; gateway: string }[];
+  mounts: { type: string; source: string; destination: string; mode: string }[];
+  ports: DockerContainerInfo["ports"];
+};
+
+export type DockerImageInfo = {
+  id: string;
+  repoTag: string;
+  size: string;
+  created: string;
+  dangling: boolean;
+};
+
+export type DockerComposeProject = {
+  name: string;
+  status: "running" | "stopped" | "partial" | "restarting" | "paused";
+  rawStatus?: string;
+  configFiles: string;
+  services: DockerComposeService[];
+};
+
+export type DockerComposeService = {
+  name: string;
+  container?: string;
+  image: string;
+  status: string;
+  ports: string[];
+};
+
+export type DockerSystemDf = {
+  images: { total: number; active: number; size: string; reclaimable: string };
+  containers: { total: number; active: number; size: string; reclaimable: string };
+  volumes: { total: number; active: number; size: string; reclaimable: string };
+};
+
+export type DockerDashboard = {
+  containerTotal: number;
+  containerRunning: number;
+  imageCount: number;
+  composeCount: number;
+  networkCount: number;
+  volumeCount: number;
+  systemDf?: DockerSystemDf;
+};
+
+export type DockerNetworkInfo = {
+  id: string;
+  name: string;
+  driver: string;
+  scope: string;
+};
+
+export type DockerNetworkContainer = {
+  name: string;
+  ipv4Address: string;
+};
+
+export type DockerNetworkDetail = {
+  id: string;
+  name: string;
+  driver: string;
+  scope: string;
+  subnet?: string;
+  gateway?: string;
+  containers: DockerNetworkContainer[];
+};
+
+export type DockerNetworkCreateRequest = {
+  name: string;
+  driver?: string;
+  subnet?: string;
+  gateway?: string;
+};
+
+export type DockerVolumeInfo = {
+  name: string;
+  driver: string;
+  mountpoint?: string;
+};
+
+export type DockerVolumeDetail = {
+  name: string;
+  driver: string;
+  mountpoint: string;
+  createdAt?: string;
+  scope?: string;
+};
+
+export type DockerContainerCreateRequest = {
+  image: string;
+  name?: string;
+  ports: string[];
+  env: string[];
+  volumes: string[];
+  restartPolicy: "no" | "always" | "unless-stopped" | "on-failure";
+  command?: string[];
+  entrypoint?: string;
+  workingDir?: string;
+  network?: string;
+  hostname?: string;
+  cpus?: string;
+  memory?: string;
+};
+
+export type RemoteEnvironmentVariable = {
+  key: string;
+  value: string;
+};
+
+export type SiteCertsNginxStatus = {
+  installed: boolean;
+  version?: string;
+  rootPath?: string;
+  binPath?: string;
+  configPath?: string;
+  running: boolean;
+  pid?: number;
+  ports: number[];
+  uptime?: string;
+  errorLog?: string;
+  bootEnabled?: boolean;
+  bootMethod?: "systemd" | "openrc" | null;
+};
+
+export type SiteCertsCa = {
+  id: string;
+  commonName: string;
+  fingerprintSha256: string;
+};
+
+export type SiteCertsIssueProgressEvent = {
+  taskId: string;
+  step: string;
+  title: string;
+  detail?: string;
+};
+
+export type SiteCertsIssueStepStatus = "pending" | "running" | "done" | "error";
+
+export type SiteCertsIssueStep = {
+  step: string;
+  title: string;
+  detail?: string;
+  status: SiteCertsIssueStepStatus;
+};
+
+export type SiteCertsCertIssueResult = {
+  id: string;
+  name: string;
+  hosts: string[];
+  connectionHost: string;
+  connectionPort: number;
+  connectionUsername: string;
+  certDir: string;
+  keyPath: string;
+  certPath: string;
+  caCertPath: string;
+  certType?: "public" | "cloudflareOrigin" | "selfSigned" | "external" | "";
+  expiresAt?: number;
+  issuedAt: number;
+  updatedAt: number;
+  autoRenewEnabled?: boolean;
+  renewBeforeDays?: number;
+  renewalHttpPort?: number;
+  acmeStaging?: boolean;
+  acmeCa?: string;
+  acmeEmail?: string;
+  cloudflareDns?: boolean;
+  lastRenewAttemptAt?: number;
+  lastRenewError?: string;
+};
+
+export type SiteCertsCertRecord = SiteCertsCertIssueResult;
+
+export type SiteCertsCertFileStatus = {
+  exists: boolean;
+  path: string;
+  size?: number;
+  modifiedAt?: string;
+  sha256?: string;
+  notBefore?: string;
+  notAfter?: string;
+  errorMessage?: string;
+};
+
+export type SiteCertsCertRemoteStatus = {
+  certDir: string;
+  ok: boolean;
+  files: Record<string, SiteCertsCertFileStatus>;
+};
+
+export type WebsiteBackendMode = "direct" | "upstream" | "docker";
+export type WebsiteBackendProtocol = "http" | "https" | "grpc";
+
+export type WebsiteNginxOptions = {
+  http2?: boolean;
+  hsts?: boolean;
+  hstsSubdomains?: boolean;
+  maxBodyMiB?: number | null;
+  proxyReadTimeoutSeconds?: number | null;
+  websocket?: boolean;
+  disableProxyBuffering?: boolean;
+  trustForwardedProto?: boolean;
+  trustedProxies?: string;
+};
+
+export type SiteCertsWebsiteRecord = {
+  revision?: string;
+  name: string;
+  domains: string[];
+  type: "proxy" | "static";
+  target: string;
+  backendMode: WebsiteBackendMode;
+  backendProtocol: WebsiteBackendProtocol;
+  dockerNetwork?: string;
+  staticRoot?: string;
+  httpEnabled: boolean;
+  httpPort?: number;
+  httpsEnabled: boolean;
+  httpsPort: number;
+  primaryUrl?: string;
+  nginxOptions: WebsiteNginxOptions;
+  certDir?: string;
+  certPath?: string;
+  keyPath?: string;
+  certExpiresAt?: number | null;
+  configPath: string;
+  configHash?: string;
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type SiteCertsTrustResult = {
+  trusted: boolean;
+  installedFingerprint?: string;
+  certPath?: string;
+  refreshCommand?: string;
+  osId?: string;
+  expectedFingerprint?: string;
+  fingerprintMatches: boolean;
+  installRequiresRootLike: boolean;
+};

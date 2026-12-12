@@ -1,0 +1,115 @@
+.theme-picker {
+  min-width: 0;
+  max-width: 640px;
+  margin: 22px 0 12px;
+  padding: 0 0 20px;
+  border: 0;
+  border-block-end: 1px solid var(--app-border-soft);
+}
+
+.theme-picker legend {
+  margin-block-end: 12px;
+  padding: 0;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  gap: 10px;
+}
+
+.theme-option {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
+  cursor: pointer;
+}
+
+.theme-option:hover {
+  border-color: var(--app-text-dim);
+}
+
+.theme-option:has(:checked) {
+  border-color: var(--app-accent);
+  background: var(--app-accent-soft);
+}
+
+.theme-option:has(:focus-visible) {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+
+.theme-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.theme-preview {
+  display: grid;
+  grid-template-columns: 30% 1fr;
+  height: 62px;
+  border-block-start: 9px solid var(--app-bg);
+  border-block-end: 1px solid var(--app-border-soft);
+  background: var(--app-panel);
+}
+
+.theme-preview-sidebar, .theme-preview-editor {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 4px;
+  padding-inline: 10%;
+}
+
+.theme-preview-sidebar {
+  border-inline-end: 1px solid var(--app-border-soft);
+  background: var(--app-panel-soft);
+}
+
+.theme-preview i {
+  width: 76%;
+  height: 3px;
+  border-radius: 1px;
+  background: var(--app-border);
+}
+
+.theme-preview-sidebar i:first-child,
+.theme-preview-editor i:first-child {
+  width: 52%;
+  background: var(--app-accent);
+}
+
+.theme-preview-editor i:nth-child(2) {
+  width: 64%;
+  margin-inline-start: 8%;
+  background: var(--app-text-muted);
+}
+
+.theme-preview-editor i:nth-child(3) {
+  width: 38%;
+  margin-inline-start: 8%;
+  background: var(--app-success);
+}
+
+.theme-caption {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 5px 10px;
+}
+
+.theme-caption small {
+  color: var(--app-text-muted);
+}
+
+.theme-caption svg {
+  margin-inline-start: auto;
+  color: var(--app-accent);
+}

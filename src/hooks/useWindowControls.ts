@@ -1,0 +1,74 @@
+import { useEffect, useRef } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import type { Modal } from "antd";
+
+export function useWindowControls(modal: ReturnType<typeof Modal.useModal>[0], persist: () => void) {
+  const persistWorkspaceRef = useRef(persist);
+  persistWorkspaceRef.current = persist;
+  const closeConfirmedRef = useRef(false);
+  const closeModalOpenRef = useRef(false);
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+
+    void getCurrentWindow()
+      .onCloseRequested((event) => {
+        if (closeConfirmedRef.current) {
+          return;
+        }
+
+        event.preventDefault();
+        confirmCloseWindow();
+      })
+      .then((unsubscribe) => {
+        if (disposed) {
+          unsubscribe();
+          return;
+        }
+        unlisten = unsubscribe;
+      });
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
+  function confirmCloseWindow() {
+    if (closeModalOpenRef.current || closeConfirmedRef.current) {
+      return;
+    }
+    closeModalOpenRef.current = true;
+    modal.confirm({
+      title: "关闭 star-ssh？",
+      content: "当前窗口将关闭，已连接的 SSH 会话也会断开。",
+      okText: "关闭",
+      cancelText: "取消",
+      okButtonProps: { danger: true },
+      afterClose: () => {
+        closeModalOpenRef.current = false;
+      },
+      onOk: async () => {
+        closeConfirmedRef.current = true;
+        persistWorkspaceRef.current();
+        try {
+          await invoke("force_exit_app");
+        } catch (error) {
+          closeConfirmedRef.current = false;
+          throw error;
+        }
+      },
+    });
+  }
+
+  async function minimizeWindow() {
+    await getCurrentWindow().minimize();
+  }
+
+  async function toggleMaximizeWindow() {
+    await getCurrentWindow().toggleMaximize();
+  }
+
+  return { onMinimize: minimizeWindow, onToggleMaximize: toggleMaximizeWindow, onClose: confirmCloseWindow };
+}

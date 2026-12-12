@@ -1,0 +1,32 @@
+body .ant-modal .ant-modal-container {
+  border: 1px solid var(--app-border);
+}
+
+body .ant-modal:where(:not(.ant-modal-confirm)) .ant-modal-container {
+  padding: 0;
+}
+
+body .ant-modal:where(:not(.ant-modal-confirm)) .ant-modal-header {
+  margin: 0;
+  padding: 16px 48px 12px 20px;
+  border-bottom: 1px solid var(--app-border-soft);
+}
+
+body .ant-modal:where(:not(.ant-modal-confirm)) .ant-modal-body {
+  padding: 20px;
+}
+
+body .ant-modal:where(:not(.ant-modal-confirm)) .ant-modal-footer {
+  margin: 0;
+  padding: 14px 20px;
+  border-top: 1px solid var(--app-border-soft);
+}
+
+body .ant-modal:where(:not(.ant-modal-confirm)) .ant-modal-close {
+  top: 13px;
+}
+
+.ant-modal-confirm-title,
+.ant-modal-confirm-content {
+  overflow-wrap: anywhere;
+}

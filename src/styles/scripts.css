@@ -1,0 +1,86 @@
+.script-library-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: 100%;
+  min-height: 0;
+  padding: 20px;
+}
+
+.script-library-manager-header {
+  align-items: flex-start;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+}
+
+.script-library-code-preview {
+  margin: 0;
+  max-width: 100%;
+}
+
+.script-format-note {
+  align-items: center;
+  background: var(--app-panel-soft);
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius);
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.script-library-editor {
+  font-family: var(--app-mono);
+}
+
+.script-library-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+  padding: 14px;
+}
+
+.script-library-panel-header h5.ant-typography,
+.script-library-manager-header h5.ant-typography {
+  margin: 0 0 2px;
+}
+
+.script-library-panel-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.script-library-panel-left .script-library-panel-actions {
+  justify-content: flex-start;
+}
+
+.script-library-panel-right .script-library-panel-actions {
+  justify-content: flex-end;
+  margin-top: auto;
+}
+
+.script-library-list {
+  min-height: 0;
+  overflow: auto;
+}
+
+.script-library-list .ant-list-item {
+  align-items: flex-start;
+  border-block-end-color: var(--app-border-soft);
+  gap: 8px;
+  padding: 10px 0;
+}
+
+.script-library-list-meta {
+  max-width: 100%;
+}
+
+.script-library-list-meta .ant-typography {
+  display: block;
+  max-height: 58px;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: pre-wrap;
+}

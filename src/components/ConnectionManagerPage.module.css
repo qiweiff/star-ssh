@@ -1,0 +1,44 @@
+.importOverlay {
+  position: absolute;
+  z-index: 10;
+  inset: 0;
+  display: grid;
+  padding: clamp(10px, 3vw, 24px);
+  background: var(--app-mask);
+  pointer-events: none;
+}
+
+.importZone {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 12px;
+  border: 2px dashed var(--app-accent);
+  border-radius: var(--app-radius);
+  background: var(--app-accent-soft);
+  color: var(--app-text);
+  text-align: center;
+}
+
+.importZone > svg {
+  margin-block-end: 4px;
+  color: var(--app-accent);
+}
+
+.importZone > strong {
+  font-size: 18px;
+}
+
+.importZone > span {
+  color: var(--app-text-muted);
+}
+
+.unsupported .importZone {
+  border-color: var(--app-text-muted);
+  background: var(--app-panel-soft);
+}
+
+.unsupported .importZone > svg {
+  color: var(--app-text-muted);
+}

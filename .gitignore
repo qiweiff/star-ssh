@@ -1,0 +1,84 @@
+# Dependencies
+node_modules/
+
+# Frontend build output
+dist/
+dist-ssr/
+build/
+.vite/
+/licenses/dependencies.txt
+
+# Tauri / Rust build output
+src-tauri/target/
+src-tauri/gen/
+target/
+
+# Downloaded/extracted runtime archives
+src-tauri/binaries/*.zip
+src-tauri/binaries/*_extract/
+
+# Local application data
+data/
+backend/data/
+backend/bin/
+src-tauri/data/
+
+# Logs
+logs/
+*.log
+*.tar
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+vite-debug.log*
+
+# Environment and local config
+.env
+.env.*
+!.env.example
+!backend/.env.docker.example
+*.config.jsonc
+local.config.jsonc
+*.local
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite
+*.sqlite-*
+id_rsa
+id_ed25519
+v2_master_key
+
+# OS files
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+*.code-workspace
+
+# Temporary files
+tmp/
+temp/
+.tmp/
+.temp/
+*.tmp
+*.temp
+*.bak
+*.backup
+*.orig
+
+tmp-star-ssh-helper-test
+.playwright-mcp/

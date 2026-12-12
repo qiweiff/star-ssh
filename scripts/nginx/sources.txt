@@ -1,0 +1,8 @@
+nginx a11c5eeee2e257f4478f0e649f84b0040787d277d2d3e5233952aa6b6dcb80ad https://nginx.org/download/nginx-1.31.9.tar.gz
+njs a07f4cf0a2076bbabde23cab48aea68641ebf5d54ea69b415ce70a8da4153843 https://github.com/nginx/njs/archive/0.9.9/njs-0.9.9.tar.gz
+nginx-auth-jwt e677cd44e02956a2a216ba20ee0007e8f49c8804ad9e8f7d6224a649b29861bd https://github.com/kjdev/nginx-auth-jwt/releases/download/0.14.2/nginx-auth-jwt-0.14.2-full.tar.gz
+nginx-keyval 893b59f121a959ddc84f8d26562cdcf9c63605c1e441b41ae01da37e28168f86 https://github.com/kjdev/nginx-keyval/archive/0.5.0/nginx-keyval-0.5.0.tar.gz
+ngx_devel_kit 14a28063294f645d457b1eb10e3c23bbba44398f1c5f021421b58b6f8ab31662 https://github.com/vision5/ngx_devel_kit/archive/v0.3.4/ngx_devel_kit-0.3.4.tar.gz
+echo-nginx-module 448393d4da20a14922c424d575ecc274990cd02e9882efa24b52ed40cc1a50af https://github.com/openresty/echo-nginx-module/archive/v0.65/echo-nginx-module-0.65.tar.gz
+headers-more-nginx-module c14cb5e6c998590c209efbf77bd7637ce2cab02332e4192756a8af5b26ba4284 https://github.com/openresty/headers-more-nginx-module/archive/v0.40/headers-more-nginx-module-0.40.tar.gz
+set-misc-nginx-module f083e6a68520a9dfa09f0afbeb88ab7539f479cc5af91d8607ae2ab1874f9898 https://github.com/openresty/set-misc-nginx-module/archive/v0.34/set-misc-nginx-module-0.34.tar.gz

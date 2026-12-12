@@ -1,0 +1,624 @@
+.clipboard-conflict-actions.ant-space {
+  display: flex;
+  width: 100%;
+  justify-content: flex-end;
+}
+
+.file-workspace-file-view {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.file-workspace-file-mode,
+.file-workspace-exchange-mode {
+  position: absolute;
+  inset: 0;
+  min-width: 0;
+  min-height: 0;
+  transition:
+    opacity 0.18s ease,
+    transform 0.22s ease;
+}
+
+.file-workspace-file-mode.is-hidden,
+.file-workspace-exchange-mode.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.file-workspace-file-mode.is-visible,
+.file-workspace-exchange-mode.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+
+.file-workspace-file-mode.is-hidden {
+  transform: translateX(-18px);
+}
+
+.file-workspace-exchange-mode.is-hidden {
+  transform: translateX(18px);
+}
+
+.file-manager {
+  container: file-manager / inline-size;
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.local-exchange-panel {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px;
+  overflow: hidden;
+}
+
+.local-exchange-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  min-height: 0;
+}
+
+.local-exchange-column {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 8px;
+}
+
+.local-exchange-column-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.local-exchange-path-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px;
+  align-items: center;
+}
+
+.local-exchange-file-list {
+  position: relative;
+  display: block;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius);
+  user-select: none;
+}
+
+.local-exchange-file-row {
+  display: grid;
+  grid-template-columns: 34px minmax(140px, 1fr) 86px 148px;
+  min-width: 420px;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--app-border-soft);
+}
+
+.local-exchange-file-row.is-selected,
+.local-exchange-file-row[data-drop-target="true"] {
+  background: var(--app-accent-soft);
+}
+
+.local-exchange-selection-box {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  border: 1px solid var(--app-accent);
+  background: var(--app-accent-overlay);
+}
+
+.local-exchange-file-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  color: var(--app-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--app-panel-soft);
+}
+
+.local-exchange-file-row > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.local-exchange-file-name {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--app-text);
+  cursor: default;
+  font: inherit;
+  text-align: left;
+}
+
+.local-exchange-file-name span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-transfer-dock-fab {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 20;
+}
+
+.file-transfer-dock-fab.is-active .lucide {
+  animation: app-spin 1.6s linear infinite;
+}
+
+.file-transfer-dock {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 20;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(360px, calc(100% - 24px));
+  max-height: min(440px, calc(100% - 24px));
+  overflow: hidden;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius);
+  background: var(--app-panel);
+  box-shadow: var(--app-shadow);
+  color: var(--app-text);
+}
+
+.file-transfer-dock-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 6px 8px 12px;
+  border-bottom: 1px solid var(--app-border-soft);
+}
+
+.file-transfer-dock-header-icon {
+  flex: none;
+  color: var(--app-accent);
+}
+
+.file-transfer-dock-title {
+  flex: none;
+}
+
+.file-transfer-dock-stats {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-transfer-dock-actions,
+.file-transfer-dock-item-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.file-transfer-dock-list {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.file-transfer-dock-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 12px;
+}
+
+.file-transfer-dock-item + .file-transfer-dock-item {
+  border-top: 1px solid var(--app-border-soft);
+}
+
+.file-transfer-dock-item-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+}
+
+.file-transfer-dock-item-icon .file-type-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.file-transfer-dock-item-main {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.file-transfer-dock-item-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.file-transfer-dock-item-name {
+  min-width: 0;
+  font-size: 13px;
+}
+
+.file-transfer-dock-direction {
+  flex: none;
+  color: var(--app-text-muted);
+}
+
+.file-transfer-dock-item-progress {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.file-transfer-dock-item-progress .ant-progress {
+  margin: 0;
+  line-height: 1;
+}
+
+.file-transfer-dock-status-success {
+  color: var(--app-success);
+}
+
+.file-transfer-dock-status-error {
+  color: var(--app-danger);
+  cursor: pointer;
+}
+
+.file-transfer-dock-item-actions .ant-btn {
+  padding-inline: 4px;
+}
+
+.file-toolbar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "navigation path actions";
+  reading-flow: grid-rows;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--app-border-soft);
+  background: var(--app-panel);
+}
+
+.file-toolbar-navigation,
+.file-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.file-toolbar-navigation {
+  grid-area: navigation;
+}
+
+.file-toolbar-actions {
+  grid-area: actions;
+  justify-content: flex-end;
+}
+
+.file-path-input {
+  grid-area: path;
+  min-width: 0;
+}
+
+.file-toolbar :is(.ant-btn, .file-path-input) {
+  height: 28px;
+}
+
+.file-toolbar .ant-btn-icon-only {
+  width: 28px;
+}
+
+@container file-manager (max-width: 440px) {
+  .file-toolbar {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "navigation actions"
+      "path path";
+  }
+}
+
+.file-name-cell {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--app-text);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.file-type-icon {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+}
+
+.file-type-icon-loading {
+  border-radius: var(--app-radius);
+  background: var(--app-scrollbar);
+}
+
+.file-row-content {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.file-expand-button,
+.file-expand-spacer {
+  flex: 0 0 auto;
+  display: inline-grid;
+  width: 22px;
+  height: 22px;
+  margin-right: 2px;
+  place-items: center;
+  vertical-align: middle;
+}
+
+.file-expand-button {
+  padding: 0;
+  border: 0;
+  border-radius: var(--app-radius);
+  background: transparent;
+  color: var(--app-text-muted);
+  cursor: pointer;
+}
+
+.file-expand-button:hover {
+  background: var(--app-hover);
+  color: var(--app-text);
+}
+
+.file-loading-icon {
+  flex: 0 0 auto;
+  color: var(--app-accent);
+  animation: app-spin 0.9s linear infinite;
+}
+
+.file-context-anchor {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.remote-file-context-menu .ant-dropdown-menu {
+  min-width: min(148px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.file-properties-container {
+  width: min(524px, calc(100vw - 24px));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.file-properties-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.file-permissions {
+  display: grid;
+  gap: 16px;
+}
+
+.file-permissions-groups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(6px, 2vw, 16px);
+}
+
+.file-permissions-groups fieldset {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  margin: 0;
+  padding: 8px clamp(6px, 2vw, 16px) 14px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
+}
+
+.file-permissions-groups legend {
+  width: auto;
+  margin: 0;
+  padding: 0 4px;
+  color: var(--app-text-muted);
+  font-size: inherit;
+}
+
+.file-permissions-controls {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.file-permissions-field {
+  display: grid;
+  gap: 4px;
+  color: var(--app-text-muted);
+}
+
+.file-permissions-field:first-child {
+  width: 88px;
+}
+
+.file-permissions-field:nth-child(2) {
+  flex: 1 1 128px;
+  min-width: 0;
+}
+
+.file-permissions-controls > .ant-checkbox-wrapper {
+  align-self: end;
+  padding-block: 5px;
+}
+
+.file-action-panel {
+  display: grid;
+  position: fixed;
+  z-index: 2100;
+  width: min(260px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  gap: 8px;
+  padding: 10px;
+  overflow-y: auto;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
+  background: var(--app-panel);
+  box-shadow: var(--app-shadow);
+}
+
+.file-action-path {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-manager .ant-table-wrapper,
+.file-manager .ant-spin-container,
+.file-manager .ant-table,
+.file-manager .ant-table-container {
+  height: 100%;
+  min-height: 0;
+}
+
+.file-manager .ant-table-wrapper {
+  overflow: auto;
+}
+
+.file-manager-table-viewport {
+  height: 100%;
+  min-height: 0;
+  position: relative;
+}
+
+.file-manager.has-directory-error {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.file-manager-directory-error {
+  margin: 8px;
+  overflow-wrap: anywhere;
+}
+
+.file-manager .ant-table-tbody > tr > td {
+  padding: 4px 8px;
+  border-bottom-color: var(--app-border-soft);
+  background: var(--app-panel);
+}
+
+.file-manager .ant-table-tbody > tr:hover > td {
+  background: var(--app-hover);
+}
+
+.file-manager .ant-table-tbody .ant-table-row:is(.file-row-selected, .file-row-drop-target) > .ant-table-cell {
+  background: var(--app-accent-soft);
+}
+
+.file-manager .ant-table-row {
+  cursor: default;
+}
+
+.file-name-cell span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-tooltip {
+  display: flex;
+  position: fixed;
+  z-index: 30;
+  max-width: min(360px, calc(100vw - 24px));
+  gap: 14px;
+  align-items: center;
+  padding: 5px 8px;
+  overflow: hidden;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
+  background: var(--app-panel-raised);
+  color: var(--app-text);
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body:has(
+  .ant-modal-mask:not(.ant-modal-mask-hidden, .ant-tabs-tabpane-hidden *, [hidden] *),
+  .ant-drawer-open:not(.ant-tabs-tabpane-hidden *, [hidden] *) > .ant-drawer-mask
+) > .file-tooltip {
+  display: none;
+}
+
+.delete-confirmation-content {
+  display: grid;
+  gap: 8px;
+}
+
+.delete-confirmation-content ul {
+  max-height: 180px;
+  margin: 0;
+  padding-left: 18px;
+  overflow: auto;
+}
+
+.delete-confirmation-content li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.file-manager .ant-table {
+  background: var(--app-panel);
+  color: var(--app-text);
+}

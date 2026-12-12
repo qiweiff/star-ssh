@@ -1,0 +1,57 @@
+{
+  "name": "star-ssh",
+  "private": true,
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "setup": "npm run build:helper",
+    "dev:desktop": "npm run setup && npm run dev",
+    "build": "npm run prepare:resources && npm run build:helper && npm run build:notices && tsc && vite build",
+    "build:notices": "node scripts/build-notices.mjs",
+    "build:ubuntu": "node scripts/build-ubuntu.mjs",
+    "prepare:resources": "node scripts/prepare-nginx.mjs",
+    "build:helper": "node scripts/build-helper.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@iconify-json/vscode-icons": "^1.2.52",
+    "@monaco-editor/react": "^4.7.0",
+    "@shikijs/core": "^4.4.3",
+    "@shikijs/engine-oniguruma": "^4.4.3",
+    "@shikijs/langs": "^4.4.3",
+    "@shikijs/monaco": "^4.4.3",
+    "@shikijs/themes": "^4.4.3",
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-clipboard-manager": "^2.3.2",
+    "@tauri-apps/plugin-dialog": "^2.7.1",
+    "@tauri-apps/plugin-opener": "^2",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-search": "^0.16.0",
+    "@xterm/xterm": "^6.0.0",
+    "antd": "^6.4.3",
+    "lucide-react": "^1.17.0",
+    "monaco-editor": "^0.56.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "vscode-icons-js": "^11.6.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "@vitejs/plugin-react": "^4.6.0",
+    "postcss": "^8.5.15",
+    "typescript": "~5.8.3",
+    "vite": "^7.3.6",
+    "vitest": "^3.2.7"
+  },
+  "overrides": {
+    "dompurify": "3.4.12"
+  }
+}

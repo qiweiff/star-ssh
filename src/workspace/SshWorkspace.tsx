@@ -1,0 +1,473 @@
+import { useCallback, useRef, type CSSProperties, type MouseEvent } from "react";
+import { Button, Dropdown, Tabs, Tooltip } from "antd";
+import { Plus, RotateCw } from "lucide-react";
+import { FileWorkspaceTabs } from "../components/FileWorkspaceTabs";
+import { WorkspaceFileEditor } from "../components/WorkspaceFileEditor";
+import { PanelDataError, PanelEmpty, PanelLoading } from "../components/PanelData";
+import { TerminalPanel } from "../components/TerminalPanel";
+import {
+  WorkspaceHelperIncompatibleModal,
+  WorkspaceHelperStatus,
+  WorkspaceHelperWaiting,
+} from "../components/WorkspaceHelperStatus";
+import type { useConnectionManager } from "../hooks/useConnectionManager";
+import type { useFileTransfers } from "../hooks/useFileTransfers";
+import type { PendingAuthenticationAction } from "../hooks/useSshAuthentication";
+import type { TerminalTabs } from "../hooks/useTerminalTabs";
+import type { UpdateLayout } from "../hooks/useWorkspaceLayout";
+import type { FileTransferTask, FileTransferTaskDraft, TerminalTab } from "../types";
+import { WorkspaceContainerProvider } from "../utils/tabScopedModal";
+import { isWorkspacePanelActive, WorkspaceActivity } from "../utils/workspaceActivity";
+import { workspaceReadiness } from "../utils/workspaceReadiness";
+import {
+  clampWorkspaceFilePanelWidth,
+  dockPanelLabels,
+  isWorkspaceAddKey,
+  scriptTargetTerminalPaneId,
+  WORKSPACE_RESIZER_WIDTH,
+  workspaceAddMenuItems,
+  workspaceSplitWidths,
+  workspaceTabMinWidth,
+  type DockPanelKey,
+  type DockSide,
+} from "../utils/workspaceTabs";
+import {
+  activePanelKey,
+  expandedFileSide,
+  orderKey,
+  panelKey,
+  panelsOnSide,
+  selectWorkspaceSystemPage,
+  selectWorkspaceView,
+  type WorkspaceLayout,
+  type WorkspacePanel,
+} from "./layout";
+import { dragClassName, handleTabsHorizontalWheel, measureWorkspaceTabs, useTabDrag } from "./tabDrag";
+import type { TabMenus } from "./useTabMenus";
+import { useWorkspacePanels } from "./useWorkspacePanels";
+import { useWorkspaceSize } from "./useWorkspaceSize";
+import { WorkspaceDockPanel } from "./WorkspaceDockPanel";
+import { WorkspaceSidebar } from "./WorkspaceSidebar";
+
+type Props = {
+  tab: TerminalTab;
+  rootActive: boolean;
+  terminals: TerminalTabs;
+  onReconnect?: () => void;
+  pendingAuthentication?: PendingAuthenticationAction;
+  layout: WorkspaceLayout;
+  updateLayout: UpdateLayout;
+  filePanelWidth: number;
+  setFilePanelWidth: (width: number) => void;
+  transfers: ReturnType<typeof useFileTransfers>;
+  connections: Pick<
+    ReturnType<typeof useConnectionManager>,
+    "scriptLibrary" | "openScriptManager" | "editWorkspaceConnection" | "reopenConnectionForm"
+  >;
+  menus: TabMenus;
+};
+
+export function SshWorkspace({
+  tab,
+  rootActive,
+  terminals,
+  onReconnect,
+  pendingAuthentication,
+  layout,
+  updateLayout,
+  filePanelWidth,
+  setFilePanelWidth,
+  transfers,
+  connections,
+  menus,
+}: Props) {
+  const panels = useWorkspacePanels(tab, terminals, layout, updateLayout);
+  const transferActions = {
+    onCreateTransferTasks: (tasks: FileTransferTaskDraft[]) => transfers.createTransferTasksForTab(tab.id, tasks),
+    onUpdateTransferTask: (id: string, patch: Partial<FileTransferTask>) => transfers.updateTransferTaskForTab(tab.id, id, patch),
+  };
+  const size = useWorkspaceSize(filePanelWidth, setFilePanelWidth, layout.fullscreen, (fullscreen) =>
+    panels.update((state) => state.fullscreen === fullscreen ? state : { ...state, fullscreen }),
+  );
+  const { drag, start } = useTabDrag(panels.drop);
+  const splitVisible = layout.navigation.view === "workspace";
+  const modalLayer = useRef<HTMLDivElement>(null);
+  const getModalLayer = useCallback(() => modalLayer.current, []);
+
+  const paneIds = tab.terminalPanes.map((pane) => pane.id);
+  const panes = new Map(tab.terminalPanes.map((pane) => [pane.id, pane]));
+  const sides = {
+    left: panelsOnSide(layout, paneIds, "left"),
+    right: panelsOnSide(layout, paneIds, "right"),
+  };
+  const active = {
+    left: activePanelKey(layout, "left", sides.left, tab.id, tab.activeTerminalPaneId, paneIds),
+    right: activePanelKey(layout, "right", sides.right, tab.id, tab.activeTerminalPaneId, paneIds),
+  };
+  const min = {
+    left: workspaceTabMinWidth(active.left, tab.id),
+    right: workspaceTabMinWidth(active.right, tab.id),
+  };
+  const fileSide = expandedFileSide(layout);
+  const expanded = Boolean(layout.expandedFile);
+  const width = clampWorkspaceFilePanelWidth(
+    filePanelWidth,
+    size.workspaceWidth,
+    fileSide,
+    min.left,
+    min.right,
+  );
+  const fullscreen = size.fullscreen;
+  const split = workspaceSplitWidths(fileSide, expanded, min.left, min.right);
+  const leftWidth = fileSide === "left" ? width : (size.workspaceWidth ?? 0) - width - WORKSPACE_RESIZER_WIDTH;
+  const dividerPercent = fullscreen === "right" ? 0 : fullscreen === "left" ? 100 :
+    size.workspaceWidth ? Math.min(100, Math.max(0, Math.round(leftWidth / size.workspaceWidth * 100))) : 50;
+  const panelActive = (side: DockSide, key: string) =>
+    isWorkspacePanelActive({
+      rootActive: rootActive && splitVisible,
+      side,
+      key,
+      activeKey: active[side],
+      fullscreenSide: fullscreen,
+      expandedKey: layout.expandedFile,
+      expandedSide: fileSide,
+    });
+
+  const { ssh, helper } = workspaceReadiness(tab);
+  const setup = helper.status === "setup" ? helper.setup : undefined;
+  const helperStatus =
+    ssh.status === "ready" && helper.status === "setup" ? (
+      <WorkspaceHelperStatus
+        setup={helper.setup}
+        connection={ssh.connection}
+        onStop={() => terminals.stopHelperSetup(tab.id, helper.setup)}
+        onRetry={() => void terminals.prepareStarSshHelper(tab.id)}
+        onConfigured={() => terminals.completeHelperSetup(tab.id, helper.setup)}
+      />
+    ) : undefined;
+  const visibleTerminals = (["right", "left"] as const).flatMap((side) => {
+    const id = active[side];
+    return id && panes.has(id) && panelActive(side, id) ? [id] : [];
+  });
+  const helperStatusPane = visibleTerminals.includes(tab.activeTerminalPaneId)
+    ? tab.activeTerminalPaneId
+    : visibleTerminals[0];
+  function sshNoticeContent() {
+    switch (ssh.status) {
+      case "connecting":
+        return <PanelLoading label="正在连接 SSH" />;
+      case "failed":
+        return (
+          <PanelDataError
+            title="SSH 连接失败"
+            error={ssh.message}
+            loaded={false}
+            onRetry={onReconnect}
+          />
+        );
+      case "disconnected":
+        return <PanelEmpty>SSH 未连接</PanelEmpty>;
+      case "ready":
+        return undefined;
+    }
+  }
+  const sshNotice = sshNoticeContent();
+  function helperNoticeContent() {
+    if (sshNotice) return sshNotice;
+    switch (helper.status) {
+      case "disabled":
+        return <PanelEmpty>请在连接设置的「高级功能」中开启「传输 star-ssh-helper」并重新连接。</PanelEmpty>;
+      case "pending":
+        return <PanelLoading label="正在准备 star-ssh-helper" />;
+      case "setup":
+        return (
+          <WorkspaceHelperWaiting setup={helper.setup}>
+            {!helperStatusPane && helperStatus}
+          </WorkspaceHelperWaiting>
+        );
+      case "ready":
+        return undefined;
+    }
+  }
+
+  function renderDockPanel(id: DockPanelKey, side: DockSide) {
+    const opposite = scriptTargetTerminalPaneId(side, active.left, active.right, paneIds);
+    return (
+      <WorkspaceDockPanel
+        key={tab.target}
+        panel={id}
+        side={side}
+        ssh={ssh}
+        sshNotice={sshNotice}
+        helperReady={helper.status === "ready"}
+        helperNotice={helperNoticeContent()}
+        scriptTarget={opposite ? panes.get(opposite) : undefined}
+        scripts={connections.scriptLibrary}
+        openScriptManager={connections.openScriptManager}
+        sendScript={terminals.sendScript}
+        openFile={(file, afterSave) => panels.openFile(file, { afterSave })}
+        openPath={panels.openPath}
+        openCommand={panels.openCommand}
+        sendActive={(data) => terminals.sendRaw(tab.activeTerminalPaneId, data)}
+        editConnection={connections.editWorkspaceConnection}
+      />
+    );
+  }
+
+  function content(panel: WorkspacePanel, side: DockSide, key: string) {
+    switch (panel.kind) {
+      case "dock":
+        return renderDockPanel(panel.id, side);
+      case "terminal": {
+        const pane = panes.get(panel.id)!;
+        return (
+          <TerminalPanel
+            connected={Boolean(pane.sessionId)}
+            output={pane.output}
+            helperStatus={helperStatusPane === pane.id ? helperStatus : undefined}
+            onSend={(data) => terminals.sendRaw(pane.id, data)}
+            onInterrupt={() => terminals.sendInterrupt(pane.id)}
+            onActivate={() => void terminals.reconnectPane(pane.id)}
+            onResize={(cols, rows) => terminals.resizeTerminal(pane.id, cols, rows)}
+          />
+        );
+      }
+      case "files":
+        return (
+          <FileWorkspaceTabs
+            connected={ssh.status === "ready"}
+            connection={tab.connection}
+            connectionNotice={sshNotice}
+            openPathRequest={panels.pathRequests[key]}
+            onOpenPathRequestHandled={(id) => panels.clearPathRequest(key, id)}
+            fileManagerSnapshot={layout.snapshots[key]}
+            onFileManagerSnapshotChange={(snapshot) =>
+              panels.update((state) => ({ ...state, snapshots: { ...state.snapshots, [key]: snapshot } }))
+            }
+            persistConnectionPath={panel.id === undefined}
+            expanded={layout.expandedFile === key}
+            onExpandedChange={(expand) => {
+              size.expand(
+                expand,
+                side,
+                side === "left" ? workspaceTabMinWidth(key, tab.id) : min.left,
+                side === "right" ? workspaceTabMinWidth(key, tab.id) : min.right,
+              );
+              panels.update((state) => ({ ...state, expandedFile: expand ? key : undefined }));
+            }}
+            {...transferActions}
+            transferTasks={transfers.transferTasksByTabId[tab.id] ?? []}
+            onClearFinishedTransferTasks={() => transfers.clearFinishedTransferTasks(tab.id)}
+            onRemoveTransferTask={(id) => transfers.removeTransferTask(tab.id, id)}
+            onCancelTransferTask={(id) => void transfers.cancelTransferTask(tab.id, id)}
+            onOpenTerminal={panels.openTerminal}
+            onOpenFile={(file, sourceDirectory) => panels.openFile(file, { sourceDirectory })}
+          />
+        );
+    }
+  }
+
+  function title(panel: WorkspacePanel) {
+    const custom = layout.titles[orderKey(panel)];
+    if (custom !== undefined) return custom;
+    if (panel.kind === "dock") return dockPanelLabels[panel.id];
+    if (panel.kind === "files") return "文件";
+    const pane = panes.get(panel.id)!;
+    return pane.path ?? pane.title;
+  }
+
+  function tabUnderPointer(
+    event: MouseEvent<HTMLElement>,
+  ): { side: DockSide; panel: WorkspacePanel } | undefined {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const label = target.closest(".ant-tabs-tab")?.querySelector<HTMLElement>("[data-workspace-tab-key]");
+    const side = label?.dataset.workspaceTabSide;
+    if (!label || label.dataset.workspaceTabId !== tab.id || (side !== "left" && side !== "right")) return;
+    const panel = sides[side].find((item) => orderKey(item) === label.dataset.workspaceTabKey);
+    return panel && { side, panel };
+  }
+
+  const connectionAction = onReconnect ? (
+    <Tooltip title="重新建立 SSH 连接" placement="bottomRight">
+      <Button size="small" type="primary" icon={<RotateCw size={14} aria-hidden="true" />} onClick={onReconnect}>
+        重新连接
+      </Button>
+    </Tooltip>
+  ) : !tab.connection && tab.target ? (
+    <Button size="small" type="primary" onClick={() => connections.reopenConnectionForm(tab.target)}>
+      重新填写连接
+    </Button>
+  ) : undefined;
+
+  function renderSide(side: DockSide) {
+    const left = side === "left";
+    const items = sides[side].map((panel) => {
+      const key = panelKey(panel, tab.id, side);
+      const order = orderKey(panel);
+      const attributes =
+        panel.kind === "files"
+          ? { "data-file-tab-id": tab.id, "data-file-panel-id": panel.id ?? "", "data-file-tab-side": side }
+          : panel.kind === "terminal"
+            ? {
+                "data-terminal-tab-id": tab.id,
+                "data-terminal-pane-id": panel.id,
+                "data-terminal-side": side,
+              }
+            : { "data-dock-tab-id": tab.id, "data-dock-tab-key": panel.id, "data-dock-side": side };
+      return {
+        key,
+        closable: panels.closable(panel),
+        forceRender: true,
+        label: (
+          <span
+            className={dragClassName(
+              !!drag && orderKey(drag.source) === order,
+              drag?.target?.targetKey === order ? drag.target : undefined,
+            )}
+            {...attributes}
+            data-workspace-tab-id={tab.id}
+            data-workspace-tab-side={side}
+            data-workspace-tab-key={order}
+          >
+            {title(panel)}
+          </span>
+        ),
+        children: (
+          <WorkspaceActivity active={panelActive(side, key)}>{content(panel, side, key)}</WorkspaceActivity>
+        ),
+      };
+    });
+    return (
+      <Tabs
+        className={`workspace-tab-group ${left ? "file-workspace-tabs" : "workspace-tabs"}`}
+        inert={Boolean(fullscreen && fullscreen !== side)}
+        type="editable-card"
+        hideAdd
+        activeKey={active[side]}
+        items={items}
+        onWheelCapture={handleTabsHorizontalWheel}
+        data-workspace-drop-tab-id={tab.id}
+        data-workspace-drop-side={side}
+        onChange={(key) => panels.activate(side, key)}
+        onEdit={(key, action) => {
+          if (action !== "remove") return;
+          const panel = sides[side].find((item) => panelKey(item, tab.id, side) === key);
+          if (panel) panels.close(panel);
+        }}
+        onMouseDownCapture={(event) => {
+          if (!(event.target instanceof Element) || event.target.closest(".ant-tabs-tab-remove")) return;
+          const entry = tabUnderPointer(event);
+          if (!entry || !size.element.current) return;
+          // Focusing a clipped tab can scroll the strip between press and release,
+          // so the click or context menu would target its neighbour.
+          if (event.button === 0 || event.button === 2) event.preventDefault();
+          if (event.button === 0)
+            start(event, entry.panel, measureWorkspaceTabs(size.element.current, orderKey(entry.panel)));
+        }}
+        tabBarExtraContent={{
+          right: (
+            <Dropdown
+              trigger={["click"]}
+              menu={{
+                items: workspaceAddMenuItems(side),
+                onClick: ({ key }) => {
+                  if (isWorkspaceAddKey(key)) panels.openItem(side, key);
+                },
+              }}
+            >
+              <Button
+                className={left ? "file-workspace-add-tab" : "workspace-add-tab"}
+                size="small"
+                type="text"
+                icon={<Plus size={15} />}
+                aria-label={left ? "打开左侧标签页" : "打开右侧标签页"}
+              />
+            </Dropdown>
+          ),
+        }}
+      />
+    );
+  }
+
+  const classes = [
+    "ssh-workspace-split",
+    size.resizing && "is-resizing",
+    fullscreen && `is-workspace-fullscreen-${fullscreen}`,
+  ];
+  const restoreLabel = fullscreen === "right" ? "向右拖动以恢复左侧面板"
+    : fullscreen === "left" ? "向左拖动以恢复右侧面板" : undefined;
+  return (
+    <div
+      className="ssh-workspace"
+      data-ssh-workspace-tab-id={tab.id}
+      onContextMenuCapture={(event) => {
+        const entry = tabUnderPointer(event);
+        if (entry)
+          panels.openContextMenu(
+            event,
+            menus,
+            entry.side,
+            sides[entry.side],
+            orderKey(entry.panel),
+            title(entry.panel),
+          );
+      }}
+    >
+      <WorkspaceContainerProvider value={getModalLayer}>
+        {setup?.status === "incompatible" && (
+          <WorkspaceHelperIncompatibleModal setup={setup} active={rootActive} />
+        )}
+        <WorkspaceSidebar
+          navigation={layout.navigation}
+          rootActive={rootActive}
+          pendingAuthentication={pendingAuthentication}
+          connectionAction={connectionAction}
+          editorAction={
+            <WorkspaceFileEditor
+              active={rootActive}
+              connected={ssh.status === "ready"}
+              connection={tab.connection}
+              editorOpenRequest={panels.editorRequest}
+              onEditorOpenRequestHandled={panels.clearEditorRequest}
+              onOpenTerminal={panels.openTerminal}
+              {...transferActions}
+            />
+          }
+          onSelect={(view) => panels.update((state) => selectWorkspaceView(state, view))}
+          onSelectSystemPage={(page) => panels.update((state) => selectWorkspaceSystemPage(state, page))}
+          renderPanel={(key) => renderDockPanel(key, "left")}
+        />
+        <div
+          ref={size.element}
+          className={classes.filter(Boolean).join(" ")}
+          inert={!splitVisible}
+          style={
+            {
+              "--file-panel-width": `${width}px`,
+              "--workspace-split-left": split.left,
+              "--workspace-split-right": split.right,
+              "--workspace-resizer-width": `${WORKSPACE_RESIZER_WIDTH}px`,
+            } as CSSProperties
+          }
+        >
+          {renderSide("left")}
+          <Tooltip title={restoreLabel} placement="right">
+            <div
+              className="workspace-resizer"
+              role="separator"
+              tabIndex={0}
+              aria-label={restoreLabel ?? "调整左右面板宽度"}
+              aria-orientation="vertical"
+              aria-valuenow={dividerPercent}
+              onPointerDown={(event) => size.startResize(event, fileSide, min.left, min.right)}
+              onKeyDown={(event) => size.resizeWithKeyboard(event, fileSide, min.left, min.right)}
+            />
+          </Tooltip>
+          {renderSide("right")}
+        </div>
+      </WorkspaceContainerProvider>
+      <div className="workspace-modal-layer" ref={modalLayer} />
+    </div>
+  );
+}

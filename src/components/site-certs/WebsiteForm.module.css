@@ -1,0 +1,83 @@
+.settingsGroup:not([hidden]) {
+  display: grid;
+  gap: 12px;
+}
+
+.section,
+.entry {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius);
+  background: var(--app-panel-soft);
+}
+
+.basicGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px 12px;
+}
+
+.backend {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+
+.backend .backendProtocol {
+  flex: 0 0 92px;
+  min-width: 0;
+}
+
+.backend .upstreamSelect {
+  flex: 1;
+  min-width: 0;
+}
+
+.savedBackend {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.entryHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.entryHeader > div {
+  display: grid;
+  gap: 2px;
+}
+
+.entryHeader :global(.ant-form-item) {
+  flex: none;
+}
+
+.entryFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.alerts {
+  display: grid;
+  gap: 8px;
+}
+
+.alert {
+  padding: 12px 14px;
+  border-radius: var(--app-radius);
+}
+
+.alert :global(.ant-alert-title) {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.alert :global(.ant-alert-description) {
+  font-size: 12px;
+  line-height: 1.5;
+}

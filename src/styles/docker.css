@@ -1,0 +1,388 @@
+.docker-panel {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.docker-nav-item strong {
+  color: inherit;
+  font-size: 12px;
+}
+
+.docker-content {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+  padding: 10px;
+}
+
+.docker-section-layer,
+.docker-content > .docker-page {
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.docker-page {
+  gap: 10px;
+}
+
+.docker-page-header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--app-panel);
+}
+
+.docker-page-body {
+  gap: 10px;
+}
+
+.docker-list-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.docker-list-controls .ant-input-search {
+  flex: 1 1 160px;
+  min-width: 140px;
+}
+
+.docker-status-filter {
+  width: 108px;
+}
+
+.docker-entity-link {
+  display: inline-flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  color: var(--app-accent);
+  cursor: pointer;
+  font-weight: 500;
+  text-align: left;
+  user-select: text;
+}
+
+.docker-entity-link:hover,
+.docker-port-list {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  line-height: 1.35;
+}
+
+.docker-port-item {
+  color: var(--app-text-muted);
+  font-family: var(--app-mono);
+  font-size: 12px;
+  white-space: nowrap;
+  user-select: text;
+}
+
+.docker-create-form {
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.docker-log-console,
+.docker-pull-console,
+.docker-create-form {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.docker-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0 12px;
+}
+
+.docker-volume-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.docker-prune-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.docker-mount-list,
+.docker-mount-row {
+  display: grid;
+  gap: 6px;
+}
+
+.docker-mount-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.docker-unavailable .ant-empty-image {
+  display: grid;
+  place-items: center;
+  height: auto;
+  margin-bottom: 12px;
+  color: var(--app-text-muted);
+}
+
+.docker-unavailable-content {
+  display: grid;
+  max-width: 460px;
+  gap: 6px;
+}
+
+.docker-unavailable-content h5.ant-typography {
+  margin: 0;
+}
+
+.docker-unavailable-detail {
+  font-family: var(--app-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.docker-overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+  gap: 8px;
+}
+
+.docker-overview-item {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius);
+  background: var(--app-panel-soft);
+}
+
+.docker-overview-item span {
+  color: var(--app-text-muted);
+  font-size: 12px;
+}
+
+.docker-overview-item strong {
+  overflow: hidden;
+  color: var(--app-text);
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.docker-section {
+  display: grid;
+  min-height: 0;
+  gap: 8px;
+}
+
+.docker-table,
+.docker-table-wrap {
+  min-height: 0;
+}
+
+@keyframes docker-row-locate-flash {
+  from {
+    background: var(--app-accent-border);
+  }
+  to {
+    background: var(--app-accent-soft);
+  }
+}
+
+.docker-panel .ant-table-tbody > tr.docker-row-locate {
+  scroll-margin-block: 12px;
+}
+
+.docker-panel .ant-table-tbody > tr.ant-table-row.docker-row-locate > .ant-table-cell {
+  background: var(--app-accent-soft);
+  animation: docker-row-locate-flash 1.2s ease-out;
+}
+
+.docker-panel .ant-table-tbody > tr.docker-row-locate > .ant-table-cell:first-child {
+  box-shadow: inset 3px 0 0 var(--app-accent);
+}
+
+.docker-compose-table .ant-table-cell {
+  text-align: left;
+}
+
+.docker-compose-project-cell {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  min-width: 0;
+  width: 100%;
+  text-align: left;
+}
+
+.docker-compose-project-cell .ant-typography {
+  max-width: 100%;
+  text-align: left;
+}
+
+.docker-compose-project-cell .ant-typography-secondary {
+  font-size: 12px;
+}
+
+.docker-status-tag {
+  min-width: 64px;
+  margin: 0;
+  cursor: pointer;
+  text-align: center;
+}
+
+.docker-state-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--app-text-dim);
+}
+
+.docker-state-dot.is-running {
+  background: var(--app-success);
+}
+
+.docker-state-dot.is-paused {
+  background: var(--app-warning);
+}
+
+.docker-details {
+  display: grid;
+  gap: 10px;
+  padding: 8px;
+  background: var(--app-panel-soft);
+}
+
+.docker-detail-block {
+  display: grid;
+  gap: 5px;
+}
+
+.docker-detail-block pre {
+  max-height: 260px;
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius);
+  background: var(--app-bg);
+  color: var(--app-text);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.docker-form-list {
+  width: 100%;
+}
+
+.docker-form-list .ant-space-compact {
+  width: 100%;
+}
+
+.docker-prompt-modal .ant-modal-confirm-body-wrapper {
+  display: grid;
+  gap: 18px;
+}
+
+.docker-prompt-modal .ant-modal-confirm-body {
+  align-items: center;
+}
+
+.docker-prompt-modal .ant-modal-confirm-title {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.docker-prompt-modal .ant-modal-confirm-content,
+.docker-prompt-modal .ant-modal-confirm-btns {
+  margin-top: 0;
+}
+
+.docker-log-console {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--app-panel);
+}
+
+.docker-log-toolbar {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) 104px auto auto;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--app-border-soft);
+  background: var(--app-panel-soft);
+}
+
+.docker-log-tail {
+  width: 104px;
+}
+
+.docker-log-view {
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 14px 16px 20px;
+  overflow: auto;
+  border: 0;
+  background: var(--app-panel);
+  color: var(--app-text);
+  font-family: var(--app-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.docker-pull-console {
+  display: grid;
+  gap: 10px;
+}
+
+.docker-pull-console pre {
+  height: 360px;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius);
+  background: var(--app-panel);
+  color: var(--app-text);
+  font-family: var(--app-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 860px) {
+  .docker-panel {
+    grid-template-columns: 1fr;
+  }
+
+  .docker-sidebar {
+    flex-direction: row;
+    align-items: center;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--app-border-soft);
+  }
+
+  .docker-sidebar-title {
+    display: none;
+  }
+}

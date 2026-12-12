@@ -1,0 +1,11 @@
+.git
+.gitignore
+.dockerignore
+data
+logs
+*.log
+*.tar
+*.exe
+.env
+.env.*
+*.config.jsonc

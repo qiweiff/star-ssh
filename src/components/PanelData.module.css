@@ -1,0 +1,12 @@
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 88px;
+  color: var(--app-text-muted);
+}
+
+.error {
+  overflow-wrap: anywhere;
+}

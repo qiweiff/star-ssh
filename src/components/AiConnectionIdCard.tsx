@@ -1,0 +1,69 @@
+import { App as AntApp, Button, Switch, Tag, Tooltip, Typography } from "antd";
+import { Clipboard, Folder, Server, Trash2 } from "lucide-react";
+import type { AiConnectionIdRecord, SavedConnection } from "../types";
+import type { AiConnectionIdsController } from "../hooks/useAiConnectionIds";
+import { copyTextToClipboard } from "../utils/clipboard";
+import { formatConnectionTarget } from "../utils/connections";
+
+export function AiConnectionIdCard({
+  item,
+  connection,
+  controller,
+}: {
+  item: AiConnectionIdRecord;
+  connection?: SavedConnection;
+  controller: AiConnectionIdsController;
+}) {
+  const { message } = AntApp.useApp();
+  const busy = controller.busyIds.has(item.id);
+  const target = item.group
+    ? `分组 · ${item.group}`
+    : connection ? formatConnectionTarget(connection) : "原连接已不存在";
+
+  async function copyId() {
+    try {
+      await copyTextToClipboard(item.id);
+      message.success("ID 已复制");
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  return (
+    <article className={`mcp-id-card${item.enabled ? "" : " is-disabled"}`}>
+      <div className="mcp-id-card-main">
+        <div className="mcp-id-icon">{item.group ? <Folder size={17} /> : <Server size={17} />}</div>
+        <div className="mcp-id-copy">
+          <div className="mcp-id-title-row">
+            <Typography.Text strong ellipsis>{item.label}</Typography.Text>
+            <Tag color={item.enabled ? "success" : "default"}>
+              {item.enabled ? "可用" : "已停用"}
+            </Tag>
+          </div>
+          <Typography.Text type="secondary" ellipsis>
+            {target}
+          </Typography.Text>
+        </div>
+      </div>
+      <div className="mcp-id-value">
+        <Tooltip title={item.id}><code>{item.id}</code></Tooltip>
+        <Tooltip title="复制 ID">
+          <Button type="text" size="small" aria-label={`复制 ID ${item.id}`}
+            icon={<Clipboard size={13} />} onClick={() => void copyId()} />
+        </Tooltip>
+      </div>
+      <div className="mcp-id-actions">
+        <span>允许使用</span>
+        <Switch size="small" checked={item.enabled} loading={busy}
+          disabled={controller.loading || Boolean(controller.error)}
+          aria-label={`允许使用 ${item.id}`}
+          onChange={(enabled) => void controller.setEnabled(item, enabled)} />
+        <Tooltip title="删除 ID">
+          <Button danger type="text" size="small" aria-label={`删除 ID ${item.id}`}
+            icon={<Trash2 size={14} />} disabled={busy || controller.loading || Boolean(controller.error)}
+            onClick={() => controller.confirmDelete(item)} />
+        </Tooltip>
+      </div>
+    </article>
+  );
+}

@@ -1,0 +1,283 @@
+import { useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import {
+  AutoComplete,
+  Button,
+  Collapse,
+  Form,
+  Input,
+  type InputProps,
+  InputNumber,
+  Radio,
+  Switch,
+  Tooltip,
+} from "antd";
+import { ChevronDown, FolderOpen } from "lucide-react";
+import type { ConnectionForm } from "../../types";
+
+type ConnectionFieldsProps = {
+  authType: ConnectionForm["authType"];
+  groupNames: string[];
+  onSelectPrivateKey: () => void;
+};
+
+export function ConnectionFields({ authType, groupNames, onSelectPrivateKey }: ConnectionFieldsProps) {
+  const privateKeySource = Form.useWatch("privateKeySource");
+  const sshTotpEnabled = Form.useWatch("sshTotpEnabled");
+  const [groupSearch, setGroupSearch] = useState("");
+  const groupQuery = groupSearch.trim().toLowerCase();
+  const groupOptions = groupNames
+    .filter((name) => name.toLowerCase().includes(groupQuery))
+    .map((name) => ({ value: name }));
+
+  return (
+    <>
+      <Form.Item name="name" label="名称">
+        <Input name="ssh-connection-label" placeholder="可选，例如：生产服务器" autoComplete="off" />
+      </Form.Item>
+      <Form.Item name="group" label="分组">
+        <AutoComplete<string>
+          options={groupOptions}
+          showSearch={{ filterOption: false, onSearch: setGroupSearch }}
+          showAction={["focus"]}
+          onOpenChange={(open) => {
+            if (!open) setGroupSearch("");
+          }}
+          suffixIcon={<ChevronDown size={14} />}
+          allowClear
+          placeholder="选择分组或输入新名称"
+        >
+          <Input name="ssh-connection-group" autoComplete="off" />
+        </AutoComplete>
+      </Form.Item>
+      <Form.Item name="notes" label="备注">
+        <Input.TextArea
+          name="ssh-connection-notes"
+          placeholder="可选，最多 1000 字"
+          rows={3}
+          maxLength={1000}
+          showCount
+          autoComplete="off"
+        />
+      </Form.Item>
+      <Form.Item name="host" label="IP / 主机名" rules={[{ required: true, message: "请输入 IP 或主机名" }]}>
+        <Input name="ssh-target-host" placeholder="IP / 主机名" autoComplete="off" className="connection-field-input" />
+      </Form.Item>
+      <Form.Item name="port" label="端口" rules={[{ required: true, message: "请输入端口" }]}>
+        <InputNumber
+          name="ssh-target-port"
+          min={1}
+          max={65535}
+          controls={false}
+          autoComplete="off"
+          className="connection-field-input"
+        />
+      </Form.Item>
+      <Form.Item name="sshUser" label="账号" rules={[{ required: true, message: "请输入账号" }]}>
+        <Input name="ssh-login-identity" placeholder="账号" autoComplete="off" className="connection-field-input" />
+      </Form.Item>
+      <Form.Item name="authType" label="认证方式">
+        <Radio.Group
+          options={[
+            { label: "密码", value: "password" },
+            { label: "私钥", value: "privateKey" },
+            { label: "Keyboard Interactive", value: "keyboardInteractive" },
+          ]}
+          optionType="button"
+          buttonStyle="solid"
+        />
+      </Form.Item>
+      {authType !== "privateKey" ? (
+        <Form.Item
+          name="sshSecret"
+          label="密码"
+          extra={
+            authType === "keyboardInteractive"
+              ? "已填写的固定密码会自动提交。"
+              : undefined
+          }
+          rules={authType === "keyboardInteractive" ? [] : [{ required: true, message: "请输入密码" }]}
+        >
+          <Input.Password
+            name="ssh-login-secret"
+            placeholder={authType === "keyboardInteractive" ? "固定密码（可选）" : "密码"}
+            autoComplete="new-password"
+            className="connection-field-input"
+          />
+        </Form.Item>
+      ) : (
+        <>
+          <Form.Item name="privateKeySource" label="私钥来源">
+            <Radio.Group
+              options={[
+                { label: "选择文件", value: "file" },
+                { label: "粘贴内容", value: "paste" },
+              ]}
+              optionType="button"
+              buttonStyle="solid"
+            />
+          </Form.Item>
+          {privateKeySource === "paste" ? (
+            <Form.Item
+              key="paste"
+              name="pastedPrivateKey"
+              label="私钥内容"
+              rules={[{ required: true, whitespace: true, message: "请粘贴私钥内容" }]}
+            >
+              <Input.TextArea
+                name="ssh-private-key-content"
+                placeholder="粘贴完整的私钥文件内容"
+                rows={5}
+                autoComplete="off"
+                spellCheck={false}
+                className="monospace-field"
+              />
+            </Form.Item>
+          ) : (
+            <Form.Item
+              key="file"
+              name="privateKeyFile"
+              label="私钥文件"
+              rules={[
+                {
+                  required: true,
+                  validator: async (_, value: ConnectionForm["privateKeyFile"]) => {
+                    if (!value?.content.trim()) {
+                      throw new Error("请选择私钥文件");
+                    }
+                  },
+                },
+              ]}
+            >
+              <PrivateKeyFileInput onSelectFile={onSelectPrivateKey} />
+            </Form.Item>
+          )}
+          <Form.Item name="privateKeyPassphrase" label="私钥口令">
+            <Input.Password
+              name="ssh-private-key-passphrase"
+              placeholder="可选"
+              autoComplete="new-password"
+              className="connection-field-input"
+            />
+          </Form.Item>
+        </>
+      )}
+      {authType === "keyboardInteractive" && (
+        <>
+          <Form.Item name="sshTotpEnabled" label="自动填写 2FA 验证码" valuePropName="checked">
+            <Switch />
+          </Form.Item>
+          {sshTotpEnabled && (
+            <Form.Item
+              name="sshTotpSeed"
+              label="TOTP 密钥"
+              extra="仅在服务器要求 TOTP 验证码时自动提交。"
+              rules={[{
+                validator: async (_, input?: string) => {
+                  const value = input?.trim();
+                  if (!value) throw new Error("请输入 TOTP 密钥或 otpauth 链接");
+                  try {
+                    await invoke("validate_ssh_totp", { value });
+                  } catch (error) {
+                    throw new Error(String(error));
+                  }
+                },
+              }]}
+            >
+              <Input.Password
+                name="ssh-totp-seed"
+                placeholder="Base32 密钥或 otpauth://totp/ 链接"
+                autoComplete="new-password"
+                spellCheck={false}
+                maxLength={4096}
+                className="connection-field-input"
+              />
+            </Form.Item>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+function PrivateKeyFileInput({
+  value,
+  onSelectFile,
+  ...inputProps
+}: Omit<InputProps, "value"> & {
+  value?: ConnectionForm["privateKeyFile"];
+  onSelectFile: () => void;
+}) {
+  return (
+    <Input
+      {...inputProps}
+      name="ssh-private-key-path"
+      value={value?.path ?? ""}
+      placeholder={value?.content ? "已保存私钥" : "私钥文件路径"}
+      autoComplete="off"
+      readOnly
+      addonAfter={
+        <Tooltip title="选择私钥文件并保存内容">
+          <Button
+            type="text"
+            size="small"
+            aria-label="选择私钥文件"
+            icon={<FolderOpen size={14} />}
+            onClick={onSelectFile}
+          />
+        </Tooltip>
+      }
+    />
+  );
+}
+
+export function AdvancedConnectionOptions() {
+  return (
+    <Collapse
+      className="connection-advanced-collapse"
+      defaultActiveKey={["advanced"]}
+      ghost
+      items={[
+        {
+          key: "advanced",
+          label: "高级功能",
+          children: (
+            <>
+              <Form.Item
+                name="autoLoadFileManager"
+                valuePropName="checked"
+                label="自动加载文件管理器"
+                extra="关闭后，连接成功不会自动读取远端目录，需要在文件管理器中手动加载。"
+              >
+                <Switch />
+              </Form.Item>
+              <Form.Item
+                name="installStarSshHelper"
+                valuePropName="checked"
+                label="传输 star-ssh-helper"
+                extra="开启后，连接时会按需上传、更新并运行 /var/lib/star-ssh/star-ssh-helper。仅支持 Linux amd64 和 arm64，需要远端目录写入权限。"
+              >
+                <Switch />
+              </Form.Item>
+              <Form.Item
+                name="enableX11Forwarding"
+                valuePropName="checked"
+                label="启用 X11 转发"
+                extra="需要本机运行 X Server，且远端 sshd 允许 X11Forwarding。Windows 通常使用 VcXsrv/Xming。"
+              >
+                <Switch />
+              </Form.Item>
+              <Form.Item
+                name="x11Display"
+                label="X11 DISPLAY"
+                extra="本机 X Server 地址，例如 localhost:0 或 127.0.0.1:0。"
+              >
+                <Input placeholder="localhost:0" />
+              </Form.Item>
+            </>
+          ),
+        },
+      ]}
+    />
+  );
+}

@@ -1,0 +1,218 @@
+import { useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { App as AntApp, AutoComplete, Button, Form, Input, Select, Space, Switch, Typography } from "antd";
+import type { ConnectionPayload } from "../../types";
+import { formatDockerError, RESTART_POLICIES, toCreateRequest } from "./dockerShared";
+import { DockerPage, DockerToolbar } from "./dockerUi";
+
+type CreateFormValues = {
+  image: string;
+  name?: string;
+  hostname?: string;
+  restartPolicy: "no" | "always" | "unless-stopped" | "on-failure";
+  command?: string;
+  entrypoint?: string;
+  workingDir?: string;
+  network?: string;
+  cpus?: string;
+  memory?: string;
+  ports?: Array<{ host?: string; container?: string; protocol?: string }>;
+  env?: Array<{ key?: string; value?: string }>;
+  volumes?: Array<{ source?: string; destination?: string; readOnly?: boolean }>;
+};
+
+type DockerContainerCreateProps = {
+  connection?: ConnectionPayload;
+  localImageTags: string[];
+  onBack: () => void;
+  onCreated: () => void;
+  onNeedPull: (reference: string, values: CreateFormValues) => void;
+};
+
+export function DockerContainerCreate({
+  connection,
+  localImageTags,
+  onBack,
+  onCreated,
+  onNeedPull,
+}: DockerContainerCreateProps) {
+  const { message } = AntApp.useApp();
+  const [form] = Form.useForm<CreateFormValues>();
+  const [creating, setCreating] = useState(false);
+
+  async function submit() {
+    if (!connection) {
+      return;
+    }
+    const values = await form.validateFields();
+    const request = toCreateRequest(values);
+    const hasLocalImage = localImageTags.includes(request.image);
+    if (!hasLocalImage) {
+      onNeedPull(request.image, values);
+      return;
+    }
+    setCreating(true);
+    try {
+      await invoke("docker_container_run", { request: { connection, container: request } });
+      message.success("容器已创建");
+      onCreated();
+    } catch (error) {
+      message.error(formatDockerError(error));
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  return (
+    <DockerPage>
+      <DockerToolbar
+        title="创建容器"
+        subtitle="常用字段，镜像可直接输入"
+        onBack={onBack}
+        extra={
+          <Button type="primary" size="small" loading={creating} onClick={() => void submit()}>
+            创建
+          </Button>
+        }
+      />
+      <Form<CreateFormValues>
+        className="docker-create-form"
+        form={form}
+        layout="vertical"
+        initialValues={{
+          restartPolicy: "unless-stopped",
+          ports: [{ protocol: "tcp" }],
+          env: [{}],
+          volumes: [{}],
+        }}
+      >
+        <Typography.Text strong>基础</Typography.Text>
+        <Form.Item name="image" label="镜像" rules={[{ required: true, message: "请输入镜像" }]}>
+          <AutoComplete
+            options={localImageTags.map((tag) => ({ value: tag }))}
+            placeholder="nginx:alpine，可输入后自动拉取"
+            filterOption={(input, option) =>
+              (option?.value ?? "").toLowerCase().includes(input.toLowerCase())
+            }
+          />
+        </Form.Item>
+        <div className="docker-form-grid">
+          <Form.Item name="name" label="容器名称">
+            <Input placeholder="可选" />
+          </Form.Item>
+          <Form.Item name="hostname" label="Hostname">
+            <Input placeholder="可选" />
+          </Form.Item>
+          <Form.Item name="restartPolicy" label="重启策略">
+            <Select options={RESTART_POLICIES} />
+          </Form.Item>
+        </div>
+
+        <Typography.Text strong>命令</Typography.Text>
+        <Form.Item name="entrypoint" label="Entrypoint">
+          <Input placeholder="可选，例如 /bin/sh" />
+        </Form.Item>
+        <Form.Item name="command" label="Command">
+          <Input placeholder="可选，空格分隔" />
+        </Form.Item>
+        <Form.Item name="workingDir" label="工作目录">
+          <Input placeholder="/app" />
+        </Form.Item>
+
+        <Typography.Text strong>网络</Typography.Text>
+        <Form.Item name="network" label="网络">
+          <Input placeholder="bridge，或已有网络名" />
+        </Form.Item>
+        <Form.List name="ports">
+          {(fields, { add, remove }) => (
+            <Form.Item label="端口映射">
+              <Space direction="vertical" className="docker-form-list">
+                {fields.map((field) => (
+                  <Space.Compact block key={field.key}>
+                    <Form.Item {...field} name={[field.name, "host"]} noStyle>
+                      <Input placeholder="主机端口" />
+                    </Form.Item>
+                    <Form.Item {...field} name={[field.name, "container"]} noStyle>
+                      <Input placeholder="容器端口" />
+                    </Form.Item>
+                    <Form.Item {...field} name={[field.name, "protocol"]} noStyle>
+                      <Select
+                        options={[
+                          { label: "tcp", value: "tcp" },
+                          { label: "udp", value: "udp" },
+                        ]}
+                      />
+                    </Form.Item>
+                    <Button onClick={() => remove(field.name)}>删除</Button>
+                  </Space.Compact>
+                ))}
+                <Button size="small" type="dashed" onClick={() => add({ protocol: "tcp" })}>
+                  添加端口
+                </Button>
+              </Space>
+            </Form.Item>
+          )}
+        </Form.List>
+
+        <Typography.Text strong>存储</Typography.Text>
+        <Form.List name="volumes">
+          {(fields, { add, remove }) => (
+            <Form.Item label="挂载">
+              <Space direction="vertical" className="docker-form-list">
+                {fields.map((field) => (
+                  <div className="docker-volume-row" key={field.key}>
+                    <Form.Item {...field} name={[field.name, "source"]} noStyle>
+                      <Input placeholder="主机路径或卷名" />
+                    </Form.Item>
+                    <Form.Item {...field} name={[field.name, "destination"]} noStyle>
+                      <Input placeholder="容器路径" />
+                    </Form.Item>
+                    <Form.Item {...field} name={[field.name, "readOnly"]} valuePropName="checked" noStyle>
+                      <Switch checkedChildren="只读" unCheckedChildren="读写" />
+                    </Form.Item>
+                    <Button onClick={() => remove(field.name)}>删除</Button>
+                  </div>
+                ))}
+                <Button size="small" type="dashed" onClick={() => add({})}>
+                  添加挂载
+                </Button>
+              </Space>
+            </Form.Item>
+          )}
+        </Form.List>
+
+        <Typography.Text strong>环境 / 资源</Typography.Text>
+        <Form.List name="env">
+          {(fields, { add, remove }) => (
+            <Form.Item label="环境变量">
+              <Space direction="vertical" className="docker-form-list">
+                {fields.map((field) => (
+                  <Space.Compact block key={field.key}>
+                    <Form.Item {...field} name={[field.name, "key"]} noStyle>
+                      <Input placeholder="KEY" />
+                    </Form.Item>
+                    <Form.Item {...field} name={[field.name, "value"]} noStyle>
+                      <Input placeholder="VALUE" />
+                    </Form.Item>
+                    <Button onClick={() => remove(field.name)}>删除</Button>
+                  </Space.Compact>
+                ))}
+                <Button size="small" type="dashed" onClick={() => add({})}>
+                  添加变量
+                </Button>
+              </Space>
+            </Form.Item>
+          )}
+        </Form.List>
+        <div className="docker-form-grid">
+          <Form.Item name="cpus" label="CPU">
+            <Input placeholder="例如 0.5" />
+          </Form.Item>
+          <Form.Item name="memory" label="内存">
+            <Input placeholder="例如 512m" />
+          </Form.Item>
+        </div>
+      </Form>
+    </DockerPage>
+  );
+}

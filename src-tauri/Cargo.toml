@@ -1,0 +1,75 @@
+[package]
+name = "star-ssh"
+version = "0.1.0"
+description = "StarSSH desktop workspace for SSH, SFTP and server management"
+authors = ["StarSSH contributors"]
+license = "Apache-2.0"
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "star_ssh_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-clipboard-manager = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+russh = { version = "0.61.1", default-features = false, features = ["ring", "rsa", "flate2"] }
+russh-sftp = "2.3.0"
+ring = "0.17"
+opaque-ke = { version = "4.0.1", features = ["argon2", "std"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+sha2_10 = { package = "sha2", version = "0.10" }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-native-roots"] }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "io-util", "net", "sync"] }
+rcgen = { version = "0.14.8", features = ["x509-parser"] }
+sha2 = "0.11.0"
+hex = "0.4.3"
+time = "0.3"
+base64 = "0.22"
+data-encoding = "2"
+instant-acme = { version = "0.8.5", default-features = false, features = ["hyper-rustls", "rcgen", "ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+x509-parser = "0.18"
+uuid = { version = "1", features = ["v4"] }
+rmcp = { version = "3.1.4", features = ["transport-io"] }
+schemars = "1.2.1"
+
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+tauri-plugin-notification = "2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6.3", features = ["apple-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6.3", features = ["sync-secret-service", "crypto-rust", "vendored"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security_Authorization",
+    "Win32_Security_Cryptography",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-core = "0.61"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["process"] }
