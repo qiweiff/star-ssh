@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { App as AntApp, Button, Drawer, Empty, Form, type FormInstance, Input, Space, Tooltip, Typography } from "antd";
-import { Bot, Cloud, Code2, FileDown, Plus, Server, Settings } from "lucide-react";
+import { Bot, Cloud, Code2, FileDown, Info, Plus, Server, Settings } from "lucide-react";
 import type { ConnectionForm, SavedConnection, ScriptLibraryItem } from "../types";
 import type { PanelDataStatus } from "../hooks/usePanelData";
 import { ScriptLibraryPanel } from "./ScriptLibraryPanel";
@@ -17,6 +17,7 @@ import { elementFromDropPoint, mouseDropTarget, reorderIds } from "../utils/drag
 import { ScopedModal, WorkspaceContainerProvider } from "../utils/tabScopedModal";
 import styles from "./ConnectionManagerPage.module.css";
 
+import { AboutPanel } from "./connection-manager/AboutPanel";
 import { AdvancedConnectionOptions, ConnectionFields } from "./connection-manager/ConnectionFormFields";
 import { PreferencesPanel, type PreferencesPanelProps } from "./connection-manager/PreferencesPanel";
 import { RecentConnections } from "./connection-manager/RecentConnections";
@@ -56,7 +57,7 @@ type ConnectionManagerPageProps = {
   sync: ConfigSync;
 };
 
-export type ConnectionManagerSection = "connections" | "scripts" | "sync" | "mcp" | "preferences";
+export type ConnectionManagerSection = "connections" | "scripts" | "sync" | "mcp" | "preferences" | "about";
 
 function classNames(...names: Array<string | false>) {
   return names.filter(Boolean).join(" ");
@@ -377,6 +378,15 @@ export function ConnectionManagerPage({
             <Settings size={16} />
             <span>偏好设置</span>
           </button>
+          <button
+            type="button"
+            className="connection-manager-nav-item"
+            aria-current={activeSection === "about" ? "page" : undefined}
+            onClick={() => onSectionChange("about")}
+          >
+            <Info size={16} />
+            <span>关于</span>
+          </button>
         </aside>
 
         <div className={classNames(
@@ -469,6 +479,8 @@ export function ConnectionManagerPage({
             />
           ) : activeSection === "preferences" ? (
             <PreferencesPanel {...preferences} />
+          ) : activeSection === "about" ? (
+            <AboutPanel />
           ) : (
             <ScriptLibraryPanel
               mode="manage"

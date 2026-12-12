@@ -46,7 +46,8 @@
   background: var(--app-panel);
 }
 
-.connection-manager-preferences {
+.connection-manager-preferences,
+.connection-manager-about {
   display: grid;
   align-content: start;
   height: 100%;
@@ -54,6 +55,91 @@
   padding: 24px clamp(16px, 3vw, 40px);
   overflow: auto;
   background: var(--app-panel);
+}
+
+.connection-manager-about {
+  gap: 22px;
+  container-type: inline-size;
+}
+
+.about-card {
+  display: grid;
+  gap: 20px;
+  padding: clamp(16px, 2vw, 26px);
+  border: 1px solid var(--app-border-soft);
+  border-radius: calc(var(--app-radius) * 3);
+  background: var(--app-panel-raised);
+}
+
+.about-overview {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.about-product,
+.about-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.about-product h2 {
+  margin: 0 0 6px;
+  font-size: 21px;
+  line-height: 1.2;
+  font-weight: 600;
+}
+
+.about-version {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 10px;
+  border: 1px solid var(--app-border-soft);
+  border-radius: 999px;
+  color: var(--app-text-muted);
+  font-size: 12px;
+}
+
+.about-version strong {
+  color: var(--app-text);
+  font-weight: 600;
+}
+
+.about-support {
+  flex: 1;
+  text-align: right;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--app-accent);
+}
+
+.about-actions {
+  flex-wrap: wrap;
+}
+
+@container (max-width: 880px) {
+  .about-overview {
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+
+  .about-actions {
+    width: 100%;
+  }
+}
+
+@media (max-height: 460px) {
+  .connection-manager-about {
+    gap: 12px;
+    padding-block: 12px;
+  }
+
+  .about-card {
+    gap: 12px;
+    padding-block: 16px;
+  }
 }
 
 .preference-row {

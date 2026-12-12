@@ -1,4 +1,5 @@
 mod ai_ssh;
+mod app_update;
 mod conditional_write;
 mod config_sync;
 mod connection_file;
@@ -164,6 +165,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            app_update::check_app_update,
             get_app_preferences,
             save_app_preferences,
             list_keyboard_interactive_requests,

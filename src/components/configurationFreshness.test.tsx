@@ -5,11 +5,12 @@ import { ScriptLibraryPanel } from "./ScriptLibraryPanel";
 import { HostManagerPanel } from "./HostManagerPanel";
 import { CronPanel } from "./CronPanel";
 import { ConnectionManagerPage } from "./ConnectionManagerPage";
+import { AboutPanel } from "./connection-manager/AboutPanel";
 import { SyncSettingsPanel } from "./SyncSettingsPanel";
 import { useConfigSync, type ConfigSync } from "../hooks/useConfigSync";
 import type { ConnectionPayload, CronEntry, ScriptLibraryItem } from "../types";
 
-const ipc = vi.hoisted(() => ({ invoke: vi.fn(), confirm: vi.fn(), message: { error: vi.fn(), success: vi.fn() } }));
+const ipc = vi.hoisted(() => ({ invoke: vi.fn(), openUrl: vi.fn(), confirm: vi.fn(), message: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("react", async (original) => {
   const { react } = (await import("../test/hookDriver")).hookDriver;
   return { ...await original<typeof import("react")>(), ...react, useLayoutEffect: react.useEffect };
@@ -20,6 +21,8 @@ vi.mock("antd", async (original) => {
     Form: Object.assign(() => null, ant.Form, { useForm: () => [form] }) };
 });
 vi.mock("@tauri-apps/api/core", () => ({ invoke: ipc.invoke }));
+vi.mock("@tauri-apps/api/app", () => ({ getVersion: async () => "0.9.2" }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: ipc.openUrl }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({
   onDragDropEvent: async () => () => {}, onFocusChanged: async () => () => {},
 }) }));
@@ -91,6 +94,32 @@ it.each([true, false])("keeps a dirty script as a separate draft after a concurr
   const rows = save.mock.calls[0][0] as ScriptLibraryItem[];
   expect(rows.filter((row) => row.id === script.id)).toEqual(state.data);
   expect(rows.find((row) => row.id !== script.id)?.content).toBe("draft");
+});
+
+it("checks for an update only on request and opens the exact release on download", async () => {
+  const render = () => hookDriver.render(AboutPanel);
+  ipc.invoke.mockResolvedValue({ status: "available", version: "0.10.0" });
+  ipc.openUrl.mockResolvedValue(undefined);
+  await vi.waitFor(() => expect(find(render(), (p) => p.children === "v0.9.2")).toBeDefined());
+  expect(ipc.invoke).not.toHaveBeenCalled();
+  click(render(), (p) => p.children === "检查更新");
+  expect(ipc.invoke).toHaveBeenCalledWith("check_app_update");
+  expect(find(render(), (p) => p.loading === true)).toBeDefined();
+  const download = (p: Props) => Boolean(p.onClick) && Array.isArray(p.children) && p.children.join("") === "下载 v0.10.0";
+  await vi.waitFor(() => expect(find(render(), download)).toBeDefined());
+  expect(ipc.openUrl).not.toHaveBeenCalled();
+  click(render(), download);
+  expect(ipc.openUrl).toHaveBeenCalledWith("https://github.com/qiweiff/star-ssh/releases/tag/v0.10.0");
+});
+
+it("allows retry after a failed update check and distinguishes an unpublished build", async () => {
+  const render = () => hookDriver.render(AboutPanel);
+  ipc.invoke.mockRejectedValueOnce("无法连接 GitHub").mockResolvedValueOnce({ status: "unpublished" });
+  click(render(), (p) => p.children === "检查更新");
+  await vi.waitFor(() => expect(find(render(), (p) => p.type === "error" && p.title === "无法连接 GitHub")).toBeDefined());
+  click(render(), (p) => p.children === "检查更新");
+  await vi.waitFor(() => expect(find(render(), (p) => String(p.title).includes("暂未发布正式版"))).toBeDefined());
+  expect(ipc.openUrl).not.toHaveBeenCalled();
 });
 
 it("keeps an open MCP dialog on its group across a rename and closes it after deletion", async () => {

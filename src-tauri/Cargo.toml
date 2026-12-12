@@ -45,6 +45,7 @@ x509-parser = "0.18"
 uuid = { version = "1", features = ["v4"] }
 rmcp = { version = "3.1.4", features = ["transport-io"] }
 schemars = "1.2.1"
+semver = "1"
 
 [target.'cfg(any(windows, target_os = "linux"))'.dependencies]
 tauri-plugin-notification = "2"
