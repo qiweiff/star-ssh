@@ -1,0 +1,163 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: check
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            tag=$(node scripts/check-release.mjs "$GITHUB_REF_NAME")
+          else
+            tag=$(node scripts/check-release.mjs)
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  checks:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  nginx:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - run: npm run prepare:resources
+      - name: Test helper with the bundled Nginx
+        run: |
+          export STAR_SSH_TEST_NGINX="$PWD/src-tauri/resources/nginx-linux-amd64"
+          go -C helper test -mod=readonly -count=1 ./...
+      # Both builders reuse the same two binaries and the recipe/hash manifest.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nginx-resources
+          path: |
+            src-tauri/resources/nginx-linux-amd64
+            src-tauri/resources/nginx-linux-arm64
+            tmp/nginx/resources.json
+          if-no-files-found: error
+          retention-days: 1
+
+  package:
+    needs: [version, nginx]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            bundle: nsis
+            suffix: x64-setup.exe
+          - os: ubuntu-24.04
+            bundle: deb
+            suffix: amd64.deb
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nginx-resources
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: runner.os == 'Windows'
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - name: Build the Windows x64 installer
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          rustup update stable --no-self-update
+          npm ci
+          npm run tauri build -- --ci --bundles nsis
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: runner.os == 'Linux'
+      - name: Build the Ubuntu 22.04 amd64 package
+        if: runner.os == 'Linux'
+        run: npm run build:ubuntu
+      - name: Stage the installer
+        shell: bash
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+          BUNDLE: ${{ matrix.bundle }}
+          SUFFIX: ${{ matrix.suffix }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          file="src-tauri/target/release/bundle/$BUNDLE/star-ssh_${version}_$SUFFIX"
+          test -s "$file"
+          mkdir installers
+          cp "$file" "installers/star-ssh_${TAG#v}_$SUFFIX"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-${{ matrix.bundle }}
+          path: installers/
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [version, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: installer-*
+          merge-multiple: true
+          path: installers
+      - name: Verify both packages and publish release notes
+        working-directory: installers
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          files=("star-ssh_${TAG#v}_x64-setup.exe" "star-ssh_${TAG#v}_amd64.deb")
+          for file in "${files[@]}"; do test -s "$file"; done
+          sha256sum "${files[@]}" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          flags=()
+          if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" --verify-tag --generate-notes --title "StarSSH $TAG" \
+            "${flags[@]}" "${files[@]}" SHA256SUMS

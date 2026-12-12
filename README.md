@@ -1,101 +1,78 @@
-# star-ssh
+<p align="center">
+  <img src="public/star-ssh.svg" width="88" alt="">
+</p>
 
-star-ssh 是基于 Tauri 2、React 19 和 TypeScript 的桌面 SSH 工作台，面向需要同时管理终端、远程文件和服务器运维任务的用户。
+<h1 align="center">StarSSH</h1>
 
-## 主要功能
+<p align="center">在同一个桌面工作区里打开 SSH 终端、编辑远程文件、管理 Linux 服务。</p>
 
-- SSH 连接保存、分组、最近连接和加密同步
-- 多标签、多终端 Pane、断线自动重连和工作区恢复
-- 远程文件管理、拖拽上传、下载任务和 Monaco 远程编辑器
-- 脚本库、Tmux、进程、托管程序、定时任务、环境变量和 hosts 管理
-- Docker、端口转发、证书、网站和独立 nginx 管理
-- 可按单台服务器或分组授权的 AI / MCP 访问
-- `Ctrl+Shift+P` 命令面板及快捷键帮助
+<p align="center">
+  <a href="https://github.com/qiweiff/star-ssh/actions/workflows/ci.yml"><img src="https://github.com/qiweiff/star-ssh/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+</p>
 
-新建连接默认关闭远端 helper 传输。终端和常规 SFTP 可以独立使用。需要远端运维面板时，在连接设置的「高级功能」中开启「传输 star-ssh-helper」并重新连接。客户端会按需在 Linux amd64 或 arm64 主机的 `/var/lib/star-ssh/` 下安装和运行辅助程序。
+<p align="center">
+  <a href="https://github.com/qiweiff/star-ssh/releases">下载与版本记录</a> ·
+  <a href="#首次连接">首次连接</a> ·
+  <a href="SECURITY.md">安全与隐私</a> ·
+  <a href="CONTRIBUTING.md">开发与贡献</a> ·
+  <a href="README_EN.md">English</a>
+</p>
 
-配置同步可选，使用时请填写自己信任的同步服务器。请先阅读[安全与隐私说明](SECURITY.md)，了解本机凭据、远端安装、卸载和 AI 授权范围。
+[![深海主题下的 SSH 工作区，左侧浏览远程目录，右侧在终端查看服务状态](docs/screenshots/workspace.png)](docs/screenshots/workspace.png)
 
-## 开发环境
+*左侧浏览 SFTP 目录，右侧检查容器和服务状态。本文截图取自 StarSSH 前端，主机、文件和终端输出均为演示数据。*
 
-- Node.js 22.12+
-- Rust stable 和 [Tauri 2 平台依赖](https://v2.tauri.app/start/prerequisites/)。Windows 需要 MSVC C++ 构建工具和 WebView2，Linux 需要 WebKitGTK 4.1 开发库和可用的 Secret Service
-- Go 1.22+（构建 Linux helper）。可选的[同步后端](backend/README.md)要求 Go 1.26.1+
+## 下载与安装
 
-在仓库根目录启动桌面开发版。首次运行会下载依赖，并交叉编译两种架构的 helper。开发环境无需 Docker。
+在 [GitHub Releases](https://github.com/qiweiff/star-ssh/releases) 查看可用版本。**如果还没有安装包，可以[从源码启动](#从源码启动)。** 使用终端和 SFTP 无需注册账号，也无需安装远端 helper。
 
-```powershell
+| 桌面平台 | 在版本附件中选择 | 安装方式 |
+| --- | --- | --- |
+| Windows x64 | `star-ssh_*_x64-setup.exe` | 核对校验值后运行安装程序，需要 WebView2 |
+| Ubuntu amd64 | `star-ssh_*_amd64.deb` | 在下载目录运行 `sudo apt install ./文件名.deb`，桌面环境需提供 Secret Service |
+
+下载同一版本的 `SHA256SUMS`。在 PowerShell 中用 `Get-FileHash .\文件名.exe -Algorithm SHA256` 对照对应行。在 Ubuntu 上将两个文件放在同一目录，运行 `sha256sum --check --ignore-missing SHA256SUMS`，确认目标包的结果为 `OK`。
+
+## 首次连接
+
+1. 在「配置中心 → 连接管理」点击「新建连接」，填写主机、端口和用户名。按服务器要求选择密码、私钥或键盘交互认证。
+2. 选择「仅连接」试用，或选择「保存并连接」以便下次使用。首次连接时，通过可信渠道核对服务器指纹。
+3. 在右侧终端执行命令，在左侧文件管理器双击文本文件打开编辑器。保存前会检查远程文件是否发生变化。按 `Ctrl+Shift+P` 打开命令面板。
+4. 要连接另一台主机，点击左上角的星标返回配置中心。每台主机都有独立的工作区，可在两侧的「+」菜单中添加面板。
+
+| 连接管理 · 纸白主题 | 远程编辑器 · 鸢尾主题 |
+| --- | --- |
+| [![按用途分组和搜索已保存连接](docs/screenshots/connections.png)](docs/screenshots/connections.png) | [![在 Monaco 中编辑远程 Go 文件](docs/screenshots/editor.png)](docs/screenshots/editor.png) |
+
+## 工作区能做什么
+
+- **终端与传输**　多标签和多终端、断线重连、工作区恢复、动态验证码、端口转发、拖拽上传和下载任务。粘贴多行命令前会要求确认。
+- **远程开发**　使用 Monaco 编辑文件，断线时保留未保存的内容。通过脚本库复用常用命令，用 Tmux 管理持久会话。
+- **服务器运维**　查看进程和 Docker 日志，管理 systemd 或 OpenRC 程序、Cron、hosts 和环境变量。
+- **网站与证书**　管理独立 Nginx、反向代理、负载均衡组和证书。部署工作流可以通过 [helper 命令行切换后端](docs/nginx-upstream-cli.md)。
+- **AI / MCP**　在「配置中心 → AI / MCP」管理授权。可为单台主机或整个分组生成连接 ID。获授权的客户端能以对应 SSH 用户身份执行命令和读写文件。
+
+## 按需启用
+
+**远端管理**　新连接默认关闭「传输 star-ssh-helper」。需要相关面板时，在连接的「高级功能」中开启并重新连接。客户端会按需向 Linux amd64 或 arm64 主机的 `/var/lib/star-ssh/` 传输 helper。安装目录需要可写、可执行，部分操作需要额外权限。独立 Nginx 需另行选择安装。详见[远端安装与卸载](SECURITY.md#远端-helper-和-nginx)。
+
+**配置同步**　默认不连接同步服务器。先[部署自己的同步服务](backend/README.md)，备份本机配置，再在「配置同步」中填写服务地址并注册。在其他设备登录同一账号即可同步连接、凭据、分组、脚本、最近连接和 CA 库。支持端到端加密和双重验证。
+
+**数据与授权**　Windows 使用 DPAPI 保护保存的连接，Linux 使用系统钥匙串保存加密密钥。脚本和部分界面状态可能以明文保存。GitHub 版仅支持当前数据格式，旧版明文连接、单份 CA 和工作区布局不会自动迁移。使用分组授权、同步或提交问题前，请阅读[安全与隐私说明](SECURITY.md)。
+
+## 从源码启动
+
+安装 Node.js 22.12+、Rust stable、Go 1.22+ 和 [Tauri 2 平台依赖](https://v2.tauri.app/start/prerequisites/)，在仓库根目录运行以下命令。
+
+```sh
 npm ci
 npm run tauri dev
 ```
 
-`npm run dev` 仅启动 Vite。直接用 Cargo 调试时可先运行 `npm run setup` 单独准备 helper。开发版可以在没有 Nginx 二进制的情况下编译和运行。若要从开发版向服务器安装 Nginx，请先运行 `npm run prepare:resources`，再重新启动桌面端。
+开发模式会自动构建两种架构的 helper，无需 Docker。正式打包使用 Docker Buildx 从源码构建 Nginx。同步后端可选，需要 Go 1.26.1+。详见[本地检查与打包](CONTRIBUTING.md)和[版本发布流程](docs/releasing.md)。
 
-## 本地检查
+## 参与项目
 
-```powershell
-npm run typecheck
-npm test
-cargo check --locked --manifest-path src-tauri/Cargo.toml
-cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
-go -C backend test ./...
-```
+欢迎通过 [Issues](https://github.com/qiweiff/star-ssh/issues) 反馈问题或建议。安全问题请[私下报告](SECURITY.md#报告安全问题)。反馈中请移除真实地址、密钥、验证码、连接 ID 和个人信息。
 
-helper 测试需要 Linux，可在 Linux 或已安装 Go 的 WSL 中运行 `go -C helper test ./...`。设置 `STAR_SSH_TEST_NGINX` 为本机架构的 Nginx 可执行文件绝对路径，可额外运行 Nginx 集成测试。
-
-## 正式构建
-
-在完成 `npm ci` 后运行 `npm run tauri build` 生成安装包，输出目录为 `src-tauri/target/release/bundle/`。构建前会自动执行 `npm run build`，从源码准备 Linux amd64 和 arm64 的静态 Nginx、Go helper、第三方声明和前端产物。Rust 在编译时嵌入二进制，正式版缺少任一架构时构建会失败。
-
-第一次准备 Nginx 或缓存失效时需要 Docker Buildx，构建器必须能执行两种架构的 Linux 容器。下载地址和 SHA-256 校验值见 [sources.txt](scripts/nginx/sources.txt)。若出现 `exec format error`，请按 [Docker 多平台构建说明](https://docs.docker.com/build/building/multi-platform/) 检查模拟器或使用支持目标架构的原生构建节点。修复后运行 `npm run prepare:resources` 重试。
-
-### Ubuntu 安装包
-
-在 Windows 上启动 Docker Desktop，使用 Linux 容器模式，并在仓库根目录运行下面的命令。需要 Node.js 22.12+ 和 Docker Buildx。
-
-```powershell
-npm run build:ubuntu
-```
-
-此命令在 Ubuntu 22.04 容器中构建 amd64 安装包，自动将 `.deb` 写入 `src-tauri/target/release/bundle/deb/`。首次构建会下载容器镜像和编译依赖。
-
-#### 在 Ubuntu 上编译
-
-在 Ubuntu 22.04 或所支持的最早 Ubuntu 版本上安装构建依赖和上面的开发工具。 [Tauri 的 Debian/Ubuntu 构建依赖](https://v2.tauri.app/start/prerequisites/#linux)
-
-在仓库根目录运行下面两条命令。
-
-```bash
-npm ci
-npm run tauri build
-```
-
-Linux 默认生成 `.deb`，输出在 `src-tauri/target/release/bundle/deb/`。可用 `sudo apt install ./路径/安装包.deb` 安装并解析运行时依赖。
-
-## 项目结构
-
-- `src/`：React 前端、终端、文件管理器和运维面板；工作区渲染、面板操作和布局存储位于 `src/workspace/`，SSH 会话和传输任务位于 `src/hooks/`，样式按功能放在 `src/styles/`，公共主题和面板外观分别在 `base.css`、`panels.css`，组件的状态和响应式规则与组件样式放在同一文件
-- `src-tauri/`：Tauri/Rust SSH、SFTP 和系统命令层
-- `helper/`：部署到远端的 Go helper
-- `backend/`：可选同步后端
-- `docs/`：功能规格和开发约定
-
-修改 helper 行为或输出协议时，需要更新 `helper/schema-version.txt` 并重新执行 `npm run build:helper`。
-
-## 数据与安全
-
-- 保存的连接和同步配置由应用数据目录管理。GitHub 首版只支持当前数据格式。应用不会自动转换明文连接、单份 CA 文件或旧工作区布局。
-- 配置同步使用账号密码解锁端到端加密的数据，可为账号绑定验证器。应用在前台活跃时每分钟检查更新，也支持立即同步。部署同步后端后，在首台设备注册账号，再在其他设备登录。部署步骤见 [同步后端说明](backend/README.md)。
-- 远程编辑器保存前会检测文件是否被外部修改。
-- 首次连接和主机指纹变化都会提示确认；变化时展示新旧指纹，拒绝后不修改已保存的指纹。
-- SSH 断线时保留未保存的编辑内容，重连后可继续保存。
-- 新建文件不会覆盖同名文件；保存、上传和下载先写临时文件，替换失败时保留原文件或恢复副本。
-- 键盘、按钮和右键粘贴统一处理，包含换行（包括末尾换行）时需要显式确认。
-- 终端输出独立于布局状态，重挂载最多回放约 52 万字符历史；隐藏的进程/Docker 面板暂停轮询。
-- 闲置共享 SSH 连接在约 60–75 秒后回收，正在使用的终端、传输和命令不受影响。
-
-不要提交真实连接配置、密钥、恢复码、构建二进制或运行日志。
-
-## 许可证
-
-本项目采用 [Apache License 2.0](LICENSE)。依赖和内置组件的授权信息见[第三方软件声明](THIRD_PARTY_NOTICES.md)。
+StarSSH 使用 [Apache License 2.0](LICENSE)。依赖和内置组件的授权信息见[第三方软件声明](THIRD_PARTY_NOTICES.md)。
