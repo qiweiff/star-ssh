@@ -61,7 +61,11 @@ fn seed_connections_and_cas(dir: &Path) -> Vec<String> {
     )
     .unwrap();
     write_private_file(&dir.join("_groups.json"), br#"["team","","empty"]"#).unwrap();
-    write_private_file(&dir.join("_recent_connections.json"),br#"[{"id":"conn-fixture","lastConnectedAt":10,"pinned":true,"order":0,"updatedAt":10,"pinnedUpdatedAt":9,"orderUpdatedAt":7}]"#).unwrap();
+    write_private_file(
+        &dir.join("_recent_connections.json"),
+        br#"[{"id":"conn-fixture","lastConnectedAt":10}]"#,
+    )
+    .unwrap();
     let cas: BTreeMap<_, _> = (0..2)
         .map(|_| {
             let key = rcgen::KeyPair::generate().unwrap();
@@ -236,8 +240,11 @@ async fn two_devices_against_go_backend() {
         received["connection:conn-fixture"]["futureProperty"]["keep"],
         true
     );
-    assert_eq!(received["recent:conn-fixture"]["pinned"], true);
-    assert_eq!(received["connection:conn-fixture"]["totpSecret"], RFC_6238_BASE32);
+    assert_eq!(received["recent:conn-fixture"]["lastConnectedAt"], 10);
+    assert_eq!(
+        received["connection:conn-fixture"]["totpSecret"],
+        RFC_6238_BASE32
+    );
     for id in ca_ids {
         assert!(received[&format!("ca:{id}")]["keyPem"]
             .as_str()
@@ -386,5 +393,21 @@ async fn two_devices_against_go_backend() {
         ] {
             assert!(!bytes.windows(secret.len()).any(|w| w == secret.as_bytes()));
         }
+    }
+}
+
+#[test]
+fn concurrent_recent_connections_keep_the_newest_visit() {
+    let recent = |at| {
+        Items::from([(
+            "recent:server".into(),
+            json!({"id": "server", "lastConnectedAt": at}),
+        )])
+    };
+    for (local, remote) in [(10, 15), (15, 10)] {
+        let mut state = SyncState::default();
+        let merged = engine::merge(&mut state, &recent(local), recent(remote));
+        assert_eq!(merged, recent(15));
+        assert!(state.conflicts.is_empty());
     }
 }

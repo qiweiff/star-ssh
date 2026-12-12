@@ -2,7 +2,7 @@ import { Button, Select } from "antd";
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import type { SiteCertsCertRecord, SiteCertsCertRemoteStatus } from "../../types";
-import { certRecordDomains, certRecordIssuer, certRecordKind, formatRecordExpiry } from "../../utils/siteCerts";
+import { certRecordDomains, certRecordIssuer, formatRecordExpiry } from "../../utils/siteCerts";
 import type { CertFilter } from "./types";
 import { SiteCertList, SiteCertListText } from "./SiteCertList";
 
@@ -24,7 +24,7 @@ export function CertificateList({
   onDeleteRecord,
 }: CertificateListProps) {
   const [filter, setFilter] = useState<CertFilter>("all");
-  const visibleRecords = certRecords.filter((record) => filter === "all" || certRecordKind(record) === filter);
+  const visibleRecords = certRecords.filter((record) => filter === "all" || record.certType === filter);
   const busy = Boolean(action);
 
   return (

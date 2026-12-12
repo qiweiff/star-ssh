@@ -20,6 +20,7 @@ pub(crate) fn lock_writes(data_dir: &Path) -> Result<File, String> {
     Ok(lock)
 }
 
+#[cfg(test)]
 pub(crate) fn is_encrypted(content: &[u8]) -> bool {
     content.starts_with(HEADER)
 }
@@ -31,12 +32,9 @@ pub(crate) fn read(path: &Path) -> Result<Vec<u8>, String> {
 }
 
 pub(crate) fn decrypt(path: &Path, content: &[u8]) -> Result<Vec<u8>, String> {
-    let body = content.strip_prefix(HEADER).ok_or_else(|| {
-        format!(
-            "文件尚未加密，请重启 StarSSH 完成迁移（{}）",
-            path.display()
-        )
-    })?;
+    let body = content
+        .strip_prefix(HEADER)
+        .ok_or_else(|| format!("不支持的加密文件格式（{}）", path.display()))?;
     platform::decrypt(path, body)
         .map_err(|error| format!("Could not decrypt {}: {error}", path.display()))
 }

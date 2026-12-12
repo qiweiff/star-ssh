@@ -364,7 +364,7 @@ func deleteNginxUpstream(paths nginxPaths, options nginxUpstreamOptions) (nginxU
 		return result, err
 	}
 	for _, website := range websites {
-		target, _, _ := strings.Cut(strings.TrimPrefix(website.Target, "http://"), "/")
+		target, _, _ := strings.Cut(website.Target, "/")
 		if website.Type == "proxy" && strings.EqualFold(target, options.name) {
 			return result, fmt.Errorf("网站 %s 正在使用负载均衡组 %s，请先修改网站的后端地址", website.Name, options.name)
 		}

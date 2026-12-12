@@ -445,6 +445,7 @@ export function useTerminalTabs({
     const connection = tab.connection;
     const pane = {
       ...createTerminalPane(title, path),
+      connection,
       connecting: true,
       connectAttemptId: createConnectAttemptId(),
       output: new TerminalOutput(`\u001b[36m正在连接 ${tab.target}...\u001b[0m\r\n`),

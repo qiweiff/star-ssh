@@ -23,7 +23,6 @@ export type StoredTerminalWorkspace = {
       title: string;
       path?: string;
       pathTarget?: string;
-      wasConnected?: boolean;
     }>;
   }>;
 };
@@ -42,7 +41,6 @@ export function terminalWorkspaceSnapshot(activeTabId: string, tabs: TerminalTab
         title: pane.title,
         path: pane.path,
         pathTarget: pane.path && pane.connection ? connectionTarget(pane.connection) : undefined,
-        wasConnected: Boolean(pane.sessionId),
       })),
     })),
   };
@@ -53,20 +51,17 @@ export function restoreTerminalWorkspace(
   savedConnections: SavedConnection[],
 ) {
   if (!Array.isArray(stored?.tabs)) return;
-  const storedTabs = stored.tabs.filter(
-    (tab) => tab && typeof tab.id === "string" && typeof tab.title === "string",
+  const validTabs = stored.tabs.filter((tab) =>
+    tab && typeof tab.id === "string" && typeof tab.title === "string" &&
+    typeof tab.target === "string" && tab.target && Array.isArray(tab.terminalPanes) &&
+    tab.terminalPanes.length > 0 && tab.terminalPanes.every((pane) =>
+      pane && typeof pane.id === "string" && typeof pane.title === "string") &&
+    tab.terminalPanes.some((pane) => pane.id === tab.activeTerminalPaneId),
   );
-  if (!storedTabs.length) return;
-  const validTabs = storedTabs.filter((tab) => typeof tab.target === "string" && tab.target !== "");
+  if (!validTabs.length) return;
   const connectionMap = new Map(savedConnections.map((item) => [item.id, item]));
   const restoredTabs: TerminalTab[] = validTabs.map((tab) => {
     const connection = tab.connectionId ? connectionMap.get(tab.connectionId) : undefined;
-    const savedPanes = Array.isArray(tab.terminalPanes)
-      ? tab.terminalPanes.filter(
-          (pane) => pane && typeof pane.id === "string" && typeof pane.title === "string",
-        )
-      : [];
-    const panes = savedPanes.length ? savedPanes : [{ id: `${tab.id}-pane`, title: "终端" }];
     const output = connection ? "" : missingConnectionOutput(tab.connectionId);
     return {
       id: tab.id,
@@ -74,20 +69,20 @@ export function restoreTerminalWorkspace(
       target: tab.target,
       connection,
       connectionId: tab.connectionId,
-      activeTerminalPaneId: panes.some((pane) => pane.id === tab.activeTerminalPaneId)
-        ? tab.activeTerminalPaneId
-        : panes[0].id,
-      terminalPanes: panes.map(({ id, title, path, pathTarget }) => ({
+      activeTerminalPaneId: tab.activeTerminalPaneId,
+      terminalPanes: tab.terminalPanes.map(({ id, title, path, pathTarget }) => ({
         id,
         title,
-        path: connection && (pathTarget ?? tab.target) === connectionTarget(connection) ? path : undefined,
+        // Keep the original endpoint even if another pane reconnects first.
+        connection,
+        path: connection && pathTarget === connectionTarget(connection) ? path : undefined,
         sessionId: null,
         connecting: false,
         output: new TerminalOutput(output),
       })),
     };
   });
-  const maxTabId = storedTabs.reduce(
+  const maxTabId = validTabs.reduce(
     (max, tab) => Math.max(max, Number(tab.id.match(/tab-(\d+)/)?.[1] ?? 0)),
     0,
   );

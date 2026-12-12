@@ -48,11 +48,8 @@ func parseWebsiteDirectTarget(raw, protocol string) (target, address string, err
 }
 
 func renderWebsiteBackend(record WebsiteRecord) string {
-	protocol := "http"
-	if record.BackendProtocol == "https" || record.BackendProtocol == "grpc" {
-		protocol = record.BackendProtocol
-	}
-	target := strings.TrimPrefix(record.Target, protocol+"://")
+	protocol := record.BackendProtocol
+	target := record.Target
 	if record.usesDockerBackend() {
 		target = dockerWebsiteUpstream(record.Name)
 	}

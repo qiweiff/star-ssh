@@ -45,8 +45,6 @@ export function useConfigSync(onApplied: (profileChanged: boolean) => void) {
   }, []);
 
   useEffect(() => {
-    localStorage.removeItem("star-ssh.sync.encryptionPassword");
-    localStorage.removeItem("star-ssh.sync.session");
     let disposed = false;
     let refreshTimer: ReturnType<typeof setTimeout>;
     const report = (cause: unknown) => {

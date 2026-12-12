@@ -111,32 +111,6 @@ pub(crate) fn read_connection_file(
     read_connection_path(&path).map(Some)
 }
 
-// Legacy plaintext is only accepted here. Each file is atomically replaced in place,
-// so an interrupted migration can resume without touching already migrated files.
-pub(crate) fn migrate_plaintext_connections(data_dir: &Path) -> Result<(), String> {
-    let _lock = connection_file::lock_writes(data_dir)?;
-    let mut errors = Vec::new();
-    for path in connection_paths(data_dir)? {
-        let result = (|| {
-            let content = fs::read(&path)
-                .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
-            if !connection_file::is_encrypted(&content) {
-                parse_connection(&path, &content)?;
-                connection_file::write(&path, &content)?;
-            }
-            Ok::<_, String>(())
-        })();
-        if let Err(error) = result {
-            errors.push(error);
-        }
-    }
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(errors.join("\n"))
-    }
-}
-
 #[tauri::command]
 pub(crate) fn save_connection(
     app: AppHandle,
@@ -285,13 +259,23 @@ pub(crate) fn connection_group_catalog(app: AppHandle) -> Result<Value, String> 
     Ok(json!({ "groups": read_custom_groups(&dir.join(GROUPS_FILE))?, "ids": identities }))
 }
 
-fn read_custom_groups(path: &Path) -> Result<Vec<String>, String> {
+pub(crate) fn read_custom_groups(path: &Path) -> Result<Vec<String>, String> {
     if !path.exists() {
-        return Ok(Vec::new());
+        return Ok(vec![String::new()]);
     }
     let content =
         fs::read_to_string(path).map_err(|error| format!("Could not read groups: {error}"))?;
-    serde_json::from_str(&content).map_err(|error| format!("Could not parse groups: {error}"))
+    let groups: Vec<String> = serde_json::from_str(&content)
+        .map_err(|error| format!("Could not parse groups: {error}"))?;
+    validate_group_order(&groups)?;
+    Ok(groups)
+}
+
+fn validate_group_order(groups: &[String]) -> Result<(), String> {
+    if groups.iter().filter(|name| name.is_empty()).count() != 1 {
+        return Err("分组列表必须包含一个未分组位置".into());
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -315,6 +299,7 @@ pub(crate) fn save_custom_groups(
 }
 
 fn write_custom_groups(path: &Path, groups: &[String]) -> Result<(), String> {
+    validate_group_order(groups)?;
     let content = serde_json::to_string_pretty(&groups)
         .map_err(|error| format!("Could not serialize groups: {error}"))?;
     write_private_file(path, content.as_bytes())
@@ -757,19 +742,6 @@ pub(crate) fn list_recent_connection_metadata(
 }
 
 #[tauri::command]
-pub(crate) fn save_recent_connection_metadata(
-    app: AppHandle,
-    metadata: Vec<RecentConnectionMeta>,
-) -> Result<(), String> {
-    let _lock = lock_connection_id_updates()?;
-    let data_dir = ensure_data_dir(&app)?;
-    let _files = connection_file::lock_writes(&data_dir)?;
-    write_recent_connection_metadata(&data_dir, &metadata)?;
-    changed(&app);
-    Ok(())
-}
-
-#[tauri::command]
 pub(crate) fn mark_recent_connection(app: AppHandle, id: String) -> Result<(), String> {
     let _lock = lock_connection_id_updates()?;
     let data_dir = ensure_data_dir(&app)?;
@@ -778,24 +750,12 @@ pub(crate) fn mark_recent_connection(app: AppHandle, id: String) -> Result<(), S
     let mut metadata = read_recent_connection_metadata(&data_dir)?;
     if let Some(item) = metadata.iter_mut().find(|item| item.id == id) {
         item.last_connected_at = now;
-        item.updated_at = now;
-        if !item.pinned {
-            item.order = 0;
-            item.order_updated_at = now;
-        }
     } else {
         metadata.push(RecentConnectionMeta {
             id,
             last_connected_at: now,
-            pinned: false,
-            order: 0,
-            updated_at: now,
-            pinned_updated_at: 0,
-            order_updated_at: now,
         });
     }
-
-    normalize_recent_order(&mut metadata);
     write_recent_connection_metadata(&data_dir, &metadata)?;
     changed(&app);
     Ok(())
@@ -824,19 +784,6 @@ fn write_recent_connection_metadata(
         .map_err(|error| format!("Could not write recent connections: {error}"))
 }
 
-fn normalize_recent_order(metadata: &mut [RecentConnectionMeta]) {
-    metadata.sort_by(|left, right| {
-        right
-            .pinned
-            .cmp(&left.pinned)
-            .then_with(|| left.order.cmp(&right.order))
-            .then_with(|| right.last_connected_at.cmp(&left.last_connected_at))
-    });
-    for (index, item) in metadata.iter_mut().enumerate() {
-        item.order = index as u64;
-    }
-}
-
 fn new_connection_id() -> String {
     format!("conn-{}", Uuid::new_v4().simple())
 }
@@ -846,11 +793,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn startup_migrates_once_and_exports_the_original_json_without_rewriting_it() {
-        let root = std::env::temp_dir().join(format!("starssh-migrate-{}", Uuid::new_v4()));
+    fn rejects_plaintext_storage_and_exports_encrypted_connections_as_json() {
+        let root = std::env::temp_dir().join(format!("starssh-storage-{}", Uuid::new_v4()));
         let data_dir = root.join("app");
         fs::create_dir_all(&data_dir).unwrap();
-        let id = "conn-legacy";
+        let id = "conn-test";
         let source = data_dir.join(format!("{id}.json"));
         let original = serde_json::to_vec_pretty(&json!({
             "id": id, "name": "Example", "host": "example.invalid", "port": 22,
@@ -861,28 +808,22 @@ mod tests {
             "notes": "", "createdAt": 1, "updatedAt": 1, "extra": {"preserve": true},
         }))
         .unwrap();
-        let invalid = data_dir.join("conn-invalid.json");
         fs::write(&source, &original).unwrap();
-        fs::write(&invalid, b"invalid").unwrap();
-        fs::write(data_dir.join(GROUPS_FILE), b"[]").unwrap();
+        assert!(read_connection_file(&data_dir, id).is_err());
+        assert_eq!(fs::read(&source).unwrap(), original);
 
-        assert!(migrate_plaintext_connections(&data_dir).is_err());
-        assert_eq!(fs::read(&invalid).unwrap(), b"invalid");
+        connection_file::write(&source, &original).unwrap();
         let encrypted = fs::read(&source).unwrap();
         assert!(connection_file::is_encrypted(&encrypted));
         assert!(!encrypted.windows(14).any(|part| part == b"old passphrase"));
         let mut tampered = encrypted.clone();
         *tampered.last_mut().unwrap() ^= 1;
         assert!(connection_file::decrypt(&source, &tampered).is_err());
-        assert_eq!(fs::read(data_dir.join(GROUPS_FILE)).unwrap(), b"[]");
-
-        fs::remove_file(invalid).unwrap();
-        migrate_plaintext_connections(&data_dir).unwrap();
-        assert_eq!(fs::read(&source).unwrap(), encrypted);
         assert!(export_saved_connection_to(&data_dir, &data_dir, id, &source).is_err());
         let export = root.join("share.json");
         export_saved_connection_to(&data_dir, &data_dir, id, &export).unwrap();
         assert_eq!(fs::read(&export).unwrap(), original);
+        assert_eq!(fs::read(&source).unwrap(), encrypted);
 
         let mut document: Value = serde_json::from_slice(&original).unwrap();
         document["totpSecret"] = json!("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
@@ -892,8 +833,25 @@ mod tests {
         let shared: Value = serde_json::from_slice(&fs::read(&export).unwrap()).unwrap();
         assert_eq!(shared, document);
         let imported = import_saved_connection_file(&data_dir, &export).unwrap();
-        assert_eq!(imported.totp_secret.as_deref(), document["totpSecret"].as_str());
+        assert_eq!(
+            imported.totp_secret.as_deref(),
+            document["totpSecret"].as_str()
+        );
 
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn group_order_requires_one_explicit_ungrouped_section() {
+        let root = std::env::temp_dir().join(format!("starssh-groups-{}", Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join(GROUPS_FILE);
+        assert_eq!(read_custom_groups(&path).unwrap(), [""]);
+        for invalid in [r#"["team"]"#, r#"["","team",""]"#] {
+            fs::write(&path, invalid).unwrap();
+            assert!(read_custom_groups(&path).is_err());
+            assert_eq!(fs::read_to_string(&path).unwrap(), invalid);
+        }
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -901,7 +859,7 @@ mod tests {
     fn moving_a_saved_connection_keeps_destination_order_and_other_groups_intact() {
         let dir = std::env::temp_dir().join(format!("starssh-move-{}", Uuid::new_v4()));
         fs::create_dir(&dir).unwrap();
-        fs::write(dir.join(GROUPS_FILE), r#"["team","empty"]"#).unwrap();
+        fs::write(dir.join(GROUPS_FILE), r#"["","team","empty"]"#).unwrap();
         let saved_file = |id: &str| dir.join(format!("{id}.json"));
         for (id, group, order, created_at) in [
             ("added", "team", 30, 3),
@@ -954,7 +912,7 @@ mod tests {
     }
 
     #[test]
-    fn importing_a_legacy_connection_preserves_supported_settings() {
+    fn import_preserves_connection_settings_and_assigns_a_new_id() {
         let dir = std::env::temp_dir().join(format!("starssh-import-{}", Uuid::new_v4()));
         fs::create_dir(&dir).unwrap();
         let original_id = new_connection_id();
@@ -965,7 +923,6 @@ mod tests {
             "privateKeyPassphrase": "test passphrase", "autoLoadFileManager": true,
             "installStarSshHelper": false, "enableX11Forwarding": true, "x11Display": ":1",
             "group": "example", "order": 5,
-            "quickPaths": [{"name": "logs", "path": "/var/log"}],
             "notes": "test notes", "createdAt": 1, "updatedAt": 2,
         });
         let original = document.to_string();
@@ -980,7 +937,6 @@ mod tests {
         let saved: Value =
             serde_json::from_slice(&connection_file::read(&destination).unwrap()).unwrap();
         document["id"] = json!(imported.id);
-        document.as_object_mut().unwrap().remove("quickPaths");
         assert_eq!(saved, document);
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
 
@@ -1008,7 +964,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("starssh-rename-group-{}", Uuid::new_v4()));
         fs::create_dir(&dir).unwrap();
         let groups_path = dir.join(GROUPS_FILE);
-        fs::write(&groups_path, r#"["before","old","empty","after"]"#).unwrap();
+        fs::write(&groups_path, r#"["","before","old","empty","after"]"#).unwrap();
         let connection = json!({
             "id": "first", "name": "Example", "host": "example.invalid", "port": 22,
             "username": "test", "authType": "password", "password": "sample", "privateKey": "",
@@ -1033,7 +989,7 @@ mod tests {
             connection.to_string().as_bytes()
         );
         let (groups, updated) = rename_connection_group_in(&dir, "old", "new").unwrap();
-        assert_eq!(groups, ["before", "new", "empty", "after"]);
+        assert_eq!(groups, ["", "before", "new", "empty", "after"]);
         assert_eq!(updated[0].id, "second");
         assert_eq!(updated[1].id, "first");
         let listed = crate::ai_ssh::list_group_servers(&dir, &access.id).unwrap();
@@ -1051,13 +1007,17 @@ mod tests {
         rename_connection_group_in(&dir, "empty", "still-empty").unwrap();
         assert_eq!(
             read_custom_groups(&groups_path).unwrap(),
-            ["before", "new", "still-empty", "after"]
+            ["", "before", "new", "still-empty", "after"]
         );
         let listed = crate::ai_ssh::list_group_servers(&dir, &empty_access.id).unwrap();
         assert_eq!(listed.group, "still-empty");
         assert!(listed.servers.is_empty());
         delete_custom_group_in(&dir, "still-empty").unwrap();
-        write_custom_groups(&groups_path, &["new".into(), "still-empty".into()]).unwrap();
+        write_custom_groups(
+            &groups_path,
+            &["".into(), "new".into(), "still-empty".into()],
+        )
+        .unwrap();
         assert!(crate::ai_ssh::list_group_servers(&dir, &empty_access.id).is_err());
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 5);
         fs::remove_dir_all(dir).unwrap();

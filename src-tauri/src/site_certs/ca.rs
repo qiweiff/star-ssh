@@ -18,8 +18,6 @@ use x509_parser::pem::parse_x509_pem;
 
 const CA_DIR: &str = "ca";
 pub(crate) const CA_LIBRARY_PATH: &str = "ca/authorities.json";
-pub(crate) const LEGACY_CA_KEY_PATH: &str = "ca/ca.key";
-pub(crate) const LEGACY_CA_CERT_PATH: &str = "ca/ca.crt";
 pub(crate) const CA_LIBRARY_CHANGED: &str = "local-cas-changed";
 const CERT_CLOCK_SKEW: Duration = Duration::minutes(5);
 const CA_CERT_VALIDITY: Duration = Duration::days(365 * 20);
@@ -36,7 +34,7 @@ pub(crate) struct CaGenerateRequest {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CaExportRequest {
     pub(crate) target_path: String,
-    pub(crate) ca_id: Option<String>,
+    pub(crate) ca_id: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -58,7 +56,7 @@ pub(crate) struct CaStatus {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CaTrustRequest {
     connection: ConnectionConfig,
-    ca_id: Option<String>,
+    ca_id: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -136,7 +134,7 @@ pub(crate) fn site_certs_ca_export_cert(
     app: AppHandle,
     request: CaExportRequest,
 ) -> Result<(), String> {
-    let ca = read_ca_material(&app, request.ca_id.as_deref())?;
+    let ca = read_ca_material(&app, &request.ca_id)?;
     let destination = Path::new(&request.target_path);
     let directory = destination
         .parent()
@@ -172,7 +170,7 @@ pub(crate) async fn site_certs_trust_install(
     app: AppHandle,
     request: CaTrustRequest,
 ) -> Result<TrustResult, String> {
-    let ca = read_ca_material(&app, request.ca_id.as_deref())?;
+    let ca = read_ca_material(&app, &request.ca_id)?;
     let encoded_cert = general_purpose::STANDARD.encode(ca.cert_pem.as_bytes());
     run_site_certs_helper_parsed(
         request.connection,
@@ -190,7 +188,7 @@ pub(crate) async fn site_certs_trust_check(
     app: AppHandle,
     request: CaTrustRequest,
 ) -> Result<TrustResult, String> {
-    let ca = read_ca_material(&app, request.ca_id.as_deref())?;
+    let ca = read_ca_material(&app, &request.ca_id)?;
     let fingerprint = trust_fingerprint(&ca.cert_pem);
     run_site_certs_helper_parsed(
         request.connection,
@@ -212,61 +210,14 @@ pub(crate) struct CaMaterial {
 
 pub(crate) type CaLibrary = BTreeMap<String, CaMaterial>;
 
-// Keep each file's logical contents intact so an interrupted sync journal can
-// still compare and replay its pending CA edits after the storage upgrade.
-pub(crate) fn migrate_plaintext_ca_files(data_dir: &Path) -> Result<(), String> {
-    let mut errors = Vec::new();
-    for name in [CA_LIBRARY_PATH, LEGACY_CA_KEY_PATH] {
-        let path = data_dir.join(name);
-        let result = (|| {
-            let bytes = match fs::read(&path) {
-                Ok(bytes) => bytes,
-                Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-                Err(error) => return Err(format!("无法读取旧版 CA 文件 {name}：{error}")),
-            };
-            if connection_file::is_encrypted(&bytes) {
-                return Ok(());
-            }
-            if name == CA_LIBRARY_PATH {
-                serde_json::from_slice::<CaLibrary>(&bytes)
-                    .map_err(|_| "旧版本地 CA 库格式有误")?;
-            } else {
-                std::str::from_utf8(&bytes).map_err(|_| "旧版 CA 私钥格式有误")?;
-            }
-            connection_file::write_in(data_dir, &path, &bytes)
-        })();
-        if let Err(error) = result {
-            errors.push(error);
-        }
-    }
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(errors.join("\n"))
-    }
-}
-
 pub(crate) fn load_ca_library(data_dir: &Path) -> Result<CaLibrary, String> {
     let library_path = data_dir.join(CA_LIBRARY_PATH);
-    let mut library: CaLibrary = match fs::read(&library_path) {
+    match fs::read(&library_path) {
         Ok(bytes) => serde_json::from_slice(&connection_file::decrypt(&library_path, &bytes)?)
-            .map_err(|_| "本地 CA 库格式有误")?,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => CaLibrary::new(),
-        Err(error) => return Err(format!("无法读取本地 CA 库：{error}")),
-    };
-    let legacy_cert = data_dir.join(LEGACY_CA_CERT_PATH);
-    let legacy_key = data_dir.join(LEGACY_CA_KEY_PATH);
-    if legacy_cert.is_file() && legacy_key.is_file() {
-        let cert_pem = fs::read_to_string(legacy_cert)
-            .map_err(|error| format!("无法读取旧版 CA 证书：{error}"))?;
-        let key_pem = String::from_utf8(connection_file::read(&legacy_key)?)
-            .map_err(|_| "旧版 CA 私钥格式有误")?;
-        let id = ca_id(cert_pem.as_bytes())?;
-        library
-            .entry(id)
-            .or_insert(CaMaterial { cert_pem, key_pem });
+            .map_err(|_| "本地 CA 库格式有误".into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(CaLibrary::new()),
+        Err(error) => Err(format!("无法读取本地 CA 库：{error}")),
     }
-    Ok(library)
 }
 
 pub(crate) fn write_ca_library(data_dir: &Path, library: &CaLibrary) -> Result<(), String> {
@@ -296,19 +247,10 @@ fn add_ca(app: &AppHandle, ca: CaMaterial) -> Result<CaStatus, String> {
     Ok(status)
 }
 
-pub(super) fn read_ca_material(app: &AppHandle, id: Option<&str>) -> Result<CaMaterial, String> {
-    let data_dir = ensure_data_dir(app)?;
-    let mut library = load_ca_library(&data_dir)?;
-    if let Some(id) = id {
-        return library
-            .remove(id)
-            .ok_or_else(|| "本机没有对应的 CA，请先同步或导入 CA".into());
-    }
-    match library.len() {
-        0 => Err("请先生成或导入本地 CA".into()),
-        1 => Ok(library.pop_first().expect("one CA").1),
-        _ => Err("请选择要使用的本地 CA".into()),
-    }
+pub(super) fn read_ca_material(app: &AppHandle, id: &str) -> Result<CaMaterial, String> {
+    load_ca_library(&ensure_data_dir(app)?)?
+        .remove(id)
+        .ok_or_else(|| "本机没有对应的 CA，请先同步或导入 CA".into())
 }
 
 pub(super) fn ca_id(cert_pem: &[u8]) -> Result<String, String> {
@@ -400,43 +342,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn startup_encrypts_both_ca_formats_and_preserves_signing_keys() {
-        let root =
-            std::env::temp_dir().join(format!("starssh-ca-migration-{}", uuid::Uuid::new_v4()));
-        let inactive = root.join("_sync_profiles").join("a".repeat(64));
+    fn only_encrypted_ca_libraries_are_loaded_and_signing_keys_round_trip() {
+        let root = std::env::temp_dir().join(format!("starssh-ca-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(root.join(CA_DIR)).unwrap();
-        fs::create_dir_all(inactive.join(CA_DIR)).unwrap();
-        let modern = generate_ca_material("Library CA").unwrap();
-        let legacy = generate_ca_material("Legacy CA").unwrap();
-        let modern_id = validated_ca_id(&modern).unwrap();
-        let legacy_id = validated_ca_id(&legacy).unwrap();
-        let library_path = root.join(CA_LIBRARY_PATH);
-        let legacy_path = root.join(LEGACY_CA_KEY_PATH);
-        let cert_path = root.join(LEGACY_CA_CERT_PATH);
-        let library = CaLibrary::from([(modern_id.clone(), modern.clone())]);
-        fs::write(&library_path, serde_json::to_vec(&library).unwrap()).unwrap();
-        fs::write(&legacy_path, &legacy.key_pem).unwrap();
-        fs::write(&cert_path, &legacy.cert_pem).unwrap();
-        let inactive_key = inactive.join(LEGACY_CA_KEY_PATH);
-        fs::write(&inactive_key, &legacy.key_pem).unwrap();
-
-        crate::config_sync::migrate_ca_libraries_at_start(&root).unwrap();
-        let files = [library_path, legacy_path, inactive_key];
-        let ciphertext = files.each_ref().map(|path| fs::read(path).unwrap());
-        for encrypted in &ciphertext {
-            assert!(connection_file::is_encrypted(encrypted));
-            assert!(!encrypted.windows(11).any(|window| window == b"PRIVATE KEY"));
+        let mut library = CaLibrary::new();
+        for name in ["First CA", "Second CA"] {
+            let ca = generate_ca_material(name).unwrap();
+            library.insert(validated_ca_id(&ca).unwrap(), ca);
         }
-        assert!(connection_file::read(&files[2]).unwrap() == legacy.key_pem.as_bytes());
-        assert_eq!(fs::read_to_string(cert_path).unwrap(), legacy.cert_pem);
+        let path = root.join(CA_LIBRARY_PATH);
+        let plaintext = serde_json::to_vec(&library).unwrap();
+        fs::write(&path, &plaintext).unwrap();
+        assert!(load_ca_library(&root).is_err());
+        assert_eq!(fs::read(&path).unwrap(), plaintext);
 
-        crate::config_sync::migrate_ca_libraries_at_start(&root).unwrap();
-        assert_eq!(
-            files.each_ref().map(|path| fs::read(path).unwrap()),
-            ciphertext
-        );
+        write_ca_library(&root, &library).unwrap();
+        let encrypted = fs::read(&path).unwrap();
+        assert!(connection_file::is_encrypted(&encrypted));
+        assert!(!encrypted.windows(11).any(|window| window == b"PRIVATE KEY"));
         let restored = load_ca_library(&root).unwrap();
-        assert_eq!(restored.len(), 2);
+        assert!(restored == library);
         let key = KeyPair::generate().unwrap();
         let csr = CertificateParams::new(vec!["example.test".into()])
             .unwrap()
@@ -444,8 +369,7 @@ mod tests {
             .unwrap()
             .pem()
             .unwrap();
-        for id in [modern_id, legacy_id] {
-            let ca = &restored[&id];
+        for ca in restored.values() {
             let signed = sign_csr_with_ca(&csr, &ca.cert_pem, &ca.key_pem).unwrap();
             let (_, signed) = parse_x509_pem(signed.as_bytes()).unwrap();
             let signed = signed.parse_x509().unwrap();

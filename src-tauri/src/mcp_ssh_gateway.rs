@@ -553,7 +553,10 @@ mod tests {
 
     #[test]
     fn ssh_config_uses_connection_id_as_user_and_host_alias() {
-        for id in ["starssh-aabbccddeeff", "ssh-aabbccddeeff"] {
+        for id in [
+            "starssh-aabbccddeeff",
+            "starssh-group-aabbccddeeff.conn-test",
+        ] {
             let config = native_ssh_config(id, 41234, r"D:\keys\id_ed25519");
             assert!(config.contains(&format!("Host {id}")));
             assert!(config.contains(&format!("User {id}")));
@@ -564,7 +567,7 @@ mod tests {
 
     #[test]
     fn wsl_config_explains_loopback_is_not_windows() {
-        let config = wsl_ssh_config("ssh-aabbccddeeff", 41234, "/mnt/d/keys/id_ed25519");
+        let config = wsl_ssh_config("starssh-aabbccddeeff", 41234, "/mnt/d/keys/id_ed25519");
         assert!(config.contains("127.0.0.1 是 Linux VM"));
         assert!(config.contains("nameserver"));
     }

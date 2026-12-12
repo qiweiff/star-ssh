@@ -64,6 +64,7 @@ import {
 import { clickSelection } from "../utils/selection";
 import {
   connectionStorageKey,
+  fileManagerConnectionKey,
   readStoredValue,
   writeStoredValue,
 } from "../utils/appStorage";
@@ -133,7 +134,7 @@ function directoryReadError(path: string, scope: DirectoryReadError["scope"], er
 }
 
 export type RemoteFileManagerSnapshot = {
-  connectionKey?: string;
+  connectionKey: string;
   path: string;
   pathInput: string;
   files: RemoteFileNode[];
@@ -144,32 +145,18 @@ export type RemoteFileManagerSnapshot = {
   loaded: boolean;
 };
 
-function readConnectionSnapshot(connection: ConnectionPayload | undefined) {
+function connectionSnapshot(
+  connection: ConnectionPayload | undefined,
+  connectionKey: string,
+  panel: RemoteFileManagerSnapshot | undefined,
+) {
   if (!connection) return undefined;
-  return readStoredValue<RemoteFileManagerSnapshot | undefined>(
+  if (panel?.connectionKey === connectionKey) return panel;
+  const saved = readStoredValue<RemoteFileManagerSnapshot | undefined>(
     connectionStorageKey("file-manager", connection),
     undefined,
   );
-}
-
-function snapshotMatchesConnection(
-  snapshot: RemoteFileManagerSnapshot | undefined,
-  connectionKey: string,
-) {
-  // Keep meaningful legacy panel snapshots, but reject the unloaded "."
-  // placeholder produced by the default workspace before a connection exists.
-  const meaningfulLegacySnapshot = Boolean(
-    snapshot &&
-      snapshot.connectionKey === undefined &&
-      (snapshot.loaded ||
-        snapshot.manualLoadEnabled ||
-        snapshot.path !== "." ||
-        snapshot.pathInput !== "."),
-  );
-  return Boolean(
-    snapshot &&
-      (meaningfulLegacySnapshot || snapshot.connectionKey === connectionKey),
-  );
+  return saved?.connectionKey === connectionKey ? saved : undefined;
 }
 
 export function RemoteFileManager({
@@ -202,9 +189,7 @@ export function RemoteFileManager({
   const tableScrollRef = useRef<HTMLDivElement | null>(null);
   const [tableScrollY, setTableScrollY] = useState(600);
   const rootPath = initialPath || ".";
-  const connectionKey = connection
-    ? [connection.host, connection.port, connection.username, connection.authType].join("\u0000")
-    : "";
+  const connectionKey = connection ? fileManagerConnectionKey(connection) : "";
   const lastConnectionKeyRef = useRef(connectionKey);
   const connectionTransitioning = lastConnectionKeyRef.current !== connectionKey;
   const fileLoadGenerationRef = useRef(0);
@@ -216,9 +201,7 @@ export function RemoteFileManager({
   // panel snapshot authoritative prevents sibling file panels on the same SSH
   // connection from overwriting each other's paths.
   const [initialSnapshot] = useState(() =>
-    snapshotMatchesConnection(stateSnapshot, connectionKey)
-      ? stateSnapshot
-      : readConnectionSnapshot(connection),
+    connectionSnapshot(connection, connectionKey, stateSnapshot),
   );
   const [path, setPath] = useState(initialSnapshot?.path ?? rootPath);
   const [pathInput, setPathInput] = useState(initialSnapshot?.pathInput ?? rootPath);
@@ -665,9 +648,7 @@ export function RemoteFileManager({
     setLoading(false);
     setReadError(null);
     lastConnectionKeyRef.current = connectionKey;
-    const restored = snapshotMatchesConnection(stateSnapshot, connectionKey)
-      ? stateSnapshot
-      : readConnectionSnapshot(connection);
+    const restored = connectionSnapshot(connection, connectionKey, stateSnapshot);
     const restoredPath = restored?.path || rootPath;
     setPath(restoredPath);
     setPathInput(restoredPath);

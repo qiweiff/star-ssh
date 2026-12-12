@@ -26,3 +26,9 @@ export function connectionStorageKey(
 ) {
   return `${prefix}:${encodeURIComponent(connection.username)}@${encodeURIComponent(connection.host)}:${connection.port}`;
 }
+
+export function fileManagerConnectionKey(
+  connection: { host: string; port: number; username: string; authType: string },
+) {
+  return [connection.host, connection.port, connection.username, connection.authType].join("\u0000");
+}

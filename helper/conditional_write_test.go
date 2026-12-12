@@ -73,14 +73,31 @@ func TestConcurrentConfigWritesKeepOnlyOneWinner(t *testing.T) {
 	}
 }
 
-func TestWebsiteChecksStoredRevisionEvenForLegacyRecords(t *testing.T) {
+func TestWebsiteRejectsIncompleteStoredRecords(t *testing.T) {
+	for _, data := range []string{
+		`{"name":"site","domain":"site.test","port":443}`,
+		`{"name":"site","domains":["site.test"],"httpPort":80,"type":"static","staticRoot":"/www"}`,
+		`{"name":"site","domains":["site.test"],"httpEnabled":true,"httpPort":80,"staticRoot":"/www"}`,
+		`{"name":"site","domains":["site.test"],"httpEnabled":true,"httpPort":80,"type":"proxy","target":"host:8080"}`,
+	} {
+		if _, err := decodeWebsiteRecord([]byte(data)); err == nil {
+			t.Fatalf("accepted incomplete record %s", data)
+		}
+	}
+}
+
+func TestWebsiteChecksStoredRevision(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "site.json")
-	writeTestNginxFile(t, path, `{"name":"site","httpPort":8080}`, 0o600)
+	const site = `{"name":"site","type":"static","staticRoot":"/www","domains":["site.test"],"httpEnabled":true,"httpPort":8080}`
+	writeTestNginxFile(t, path, site, 0o600)
 	first, err := readWebsiteRecordFile(path)
 	if err != nil || first.Revision == "" {
 		t.Fatalf("missing revision: %v", err)
 	}
-	writeTestNginxFile(t, path, `{"name":"site","httpPort":8081}`, 0o600)
+	if _, err := readWebsiteForUpdate(path, ""); err == nil {
+		t.Fatal("accepted missing revision")
+	}
+	writeTestNginxFile(t, path, strings.Replace(site, "8080", "8081", 1), 0o600)
 	if _, err := readWebsiteForUpdate(path, first.Revision); err == nil {
 		t.Fatal("accepted stale port")
 	}
@@ -92,6 +109,9 @@ func TestWebsiteChecksStoredRevisionEvenForLegacyRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, err := encodeWebsiteRecord(latest)
+	if strings.Contains(string(data), "\"domain\"") || strings.Contains(string(data), "\"port\"") {
+		t.Fatalf("persisted single-domain or shared port fields: %s", data)
+	}
 	if err != nil || strings.Contains(string(data), "\"revision\"") {
 		t.Fatalf("persisted derived revision: %s, %v", data, err)
 	}

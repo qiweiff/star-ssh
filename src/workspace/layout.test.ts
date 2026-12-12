@@ -86,62 +86,34 @@ describe("workspace layout", () => {
     expect(placePanel(layout, tab, panes, dock, "right").active.right).toBe("dock:scripts:tab-2");
   });
 
-  it("round-trips old layouts and writes path-only snapshots in the existing format", () => {
-    const key = "tab-2:files:file-9";
-    const disk = {
-      leftDockPanelsByTabId: { "tab-2": ["scripts", "retired-panel"] },
-      fileWorkspaceSidesByTabId: { "tab-2": "right" },
-      extraFilePanelsByTabId: { "tab-2": [{ id: "file-9", side: "left" }] },
-      expandedFilePanelKeysByTabId: { "tab-2": "files:file-9" },
-      leftActiveKeys: { "tab-2": "files:file-9" },
-      workspaceTabTitlesByKey: { [key]: "日志", "tab-20:files": "另一台服务器" },
-      fileManagerSnapshots: { [key]: { path: "/var/log", pathInput: "/var/log", manualLoadEnabled: true } },
+  it("stores each tab independently and reloads only connection-scoped file paths", () => {
+    const key = "files:file-3";
+    const snapshot = {
+      connectionKey: "server", path: "/var/log", pathInput: "/var/log", manualLoadEnabled: true,
+      loaded: true, files: [], selectedPaths: ["/var/log/item"], expandedRowKeys: [], lastSelectedPath: null,
     };
-    const layouts = decodeLayout(disk);
-    expect(layouts[tab].docks.left).toEqual(["scripts"]);
-    expect(layouts[tab].titles).toEqual({ "files:file-9": "日志" });
-    expect(layouts["tab-20"].titles).toEqual({ files: "另一台服务器" });
-    const snapshot = layouts[tab].snapshots["files:file-9"];
-    snapshot.selectedPaths = ["/var/log/old"];
-    snapshot.loaded = true;
-    const stored = encodeLayout(layouts);
-    expect(stored.expandedFilePanelSidesByTabId[tab]).toBe("left");
-    expect(stored.fileManagerSnapshots[key]).toMatchObject({
-      path: "/var/log",
-      files: [],
-      selectedPaths: [],
-      loaded: false,
+    const layout = {
+      ...placePanel(placePanel(defaultLayout, tab, panes, dock, "left"), tab, panes, docs, "left"),
+      expandedFile: key,
+      titles: { [key]: "日志" },
+      snapshots: { [key]: snapshot },
+    };
+    const stored = encodeLayout({ [tab]: layout, "tab-20": { ...defaultLayout, titles: { files: "另一台服务器" } } });
+    expect(stored[tab]).not.toHaveProperty("navigation");
+    expect(stored[tab].snapshots[key]).toEqual({
+      connectionKey: "server", path: "/var/log", pathInput: "/var/log", manualLoadEnabled: true,
     });
-    expect(decodeLayout(stored)[tab]).toEqual({
-      ...layouts[tab],
-      snapshots: { "files:file-9": stored.fileManagerSnapshots[key] },
+    const restored = decodeLayout(JSON.parse(JSON.stringify(stored)));
+    expect(restored[tab]).toEqual({
+      ...layout, snapshots: { [key]: { ...snapshot, loaded: false, selectedPaths: [] } },
     });
+    expect(restored["tab-20"].titles).toEqual({ files: "另一台服务器" });
     expect(snapshot.loaded).toBe(true);
   });
 
-  it("restores legacy workspace tabs without reopening pages moved to the sidebar", () => {
-    const layout = decodeLayout({
-      leftDockPanelsByTabId: { [tab]: ["ssh-management", "scripts", "system", "cron", "environment"] },
-      rightDockPanelsByTabId: { [tab]: ["processes", "docker", "port-forwards", "site-certs", "hosts"] },
-      leftActiveKeys: { [tab]: "cron" },
-      rightActiveKeys: { [tab]: `dock:hosts:${tab}` },
-      workspaceOrdersByTabId: {
-        [tab]: {
-          left: ["dock:ssh-management", "dock:cron", "dock:scripts", "dock:environment"],
-          right: ["dock:docker", "dock:hosts", "terminal:pane-3"],
-        },
-      },
-      workspaceTabTitlesByKey: {
-        [`${tab}:dock:docker`]: "容器",
-        [`${tab}:dock:environment`]: "变量",
-        [`${tab}:dock:scripts`]: "常用脚本",
-      },
-    })[tab];
-    expect(layout.docks).toEqual({ left: ["scripts"], right: [] });
-    expect(layout.active).toEqual({ left: undefined, right: undefined });
-    expect(layout.order).toEqual({ left: ["dock:scripts"], right: ["terminal:pane-3"] });
-    expect(layout.titles).toEqual({ "dock:scripts": "常用脚本" });
-    const right = panelsOnSide(layout, panes, "right");
-    expect(activePanelKey(layout, "right", right, tab, "pane-3", panes)).toBe("pane-3");
+  it("ignores unscoped file paths and unsupported layouts", () => {
+    const layout = { ...defaultLayout, snapshots: { files: { path: "/tmp", pathInput: "/tmp", manualLoadEnabled: true } } };
+    expect(decodeLayout({ [tab]: layout })[tab].snapshots).toEqual({});
+    expect(decodeLayout({ leftDockPanelsByTabId: { [tab]: ["scripts"] } })).toEqual({});
   });
 });

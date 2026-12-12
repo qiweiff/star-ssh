@@ -20,19 +20,15 @@ func repairWebsiteCertificate(names []string, missingPath, certDir, certPath, ke
 	}
 	defer lock.Close()
 	var expected map[string]string
-	if expectedJSON != "" {
-		if err := json.Unmarshal([]byte(expectedJSON), &expected); err != nil {
-			return nil, err
-		}
+	if err := json.Unmarshal([]byte(expectedJSON), &expected); err != nil {
+		return nil, err
 	}
 	for _, name := range names {
-		if revision, ok := expected[name]; ok {
-			if name != sanitizeSiteCertsName(name) {
-				return nil, errors.New("无效的网站标识")
-			}
-			if _, err := readWebsiteForUpdate(websiteRecordPath(name), revision); err != nil {
-				return nil, err
-			}
+		if name != sanitizeSiteCertsName(name) {
+			return nil, errors.New("无效的网站标识")
+		}
+		if _, err := readWebsiteForUpdate(websiteRecordPath(name), expected[name]); err != nil {
+			return nil, err
 		}
 	}
 	if err := repairWebsiteCertificateLocked(paths, names, missingPath, certDir, certPath, keyPath); err != nil {
@@ -112,8 +108,8 @@ func planWebsiteCertificateRepair(paths nginxPaths, name, missingPath, certDir, 
 	if err != nil {
 		return nil, err
 	}
-	var record WebsiteRecord
-	if err := json.Unmarshal(state.before, &record); err != nil {
+	record, err := decodeWebsiteRecord(state.before)
+	if err != nil {
 		return nil, err
 	}
 	record.normalize()

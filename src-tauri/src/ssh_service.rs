@@ -5,7 +5,7 @@ use crate::{
     models::ConnectionConfig,
     port_forward::ForwardAddr,
     pure_ssh::{SharedSshSession, SshClient, SshConnectionParams},
-    ssh_pool::{AiChannelLease, DesktopChannelLease, PoolStatus, PooledSession, SshPool},
+    ssh_pool::{DesktopChannelLease, PoolStatus, PooledSession, SshPool},
 };
 use russh::{
     client,
@@ -62,10 +62,6 @@ enum Request {
     },
     DesktopStatus {
         key: String,
-    },
-    Worker {
-        id: String,
-        command: String,
     },
     AiStatus {
         id: String,
@@ -145,36 +141,18 @@ pub(crate) async fn open_remote_forward(
     Ok((port, control))
 }
 
-pub(crate) async fn connect_worker(
-    data_dir: &Path,
-    id: &str,
-    command: String,
-) -> Result<client::Handle<SshClient>, String> {
-    connect_session(
-        data_dir,
-        Request::Worker {
-            id: id.to_string(),
-            command,
-        },
-    )
-    .await
-}
-
 async fn connect_session(
     data_dir: &Path,
     request: Request,
 ) -> Result<client::Handle<SshClient>, String> {
-    let desktop = matches!(request, Request::Desktop { .. });
     let client = connect_link(data_dir, SESSION_USER).await?;
     let (response, mut stream) = exchange(&client, request).await?;
     match response {
         Response::Ready => {
-            if desktop {
-                // Keep the control channel open until the service retires this remote connection.
-                tokio::spawn(async move {
-                    let _ = stream.read(&mut [0]).await;
-                });
-            }
+            // Keep the control channel open until the service retires this remote connection.
+            tokio::spawn(async move {
+                let _ = stream.read(&mut [0]).await;
+            });
             Ok(client)
         }
         _ => Err("SSH service returned an unexpected response".to_string()),
@@ -400,15 +378,9 @@ enum Scope {
     Mcp,
 }
 
-enum Binding {
-    Desktop {
-        session: Arc<PooledSession>,
-        x11: bool,
-    },
-    Worker {
-        id: String,
-        lease: StdMutex<Option<AiChannelLease>>,
-    },
+struct Binding {
+    session: Arc<PooledSession>,
+    x11: bool,
 }
 
 struct Handler {
@@ -449,31 +421,19 @@ impl server::Handler for Handler {
             let Some(binding) = binding.get() else {
                 return Ok(false);
             };
-            let (remote, lease, x11) = match binding {
-                Binding::Desktop { session, x11 } => {
-                    let Some(lease) = session.desktop_channel() else {
-                        return Ok(false);
-                    };
-                    let Ok(remote) = lease.session.handle.channel_open_session().await else {
-                        return Ok(false);
-                    };
-                    (remote, ChannelLease::Desktop(lease), *x11)
-                }
-                Binding::Worker { id, lease } => {
-                    if crate::ai_ssh::validate_connection_id(&self.service.data_dir, id).is_err() {
-                        return Ok(false);
-                    }
-                    let Some(lease) = lease.lock().ok().and_then(|mut lease| lease.take()) else {
-                        return Ok(false);
-                    };
-                    let Ok(remote) = lease.session.handle.channel_open_session().await else {
-                        return Ok(false);
-                    };
-                    (remote, ChannelLease::Ai { _lease: lease }, false)
-                }
+            let Some(lease) = binding.session.desktop_channel() else {
+                return Ok(false);
             };
-            let handle = link.handle();
-            tokio::spawn(relay_session(channel, remote, handle, lease, x11));
+            let Ok(remote) = lease.session.handle.channel_open_session().await else {
+                return Ok(false);
+            };
+            tokio::spawn(relay_session(
+                channel,
+                remote,
+                link.handle(),
+                lease,
+                binding.x11,
+            ));
         } else {
             let binding = Arc::new(OnceLock::new());
             if matches!(scope, Scope::Session) {
@@ -500,8 +460,7 @@ impl server::Handler for Handler {
         origin_port: u32,
         _: &mut Session,
     ) -> Result<bool, Self::Error> {
-        let Some(Binding::Desktop { session, .. }) =
-            self.session.as_ref().and_then(|binding| binding.get())
+        let Some(Binding { session, .. }) = self.session.as_ref().and_then(|binding| binding.get())
         else {
             return Ok(false);
         };
@@ -534,8 +493,7 @@ impl server::Handler for Handler {
         if path != REMOTE_FORWARD_CONTROL {
             return Ok(false);
         }
-        let Some(Binding::Desktop { session, .. }) =
-            self.session.as_ref().and_then(|binding| binding.get())
+        let Some(Binding { session, .. }) = self.session.as_ref().and_then(|binding| binding.get())
         else {
             return Ok(false);
         };
@@ -644,19 +602,8 @@ async fn serve_request(
                 .connect(&service.data_dir, params, false, None, attempt_id)
                 .await?;
             let retired = session.retired.subscribe();
-            let _ = binding.set(Binding::Desktop { session, x11 });
+            let _ = binding.set(Binding { session, x11 });
             Ok((Response::Ready, Some(retired)))
-        }
-        (Scope::Session, Request::Worker { id, command }) => {
-            let lease = service
-                .pool
-                .ai_channel(&service.data_dir, &id, Some(command))
-                .await?;
-            let _ = binding.set(Binding::Worker {
-                id,
-                lease: StdMutex::new(Some(lease)),
-            });
-            Ok((Response::Ready, None))
         }
         (Scope::Mcp, Request::AiStatus { id, open }) => {
             let mut status = service.pool.ai_status(&service.data_dir, &id, open).await?;
@@ -673,23 +620,15 @@ async fn serve_request(
     }
 }
 
-enum ChannelLease {
-    Desktop(DesktopChannelLease),
-    Ai { _lease: AiChannelLease },
-}
-
 async fn relay_session(
     local: Channel<Msg>,
     remote: Channel<client::Msg>,
     link: server::Handle,
-    lease: ChannelLease,
+    lease: DesktopChannelLease,
     x11: bool,
 ) {
     let id = local.id();
-    let x11_counter = match &lease {
-        ChannelLease::Desktop(lease) if x11 => Some(lease.session.x11_leases.clone()),
-        _ => None,
-    };
+    let x11_counter = x11.then(|| lease.session.x11_leases.clone());
     let mut x11_requested = false;
     let pending = StdMutex::new(VecDeque::new());
     let (mut local_read, local_write) = local.split();

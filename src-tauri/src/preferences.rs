@@ -4,7 +4,7 @@ use std::{fs, io, path::PathBuf, sync::Mutex};
 use tauri::State;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct AppPreferences {
     pub(crate) restore_workspace_on_startup: bool,
     pub(crate) notify_ai_authentication: bool,

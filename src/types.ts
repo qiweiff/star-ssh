@@ -106,11 +106,6 @@ export type AiConnectionIdRecord = {
 export type RecentConnectionMeta = {
   id: string;
   lastConnectedAt: number;
-  pinned: boolean;
-  order: number;
-  updatedAt: number;
-  pinnedUpdatedAt: number;
-  orderUpdatedAt: number;
 };
 
 export type ConnectionGroup = {
@@ -606,7 +601,7 @@ export type SiteCertsCertIssueResult = {
   keyPath: string;
   certPath: string;
   caCertPath: string;
-  certType?: "public" | "cloudflareOrigin" | "selfSigned" | "external" | "";
+  certType: "public" | "cloudflareOrigin" | "selfSigned" | "external";
   expiresAt?: number;
   issuedAt: number;
   updatedAt: number;
@@ -656,13 +651,10 @@ export type WebsiteNginxOptions = {
 };
 
 export type SiteCertsWebsiteRecord = {
-  revision?: string;
+  revision: string;
   name: string;
   domains: string[];
-  type: "proxy" | "static";
   target: string;
-  backendMode: WebsiteBackendMode;
-  backendProtocol: WebsiteBackendProtocol;
   dockerNetwork?: string;
   staticRoot?: string;
   httpEnabled: boolean;
@@ -680,7 +672,10 @@ export type SiteCertsWebsiteRecord = {
   enabled: boolean;
   createdAt: string;
   updatedAt: string;
-};
+} & (
+  | { type: "proxy"; backendMode: WebsiteBackendMode; backendProtocol: WebsiteBackendProtocol }
+  | { type: "static"; backendMode?: never; backendProtocol?: never }
+);
 
 export type SiteCertsTrustResult = {
   trusted: boolean;

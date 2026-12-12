@@ -1,11 +1,12 @@
 import type { ConnectionPayload, RemoteFileEntry } from "../types";
-import { connectionStorageKey, readStoredValue } from "./appStorage";
+import { connectionStorageKey, fileManagerConnectionKey, readStoredValue } from "./appStorage";
 import { parentRemotePath } from "./remoteFiles";
 
 export type RemotePathMode = "file" | "directory";
 
 type StoredFileManagerPath = {
-  path?: string;
+  connectionKey: string;
+  path: string;
 };
 
 export function remotePathName(path: string) {
@@ -32,7 +33,7 @@ export function remotePathCrumbs(path: string) {
 }
 
 export function readStoredFileManagerPath(
-  connection?: Pick<ConnectionPayload, "host" | "port" | "username">,
+  connection?: Pick<ConnectionPayload, "host" | "port" | "username" | "authType">,
 ) {
   if (!connection) {
     return undefined;
@@ -41,7 +42,8 @@ export function readStoredFileManagerPath(
     connectionStorageKey("file-manager", connection),
     undefined,
   );
-  const path = snapshot?.path?.trim();
+  if (snapshot?.connectionKey !== fileManagerConnectionKey(connection)) return undefined;
+  const path = snapshot.path?.trim();
   if (!path || path === ".") {
     return undefined;
   }

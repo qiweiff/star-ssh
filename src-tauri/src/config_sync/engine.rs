@@ -121,19 +121,6 @@ pub(super) fn resolve_conflict(
     Ok(next)
 }
 
-fn merge_recent(local: &Value, remote: &Value) -> Value {
-    let mut v = remote.clone();
-    for (field, stamp) in [("pinned", "pinnedUpdatedAt"), ("order", "orderUpdatedAt")] {
-        if local[stamp].as_u64() > remote[stamp].as_u64() {
-            v[field] = local[field].clone();
-            v[stamp] = local[stamp].clone()
-        }
-    }
-    for field in ["updatedAt", "lastConnectedAt"] {
-        v[field] = json!(local[field].as_u64().max(remote[field].as_u64()))
-    }
-    v
-}
 pub(super) fn merge(state: &mut SyncState, current: &Items, incoming: Items) -> Items {
     let mut next = current.clone();
     for (id, remote) in incoming {
@@ -145,7 +132,9 @@ pub(super) fn merge(state: &mut SyncState, current: &Items, incoming: Items) -> 
         let mut winner = remote.clone();
         if local != base.as_ref().unwrap_or(&Value::Null) {
             if id.starts_with("recent:") && remote.is_object() && local.is_object() {
-                winner = merge_recent(local, &remote)
+                if local["lastConnectedAt"].as_u64() > remote["lastConnectedAt"].as_u64() {
+                    winner = local.clone();
+                }
             } else {
                 let losing = if local.is_null() {
                     winner = Value::Null;

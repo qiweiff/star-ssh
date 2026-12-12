@@ -339,8 +339,8 @@ func certRecordFromFlags(args []string) (CertRecord, error) {
 		return CertRecord{}, fmt.Errorf("missing --hosts")
 	}
 	certType := flagValue(args, "--cert-type")
-	if certType == "" {
-		certType = "selfSigned"
+	if !validCertType(certType) {
+		return CertRecord{}, fmt.Errorf("invalid certificate type %q", certType)
 	}
 	issuedAt, err := parseUintFlag(args, "--issued-at")
 	if err != nil {
@@ -473,6 +473,15 @@ func certRecordPath(name string) string {
 	return filepath.Join(remoteDataDir(), dataLayout.Persistent.Certs, sanitizeSiteCertsName(name), "record.json")
 }
 
+func validCertType(kind string) bool {
+	switch kind {
+	case "selfSigned", "public", cloudflareOriginCertType, "external":
+		return true
+	default:
+		return false
+	}
+}
+
 func readCertRecord(name string) (CertRecord, error) {
 	data, err := os.ReadFile(certRecordPath(name))
 	if err != nil {
@@ -481,6 +490,9 @@ func readCertRecord(name string) (CertRecord, error) {
 	var record CertRecord
 	if err := json.Unmarshal(data, &record); err != nil {
 		return CertRecord{}, err
+	}
+	if !validCertType(record.CertType) {
+		return CertRecord{}, fmt.Errorf("invalid certificate type %q", record.CertType)
 	}
 	return record, nil
 }

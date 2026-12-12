@@ -5,7 +5,7 @@ import { SiteCertsPanel } from "./SiteCertsPanel";
 import { SiteCertsSidebar } from "./SiteCertsNavigation";
 import { PanelTabs } from "./PanelTabs";
 import { CaSection, CertsSection, SelfSignedCertModal, WebsiteSettingsPage, WebsitesSection } from "./SiteCertsSections";
-import type { ConnectionPayload } from "../types";
+import type { ConnectionPayload, SiteCertsWebsiteRecord } from "../types";
 
 const ipc = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -38,6 +38,13 @@ vi.mock("./SiteCertsSections", () => ({
 vi.mock("./site-certs/CertRecordModal", () => ({ CertRecordModal: "cert-record" }));
 vi.mock("./PanelTabs", () => ({ PanelTabs: "panel-tabs" }));
 
+const testWebsite = {
+  revision: "initial", name: "demo", domains: ["example.test"],
+  type: "proxy", backendMode: "direct", backendProtocol: "http", target: "127.0.0.1:3000",
+  httpEnabled: false, httpsEnabled: true, httpsPort: 443, nginxOptions: {},
+  configPath: "/etc/nginx/demo.conf", enabled: true, createdAt: "", updatedAt: "",
+} satisfies SiteCertsWebsiteRecord;
+
 afterEach(() => {
   hookDriver.reset();
   vi.resetAllMocks();
@@ -49,9 +56,9 @@ it.each([[false, false], [true, false], [true, true]])("repairs certificates onl
     privateKey: "", autoLoadFileManager: false, installStarSshHelper: true, enableX11Forwarding: false, x11Display: "",
   };
   const cert = { id: "new", name: "new", certDir: "/mnt", certPath: "/mnt/new.pem", keyPath: "/mnt/new.key" };
-  const old = { name: "old_15137", domain: "old.example.test", target: "127.0.0.1:3000", port: 443, certPath: "/mnt/old.pem", revision: "before" };
-  const unrelated = { name: "unrelated", httpsEnabled: true, certPath: "/mnt/other.pem" };
-  const disabled = { ...old, name: "disabled", httpsEnabled: false };
+  const old = { ...testWebsite, name: "old_15137", domains: ["old.example.test"], certPath: "/mnt/old.pem", revision: "before" };
+  const unrelated = { ...testWebsite, name: "unrelated", certPath: "/mnt/other.pem" };
+  const disabled = { ...old, name: "disabled", httpEnabled: true, httpPort: 80, httpsEnabled: false };
   let saveAttempts = 0;
   const nginxOptions = { http2: true, maxBodyMiB: 32 };
   ipc.form.validateFields.mockResolvedValue({
@@ -101,7 +108,7 @@ it.each([[false, false], [true, false], [true, true]])("repairs certificates onl
 
 it("keeps website settings and the form open while editing the Nginx configuration file", async () => {
   const connection = {} as ConnectionPayload;
-  const website = { name: "demo", domain: "example.test", target: "127.0.0.1:8080", port: 80, configPath: "/etc/nginx/demo.conf" };
+  const website = { ...testWebsite, httpEnabled: true, httpPort: 80, httpsEnabled: false, httpsPort: 0 };
   const onOpenRemoteFile = vi.fn();
   ipc.invoke.mockImplementation(async (command) => {
     if (command === "site_certs_website_list") return [website];
@@ -123,8 +130,8 @@ it("keeps website settings and the form open while editing the Nginx configurati
 
 it("keeps the opening revision when a manual Nginx overwrite was confirmed after another client saved", async () => {
   const connection = {} as ConnectionPayload;
-  let record = { name: "demo", domain: "example.test", target: "127.0.0.1:8000", httpPort: 8080, port: 8080, revision: "one" };
-  ipc.form.validateFields.mockResolvedValue({ name: record.name, domains: record.domain, type: "proxy", directTarget: record.target, httpPort: 8080, httpEnabled: true });
+  let record = { ...testWebsite, httpEnabled: true, httpPort: 8080, httpsEnabled: false, httpsPort: 0, revision: "one" };
+  ipc.form.validateFields.mockResolvedValue({ name: record.name, domains: record.domains.join(", "), type: "proxy", directTarget: record.target, httpPort: 8080, httpEnabled: true });
   ipc.invoke.mockImplementation(async (cmd, args) => {
     if (cmd === "site_certs_website_list") return [record];
     if (cmd === "site_certs_nginx_status") return { installed: true };
@@ -155,7 +162,7 @@ it.each([false, true])("keeps the form on Nginx failure and offers to edit a sit
     name: "example.test", domains: "example.test", type: "proxy",
     directTarget: "127.0.0.1:8080", httpEnabled: true, httpPort: 8080,
   };
-  const existing = { name: form.name, domain: form.domains, target: "127.0.0.1:3000", port: 8080, revision: "latest" };
+  const existing = { ...testWebsite, name: form.name, domains: [form.domains], httpsPort: 8080, revision: "latest" };
   const nginxError = "start nginx: bind() failed (98: Address already in use)";
   let saved: unknown[] = [];
   let saveAttempts = 0;
@@ -189,7 +196,7 @@ it.each([false, true])("keeps the form on Nginx failure and offers to edit a sit
     expect(ipc.confirm).toHaveBeenCalledWith(expect.objectContaining({ okText: "编辑已有网站" }));
     expect(settings()?.editingWebsite).toBeNull();
     ipc.confirm.mock.calls[0][0].onOk();
-    expect(settings()?.editingWebsite).toMatchObject({ name: existing.name, domains: [existing.domain] });
+    expect(settings()?.editingWebsite).toMatchObject({ name: existing.name, domains: existing.domains });
     expect(ipc.form.setFieldsValue).toHaveBeenCalledTimes(1);
     await save();
   }
@@ -199,11 +206,11 @@ it.each([false, true])("keeps the form on Nginx failure and offers to edit a sit
   });
   expect(settings()).toBeUndefined();
   const section = findElement(render(), WebsitesSection);
-  expect(section?.websites).toMatchObject([{ name: existing.name, domains: [existing.domain], httpsPort: existing.port }]);
+  expect(section?.websites).toMatchObject([{ name: existing.name, domains: existing.domains, httpsPort: existing.httpsPort }]);
   const [website] = section?.websites as unknown[];
   (section?.onConfigureWebsite as (record: unknown) => void)(website);
   expect(ipc.form.setFieldsValue).toHaveBeenLastCalledWith(expect.objectContaining({
-    domains: existing.domain, httpsPort: existing.port, httpsEnabled: true, httpEnabled: false,
+    domains: existing.domains.join(", "), httpsPort: existing.httpsPort, httpsEnabled: true, httpEnabled: false,
   }));
 });
 

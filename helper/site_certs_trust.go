@@ -98,22 +98,11 @@ func checkTrustedCA(expectedFingerprint string) (TrustResult, error) {
 }
 
 func checkTrustedCAAt(route trustRoute, expectedFingerprint string) (TrustResult, error) {
-	legacyPath := route.certPath
-	route.certPath = trustCertificatePath(legacyPath, expectedFingerprint)
+	route.certPath = trustCertificatePath(route.certPath, expectedFingerprint)
 	result := trustResult(route)
 	result.ExpectedFingerprint = expectedFingerprint
 
 	data, err := os.ReadFile(route.certPath)
-	if errors.Is(err, os.ErrNotExist) {
-		// A CA installed by an older helper can still be trusted at the shared path.
-		legacy, legacyErr := os.ReadFile(legacyPath)
-		if legacyErr == nil && certificateFingerprint(legacy) == expectedFingerprint {
-			result.CertPath = legacyPath
-			data, err = legacy, nil
-		} else if legacyErr != nil && !errors.Is(legacyErr, os.ErrNotExist) {
-			return result, fmt.Errorf("read legacy trust certificate: %w", legacyErr)
-		}
-	}
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return result, nil
@@ -127,9 +116,9 @@ func checkTrustedCAAt(route trustRoute, expectedFingerprint string) (TrustResult
 	return result, nil
 }
 
-func trustCertificatePath(legacyPath, fingerprint string) string {
-	ext := filepath.Ext(legacyPath)
-	return strings.TrimSuffix(legacyPath, ext) + "-" + fingerprint + ext
+func trustCertificatePath(basePath, fingerprint string) string {
+	ext := filepath.Ext(basePath)
+	return strings.TrimSuffix(basePath, ext) + "-" + fingerprint + ext
 }
 
 func trustResult(route trustRoute) TrustResult {

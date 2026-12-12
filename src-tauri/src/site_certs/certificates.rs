@@ -2,9 +2,7 @@ use super::{
     ca::{ca_id, cert_not_after_timestamp, read_ca_material, sign_csr_with_ca},
     nginx::format_nginx_config_error,
     progress::{run_cert_remote_command_progress, CertIssueState},
-    run_site_certs_helper_json_timeout, run_site_certs_helper_parsed,
-    websites::{website_domains, website_http_enabled, WebsiteRecord},
-    SiteCertsConnectionRequest,
+    run_site_certs_helper_json_timeout, run_site_certs_helper_parsed, SiteCertsConnectionRequest,
 };
 use crate::{
     helper_transfer::{
@@ -86,7 +84,6 @@ pub(crate) struct IssuedCertRecord {
     pub(crate) key_path: String,
     pub(crate) cert_path: String,
     pub(crate) ca_cert_path: String,
-    #[serde(default)]
     pub(crate) cert_type: String,
     #[serde(default)]
     pub(crate) expires_at: Option<u64>,
@@ -192,15 +189,6 @@ pub(crate) struct CertStatusResult {
     pub(crate) files: std::collections::HashMap<String, CertFileStatus>,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct PublicCertIssueRequest {
-    pub(crate) connection: ConnectionConfig,
-    pub(crate) website: WebsiteRecord,
-    #[serde(default)]
-    pub(crate) staging: bool,
-}
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DirectPublicCertIssueRequest {
@@ -251,24 +239,22 @@ pub(crate) async fn site_certs_cert_issue(
     let params = SshConnectionParams::from(&request.connection);
     let session = connect_cached(&params).await?;
     let result = async {
-        let previous_ca_id = if request.ca_id.is_none() {
-            if let Some(path) = request
-                .previous_ca_cert_path
-                .as_deref()
-                .filter(|path| !path.is_empty())
-            {
+        let issuer = match request.ca_id {
+            Some(id) => id,
+            None => {
+                let path = request
+                    .previous_ca_cert_path
+                    .as_deref()
+                    .filter(|path| !path.is_empty())
+                    .ok_or("请选择要使用的本地 CA")?;
                 let sftp = open_sftp(&session).await?;
                 let cert = sftp.read(path).await.map_err(|error| {
                     format!("无法读取原签发 CA：{error}。可在签发表单中指定签发 CA。")
                 })?;
-                Some(ca_id(&cert)?)
-            } else {
-                None
+                ca_id(&cert)?
             }
-        } else {
-            None
         };
-        let ca = read_ca_material(&app, request.ca_id.as_deref().or(previous_ca_id.as_deref()))?;
+        let ca = read_ca_material(&app, &issuer)?;
         install_helper_with_session(&session).await?;
         let csr = run_cert_csr_gen(&session, &request.name, &hosts).await?;
         let cert_pem = sign_csr_with_ca(&csr.csr_pem, &ca.cert_pem, &ca.key_pem)?;
@@ -329,41 +315,6 @@ pub(crate) async fn site_certs_cert_issue(
         invalidate_cached_session_if_closed(&params, &session).await;
     }
     result
-}
-
-#[tauri::command]
-pub(crate) async fn site_certs_cert_issue_public(
-    _app: AppHandle,
-    request: PublicCertIssueRequest,
-) -> Result<CertIssueResult, String> {
-    let hosts = website_domains(&request.website);
-    if hosts.is_empty() {
-        return Err("Website domain is required".to_string());
-    }
-    if !website_http_enabled(&request.website) || request.website.http_port.is_none() {
-        return Err("HTTP entry is required for HTTP-01 certificate validation".to_string());
-    }
-    if request.website.cert_dir.trim().is_empty() {
-        return Err("Website certificate directory is required".to_string());
-    }
-    if hosts.iter().any(|host| host.starts_with("*.")) {
-        return Err("Wildcard certificates require DNS-01 and are not supported yet".to_string());
-    }
-
-    let http_port = request.website.http_port.unwrap_or_default();
-    let arguments = format!(
-        "issue-public --name {} --domains {} --http-port {} {} --auto-renew --renew-before-days 30",
-        shell_escape_arg(&request.website.name),
-        shell_escape_arg(&hosts.join(",")),
-        http_port,
-        if request.staging { "--staging" } else { "" },
-    );
-    let record: RemoteIssuedCertRecord =
-        run_cert_remote_command_timeout(request.connection.clone(), &arguments, ACME_TIMEOUT, None)
-            .await?;
-    Ok(remote_cert_record_to_issue_result(
-        remote_cert_record_to_issued(record, &request.connection),
-    ))
 }
 
 #[tauri::command]

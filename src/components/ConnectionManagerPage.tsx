@@ -100,7 +100,7 @@ export function ConnectionManagerPage({
   const modalLayer = useRef<HTMLDivElement>(null);
   const getModalLayer = useCallback(() => modalLayer.current, []);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set([""]));
-  const [customGroups, setCustomGroups] = useState<string[]>([]);
+  const [customGroups, setCustomGroups] = useState<string[]>([""]);
   const [groupIds, setGroupIds] = useState<Record<string, string>>({});
   const [connectionQuery, setConnectionQuery] = useState("");
   const [importDropFeedback, setImportDropFeedback] = useState<"ready" | "unsupported" | null>(null);
@@ -243,9 +243,8 @@ export function ConnectionManagerPage({
     void saveDrag(() => onMoveConnection(id, target));
   }, canDrag);
   const groupDrag = useMouseDrag<string, GroupDropTarget>((name, target) => {
-    const reordered = reorderIds(allGroups.map((group) => group.name), name, target.name, target.above);
-    if (!reordered) return;
-    const order = reordered[0] === "" ? reordered.slice(1) : reordered;
+    const order = reorderIds(allGroups.map((group) => group.name), name, target.name, target.above);
+    if (!order) return;
     void saveDrag(async () => {
       await invoke("save_custom_groups", { groups: order, expected: customGroups });
       setCustomGroups(order);

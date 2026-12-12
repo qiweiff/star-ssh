@@ -61,7 +61,7 @@ func TestRepairWebsiteCertificatePreservesSiteRulesAndRollsBackOnReloadFailure(t
 }
 `, port, test.hostname, nginxQuote(oldCert), nginxQuote(oldKey))
 			writeTestNginxFile(t, configPath, configuration, 0o640)
-			record := WebsiteRecord{Name: name, Domains: []string{test.hostname}, HTTPSEnabled: true, HTTPSPort: port, CertPath: oldCert, KeyPath: oldKey, ConfigHash: configHash(configuration)}
+			record := WebsiteRecord{Name: name, Type: "proxy", BackendMode: "direct", BackendProtocol: "http", Target: "127.0.0.1:12345", Domains: []string{test.hostname}, HTTPSEnabled: true, HTTPSPort: port, CertPath: oldCert, KeyPath: oldKey, ConfigHash: configHash(configuration)}
 			metadata, err := json.Marshal(record)
 			if err != nil {
 				t.Fatal(err)

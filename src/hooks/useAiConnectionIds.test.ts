@@ -16,9 +16,9 @@ import { useAiConnectionIds, type AiConnectionIdsController } from "./useAiConne
 
 let controller: AiConnectionIdsController;
 const existing: AiConnectionIdRecord = {
-  id: "ssh-existing", connectionId: "server-one", label: "server one", enabled: true, createdAt: 1,
+  id: "starssh-0123456789ab", connectionId: "server-one", label: "server one", enabled: true, createdAt: 1,
 };
-const created: AiConnectionIdRecord = { ...existing, id: "ssh-created", createdAt: 2 };
+const created: AiConnectionIdRecord = { ...existing, id: "starssh-abcdef012345", createdAt: 2 };
 
 function render(active = true) {
   controller = hookDriver.render(() => useAiConnectionIds(active));

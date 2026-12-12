@@ -3,15 +3,14 @@ import type { ConnectionForm, ConnectionGroup, ConnectionPayload, SaveConnection
 export function buildConnectionGroups(saved: SavedConnection[], order: string[]): ConnectionGroup[] {
   const byGroup = new Map<string, SavedConnection[]>();
   for (const connection of saved) {
-    const name = connection.group || "";
+    const name = connection.group;
     const members = byGroup.get(name);
     if (members) members.push(connection);
     else byGroup.set(name, [connection]);
   }
   if (!saved.length && !order.some(Boolean)) return [];
 
-  // Older catalogs contain only named groups and display the ungrouped section first.
-  const names = new Set(order.includes("") ? order : ["", ...order]);
+  const names = new Set(order);
   const implicit = [...byGroup.keys()].filter((name) => !names.has(name));
   for (const name of implicit.sort((a, b) => a.localeCompare(b))) names.add(name);
   return [...names].map((name) => ({ name, label: name || "未分组", connections: byGroup.get(name) ?? [] }));
@@ -48,7 +47,7 @@ export function toConnectionPayload(values: ConnectionForm): ConnectionPayload {
     port: values.port,
     username: values.sshUser,
     authType: values.authType,
-    password: values.authType !== "privateKey" ? values.sshSecret : "",
+    password: values.authType !== "privateKey" ? values.sshSecret ?? "" : "",
     totpSecret: values.authType === "keyboardInteractive" && values.sshTotpEnabled
       ? values.sshTotpSeed?.trim() || undefined
       : undefined,
@@ -68,7 +67,7 @@ export function toConnectionForm(connection: SaveConnectionRequest): ConnectionF
     host: connection.host,
     port: connection.port,
     sshUser: connection.username,
-    authType: connection.authType || "password",
+    authType: connection.authType,
     sshSecret: connection.password,
     sshTotpEnabled: Boolean(connection.totpSecret),
     sshTotpSeed: connection.totpSecret ?? "",
@@ -76,9 +75,9 @@ export function toConnectionForm(connection: SaveConnectionRequest): ConnectionF
     privateKeyFile: connection.privateKey ? { content: connection.privateKey } : undefined,
     pastedPrivateKey: "",
     privateKeyPassphrase: connection.privateKeyPassphrase,
-    autoLoadFileManager: connection.autoLoadFileManager ?? false,
-    installStarSshHelper: connection.installStarSshHelper ?? false,
-    enableX11Forwarding: connection.enableX11Forwarding ?? false,
+    autoLoadFileManager: connection.autoLoadFileManager,
+    installStarSshHelper: connection.installStarSshHelper,
+    enableX11Forwarding: connection.enableX11Forwarding,
     x11Display: connection.x11Display || "localhost:0",
     group: connection.group || "",
     notes: connection.notes || "",
@@ -101,6 +100,6 @@ export function formatConnectionTarget(connection: SavedConnection) {
     password: "password",
     keyboardInteractive: "keyboard-interactive",
     privateKey: "key",
-  }[connection.authType || "password"];
+  }[connection.authType];
   return `${connection.username}@${connection.host} -p ${connection.port} (${authLabel})`;
 }

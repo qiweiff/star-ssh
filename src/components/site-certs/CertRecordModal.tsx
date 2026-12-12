@@ -7,7 +7,6 @@ import {
   canRenewCert,
   certRecordDomains,
   certRecordIssuer,
-  certRecordKind,
   cloudflareCertMethod,
   formatRecordExpiry,
   managedCertIssuerId,
@@ -55,7 +54,7 @@ export function CertRecordModal({
   onFillCertForm,
   onReissue,
 }: CertRecordModalProps) {
-  const kind = certRecordKind(record);
+  const kind = record.certType;
   const renewable = canRenewCert(record);
   const checking = action === `check-cert:${record.id}`;
   const deleting = action === `delete-cert:${record.id}`;
@@ -144,7 +143,7 @@ function CertDetails({ record, status, checking, onCheck }: {
   checking: boolean;
   onCheck: () => void;
 }) {
-  const kind = certRecordKind(record);
+  const kind = record.certType;
   return (
     <div className={styles.details}>
       <div className="site-certs-meta-grid">
@@ -206,7 +205,7 @@ function DeleteCertificate({
       {deleteFiles && (
         <div className="site-certs-path-list">
           <Typography.Text type="warning">正在使用这些文件的网站可能会受影响。</Typography.Text>
-          {certRecordKind(record) === "external" ? (
+          {record.certType === "external" ? (
             <>
               <SiteCertPath label="证书" value={record.certPath} />
               <SiteCertPath label="私钥" value={record.keyPath} />

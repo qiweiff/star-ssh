@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   isRemoteFolderNameValid,
   pickerConfirmPath,
+  readStoredFileManagerPath,
   remotePathCrumbs,
   remotePathMatchesAccept,
   remotePathName,
@@ -9,10 +10,23 @@ import {
   unusedRemoteFolderName,
 } from "./remotePath";
 
-vi.mock("./appStorage", () => ({
-  connectionStorageKey: () => "file-manager:test",
-  readStoredValue: () => undefined,
-}));
+import { connectionStorageKey, fileManagerConnectionKey, writeStoredValue } from "./appStorage";
+
+it("only reads stored paths scoped to the selected connection", () => {
+  const storage = new Map<string, string>();
+  vi.stubGlobal("localStorage", { setItem: storage.set.bind(storage), getItem: storage.get.bind(storage) });
+  try {
+    const server = { host: "server.test", username: "user", port: 22, authType: "password" } as const;
+    const key = connectionStorageKey("file-manager", server);
+    writeStoredValue(key, { path: "/srv" });
+    expect(readStoredFileManagerPath(server)).toBeUndefined();
+    writeStoredValue(key, { path: "/srv", connectionKey: fileManagerConnectionKey(server) });
+    expect(readStoredFileManagerPath(server)).toBe("/srv");
+    expect(readStoredFileManagerPath({ ...server, authType: "privateKey" })).toBeUndefined();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 describe("remotePathName", () => {
   it("returns the last segment", () => {

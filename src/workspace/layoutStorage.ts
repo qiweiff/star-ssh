@@ -1,35 +1,10 @@
 import type { RemoteFileManagerSnapshot } from "../components/RemoteFileManager";
-import {
-  dockPanelTabKey,
-  isSidebarPanelKey,
-  isTabDockPanelKey,
-  workspaceItemKey,
-  WORKSPACE_SIDEBAR_SYSTEM_KEYS,
-  WORKSPACE_SIDEBAR_TOOL_KEYS,
-  type DockSide,
-  type ExtraFilePanel,
-} from "../utils/workspaceTabs";
-import { defaultLayout, expandedFileSide, type WorkspaceLayout } from "./layout";
+import { isTabDockPanelKey, type DockSide } from "../utils/workspaceTabs";
+import { defaultLayout, type WorkspaceLayout } from "./layout";
 
 type Table<T> = Record<string, T>;
-const sidebarPanelKeys = [...WORKSPACE_SIDEBAR_TOOL_KEYS, ...WORKSPACE_SIDEBAR_SYSTEM_KEYS];
-const sidebarOrderKeys = new Set(sidebarPanelKeys.map((key) => workspaceItemKey("dock", key)));
-
-type StoredLayout = {
-  fileWorkspaceSidesByTabId: Table<DockSide>;
-  extraFilePanelsByTabId: Table<ExtraFilePanel[]>;
-  leftTerminalPaneIdsByTabId: Table<string[]>;
-  leftDockPanelsByTabId: Table<string[]>;
-  rightDockPanelsByTabId: Table<string[]>;
-  leftActiveKeys: Table<string>;
-  rightActiveKeys: Table<string>;
-  workspaceOrdersByTabId: Table<WorkspaceLayout["order"]>;
-  expandedFilePanelKeysByTabId: Table<string>;
-  expandedFilePanelSidesByTabId: Table<DockSide>;
-  workspaceFullscreenSidesByTabId: Table<DockSide>;
-  workspaceTabTitlesByKey: Table<string>;
-  fileManagerSnapshots: Table<RemoteFileManagerSnapshot>;
-};
+type StoredPath = Pick<RemoteFileManagerSnapshot, "connectionKey" | "path" | "pathInput" | "manualLoadEnabled">;
+type StoredLayout = Omit<WorkspaceLayout, "navigation" | "snapshots"> & { snapshots: Table<StoredPath> };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -43,120 +18,66 @@ function isSide(value: unknown): value is DockSide {
   return value === "left" || value === "right";
 }
 
-function unpackScoped<T>(table?: Table<T>) {
-  const result = new Map<string, Table<T>>();
-  for (const [key, value] of Object.entries(table ?? {})) {
-    const colon = key.indexOf(":");
-    if (colon < 1) continue;
-    const tabId = key.slice(0, colon);
-    const group = result.get(tabId) ?? (Object.create(null) as Table<T>);
-    group[key.slice(colon + 1)] = value;
-    result.set(tabId, group);
+// Persist panel paths, never directory listings, selections or open sidebar pages.
+export function encodeLayout(layouts: Table<WorkspaceLayout>): Table<StoredLayout> {
+  return Object.fromEntries(Object.entries(layouts).map(([id, { navigation: _, snapshots, ...layout }]) => [
+    id, {
+      ...layout,
+      snapshots: Object.fromEntries(Object.entries(snapshots)
+        .filter(([, file]) => file.connectionKey)
+        .map(([key, { connectionKey, path, pathInput, manualLoadEnabled }]) =>
+          [key, { connectionKey, path, pathInput, manualLoadEnabled }])),
+    },
+  ]));
+}
+
+function restoreSnapshots(value: unknown): Table<RemoteFileManagerSnapshot> {
+  const snapshots: Table<RemoteFileManagerSnapshot> = {};
+  if (!isRecord(value)) return snapshots;
+  for (const [key, file] of Object.entries(value)) {
+    if (!isRecord(file)) continue;
+    const { connectionKey, path, pathInput, manualLoadEnabled } = file;
+    if (typeof connectionKey !== "string" || !connectionKey || typeof path !== "string"
+      || typeof pathInput !== "string" || typeof manualLoadEnabled !== "boolean") continue;
+    snapshots[key] = {
+      connectionKey, path, pathInput, manualLoadEnabled,
+      files: [], expandedRowKeys: [], selectedPaths: [], lastSelectedPath: null, loaded: false,
+    };
   }
-  return result;
+  return snapshots;
 }
 
-function pathSnapshot(snapshot: RemoteFileManagerSnapshot): RemoteFileManagerSnapshot {
-  return {
-    ...snapshot,
-    files: [],
-    expandedRowKeys: [],
-    selectedPaths: [],
-    lastSelectedPath: null,
-    loaded: false,
-  };
-}
-
-// Keep the original on-disk keys so layouts can round-trip across desktop versions.
 export function decodeLayout(value: unknown): Table<WorkspaceLayout> {
-  if (!isRecord(value)) return {};
-  const { workspaceTabTitlesByKey, fileManagerSnapshots, ...columns } = value as Partial<StoredLayout>;
-  const titles = unpackScoped(workspaceTabTitlesByKey);
-  const snapshots = unpackScoped(fileManagerSnapshots);
-  const ids = new Set([...titles.keys(), ...snapshots.keys()]);
-  for (const column of Object.values(columns)) {
-    if (isRecord(column)) Object.keys(column).forEach((id) => ids.add(id));
+  const layouts: Table<WorkspaceLayout> = {};
+  if (!isRecord(value)) return layouts;
+  for (const [id, layout] of Object.entries(value)) {
+    if (!isRecord(layout) || !isSide(layout.fileSide) || !Array.isArray(layout.extraFiles)
+      || !isRecord(layout.docks) || !isRecord(layout.active) || !isRecord(layout.order)
+      || !isRecord(layout.titles) || !isRecord(layout.snapshots)) continue;
+    const { active, docks, order } = layout;
+    layouts[id] = {
+      ...defaultLayout,
+      fileSide: layout.fileSide,
+      extraFiles: layout.extraFiles.filter((file) => file && typeof file.id === "string" && isSide(file.side)),
+      leftPaneIds: stringList(layout.leftPaneIds),
+      docks: {
+        left: stringList(docks.left).filter(isTabDockPanelKey),
+        right: stringList(docks.right).filter(isTabDockPanelKey),
+      },
+      active: {
+        left: typeof active.left === "string" ? active.left : undefined,
+        right: typeof active.right === "string" ? active.right : undefined,
+      },
+      order: {
+        left: Array.isArray(order.left) ? stringList(order.left) : undefined,
+        right: Array.isArray(order.right) ? stringList(order.right) : undefined,
+      },
+      expandedFile: typeof layout.expandedFile === "string" ? layout.expandedFile : undefined,
+      fullscreen: isSide(layout.fullscreen) ? layout.fullscreen : undefined,
+      titles: Object.fromEntries(Object.entries(layout.titles)
+        .filter((entry): entry is [string, string] => typeof entry[1] === "string")),
+      snapshots: restoreSnapshots(layout.snapshots),
+    };
   }
-  return Object.fromEntries(
-    [...ids].map((id) => {
-      const files = columns.extraFilePanelsByTabId?.[id];
-      const order = columns.workspaceOrdersByTabId?.[id];
-      const fullscreen = columns.workspaceFullscreenSidesByTabId?.[id];
-      const side = columns.fileWorkspaceSidesByTabId?.[id];
-      const left = columns.leftActiveKeys?.[id];
-      const right = columns.rightActiveKeys?.[id];
-      const sidebarRightKeys = sidebarPanelKeys.map((key) => dockPanelTabKey(key, id));
-      const expandedFile = columns.expandedFilePanelKeysByTabId?.[id];
-      const layout: WorkspaceLayout = {
-        ...defaultLayout,
-        fileSide: isSide(side) ? side : "left",
-        extraFiles: Array.isArray(files)
-          ? files.filter((file) => file && typeof file.id === "string" && isSide(file.side))
-          : [],
-        leftPaneIds: stringList(columns.leftTerminalPaneIdsByTabId?.[id]),
-        docks: {
-          left: stringList(columns.leftDockPanelsByTabId?.[id]).filter(isTabDockPanelKey),
-          right: stringList(columns.rightDockPanelsByTabId?.[id]).filter(isTabDockPanelKey),
-        },
-        active: {
-          left: typeof left === "string" && !isSidebarPanelKey(left) ? left : undefined,
-          right: typeof right === "string" && !sidebarRightKeys.includes(right) ? right : undefined,
-        },
-        order: {
-          left: stringList(order?.left).filter((key) => !sidebarOrderKeys.has(key)),
-          right: stringList(order?.right).filter((key) => !sidebarOrderKeys.has(key)),
-        },
-        expandedFile: typeof expandedFile === "string" ? expandedFile : undefined,
-        fullscreen: isSide(fullscreen) ? fullscreen : undefined,
-        titles: Object.fromEntries(
-          Object.entries(titles.get(id) ?? {})
-            .filter(([key, title]) => typeof title === "string" && !sidebarOrderKeys.has(key)),
-        ),
-        snapshots: Object.fromEntries(
-          Object.entries(snapshots.get(id) ?? {})
-            .filter(([, file]) => file && typeof file.path === "string" && typeof file.pathInput === "string")
-            .map(([key, file]) => [key, pathSnapshot(file)]),
-        ),
-      };
-      return [id, layout];
-    }),
-  );
-}
-
-export function encodeLayout(layouts: Table<WorkspaceLayout>): StoredLayout {
-  const stored: StoredLayout = {
-    fileWorkspaceSidesByTabId: {},
-    extraFilePanelsByTabId: {},
-    leftTerminalPaneIdsByTabId: {},
-    leftDockPanelsByTabId: {},
-    rightDockPanelsByTabId: {},
-    leftActiveKeys: {},
-    rightActiveKeys: {},
-    workspaceOrdersByTabId: {},
-    expandedFilePanelKeysByTabId: {},
-    expandedFilePanelSidesByTabId: {},
-    workspaceFullscreenSidesByTabId: {},
-    workspaceTabTitlesByKey: {},
-    fileManagerSnapshots: {},
-  };
-  for (const [id, layout] of Object.entries(layouts)) {
-    stored.fileWorkspaceSidesByTabId[id] = layout.fileSide;
-    stored.extraFilePanelsByTabId[id] = layout.extraFiles;
-    stored.leftTerminalPaneIdsByTabId[id] = layout.leftPaneIds;
-    stored.leftDockPanelsByTabId[id] = layout.docks.left;
-    stored.rightDockPanelsByTabId[id] = layout.docks.right;
-    stored.workspaceOrdersByTabId[id] = layout.order;
-    if (layout.active.left) stored.leftActiveKeys[id] = layout.active.left;
-    if (layout.active.right) stored.rightActiveKeys[id] = layout.active.right;
-    if (layout.expandedFile) {
-      stored.expandedFilePanelKeysByTabId[id] = layout.expandedFile;
-      stored.expandedFilePanelSidesByTabId[id] = expandedFileSide(layout);
-    }
-    if (layout.fullscreen) stored.workspaceFullscreenSidesByTabId[id] = layout.fullscreen;
-    for (const [key, title] of Object.entries(layout.titles))
-      stored.workspaceTabTitlesByKey[`${id}:${key}`] = title;
-    for (const [key, file] of Object.entries(layout.snapshots))
-      stored.fileManagerSnapshots[`${id}:${key}`] = pathSnapshot(file);
-  }
-  return stored;
+  return layouts;
 }

@@ -3,7 +3,7 @@ import type { FormInstance } from "antd";
 import { useRef } from "react";
 import type { ChangeEvent, ReactNode } from "react";
 import type { ConnectionPayload, SiteCertsCertRecord, SiteCertsWebsiteRecord, WebsiteBackendProtocol } from "../../types";
-import { certRecordKind, defaultNameFromHost, splitCommaList } from "../../utils/siteCerts";
+import { defaultNameFromHost, splitCommaList } from "../../utils/siteCerts";
 import { RemotePathInput } from "../RemotePathInput";
 import { BackendEndpointInput } from "./BackendEndpointInput";
 import { DockerBackendEndpointInput, isDockerBackendTarget } from "./DockerBackendEndpointInput";
@@ -190,10 +190,10 @@ function WebsiteBackendFields({ form, connection, website, mode, protocol, upstr
   const upstreamName = Form.useWatch("upstreamName", form) ?? form.getFieldValue("upstreamName");
   const dockerTarget = Form.useWatch("dockerTarget", form) ?? form.getFieldValue("dockerTarget");
   const dockerNetwork = Form.useWatch("dockerNetwork", form) ?? form.getFieldValue("dockerNetwork");
-  const savedTarget = website?.target.trim().replace(/^http:\/\//, "");
+  const savedTarget = website?.target;
   const currentTarget = mode === "upstream" ? upstreamName
     : mode === "docker" ? dockerTarget?.trim() : directTarget?.trim();
-  const changed = website && savedTarget &&
+  const changed = website?.type === "proxy" && savedTarget &&
     (website.backendMode !== mode || savedTarget !== currentTarget || website.backendProtocol !== protocol);
   const options = upstreamNames.map((name) => ({ value: name, label: name, disabled: false }));
   if (upstreamName && !upstreamNames.includes(upstreamName)) {
@@ -490,7 +490,7 @@ function certHostMatchesDomain(host: string, domain: string) {
 }
 
 function certKindLabel(record: SiteCertsCertRecord) {
-  const kind = certRecordKind(record);
+  const kind = record.certType;
   if (kind === "external") {
     return "外部";
   }

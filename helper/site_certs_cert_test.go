@@ -201,3 +201,14 @@ func TestExternalCertRecordReportsDirectoryAsInvalidKey(t *testing.T) {
 		t.Fatalf("expected directory or missing-file error, got %q", message)
 	}
 }
+
+func TestCertificateRecordRequiresExplicitType(t *testing.T) {
+	args := []string{"--name", "test", "--hosts", "site.test"}
+	if _, err := certRecordFromFlags(args); err == nil {
+		t.Fatal("accepted a missing certificate type")
+	}
+	record, err := certRecordFromFlags(append(args, "--cert-type", "selfSigned"))
+	if err != nil || record.CertType != "selfSigned" {
+		t.Fatalf("explicit type = %q, error %v", record.CertType, err)
+	}
+}

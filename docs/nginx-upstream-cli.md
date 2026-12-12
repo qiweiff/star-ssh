@@ -5,8 +5,8 @@
 ## 接入条件
 
 - 在承载流量的 Linux 服务器上执行。命令操作本机的 StarSSH Nginx。多台源站各自执行。
-- 以下接口适用于 Helper schema `112`。默认安装路径是 `/var/lib/star-ssh/star-ssh-helper`。部署账号需要有权限写入实例配置目录并重载该 Nginx。
-- 部署切流时先启动 StarSSH Nginx。创建组后，可在网站配置的「基础」选择该负载均衡组，或填写 `http://example_gateway`，生成 `proxy_pass http://example_gateway;`。首次接入时，先用当前运行的后端创建 upstream，再保存引用它的站点。
+- 以下接口适用于 Helper schema `113`。默认安装路径是 `/var/lib/star-ssh/star-ssh-helper`。部署账号需要有权限写入实例配置目录并重载该 Nginx。
+- 部署切流时先启动 StarSSH Nginx。在网站配置的「基础」中将「代理后端」设为「负载均衡组」，再选择 `example_gateway`，即可生成 `proxy_pass http://example_gateway;`。首次接入时，先用当前运行的后端创建 upstream，再保存引用它的站点。
 - 如果已有同名的手写 upstream，先迁移到未被占用的名称，或在接管时移除旧定义。重复定义会导致 Nginx 校验失败。
 
 ```sh

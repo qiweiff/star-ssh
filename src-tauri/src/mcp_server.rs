@@ -107,7 +107,7 @@ impl ServerHandler for StarSshMcpServer {
                 env!("CARGO_PKG_VERSION"),
             ))
             .with_instructions(
-                "使用用户提供的 StarSSH AI 连接 ID 访问远端 SSH。连接 ID 应原样传入 id。starssh-group- 开头的是分组 ID，先调用 ssh_group_list，再将选定服务器的 serverId 与分组 ID 一起传给 ssh_session_open。starssh- 后直接跟 12 位十六进制字符的是单台服务器的 ID，旧版格式为 ssh- 后跟 12 位十六进制字符，可直接调用 ssh_session_open。需要 OTP 时由 StarSSH 弹窗处理，禁止在对话中收集验证码。再按返回的 gateway 用系统 ssh/scp/sftp/rsync 操作，SSH 用户名使用 gateway.user，地址使用返回的本机网关地址。已连接时可用 ssh_session_status 读取网关配置，它不会重新探测远端。AI 若在 WSL 而 MCP 在 Windows，127.0.0.1 通常不是网关地址，必须阅读 gateway.environmentNote。桌面和 AI 对同一保存配置使用独立通道，共享已认证的远端连接。不要把文件正文塞进 MCP 参数。",
+                "使用用户提供的 StarSSH AI 连接 ID 访问远端 SSH。连接 ID 应原样传入 id。starssh-group- 开头的是分组 ID，先调用 ssh_group_list，再将选定服务器的 serverId 与分组 ID 一起传给 ssh_session_open。starssh- 后直接跟 12 位十六进制字符的是单台服务器的 ID，可直接调用 ssh_session_open。需要 OTP 时由 StarSSH 弹窗处理，禁止在对话中收集验证码。再按返回的 gateway 用系统 ssh/scp/sftp/rsync 操作，SSH 用户名使用 gateway.user，地址使用返回的本机网关地址。已连接时可用 ssh_session_status 读取网关配置，它不会重新探测远端。AI 若在 WSL 而 MCP 在 Windows，127.0.0.1 通常不是网关地址，必须阅读 gateway.environmentNote。桌面和 AI 对同一保存配置使用独立通道，共享已认证的远端连接。不要把文件正文塞进 MCP 参数。",
             )
     }
 }

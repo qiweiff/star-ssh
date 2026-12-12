@@ -3,25 +3,17 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ConnectRequest {
-    #[serde(default)]
     pub(crate) id: Option<String>,
-    #[serde(default)]
     pub(crate) attempt_id: Option<String>,
     pub(crate) host: String,
     pub(crate) port: u16,
     pub(crate) username: String,
-    #[serde(default = "default_auth_type")]
     pub(crate) auth_type: String,
-    #[serde(default)]
     pub(crate) password: String,
     pub(crate) private_key: String,
-    #[serde(default)]
     pub(crate) private_key_passphrase: Option<String>,
-    #[serde(default)]
     pub(crate) totp_secret: Option<String>,
-    #[serde(default)]
     pub(crate) enable_x11_forwarding: bool,
-    #[serde(default = "default_x11_display")]
     pub(crate) x11_display: String,
     pub(crate) cols: u32,
     pub(crate) rows: u32,
@@ -30,57 +22,37 @@ pub(crate) struct ConnectRequest {
 #[derive(Debug, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ConnectionConfig {
-    #[serde(default)]
     pub(crate) id: Option<String>,
     pub(crate) host: String,
     pub(crate) port: u16,
     pub(crate) username: String,
-    #[serde(default = "default_auth_type")]
     pub(crate) auth_type: String,
-    #[serde(default)]
     pub(crate) password: String,
-    #[serde(default)]
     pub(crate) private_key: String,
-    #[serde(default)]
     pub(crate) private_key_passphrase: Option<String>,
-    #[serde(default)]
     pub(crate) totp_secret: Option<String>,
-    #[serde(default)]
     pub(crate) enable_x11_forwarding: bool,
-    #[serde(default = "default_x11_display")]
     pub(crate) x11_display: String,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SaveConnectionRequest {
-    #[serde(default)]
     pub(crate) id: Option<String>,
     pub(crate) name: Option<String>,
     pub(crate) host: String,
     pub(crate) port: u16,
     pub(crate) username: String,
-    #[serde(default = "default_auth_type")]
     pub(crate) auth_type: String,
-    #[serde(default)]
     pub(crate) password: String,
-    #[serde(default)]
     pub(crate) private_key: String,
-    #[serde(default)]
     pub(crate) private_key_passphrase: Option<String>,
-    #[serde(default)]
     pub(crate) totp_secret: Option<String>,
-    #[serde(default)]
     pub(crate) auto_load_file_manager: bool,
-    #[serde(default)]
     pub(crate) install_star_ssh_helper: bool,
-    #[serde(default)]
     pub(crate) enable_x11_forwarding: bool,
-    #[serde(default = "default_x11_display")]
     pub(crate) x11_display: String,
-    #[serde(default)]
     pub(crate) group: String,
-    #[serde(default)]
     pub(crate) notes: String,
 }
 
@@ -114,11 +86,6 @@ pub(crate) struct SavedConnection {
 pub(crate) struct RecentConnectionMeta {
     pub(crate) id: String,
     pub(crate) last_connected_at: u64,
-    pub(crate) pinned: bool,
-    pub(crate) order: u64,
-    pub(crate) updated_at: u64,
-    pub(crate) pinned_updated_at: u64,
-    pub(crate) order_updated_at: u64,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
@@ -399,12 +366,4 @@ pub(crate) struct FileTransferProgress {
     pub(crate) transferred_bytes: u64,
     pub(crate) total_bytes: u64,
     pub(crate) phase: String,
-}
-
-fn default_auth_type() -> String {
-    "password".to_string()
-}
-
-fn default_x11_display() -> String {
-    "localhost:0".to_string()
 }

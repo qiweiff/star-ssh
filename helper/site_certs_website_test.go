@@ -36,7 +36,7 @@ func TestSaveWebsiteRestoresFilesWhenNginxFails(t *testing.T) {
 			recordPath := filepath.Join(stateDir, name+".json")
 			configPath := filepath.Join(paths.confD, name+".conf")
 			acmePath := filepath.Join(paths.confD, "acme-"+name+".conf")
-			writeTestNginxFile(t, acmePath, "# legacy ACME server", 0o640)
+			writeTestNginxFile(t, acmePath, "# dedicated ACME server", 0o640)
 			if test.existing {
 				writeTestNginxFile(t, recordPath, previousRecord, 0o600)
 				writeTestNginxFile(t, configPath, "# previous site", 0o640)
@@ -59,7 +59,7 @@ if [ "$STAR_SSH_TEST_FAIL_PHASE" = "$phase" ]; then
 fi
 `, 0o700)
 			port := uint16(8080)
-			record := WebsiteRecord{Name: name, Domain: name, Target: "127.0.0.1:4000",
+			record := WebsiteRecord{Name: name, Domains: []string{name}, Type: "proxy", BackendMode: "direct", BackendProtocol: "http", Target: "127.0.0.1:4000",
 				ConfigPath: configPath, HTTPEnabled: true, HTTPPort: &port}
 			if err := saveWebsiteAndReload(paths, record, "# new site", "", false); err == nil ||
 				!strings.Contains(err.Error(), "failed "+test.failPhase) {
@@ -76,7 +76,7 @@ fi
 					t.Fatalf("%s: unexpected file mode: %v, %v", path, info, err)
 				}
 			}
-			checkFile(acmePath, "# legacy ACME server", 0o640)
+			checkFile(acmePath, "# dedicated ACME server", 0o640)
 			if test.existing {
 				checkFile(configPath, "# previous site", 0o640)
 				checkFile(recordPath, previousRecord, 0o600)
@@ -99,7 +99,7 @@ fi
 				t.Fatalf("corrected record = %v, %v", saved, err)
 			}
 			if _, err := os.Stat(acmePath); !os.IsNotExist(err) {
-				t.Fatalf("legacy ACME config still active: %v", err)
+				t.Fatalf("dedicated ACME config still active: %v", err)
 			}
 		})
 	}
@@ -118,7 +118,7 @@ func TestDeleteWebsiteKeepsTheRecordWhenReloadFails(t *testing.T) {
 			metadata := filepath.Join(stateDir, name+".json")
 			other := filepath.Join(paths.confD, "nas.example.test.conf")
 			writeTestNginxFile(t, site, "ssl_certificate /missing/old.crt;", 0o640)
-			writeTestNginxFile(t, metadata, `{"name":"nas.example.test_15137","type":"static"}`, 0o600)
+			writeTestNginxFile(t, metadata, `{"name":"nas.example.test_15137","domains":["nas.example.test"],"type":"static","staticRoot":"/var/www","httpEnabled":true,"httpPort":8080}`, 0o600)
 			writeTestNginxFile(t, other, "# another website", 0o600)
 			writeTestNginxFile(t, paths.pid, fmt.Sprint(os.Getpid()), 0o600)
 			t.Setenv("STAR_SSH_TEST_DELETED_SITE", site)
@@ -152,14 +152,16 @@ esac
 	}
 }
 
-func TestWebsiteBackendModeInfersLegacyUpstreamAndChecksExplicitSelection(t *testing.T) {
+func TestWebsiteBackendModeRequiresExplicitSelection(t *testing.T) {
 	paths := makeTestNginxPaths(t)
 	writeTestNginxFile(t, nginxUpstreamConfigPath(paths, "gateway_pool"), "upstream gateway_pool { server 127.0.0.1:8080; }", 0o600)
-	if mode, err := websiteBackendMode(paths, "", "gateway_pool"); err != nil || mode != "upstream" {
-		t.Fatalf("legacy group mode = %q, %v", mode, err)
+	for _, target := range []string{"gateway_pool", "gateway_pool:8080"} {
+		if _, err := websiteBackendMode(paths, "", target); err == nil {
+			t.Fatalf("accepted missing backend mode for %s", target)
+		}
 	}
-	if mode, err := websiteBackendMode(paths, "", "gateway_pool:8080"); err != nil || mode != "direct" {
-		t.Fatalf("legacy direct mode = %q, %v", mode, err)
+	if mode, err := websiteBackendMode(paths, "upstream", "gateway_pool"); err != nil || mode != "upstream" {
+		t.Fatalf("group mode = %q, %v", mode, err)
 	}
 	if _, err := websiteBackendMode(paths, "direct", "gateway_pool"); err == nil {
 		t.Fatal("direct mode must not silently select an existing group")
@@ -207,7 +209,8 @@ func TestWebsiteBackendProtocolsGenerateProxyConfig(t *testing.T) {
 			t.Run(mode.mode+"/"+protocol, func(t *testing.T) {
 				port := uint16(8080)
 				record := WebsiteRecord{
-					Name: "demo", Domain: "demo.test", Target: mode.target,
+					Name: "demo", Domains: []string{"demo.test"}, Type: "proxy", Target: mode.target,
+					CertPath: "/test.crt", KeyPath: "/test.key",
 					BackendMode: mode.mode, BackendProtocol: protocol,
 					HTTPEnabled: true, HTTPPort: &port, HTTPSEnabled: true, HTTPSPort: 8443,
 					NginxOptions: &WebsiteNginxOptions{HSTS: true, WebSocket: true,
@@ -260,7 +263,8 @@ func TestRenderWebsiteHTTPConfigUsesSharedAcmeInclude(t *testing.T) {
 		HTTPPort:     &port,
 		HTTPSEnabled: false,
 		Type:         "proxy",
-		Target:       "127.0.0.1:8080",
+		BackendMode:  "direct", BackendProtocol: "http",
+		Target: "127.0.0.1:8080",
 	}
 	config := renderWebsiteConfig(record)
 	if strings.Contains(config, "location ^~ /.well-known/acme-challenge/") {

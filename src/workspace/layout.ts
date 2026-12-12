@@ -107,7 +107,7 @@ export function activePanelKey(
 ) {
   const candidate = layout.active[side] ?? (side === "right" ? activePaneId : undefined);
   if (panels.some((panel) => panelKey(panel, tabId, side) === candidate)) return candidate;
-  // The right workspace historically falls back to the first terminal in session order.
+  // Prefer a terminal when removing the active right-hand panel.
   if (side === "right") {
     const terminal = paneIds.find((id) => !layout.leftPaneIds.includes(id));
     if (terminal) return terminal;

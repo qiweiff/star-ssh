@@ -36,7 +36,7 @@ pub(crate) fn read_optional<T: serde::de::DeserializeOwned + Default>(
 }
 pub(super) fn read_items(dir: &Path, key: &str) -> Result<Items, String> {
     let mut items = Items::new();
-    let groups: Vec<String> = read_optional(&dir.join(GROUPS))?;
+    let groups = crate::saved_connections::read_custom_groups(&dir.join(GROUPS))?;
     let mut names: BTreeSet<_> = groups.iter().filter(|n| !n.is_empty()).cloned().collect();
     let mut connections = Vec::new();
     for path in crate::saved_connections::connection_paths(dir)? {
@@ -218,9 +218,7 @@ fn render(items: &Items) -> Result<BTreeMap<String, Value>, String> {
     ordered.sort_by_key(|(id, _)| (order_key(id), *id));
     let ungrouped_index = ordered.partition_point(|(id, _)| !order_key(id).0);
     let mut names: Vec<_> = ordered.into_iter().map(|(_, name)| name.as_str()).collect();
-    if ungrouped_index > 0 {
-        names.insert(ungrouped_index, "");
-    }
+    names.insert(ungrouped_index, "");
     files.insert(GROUPS.into(), json!(names));
     files.insert(GROUP_IDS.into(), json!(ids));
     files.insert(SCRIPTS.into(), json!(scripts));
@@ -356,7 +354,7 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let key = super::super::crypto::encode(&[7; 32]);
         for order in [
-            json!(["a", "b"]),
+            json!(["", "a", "b"]),
             json!(["b", "", "a"]),
             json!(["a", "b", ""]),
         ] {
@@ -373,11 +371,10 @@ mod tests {
     }
 
     #[test]
-    fn startup_migration_allows_replay_of_a_pre_upgrade_ca_edit() {
+    fn startup_replays_a_pending_encrypted_ca_edit() {
         let dir = std::env::temp_dir().join(format!("starssh-ca-journal-{}", uuid::Uuid::new_v4()));
         let path = dir.join(CA_LIBRARY_PATH);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, b"{}").unwrap();
+        write_ca_library_contents(&dir, b"{}").unwrap();
         let key = rcgen::KeyPair::generate().unwrap();
         let mut cert = rcgen::CertificateParams::default();
         cert.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
@@ -399,7 +396,6 @@ mod tests {
         };
         save_sealed(&dir, JOURNAL, &journal).unwrap();
 
-        super::super::migrate_ca_libraries_at_start(&dir).unwrap();
         super::super::recover_on_start(&dir).unwrap();
         assert_eq!(existing(&dir, CA_LIBRARY_PATH).unwrap(), Some(after));
         assert!(connection_file::is_encrypted(&fs::read(path).unwrap()));
@@ -418,7 +414,7 @@ mod tests {
         let group = Edit {
             file: GROUPS.into(),
             before: None,
-            after: Some(json!(["remote"])),
+            after: Some(json!(["", "remote"])),
         };
         let script = Edit {
             file: SCRIPTS.into(),
@@ -431,9 +427,12 @@ mod tests {
         };
         save_sealed(&dir, JOURNAL, &journal).unwrap();
         // The first file was installed before interruption, then edited locally.
-        write_private_file(&dir.join(GROUPS), br#"["local edit"]"#).unwrap();
+        write_private_file(&dir.join(GROUPS), br#"["", "local edit"]"#).unwrap();
         recover(&dir).unwrap();
-        assert_eq!(existing(&dir, GROUPS).unwrap(), Some(json!(["local edit"])));
+        assert_eq!(
+            existing(&dir, GROUPS).unwrap(),
+            Some(json!(["", "local edit"]))
+        );
         assert_eq!(existing(&dir, SCRIPTS).unwrap(), Some(json!([])));
         assert_eq!(super::super::engine::checkpoint(&dir).unwrap().revision, 7);
         assert!(!dir.join(JOURNAL).exists());

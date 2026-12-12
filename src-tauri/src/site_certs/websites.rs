@@ -13,9 +13,7 @@ use serde::{Deserialize, Serialize};
 pub(crate) struct WebsiteSaveRequest {
     pub(crate) connection: ConnectionConfig,
     pub(crate) name: String,
-    #[serde(default)]
     pub(crate) domains: Vec<String>,
-    #[serde(default)]
     pub(crate) r#type: String,
     pub(crate) target: String,
     #[serde(default)]
@@ -26,16 +24,11 @@ pub(crate) struct WebsiteSaveRequest {
     pub(crate) docker_network: String,
     #[serde(default)]
     pub(crate) static_root: String,
-    #[serde(default)]
     pub(crate) http_enabled: bool,
-    #[serde(default)]
     pub(crate) http_port: Option<u16>,
-    #[serde(default)]
     pub(crate) https_enabled: bool,
-    #[serde(default)]
     pub(crate) https_port: u16,
-    #[serde(default)]
-    nginx_options: Option<WebsiteNginxOptions>,
+    nginx_options: WebsiteNginxOptions,
     #[serde(default)]
     pub(crate) cert_dir: String,
     #[serde(default)]
@@ -75,13 +68,9 @@ pub(crate) struct WebsiteNameRequest {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct WebsiteRecord {
-    #[serde(default)]
     revision: String,
     pub(crate) name: String,
-    pub(crate) domain: String,
-    #[serde(default)]
     pub(crate) domains: Vec<String>,
-    #[serde(default)]
     pub(crate) r#type: String,
     pub(crate) target: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -92,24 +81,19 @@ pub(crate) struct WebsiteRecord {
     pub(crate) docker_network: String,
     #[serde(default)]
     pub(crate) static_root: String,
-    pub(crate) port: u16,
-    #[serde(default)]
     pub(crate) http_enabled: bool,
-    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) http_port: Option<u16>,
-    #[serde(default)]
     pub(crate) https_enabled: bool,
-    #[serde(default)]
     pub(crate) https_port: u16,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    nginx_options: Option<WebsiteNginxOptions>,
+    #[serde(default)]
+    nginx_options: WebsiteNginxOptions,
     #[serde(default)]
     pub(crate) cert_dir: String,
     #[serde(default)]
     pub(crate) cert_path: String,
     #[serde(default)]
     pub(crate) key_path: String,
-    #[serde(default)]
     pub(crate) cert_expires_at: Option<i64>,
     pub(crate) config_path: String,
     #[serde(default)]
@@ -122,7 +106,6 @@ pub(crate) struct WebsiteRecord {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct WebsiteListResult {
-    #[serde(default)]
     pub(crate) websites: Vec<WebsiteRecord>,
 }
 
@@ -168,11 +151,7 @@ pub(crate) async fn site_certs_website_save(
     request: WebsiteSaveRequest,
 ) -> Result<WebsiteRecord, WebsiteSaveError> {
     let domains = normalize_website_domains(&request.domains);
-    let website_type = if request.r#type.trim().is_empty() {
-        "proxy"
-    } else {
-        request.r#type.trim()
-    };
+    let website_type = request.r#type.trim();
     if website_type != "proxy" && website_type != "static" {
         return Err("Website type must be proxy or static".to_string().into());
     }
@@ -201,13 +180,8 @@ pub(crate) async fn site_certs_website_save(
     if request.http_enabled && request.http_port.is_none() {
         return Err("HTTP entry port is required".to_string().into());
     }
-    let nginx_options = request
-        .nginx_options
-        .map(|options| serde_json::to_string(&options))
-        .transpose()
-        .map_err(|error| format!("Could not encode website nginx options: {error}"))?
-        .map(|options| format!(" --nginx-options {}", shell_escape_arg(&options)))
-        .unwrap_or_default();
+    let nginx_options = serde_json::to_string(&request.nginx_options)
+        .map_err(|error| format!("Could not encode website nginx options: {error}"))?;
     let update = if request.allow_update {
         let expected = request
             .expected_revision
@@ -222,7 +196,7 @@ pub(crate) async fn site_certs_website_save(
         String::new()
     };
     let arguments = format!(
-        "create --name {} --domains {} --type {} --target {} --backend-mode {} --backend-protocol {} --docker-network {} --static-root {} {} {} {} {} {} {} --cert-dir {} --cert-path {} --key-path {}{nginx_options}",
+        "create --name {} --domains {} --type {} --target {} --backend-mode {} --backend-protocol {} --docker-network {} --static-root {} {} {} {} {} {} {} --cert-dir {} --cert-path {} --key-path {} --nginx-options {}",
         shell_escape_arg(&request.name),
         shell_escape_arg(&domains.join(",")),
         shell_escape_arg(website_type),
@@ -263,6 +237,7 @@ pub(crate) async fn site_certs_website_save(
         shell_escape_arg(&request.cert_dir),
         shell_escape_arg(&request.cert_path),
         shell_escape_arg(&request.key_path),
+        shell_escape_arg(&nginx_options),
     );
     let value = run_site_certs_helper_json_timeout(
         request.connection,
@@ -397,23 +372,6 @@ pub(crate) async fn site_certs_website_config_reset(
         .map_err(|error| format!("Could not parse website config: {error}"))
 }
 
-pub(super) fn website_domains(website: &WebsiteRecord) -> Vec<String> {
-    let mut domains = website
-        .domains
-        .iter()
-        .map(|domain| domain.trim().to_string())
-        .filter(|domain| !domain.is_empty())
-        .collect::<Vec<_>>();
-    if domains.is_empty() && !website.domain.trim().is_empty() {
-        domains.push(website.domain.trim().to_string());
-    }
-    domains
-}
-
-pub(super) fn website_http_enabled(website: &WebsiteRecord) -> bool {
-    website.http_enabled || website.http_port.is_some()
-}
-
 async fn run_website_command(
     connection: ConnectionConfig,
     arguments: &str,
@@ -438,9 +396,42 @@ async fn run_website_value(
 }
 
 #[cfg(test)]
-mod nginx_config_error_tests {
-    use super::WebsiteSaveError;
+mod tests {
+    use super::{WebsiteRecord, WebsiteSaveError};
     use crate::site_certs::nginx::format_nginx_config_error;
+
+    #[test]
+    fn website_response_requires_explicit_domains_and_entry_ports() {
+        let mut site = serde_json::json!({
+            "revision": "a", "name": "site", "domains": ["site.test"], "type": "static",
+            "target": "", "staticRoot": "/srv/www", "httpEnabled": true, "httpPort": 80,
+            "httpsEnabled": false, "httpsPort": 0, "configPath": "/nginx/site.conf",
+            "enabled": true, "createdAt": "", "updatedAt": ""
+        });
+        let current: WebsiteRecord = serde_json::from_value(site.clone()).unwrap();
+        let response = serde_json::to_value(current).unwrap();
+        assert!(response.get("domain").is_none());
+        assert!(response.get("port").is_none());
+        assert!(response.get("backendMode").is_none());
+        assert!(response["nginxOptions"].is_object());
+        site["domain"] = serde_json::json!("site.test");
+        site["port"] = serde_json::json!(443);
+        for field in [
+            "domains",
+            "type",
+            "httpEnabled",
+            "httpsEnabled",
+            "httpsPort",
+            "revision",
+        ] {
+            let mut incomplete = site.clone();
+            incomplete.as_object_mut().unwrap().remove(field);
+            assert!(
+                serde_json::from_value::<WebsiteRecord>(incomplete).is_err(),
+                "{field}"
+            );
+        }
+    }
 
     #[test]
     fn reports_the_missing_certificate_path_from_nginx() {

@@ -18,15 +18,13 @@ import (
 type WebsiteRecord struct {
 	Revision        string               `json:"revision,omitempty"`
 	Name            string               `json:"name"`
-	Domain          string               `json:"domain"`
-	Domains         []string             `json:"domains,omitempty"`
-	Type            string               `json:"type,omitempty"`
+	Domains         []string             `json:"domains"`
+	Type            string               `json:"type"`
 	Target          string               `json:"target"`
 	BackendMode     string               `json:"backendMode,omitempty"`
 	BackendProtocol string               `json:"backendProtocol,omitempty"`
 	DockerNetwork   string               `json:"dockerNetwork,omitempty"`
 	StaticRoot      string               `json:"staticRoot,omitempty"`
-	Port            uint16               `json:"port"`
 	HTTPEnabled     bool                 `json:"httpEnabled"`
 	HTTPPort        *uint16              `json:"httpPort,omitempty"`
 	HTTPSEnabled    bool                 `json:"httpsEnabled"`
@@ -106,9 +104,8 @@ func handleSiteCertsWebsite(args []string) {
 func createOrUpdateWebsite(args []string) (WebsiteRecord, error) {
 	name := flagValue(args, "--name")
 	domains := splitCSV(flagValue(args, "--domains"))
-	websiteType := firstNonEmpty(flagValue(args, "--type"), "proxy")
-	rawTarget := strings.TrimSpace(flagValue(args, "--target"))
-	target := strings.TrimPrefix(rawTarget, "http://")
+	websiteType := flagValue(args, "--type")
+	target := strings.TrimSpace(flagValue(args, "--target"))
 	backendMode := flagValue(args, "--backend-mode")
 	dockerNetwork := strings.TrimSpace(flagValue(args, "--docker-network"))
 	staticRoot := flagValue(args, "--static-root")
@@ -152,12 +149,6 @@ func createOrUpdateWebsite(args []string) (WebsiteRecord, error) {
 
 	var httpsPort uint64
 	if httpsEnabled {
-		if certPath == "" && certDir != "" {
-			certPath = filepath.Join(certDir, "server.crt")
-		}
-		if keyPath == "" && certDir != "" {
-			keyPath = filepath.Join(certDir, "server.key")
-		}
 		if httpsPortValue == "" || certPath == "" || keyPath == "" {
 			return WebsiteRecord{}, fmt.Errorf("https entry requires https port and certificate")
 		}
@@ -185,14 +176,12 @@ func createOrUpdateWebsite(args []string) (WebsiteRecord, error) {
 	}
 	rawOptions := flagValue(args, "--nginx-options")
 	var options WebsiteNginxOptions
-	if rawOptions != "" {
-		if err := json.Unmarshal([]byte(rawOptions), &options); err != nil {
-			return WebsiteRecord{}, fmt.Errorf("invalid website nginx options: %w", err)
-		}
-		options = options.applicable(httpsEnabled, websiteType == "proxy")
-		if err := options.validate(); err != nil {
-			return WebsiteRecord{}, err
-		}
+	if err := json.Unmarshal([]byte(rawOptions), &options); err != nil {
+		return WebsiteRecord{}, fmt.Errorf("invalid website nginx options: %w", err)
+	}
+	options = options.applicable(httpsEnabled, websiteType == "proxy")
+	if err := options.validate(); err != nil {
+		return WebsiteRecord{}, err
 	}
 	var dockerAddress string
 	if backendMode == dockerWebsiteMode {
@@ -253,24 +242,17 @@ func createOrUpdateWebsite(args []string) (WebsiteRecord, error) {
 		}
 		createdAt = existing.CreatedAt
 		existingRecord = &existing
-		if rawOptions == "" && existing.NginxOptions != nil {
-			options = existing.NginxOptions.applicable(httpsEnabled, websiteType == "proxy")
-		}
 	}
 
 	var backendProtocol string
 	if websiteType == "proxy" {
 		backendProtocol = flagValue(args, "--backend-protocol")
-		if backendProtocol == "" && existingRecord != nil {
-			backendProtocol = existingRecord.BackendProtocol
-		}
-		backendProtocol = firstNonEmpty(backendProtocol, "http")
 		if !validWebsiteBackendProtocol(backendProtocol) {
 			return WebsiteRecord{}, fmt.Errorf("不支持的后端代理协议 %q", backendProtocol)
 		}
 	}
 	if backendMode == "direct" {
-		target, _, err = parseWebsiteDirectTarget(rawTarget, backendProtocol)
+		target, _, err = parseWebsiteDirectTarget(target, backendProtocol)
 		if err != nil {
 			return WebsiteRecord{}, err
 		}
@@ -286,7 +268,6 @@ func createOrUpdateWebsite(args []string) (WebsiteRecord, error) {
 
 	record := WebsiteRecord{
 		Name:            id,
-		Domain:          domains[0],
 		Domains:         domains,
 		Type:            websiteType,
 		Target:          target,
@@ -294,7 +275,6 @@ func createOrUpdateWebsite(args []string) (WebsiteRecord, error) {
 		BackendProtocol: backendProtocol,
 		DockerNetwork:   dockerNetwork,
 		StaticRoot:      staticRoot,
-		Port:            primaryWebsitePort(httpPort, uint16(httpsPort), httpsEnabled),
 		HTTPEnabled:     httpEnabled,
 		HTTPPort:        httpPort,
 		HTTPSEnabled:    httpsEnabled,
@@ -434,12 +414,8 @@ func listWebsites() ([]WebsiteRecord, error) {
 		return nil, err
 	}
 	certificateExpiries := make(map[string]*int64)
-	paths := mustNginxPaths()
 	for i := range websites {
 		record := &websites[i]
-		if record.Type == "proxy" && record.BackendMode == "" {
-			record.BackendMode, _ = websiteBackendMode(paths, "", strings.TrimPrefix(record.Target, "http://"))
-		}
 		record.CertExpiresAt = nil
 		if record.HTTPSEnabled && record.CertPath != "" {
 			expiry, cached := certificateExpiries[record.CertPath]
@@ -473,11 +449,6 @@ func websiteBackendMode(paths nginxPaths, mode, target string) (string, error) {
 		}
 	case dockerWebsiteMode:
 		return mode, nil
-	case "":
-		if isGroup {
-			return "upstream", nil
-		}
-		return "direct", nil
 	default:
 		return "", fmt.Errorf("无效的后端类型 %s", mode)
 	}
@@ -498,9 +469,10 @@ func readWebsiteRecords(dir string) ([]WebsiteRecord, error) {
 			continue
 		}
 		record, err := readWebsiteRecordFile(filepath.Join(dir, entry.Name()))
-		if err == nil {
-			websites = append(websites, record)
+		if err != nil {
+			return nil, fmt.Errorf("读取网站记录 %s 失败：%w", entry.Name(), err)
 		}
+		websites = append(websites, record)
 	}
 	return websites, nil
 }
@@ -682,7 +654,7 @@ func readWebsiteRecord(name string) (WebsiteRecord, error) {
 
 func readWebsiteForUpdate(path, expected string) (WebsiteRecord, error) {
 	record, err := readWebsiteRecordFile(path)
-	if err == nil && expected != "" && expected != record.Revision {
+	if err == nil && expected != record.Revision {
 		return WebsiteRecord{}, fmt.Errorf("网站配置已更新，请重新打开最新配置后保存")
 	}
 	return record, err
@@ -693,13 +665,54 @@ func readWebsiteRecordFile(path string) (WebsiteRecord, error) {
 	if err != nil {
 		return WebsiteRecord{}, err
 	}
-	var record WebsiteRecord
-	if err := json.Unmarshal(data, &record); err != nil {
+	record, err := decodeWebsiteRecord(data)
+	if err != nil {
 		return WebsiteRecord{}, err
 	}
 	record.normalize()
 	record.Revision = configHash(string(data))
 	return record, nil
+}
+
+func decodeWebsiteRecord(data []byte) (WebsiteRecord, error) {
+	var record WebsiteRecord
+	if err := json.Unmarshal(data, &record); err != nil {
+		return WebsiteRecord{}, err
+	}
+	if err := record.validate(); err != nil {
+		return WebsiteRecord{}, err
+	}
+	return record, nil
+}
+
+func (record WebsiteRecord) validate() error {
+	if record.Name == "" || len(record.Domains) == 0 || (!record.HTTPEnabled && !record.HTTPSEnabled) {
+		return errors.New("网站记录缺少名称、域名或启用的入口")
+	}
+	if record.HTTPEnabled && (record.HTTPPort == nil || *record.HTTPPort == 0) {
+		return errors.New("网站记录缺少 HTTP 端口")
+	}
+	if record.HTTPSEnabled && (record.HTTPSPort == 0 || record.CertPath == "" || record.KeyPath == "") {
+		return errors.New("网站记录缺少 HTTPS 端口或证书路径")
+	}
+	switch record.Type {
+	case "proxy":
+		if record.Target == "" || !validWebsiteBackendProtocol(record.BackendProtocol) {
+			return errors.New("网站记录缺少代理目标或协议无效")
+		}
+		switch record.BackendMode {
+		case "direct", "upstream", dockerWebsiteMode:
+		default:
+			return errors.New("网站记录的代理后端类型无效")
+		}
+	case "static":
+		if !filepath.IsAbs(record.StaticRoot) {
+			return errors.New("网站记录的静态目录无效")
+		}
+	default:
+		return errors.New("网站记录的类型无效")
+	}
+	return nil
 }
 
 func rewriteWebsiteConfigPaths() (int, error) {
@@ -726,8 +739,8 @@ func rewriteWebsiteConfigPaths() (int, error) {
 		if err != nil {
 			return updated, err
 		}
-		var record WebsiteRecord
-		if err := json.Unmarshal(data, &record); err != nil {
+		record, err := decodeWebsiteRecord(data)
+		if err != nil {
 			return updated, err
 		}
 		before := record.ConfigPath
@@ -752,6 +765,9 @@ func writeWebsiteRecord(record WebsiteRecord) error {
 }
 
 func encodeWebsiteRecord(record WebsiteRecord) ([]byte, error) {
+	if err := record.validate(); err != nil {
+		return nil, err
+	}
 	record.Revision = ""
 	record.normalize()
 	return json.MarshalIndent(record, "", "  ")
@@ -795,7 +811,6 @@ func validateCertPaths(certPath string, keyPath string) error {
 }
 
 func renderWebsiteConfig(record WebsiteRecord) string {
-	record.normalize()
 	var builder strings.Builder
 	options := record.nginxOptions()
 	grpc := record.BackendProtocol == "grpc"
@@ -862,9 +877,6 @@ func renderWebsiteLocationBody(record WebsiteRecord) string {
 }
 
 func ensureConfigNotModified(record WebsiteRecord) error {
-	if record.ConfigHash == "" || record.ConfigPath == "" {
-		return nil
-	}
 	data, err := os.ReadFile(record.ConfigPath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -889,42 +901,6 @@ func (record *WebsiteRecord) normalize() {
 		record.Name = name
 		record.ConfigPath = filepath.Join(mustNginxPaths().confD, name+".conf")
 	}
-	record.CertDir = normalizeManagedCertDir(record.CertDir)
-	if record.CertPath == "" && record.CertDir != "" {
-		record.CertPath = filepath.Join(record.CertDir, "server.crt")
-	}
-	if record.KeyPath == "" && record.CertDir != "" {
-		record.KeyPath = filepath.Join(record.CertDir, "server.key")
-	}
-	if record.Type == "" {
-		if record.StaticRoot != "" {
-			record.Type = "static"
-		} else {
-			record.Type = "proxy"
-		}
-	}
-	if record.Type != "proxy" {
-		record.BackendProtocol = ""
-	}
-	if len(record.Domains) == 0 && record.Domain != "" {
-		record.Domains = []string{record.Domain}
-	}
-	if record.Domain == "" && len(record.Domains) > 0 {
-		record.Domain = record.Domains[0]
-	}
-	httpOnly := record.HTTPEnabled && record.HTTPPort != nil && !record.HTTPSEnabled && record.HTTPSPort == 0
-	if record.HTTPSPort == 0 && !httpOnly {
-		record.HTTPSPort = record.Port
-	}
-	if record.Port == 0 {
-		record.Port = primaryWebsitePort(record.HTTPPort, record.HTTPSPort, record.HTTPSEnabled)
-	}
-	if !record.HTTPEnabled && record.HTTPPort != nil {
-		record.HTTPEnabled = true
-	}
-	if !record.HTTPSEnabled && record.HTTPSPort != 0 && !httpOnly {
-		record.HTTPSEnabled = true
-	}
 	if options := record.nginxOptions(); options == (WebsiteNginxOptions{}) {
 		record.NginxOptions = nil
 	} else {
@@ -937,38 +913,6 @@ func (record WebsiteRecord) nginxOptions() WebsiteNginxOptions {
 		return WebsiteNginxOptions{}
 	}
 	return record.NginxOptions.applicable(record.HTTPSEnabled, record.Type == "proxy")
-}
-
-func normalizeManagedCertDir(certDir string) string {
-	cleaned := strings.TrimSpace(certDir)
-	if cleaned == "" {
-		return ""
-	}
-	slashPath := filepath.ToSlash(cleaned)
-	const marker = "/star-ssh/certs/"
-	markerIndex := strings.Index(slashPath, marker)
-	if markerIndex < 0 {
-		return cleaned
-	}
-	namePart := strings.Trim(slashPath[markerIndex+len(marker):], "/")
-	if namePart == "" {
-		return cleaned
-	}
-	name := sanitizeSiteCertsName(strings.Split(namePart, "/")[0])
-	if name == "" {
-		return cleaned
-	}
-	return filepath.Join(remoteDataDir(), dataLayout.Persistent.Certs, name)
-}
-
-func primaryWebsitePort(httpPort *uint16, httpsPort uint16, httpsEnabled bool) uint16 {
-	if httpsEnabled && httpsPort != 0 {
-		return httpsPort
-	}
-	if httpPort != nil {
-		return *httpPort
-	}
-	return httpsPort
 }
 
 func firstNonEmpty(values ...string) string {

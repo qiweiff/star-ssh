@@ -42,7 +42,7 @@ fn persistent_entry_names() -> impl Iterator<Item = &'static str> {
         .persistent
         .values()
         .map(String::as_str)
-        .chain(["site-certs", DATA_MARKER_FILE, "_groups.json"])
+        .chain([DATA_MARKER_FILE])
 }
 
 const IGNORED_NAMES: &[&str] = &[
@@ -367,7 +367,6 @@ async fn inspect_remote_dir(
     let mut contents = RemoteDataDirContents::default();
     for entry in entries {
         // The installer keeps its upload directory even after installing Nginx.
-        // Older layouts may also contain persistent data under "site-certs".
         if entry.path() == REMOTE_SITE_CERTS_DIR && entry.metadata().is_dir() {
             let mut children = sftp
                 .read_dir(REMOTE_SITE_CERTS_DIR)
@@ -623,7 +622,7 @@ mod tests {
                         "nginx-config.lock",
                         "cloudflare-origin.lock",
                         "site-certs",
-                        "star-ssh-helper.upload.620.1780410356123",
+                        "star-ssh-helper.upload.9d131b86-3251-49cc-8335-753b66bc7918",
                     ][..],
                     false,
                     TargetAction::Initialize,
@@ -661,17 +660,17 @@ mod tests {
                 "nginx-config.lock",
                 "star-ssh-helper",
             ];
-            for (installer, data) in [
-                (&["nginx-install"][..], vec!["certs".to_string()]),
-                (
-                    &["legacy-data"][..],
-                    vec!["certs".to_string(), "site-certs".to_string()],
-                ),
-            ] {
-                let sftp = default_dir_session(&root, installer).await;
-                let plan = plan_data_dir_change(&sftp, "/new-data").await.unwrap();
-                assert_eq!(plan.action, TargetAction::CopyFromSource(data));
-            }
+            let sftp = default_dir_session(&root, &["nginx-install"]).await;
+            let plan = plan_data_dir_change(&sftp, "/new-data").await.unwrap();
+            assert_eq!(
+                plan.action,
+                TargetAction::CopyFromSource(vec!["certs".into()])
+            );
+            let sftp = default_dir_session(&root, &["foreign-data"]).await;
+            let error = plan_data_dir_change(&sftp, DEFAULT_REMOTE_DATA_DIR)
+                .await
+                .unwrap_err();
+            assert!(error.contains("site-certs"));
             let sftp = default_dir_session(
                 &["star-ssh-helper", "nginx-config.lock", ".other.lock"],
                 &[],
@@ -695,7 +694,6 @@ mod tests {
                 ".star-ssh-data-copy.9d131b86-3251-49cc-8335-753b66bc7918",
                 "cloudflare-origin.lock",
                 "nginx-config.lock",
-                "star-ssh-helper.upload.620.1780410356123",
             ]),
             RemoteDataDirContents::default()
         );
@@ -723,8 +721,10 @@ mod tests {
     fn classifies_foreign_files() {
         for name in [
             "readme.txt",
+            "_groups.json",
             "unrelated.lock",
             "star-ssh-helper.upload.notes.txt",
+            "star-ssh-helper.upload.620.1780410356123",
             "star-ssh-helper.upload.12.",
             "star-ssh-helper.upload.1.2.bak",
         ] {

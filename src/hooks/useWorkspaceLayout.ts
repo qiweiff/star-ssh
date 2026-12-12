@@ -7,7 +7,7 @@ export type UpdateLayout = (tabId: string, update: (current: WorkspaceLayout) =>
 
 export function useWorkspaceLayout(restoreOnStartup: boolean) {
   const [layouts, setLayouts] = useState(() =>
-    restoreOnStartup ? decodeLayout(readStoredValue("workspace:layout", {})) : {},
+    restoreOnStartup ? decodeLayout(readStoredValue("workspace:panels", {})) : {},
   );
   const [filePanelWidth, setFilePanelWidth] = useState(() => {
     const width = readStoredValue("workspace:file-panel-width", 320);
@@ -28,7 +28,7 @@ export function useWorkspaceLayout(restoreOnStartup: boolean) {
     });
   }, []);
   const persistWorkspaceLayout = useCallback(() => {
-    writeStoredValue("workspace:layout", encodeLayout(layouts));
+    writeStoredValue("workspace:panels", encodeLayout(layouts));
   }, [layouts]);
   useEffect(() => {
     const timer = window.setTimeout(persistWorkspaceLayout, 200);

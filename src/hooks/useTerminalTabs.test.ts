@@ -1,5 +1,6 @@
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import type { SavedConnection, TerminalEvent } from "../types";
+import type { StoredTerminalWorkspace } from "../workspace/terminalStorage";
 
 // A deterministic hook driver lets IPC completions be delivered out of order.
 const driver = vi.hoisted(() => {
@@ -63,7 +64,7 @@ function sendEvent(event: TerminalEvent, attempt = 0) {
   ipc.invoke.mock.calls.filter(([name]) => name === "ssh_connect")[attempt][1].events.onmessage(event);
 }
 
-function storedWorkspace(wasConnected?: boolean) {
+function storedWorkspace(): StoredTerminalWorkspace {
   return {
     activeTabId: "tab-2",
     tabs: [
@@ -74,16 +75,9 @@ function storedWorkspace(wasConnected?: boolean) {
         connectionId: "server",
         activeTerminalPaneId: "pane-2",
         terminalPanes: [
-          { id: "pane-2", title: "terminal", wasConnected },
-          { id: "pane-3", title: "another terminal", wasConnected },
+          { id: "pane-2", title: "terminal" },
+          { id: "pane-3", title: "another terminal" },
         ],
-      },
-      {
-        id: "tab-1",
-        title: "首页",
-        target: "",
-        activeTerminalPaneId: "pane-1",
-        terminalPanes: [{ id: "pane-1", title: "终端" }],
       },
     ],
   };
@@ -103,7 +97,7 @@ function render() {
   hook = useTerminalTabs(options);
   driver.state.effects.forEach((effect) => effect());
 }
-async function restore(wasConnected?: boolean, hasConnection = true, snapshot = storedWorkspace(wasConnected)) {
+async function restore(hasConnection = true, snapshot = storedWorkspace()) {
   storage.readStoredValue.mockReturnValue(snapshot);
   driver.state.slots = [];
   render();
@@ -140,8 +134,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it.each([true, false, undefined])("opens only the entered terminal regardless of its saved connection flag (%s)", async (wasConnected) => {
-  await restore(wasConnected);
+it("opens only the entered terminal", async () => {
   expect(pending).toHaveLength(0);
   const [entered, background] = hook.tabs[0].terminalPanes;
   expect(entered.output.snapshot()).toBe("");
@@ -181,11 +174,49 @@ it("starts without SSH tabs when workspace restoration is disabled", () => {
   });
 });
 
-it("drops the legacy home tab without reconnecting an unselected SSH tab", async () => {
-  await restore(true, true, { ...storedWorkspace(true), activeTabId: "tab-1" });
-  expect(hook.tabs.map((tab) => tab.id)).toEqual(["tab-2"]);
-  expect(hook.activeTabId).toBe("tab-2");
+it("ignores tabs without panes instead of fabricating a terminal", async () => {
+  const snapshot = storedWorkspace();
+  snapshot.tabs[0].terminalPanes = [];
+  await restore(true, snapshot);
+  expect(hook.tabs).toEqual([]);
   expect(pending).toHaveLength(0);
+});
+
+it("only restores a pane path if it belongs to the saved connection", async () => {
+  const snapshot = storedWorkspace();
+  const tab = snapshot.tabs[0];
+  tab.target = "mock@mock:22";
+  tab.terminalPanes[0].path = "/unscoped";
+  tab.terminalPanes[1].path = "/srv";
+  tab.terminalPanes[1].pathTarget = tab.target;
+  await restore(true, snapshot);
+  expect(hook.tabs[0].terminalPanes.map((pane) => pane.path)).toEqual([undefined, "/srv"]);
+
+  hook.persistWorkspace();
+  const saved = storage.writeStoredValue.mock.lastCall![1];
+  await restore(true, saved);
+  expect(pending).toHaveLength(0);
+  expect(hook.tabs[0].terminalPanes.map((pane) => pane.path)).toEqual([undefined, "/srv"]);
+});
+
+it("never reuses an unopened pane's directory on a replacement host", async () => {
+  const snapshot = storedWorkspace();
+  const background = snapshot.tabs[0].terminalPanes[1];
+  background.path = "/original";
+  background.pathTarget = "mock@mock:22";
+  await restore(true, snapshot);
+  storedConnection = { ...storedConnection!, host: "replacement.test" };
+  await hook.resizeTerminal("pane-3", 120, 30);
+  for (const id of ["pane-2", "pane-3"]) {
+    const attempt = hook.reconnectPane(id);
+    await vi.advanceTimersByTimeAsync(0);
+    pending[pending.length - 1](id);
+    await attempt;
+    render();
+  }
+  expect(hook.activeTab?.connection?.host).toBe("replacement.test");
+  expect(hook.tabs[0].terminalPanes[1].path).toBeUndefined();
+  expect(ipc.invoke).not.toHaveBeenCalledWith("ssh_write", expect.anything());
 });
 
 it("leaves no placeholder when the last SSH tab closes", async () => {
@@ -202,7 +233,7 @@ it("leaves no placeholder when the last SSH tab closes", async () => {
 });
 
 it("offers to re-enter a missing connection and retains its saved ID", async () => {
-  await restore(true, false);
+  await restore(false);
   await hook.reconnectPane("pane-2");
   expect(ipc.invoke).not.toHaveBeenCalledWith("ssh_connect", expect.anything());
   expect(hook.tabs[0].terminalPanes[0].output.snapshot()).toContain("重新填写连接」按钮");
@@ -217,7 +248,7 @@ it("offers to re-enter a missing connection and retains its saved ID", async () 
   expect(hook.activeTab?.terminalPanes[0].output.snapshot()).toContain("重新填写连接」按钮");
 });
 
-it("saves the latest active tab and connection state before the debounce", async () => {
+it("saves the latest active tab and panes before the debounce", async () => {
   const snapshot = storedWorkspace();
   snapshot.tabs.push({
     id: "tab-3",
@@ -226,7 +257,7 @@ it("saves the latest active tab and connection state before the debounce", async
     activeTerminalPaneId: "pane-4",
     terminalPanes: [{ id: "pane-4", title: "terminal" }],
   });
-  await restore(undefined, true, snapshot);
+  await restore(true, snapshot);
   const reconnect = hook.reconnectPane("pane-2");
   await vi.advanceTimersByTimeAsync(0);
   pending[0]("session");
@@ -237,8 +268,8 @@ it("saves the latest active tab and connection state before the debounce", async
     activeTabId: "tab-3",
     tabs: expect.arrayContaining([expect.objectContaining({
       terminalPanes: [
-        expect.objectContaining({ id: "pane-2", wasConnected: true }),
-        expect.objectContaining({ id: "pane-3", wasConnected: false }),
+        expect.objectContaining({ id: "pane-2" }),
+        expect.objectContaining({ id: "pane-3" }),
       ],
     })]),
   });

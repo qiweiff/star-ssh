@@ -58,7 +58,7 @@ import {
 } from "../utils/siteCerts";
 import { CertRecordModal, type AutoRenewFormValues } from "./site-certs/CertRecordModal";
 import { PanelTabs } from "./PanelTabs";
-import { normalizeWebsiteRecord, type SiteCertsWebsiteResponse } from "../utils/siteWebsites";
+import { withWebsiteUrl } from "../utils/siteWebsites";
 import { usePanelData } from "../hooks/usePanelData";
 import { PanelData } from "./PanelData";
 import { useScopedModal } from "../utils/tabScopedModal";
@@ -146,8 +146,8 @@ export function SiteCertsPanel({
     invoke<SiteCertsCertRecord[]>("site_certs_cert_list", { request: { connection } }),
   [connection]);
   const readWebsites = useCallback(async () =>
-    (await invoke<SiteCertsWebsiteResponse[]>("site_certs_website_list", { request: { connection } }))
-      .map(normalizeWebsiteRecord),
+    (await invoke<SiteCertsWebsiteRecord[]>("site_certs_website_list", { request: { connection } }))
+      .map(withWebsiteUrl),
   [connection]);
   const ca = usePanelData("local-ca", readCa);
   const nginx = usePanelData(connection, readNginx);
@@ -947,13 +947,8 @@ export function SiteCertsPanel({
 
   function openWebsiteConfiguration(website: SiteCertsWebsiteRecord) {
     setWebsiteSaveError(null);
-    const cert = certRecords.find(
-      (record) =>
-        (website.certPath &&
-          website.keyPath &&
-          record.certPath === website.certPath &&
-          record.keyPath === website.keyPath) ||
-        (record.certDir === website.certDir && !website.certPath),
+    const cert = certRecords.find((record) =>
+      record.certPath === website.certPath && record.keyPath === website.keyPath,
     );
     const { backendMode } = website;
     websiteForm.setFieldsValue({
@@ -962,8 +957,8 @@ export function SiteCertsPanel({
       type: website.type,
       backendMode,
       backendProtocol: website.backendProtocol,
-      directTarget: backendMode === "direct" ? website.target.replace(/^http:\/\//, "") : "",
-      upstreamName: backendMode === "upstream" ? website.target.trim().replace(/^http:\/\//, "") : undefined,
+      directTarget: backendMode === "direct" ? website.target : "",
+      upstreamName: backendMode === "upstream" ? website.target : undefined,
       dockerTarget: backendMode === "docker" ? website.target : undefined,
       dockerNetwork: website.dockerNetwork,
       staticRoot: website.staticRoot,

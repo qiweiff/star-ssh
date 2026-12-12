@@ -266,12 +266,7 @@ pub(crate) fn is_helper_install_entry(name: &str) -> bool {
     else {
         return false;
     };
-    // Earlier installers used the desktop PID and Unix timestamp in milliseconds.
-    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     uuid::Uuid::parse_str(suffix).is_ok()
-        || suffix
-            .split_once('.')
-            .is_some_and(|(pid, millis)| digits(pid) && digits(millis))
 }
 
 async fn is_remote_helper_current(

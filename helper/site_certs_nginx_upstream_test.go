@@ -83,7 +83,7 @@ func TestNginxUpstreamListAndDeleteWeightedGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	site := filepath.Join(websites, "example.json")
-	writeTestNginxFile(t, site, `{"name":"example","type":"proxy","target":"http://pool"}`, 0o600)
+	writeTestNginxFile(t, site, `{"name":"example","type":"proxy","domains":["example.test"],"httpEnabled":true,"httpPort":80,"backendMode":"upstream","backendProtocol":"http","target":"pool"}`, 0o600)
 	if _, err := deleteNginxUpstream(paths, options); err == nil || !strings.Contains(err.Error(), "example") {
 		t.Fatalf("deletion while referenced = %v", err)
 	}

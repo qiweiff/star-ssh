@@ -6,11 +6,8 @@ mod progress;
 #[cfg(test)]
 mod tests;
 use crate::{
-    ai_ssh::lock_connection_id_updates,
-    connection_file,
-    local_ipc::write_private_file,
-    paths::ensure_data_dir,
-    site_certs::ca::{migrate_plaintext_ca_files, CA_LIBRARY_CHANGED},
+    ai_ssh::lock_connection_id_updates, connection_file, local_ipc::write_private_file,
+    paths::ensure_data_dir, site_certs::ca::CA_LIBRARY_CHANGED,
 };
 use account::{Api, Session};
 use engine::SyncState;
@@ -133,40 +130,6 @@ pub(crate) fn changed(app: &AppHandle) {
 fn applied(app: &AppHandle, profile_changed: bool) {
     let _ = app.emit("sync-config-applied", profile_changed);
     let _ = app.emit(CA_LIBRARY_CHANGED, ());
-}
-pub(crate) fn migrate_ca_libraries_at_start(root: &Path) -> Result<(), String> {
-    let mut directories = vec![root.to_path_buf()];
-    let mut errors = Vec::new();
-    match fs::read_dir(root.join(PROFILES_DIR)) {
-        Ok(entries) => {
-            for entry in entries {
-                let result = (|| {
-                    let entry = entry?;
-                    if entry.file_name().to_str().is_some_and(is_profile_scope)
-                        && entry.file_type()?.is_dir()
-                    {
-                        directories.push(entry.path());
-                    }
-                    Ok::<_, std::io::Error>(())
-                })();
-                if let Err(error) = result {
-                    errors.push(format!("无法检查同步账号目录：{error}"));
-                }
-            }
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => errors.push(format!("无法读取同步账号目录：{error}")),
-    }
-    for dir in directories {
-        if let Err(error) = locked(&dir, || migrate_plaintext_ca_files(&dir)) {
-            errors.push(format!("{}: {error}", dir.display()));
-        }
-    }
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(errors.join("\n"))
-    }
 }
 
 pub(crate) fn recover_on_start(root: &Path) -> Result<(), String> {

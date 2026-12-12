@@ -121,7 +121,7 @@ export function applyCertIssueProgress(
   });
 }
 
-export type SiteCertKind = "public" | "cloudflareOrigin" | "selfSigned" | "external";
+export type SiteCertKind = SiteCertsCertRecord["certType"];
 
 export type PublicCertAcmeCA = {
   id: string;
@@ -179,14 +179,14 @@ export function certRecordDomains(record: SiteCertsCertRecord) {
 }
 
 export function certRecordIssuer(record: SiteCertsCertRecord) {
-  const kind = certRecordKind(record);
+  const kind = record.certType;
   if (kind === "external") return "外部证书";
   if (kind === "selfSigned") return "自签证书";
   return managedCertIssuer(managedCertIssuerId(record)).title;
 }
 
 export function canRenewCert(record: SiteCertsCertRecord) {
-  const kind = certRecordKind(record);
+  const kind = record.certType;
   return kind === "public" || kind === "cloudflareOrigin";
 }
 
@@ -242,16 +242,4 @@ export function defaultCertDir(
 ) {
   const cleanName = sanitizeCertName(name || "default");
   return `/var/lib/star-ssh/certs/${cleanName}`;
-}
-
-export function certRecordKind(record: SiteCertsCertRecord): SiteCertKind {
-  if (
-    record.certType === "public" ||
-    record.certType === "cloudflareOrigin" ||
-    record.certType === "selfSigned" ||
-    record.certType === "external"
-  ) {
-    return record.certType;
-  }
-  return "selfSigned";
 }

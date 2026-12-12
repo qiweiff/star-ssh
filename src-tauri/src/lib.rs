@@ -33,9 +33,8 @@ mod tmux;
 mod x11;
 
 use ai_ssh::{
-    create_ai_connection_id, create_ai_group_id, delete_ai_connection_id, delete_ai_ssh_execution,
-    get_ai_mcp_config, list_ai_connection_ids, list_ai_ssh_executions, reveal_ai_ssh_execution,
-    set_ai_connection_id_enabled, terminate_ai_ssh_execution,
+    create_ai_connection_id, create_ai_group_id, delete_ai_connection_id, get_ai_mcp_config,
+    list_ai_connection_ids, set_ai_connection_id_enabled,
 };
 use cron::{cron_list, cron_save_file, cron_save_user, cron_status};
 use docker::{
@@ -69,10 +68,9 @@ use remote_files::{
 };
 use saved_connections::{
     delete_custom_group, delete_saved_connection, export_saved_connection, import_saved_connection,
-    list_custom_groups, list_recent_connection_metadata,
-    list_saved_connections, list_script_library, mark_recent_connection, move_saved_connection,
-    read_private_key_file, rename_connection_group, save_connection,
-    save_custom_groups, save_recent_connection_metadata, save_script_library,
+    list_custom_groups, list_recent_connection_metadata, list_saved_connections,
+    list_script_library, mark_recent_connection, move_saved_connection, read_private_key_file,
+    rename_connection_group, save_connection, save_custom_groups, save_script_library,
 };
 use session::{ssh_cancel_connect, ssh_connect, ssh_disconnect, ssh_resize, ssh_write, SshState};
 use site_certs::{
@@ -83,8 +81,8 @@ use site_certs::{
     certificates::{
         site_certs_cert_auto_renew_save, site_certs_cert_delete_record,
         site_certs_cert_delete_remote, site_certs_cert_external_save, site_certs_cert_issue,
-        site_certs_cert_issue_public, site_certs_cert_issue_public_direct, site_certs_cert_list,
-        site_certs_cert_remote_status, site_certs_cloudflare_token_verify,
+        site_certs_cert_issue_public_direct, site_certs_cert_list, site_certs_cert_remote_status,
+        site_certs_cloudflare_token_verify,
     },
     nginx::{
         site_certs_nginx_control, site_certs_nginx_install, site_certs_nginx_status,
@@ -128,9 +126,6 @@ fn open_devtools(app: tauri::AppHandle) {
 }
 
 pub fn run_mcp_server(data_dir: std::path::PathBuf) -> Result<(), String> {
-    if data_dir.is_dir() {
-        migrate_saved_connections_on_startup(&data_dir);
-    }
     tokio::runtime::Runtime::new()
         .map_err(|error| format!("Could not start MCP runtime: {error}"))?
         .block_on(mcp_server::serve(data_dir))
@@ -140,22 +135,6 @@ pub fn run_ssh_service(data_dir: std::path::PathBuf) -> Result<(), String> {
     tokio::runtime::Runtime::new()
         .map_err(|error| format!("Could not start SSH service runtime: {error}"))?
         .block_on(ssh_service::serve(data_dir))
-}
-
-pub fn run_ai_ssh_worker(
-    data_dir: std::path::PathBuf,
-    id: String,
-    execution_id: String,
-) -> Result<(), String> {
-    tokio::runtime::Runtime::new()
-        .map_err(|error| format!("Could not start SSH worker runtime: {error}"))?
-        .block_on(ai_ssh::run_worker(data_dir, id, execution_id))
-}
-
-fn migrate_saved_connections_on_startup(data_dir: &std::path::Path) {
-    if let Err(error) = saved_connections::migrate_plaintext_connections(data_dir) {
-        eprintln!("Could not migrate legacy saved connections: {error}");
-    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -174,10 +153,6 @@ pub fn run() {
     builder
         .setup(|app| {
             let data_dir = paths::ensure_data_dir(app.handle()).map_err(std::io::Error::other)?;
-            migrate_saved_connections_on_startup(&data_dir);
-            if let Err(error) = config_sync::migrate_ca_libraries_at_start(&data_dir) {
-                eprintln!("Could not migrate legacy CA files: {error}");
-            }
             if let Err(error) = config_sync::recover_on_start(&data_dir) {
                 eprintln!("Could not recover configuration sync: {error}");
             }
@@ -200,10 +175,6 @@ pub fn run() {
             create_ai_group_id,
             set_ai_connection_id_enabled,
             delete_ai_connection_id,
-            list_ai_ssh_executions,
-            terminate_ai_ssh_execution,
-            delete_ai_ssh_execution,
-            reveal_ai_ssh_execution,
             ssh_connect,
             ssh_service::ssh_pool_status,
             ssh_cancel_connect,
@@ -261,7 +232,6 @@ pub fn run() {
             site_certs_ca_export_cert,
             site_certs_ca_import,
             site_certs_cert_issue,
-            site_certs_cert_issue_public,
             site_certs_cert_issue_public_direct,
             site_certs_issue_cancel,
             site_certs_cert_external_save,
@@ -314,7 +284,6 @@ pub fn run() {
             delete_saved_connection,
             move_saved_connection,
             list_recent_connection_metadata,
-            save_recent_connection_metadata,
             mark_recent_connection,
             config_sync::sync_authenticate,
             config_sync::sync_action,

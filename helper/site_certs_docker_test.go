@@ -82,7 +82,7 @@ func TestDockerWebsiteEventFilterTracksBindings(t *testing.T) {
 		t.Fatal("unbound container should not trigger reconciliation")
 	}
 	state := filepath.Join(stateDir, "orders.json")
-	writeTestNginxFile(t, state, `{"name":"orders","type":"proxy","backendMode":"docker","target":"orders-api:8080","dockerNetwork":"app-net"}`, 0o600)
+	writeTestNginxFile(t, state, `{"name":"orders","type":"proxy","domains":["orders.test"],"httpEnabled":true,"httpPort":8000,"backendMode":"docker","backendProtocol":"http","target":"orders-api:8080","dockerNetwork":"app-net"}`, 0o600)
 	if !relevant(event) {
 		t.Fatal("newly bound container should trigger reconciliation")
 	}
@@ -174,7 +174,9 @@ func TestDockerWebsiteSyncWithNginx(t *testing.T) {
 	if err := os.Mkdir(stateDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	record := WebsiteRecord{Name: "orders", Type: "proxy", BackendMode: dockerWebsiteMode, DockerNetwork: networkName, Target: target}
+	httpPort := uint16(8000)
+	record := WebsiteRecord{Name: "orders", Domains: []string{"orders.test"}, Type: "proxy", BackendMode: dockerWebsiteMode,
+		BackendProtocol: "http", DockerNetwork: networkName, Target: target, HTTPEnabled: true, HTTPPort: &httpPort}
 	recordJSON, err := json.Marshal(record)
 	if err != nil {
 		t.Fatal(err)

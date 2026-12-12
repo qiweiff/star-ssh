@@ -25,9 +25,9 @@ describe("saved connection group order", () => {
   });
   const saved = ["implicit-b", "", "implicit-a"].map(connection);
 
-  it("keeps the legacy default and restores the ungrouped section at its saved position", () => {
+  it("restores the ungrouped section at its saved position", () => {
     const names = (order: string[]) => buildConnectionGroups(saved, order).map((group) => group.name);
-    expect(names(["team"])).toEqual(["", "team", "implicit-a", "implicit-b"]);
+    expect(names(["", "team"])).toEqual(["", "team", "implicit-a", "implicit-b"]);
     expect(names(["team", "", "implicit-b"])).toEqual(["team", "", "implicit-b", "implicit-a"]);
     const groups = buildConnectionGroups(saved, ["team", "implicit-b", "implicit-a", ""]);
     expect(groups[groups.length - 1]).toEqual({ name: "", label: "未分组", connections: [saved[1]] });

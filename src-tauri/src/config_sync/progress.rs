@@ -1,9 +1,7 @@
 use super::local::{read_optional, GROUP_IDS};
 use crate::{
-    local_ipc::write_private_file,
-    paths::current_timestamp,
-    saved_connections::connection_paths,
-    site_certs::ca::{CA_LIBRARY_PATH, LEGACY_CA_CERT_PATH, LEGACY_CA_KEY_PATH},
+    local_ipc::write_private_file, paths::current_timestamp, saved_connections::connection_paths,
+    site_certs::ca::CA_LIBRARY_PATH,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -30,8 +28,6 @@ fn fingerprint(dir: &Path) -> Result<String, String> {
         "_scripts.json",
         "_recent_connections.json",
         CA_LIBRARY_PATH,
-        LEGACY_CA_KEY_PATH,
-        LEGACY_CA_CERT_PATH,
     ] {
         paths.push(dir.join(file));
     }

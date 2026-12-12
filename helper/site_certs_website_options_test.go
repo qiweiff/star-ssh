@@ -17,14 +17,14 @@ import (
 
 func TestWebsiteNginxOptionsRespectEntryAndWebsiteType(t *testing.T) {
 	port := uint16(8080)
-	record := WebsiteRecord{Name: "static.example.test", Domain: "static.example.test", Type: "static", StaticRoot: "/var/www",
+	record := WebsiteRecord{Name: "static.example.test", Domains: []string{"static.example.test"}, Type: "static", StaticRoot: "/var/www",
 		HTTPEnabled: true, HTTPPort: &port, NginxOptions: &WebsiteNginxOptions{
 			HTTP2: true, HSTS: true, HSTSSubdomains: true, WebSocket: true, TrustForwardedProto: true,
 		}}
 	config := renderWebsiteConfig(record)
 	record.NginxOptions = nil
-	if legacy := renderWebsiteConfig(record); legacy != config {
-		t.Fatalf("options for inactive entries affected a legacy HTTP static site:\n%s", config)
+	if renderWebsiteConfig(record) != config {
+		t.Fatalf("options for inactive entries affected an HTTP static site:\n%s", config)
 	}
 }
 
@@ -56,7 +56,7 @@ func TestWebsiteNginxOptionsWithBundledNginx(t *testing.T) {
 	port := uint16(listener.Addr().(*net.TCPAddr).Port)
 	listener.Close()
 	record := WebsiteRecord{
-		Name: "example.test", Domain: "example.test", Type: "proxy", Target: backend.Listener.Addr().String(),
+		Name: "example.test", Domains: []string{"example.test"}, Type: "proxy", BackendMode: "direct", BackendProtocol: "http", Target: backend.Listener.Addr().String(),
 		HTTPSEnabled: true, HTTPSPort: port, CertPath: certPath, KeyPath: keyPath,
 		NginxOptions: &WebsiteNginxOptions{
 			HTTP2: true, HSTS: true, HSTSSubdomains: true, MaxBodyMiB: 32, ProxyReadTimeoutSeconds: 75,

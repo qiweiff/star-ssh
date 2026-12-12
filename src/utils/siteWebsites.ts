@@ -1,38 +1,10 @@
 import type { SiteCertsWebsiteRecord } from "../types";
 
-type NormalizedFields = Pick<SiteCertsWebsiteRecord,
-  "domains" | "type" | "backendMode" | "backendProtocol" |
-  "httpEnabled" | "httpsEnabled" | "httpsPort" | "nginxOptions"
->;
-
-export type SiteCertsWebsiteResponse = Omit<SiteCertsWebsiteRecord, keyof NormalizedFields | "httpPort" | "primaryUrl"> &
-  Partial<NormalizedFields> & {
-    domain?: string;
-    port: number;
-    httpPort?: number | null;
-  };
-
-export function normalizeWebsiteRecord(response: SiteCertsWebsiteResponse): SiteCertsWebsiteRecord {
-  const { domain, port, httpPort, ...website } = response;
-  const domains = (website.domains?.length ? website.domains : domain ? [domain] : []).filter(Boolean);
-  const httpEnabled = website.httpEnabled ?? Boolean(httpPort);
-  const httpsEnabled = website.httpsEnabled ?? Boolean(website.httpsPort || (!httpEnabled && port));
-  const httpsPort = website.httpsPort || port;
-  return {
-    ...website,
-    domains,
-    type: website.type ?? (website.staticRoot ? "static" : "proxy"),
-    backendMode: website.backendMode ?? "direct",
-    backendProtocol: website.backendProtocol ?? "http",
-    httpEnabled,
-    httpPort: httpPort ?? undefined,
-    httpsEnabled,
-    httpsPort,
-    nginxOptions: website.nginxOptions ?? {},
-    // A legacy port can open the site in the browser without being a configured HTTP port.
-    primaryUrl: httpsEnabled ? websiteUrl(domains, "https", httpsPort)
-      : httpEnabled ? websiteUrl(domains, "http", httpPort || port) : undefined,
-  };
+export function withWebsiteUrl(website: SiteCertsWebsiteRecord): SiteCertsWebsiteRecord {
+  const { domains, httpEnabled, httpPort, httpsEnabled, httpsPort } = website;
+  const primaryUrl = httpsEnabled && httpsPort ? websiteUrl(domains, "https", httpsPort)
+    : httpEnabled && httpPort ? websiteUrl(domains, "http", httpPort) : undefined;
+  return { ...website, primaryUrl };
 }
 
 function websiteUrl(domains: string[], scheme: "http" | "https", port: number) {
@@ -41,7 +13,7 @@ function websiteUrl(domains: string[], scheme: "http" | "https", port: number) {
     if (!domain || /[*/\\?#@\s]/u.test(domain)) continue;
     const host = domain.includes(":") && !domain.startsWith("[") ? `[${domain}]` : domain;
     try {
-      return new URL(`${scheme}://${host}${port ? `:${port}` : ""}`).href;
+      return new URL(`${scheme}://${host}:${port}`).href;
     } catch {
       // A later server name may still be usable in the browser.
     }
