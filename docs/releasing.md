@@ -3,8 +3,9 @@
 | 操作 | GitHub 上的结果 |
 | --- | --- |
 | 推送至 `main`、提交 Pull Request 或手动运行 [CI](../.github/workflows/ci.yml) | 类型检查、前端测试和构建、Go 测试、Rust 与集成测试 |
+| 手动运行 [Verify updater signing](../.github/workflows/verify-updater.yml) | 在 `main` 上签署固定测试文本并验签，不打包、不上传产物、不发布版本 |
 | 手动运行 [Release](../.github/workflows/release.yml) | 完整检查和双平台打包，安装包作为临时 Actions 产物保存 3 天，不创建标签或 Release |
-| 推送符合规则的版本标签 | 检查和打包成功后，发布两个安装包、`SHA256SUMS` 和自动生成的更新说明 |
+| 推送符合规则的版本标签 | 发布两个安装包、`SHA256SUMS` 和更新说明。正式版还会发布含签名的 `latest.json` |
 
 ## 版本号
 
@@ -15,12 +16,31 @@
 - 正式标签为 `v主版本.次版本.修订号`，例如 `v0.1.0`。
 - 预发布追加 `-alpha.N`、`-beta.N` 或 `-rc.N`，序号从 1 开始。发布页标记为预发布，附件名含完整版本。安装包内部沿用三段数字版本，测试同一版本的不同预发布包时要同时核对文件名和校验值。
 
+## 首次配置应用内更新
+
+正式版使用 [Tauri 更新签名](https://v2.tauri.app/plugin/updater/#signing-updates)。在受信任的电脑上用 `npm run tauri -- signer generate -w <仓库外的密钥路径>` 生成一次密钥，交互设置强密码。离线备份私钥和密码。丢失私钥会导致现有用户无法继续通过应用内更新升级。
+
+在仓库 **Settings → Secrets and variables → Actions** 配置下列值。不要将私钥或密码粘贴到代码、构建日志、Issue 或聊天中。
+
+| 类型 | 名称 | 内容 |
+| --- | --- | --- |
+| Variable | `STAR_SSH_UPDATER_PUBKEY` | 公钥 `.pub` 文件中的单行文本 |
+| Secret | `TAURI_SIGNING_PRIVATE_KEY` | 私钥文件内容 |
+| Secret | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 私钥密码 |
+
+保存或更换配置后，在 **Actions → Verify updater signing → Run workflow** 选择 `main`。工作流使用 Tauri 签署固定的测试文本，再用 Minisign 和仓库公钥验证签名。若签名失败，检查私钥及密码。若验签失败，检查公钥是否与私钥配对。
+
+正式标签触发打包时，Windows 和 Ubuntu 只接收公钥。Ubuntu 容器使用同名构建参数。私钥和密码只提供给正式发布和手动验签工作流的签名步骤。正式发布前还会用相同的验签脚本核对两个安装包的签名和版本号，任一检查失败都会中止发布。请限制能推送版本标签和修改工作流的人员。
+
+`scripts/sign-update.mjs` 使用锁定的 Tauri CLI 为每个平台最终文件签名，签名绑定应用版本。生成的 `latest.json` 包含两个安装包的下载地址和签名。客户端从 [最新正式版的清单](https://github.com/qiweiff/star-ssh/releases/latest/download/latest.json) 读取更新。首次支持该机制的正式版需要手动安装一次，后续仅接受版本号更高的正式版。预发布和手动运行 Release 生成的安装包不使用签名密钥，也不启用自动安装。
+
 ## 打包与发布
 
 1. 确认目标提交的 CI 已通过。需要预演时，在 Actions 中选择 **Release → Run workflow**。公开仓库的临时产物也可能被其他用户下载，演练时只使用适合公开的源码和资源。
 2. 工作流在 Linux 上使用 Docker Buildx 和 QEMU 从[固定来源](../scripts/nginx/sources.txt)构建 amd64 和 arm64 的 Nginx，随后运行带 Nginx 的 helper 测试。两个打包任务复用相同的资源和哈希清单。中间资源保留 1 天。
 3. Windows 生成 x64 NSIS 安装程序，Ubuntu 通过 [22.04 容器](../scripts/ubuntu/Dockerfile)生成 amd64 的 Debian 包。二者都包含 helper、Nginx 和第三方声明。可按[本地打包说明](../CONTRIBUTING.md#本地打包)复现。
 4. 决定公开发布时，将版本标签推送到已审查的提交。只有标签触发的发布任务持有仓库内容写权限。它检查两个安装包、计算 SHA-256、核对远端标签指向，再用 [GitHub CLI](https://cli.github.com/manual/gh_release_create) 创建 Release。
-5. 发布后从 [Releases](https://github.com/qiweiff/star-ssh/releases) 下载两个包和 `SHA256SUMS`，在同一目录运行 `sha256sum --check SHA256SUMS`，确认两个文件都显示 `OK`。校验清单用于检查下载内容，当前流程未配置代码签名。
+5. 发布后从 [Releases](https://github.com/qiweiff/star-ssh/releases) 下载全部附件，在同一目录运行 `sha256sum --check SHA256SUMS`，确认每个文件都显示 `OK`。Tauri 更新签名与 Windows Authenticode 独立，当前流程未配置 Authenticode。
+6. 在隔离的 Windows 和 Ubuntu 测试机上启动上一正式版，确认新包下载和验签成功。「稍后」应保留会话，在「关于」确认安装后再检查重启和新版本号。Ubuntu 的 `.deb` 安装可能需要系统授权。
 
 如果任务失败，先查看对应任务日志。修复源码后使用新版本或新的预发布序号，避免重新指向已公开的标签。

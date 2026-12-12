@@ -33,6 +33,10 @@ Check [GitHub Releases](https://github.com/qiweiff/star-ssh/releases) for instal
 
 Download `SHA256SUMS` from the same release before installing. On Windows, compare `Get-FileHash .\file.exe -Algorithm SHA256` with the matching entry. On Ubuntu, put both files in the same directory and run `sha256sum --check --ignore-missing SHA256SUMS`. Check that your package is marked `OK`.
 
+**In-app updates** are enabled by default after you install a stable build with the update verification key. At startup, StarSSH checks GitHub Releases and downloads any newer stable version. After signature verification, choose **安装并重启** (Install and restart) or **稍后** (Later). You can resume from **配置中心 → 关于** (Configuration center → About). Save your work and let transfers finish before restarting. Restarting disconnects SSH sessions. Ubuntu may prompt for authorization.
+
+To disable automatic downloads, turn off **启动时自动检查并下载更新** in **偏好设置** (Preferences). Development builds without a verification key, previews and packages from manual workflow runs support manual version checks only.
+
 ## First connection
 
 1. In the configuration center, open **连接管理** (Connections) and click **新建连接** (New connection). Enter the host, port and username. Choose password, private key or keyboard-interactive authentication.

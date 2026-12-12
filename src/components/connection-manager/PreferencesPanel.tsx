@@ -16,6 +16,11 @@ const settings = [
     help: "开启后，下次启动会恢复上次退出时的 SSH 标签页、面板布局和选中的标签。进入终端标签页时会自动连接。关闭后，下次启动直接进入配置中心。",
   },
   {
+    key: "autoDownloadUpdates",
+    label: "启动时自动检查并下载更新",
+    help: "正式安装版会在启动后从 GitHub 下载新版本并验证签名。只有你确认后才会安装并重启。关闭后仍可在「关于」中手动检查。",
+  },
+  {
     key: "notifyAiAuthentication",
     label: "AI 连接需要确认时发送通知",
     help: "在 Windows 和 Linux 上，当 AI / MCP 连接等待你确认 SSH 主机身份或输入验证码等认证信息，并且 StarSSH 不在前台时，会发送系统通知并提示任务栏。关闭后，认证弹窗仍会出现。",

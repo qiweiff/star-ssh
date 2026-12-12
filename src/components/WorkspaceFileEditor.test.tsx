@@ -108,6 +108,8 @@ afterEach(() => {
 });
 
 it("retains tabs, active file and unsaved contents when closing and reopening the window", async () => {
+  const clean = vi.fn();
+  props.markDirtyEditor = vi.fn(() => clean);
   render();
   await settle();
   const secondFile = { ...firstFile, name: "second.txt", path: "/second.txt" };
@@ -128,6 +130,11 @@ it("retains tabs, active file and unsaved contents when closing and reopening th
   expect(nodeOfType("modal").props.open).toBe(true);
   expect(editor().activePath).toBe(firstFile.path);
   expect(editor().files[0]).toMatchObject({ content: "unsaved draft", savedContent: "saved" });
+  expect(props.markDirtyEditor).toHaveBeenCalledOnce();
+  expect(clean).not.toHaveBeenCalled();
+  editor().onChange(firstFile.path, "saved");
+  render();
+  expect(clean).toHaveBeenCalledOnce();
   expect(ipc.invoke.mock.calls.filter(([command]) => command === "file_open_text")).toHaveLength(2);
 });
 

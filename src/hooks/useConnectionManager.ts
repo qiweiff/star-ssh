@@ -450,7 +450,7 @@ export function useConnectionManager(
     await loadRecentConnectionMeta();
   }
 
-  const pageProps: ComponentProps<typeof ConnectionManagerPage> = {
+  const pageProps: Omit<ComponentProps<typeof ConnectionManagerPage>, "updater"> = {
     active,
     activeSection: connectionManagerSection,
     preferences,

@@ -55,6 +55,7 @@ type EditorSelection = {
 
 type WorkspaceFileEditorProps = {
   active: boolean;
+  markDirtyEditor?: () => () => void;
   connected: boolean;
   connection?: ConnectionPayload;
   editorOpenRequest?: RemoteEditorOpenRequest;
@@ -66,6 +67,7 @@ type WorkspaceFileEditorProps = {
 
 export function WorkspaceFileEditor({
   active,
+  markDirtyEditor,
   connected,
   connection,
   editorOpenRequest,
@@ -80,6 +82,12 @@ export function WorkspaceFileEditor({
   activeRef.current = active;
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
   const [editorFiles, setEditorFiles] = useState<RemoteEditorFile[]>([]);
+  const hasUnsavedFiles = editorFiles.some((file) =>
+    file.saving || (file.state === "ready" && file.content !== file.savedContent),
+  );
+  useEffect(() => {
+    if (hasUnsavedFiles) return markDirtyEditor?.();
+  }, [hasUnsavedFiles, markDirtyEditor]);
   const [editorVisible, setEditorVisible] = useState(false);
   const [editorSelection, setEditorSelection] = useState<EditorSelection | null>(
     null,
@@ -813,7 +821,7 @@ export function WorkspaceFileEditor({
   return (
     <>
       {hasEditorFiles && (
-        <Tooltip title={`重新打开编辑器 · ${editorFiles.length} 个文件${editorFiles.some((item) => item.content !== item.savedContent) ? " · 有未保存修改" : ""}`}>
+        <Tooltip title={`重新打开编辑器 · ${editorFiles.length} 个文件${hasUnsavedFiles ? " · 有未保存修改" : ""}`}>
           <Button
             size="small"
             icon={<Edit3 size={15} />}

@@ -33,6 +33,7 @@ try {
     [
       "buildx", "build",
       "--platform", "linux/amd64",
+      "--build-arg", "STAR_SSH_UPDATER_PUBKEY",
       "--file", "scripts/ubuntu/Dockerfile",
       "--output", `type=local,dest=${relative(root, staging)}`,
       ".",

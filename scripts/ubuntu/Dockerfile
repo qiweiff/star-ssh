@@ -37,6 +37,7 @@ COPY src-tauri/ src-tauri/
 COPY tmp/nginx/resources.json tmp/nginx/
 
 # Refresh the app's Cargo fingerprints when source files predate the target cache.
+ARG STAR_SSH_UPDATER_PUBKEY
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \

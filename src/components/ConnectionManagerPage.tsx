@@ -11,6 +11,7 @@ import { SavedConnectionMcpModal } from "./SavedConnectionMcpModal";
 import { useAiConnectionIds } from "../hooks/useAiConnectionIds";
 import { useMouseDrag } from "../hooks/useMouseDrag";
 import type { ConfigSync } from "../hooks/useConfigSync";
+import type { AppUpdate } from "../hooks/useAppUpdate";
 import { SyncSettingsPanel } from "./SyncSettingsPanel";
 import { buildConnectionGroups, formatConnectionTarget, initialConnectionFormValues } from "../utils/connections";
 import { elementFromDropPoint, mouseDropTarget, reorderIds } from "../utils/dragDrop";
@@ -24,6 +25,7 @@ import { RecentConnections } from "./connection-manager/RecentConnections";
 import { SavedGroupPanel, type ConnectionDropTarget, type GroupDropTarget } from "./connection-manager/SavedConnectionGroup";
 
 type ConnectionManagerPageProps = {
+  updater: AppUpdate;
   active: boolean;
   activeSection: ConnectionManagerSection;
   preferences: PreferencesPanelProps;
@@ -64,6 +66,7 @@ function classNames(...names: Array<string | false>) {
 }
 
 export function ConnectionManagerPage({
+  updater,
   active,
   activeSection,
   preferences,
@@ -480,7 +483,7 @@ export function ConnectionManagerPage({
           ) : activeSection === "preferences" ? (
             <PreferencesPanel {...preferences} />
           ) : activeSection === "about" ? (
-            <AboutPanel />
+            <AboutPanel updater={updater} />
           ) : (
             <ScriptLibraryPanel
               mode="manage"

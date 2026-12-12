@@ -6,11 +6,13 @@ import { appErrorMessage } from "../utils/errors";
 export type AppPreferences = {
   restoreWorkspaceOnStartup: boolean;
   notifyAiAuthentication: boolean;
+  autoDownloadUpdates: boolean;
 };
 
-const defaultPreferences: AppPreferences = {
+const readErrorPreferences: AppPreferences = {
   restoreWorkspaceOnStartup: true,
   notifyAiAuthentication: true,
+  autoDownloadUpdates: false,
 };
 
 export function useAppPreferences() {
@@ -27,7 +29,7 @@ export function useAppPreferences() {
       })
       .catch((error) => {
         if (!disposed) {
-          setValues(defaultPreferences);
+          setValues(readErrorPreferences);
           message.error(`无法读取偏好设置：${appErrorMessage(error)}`);
         }
       });

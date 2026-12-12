@@ -6,6 +6,9 @@ import { HostManagerPanel } from "./HostManagerPanel";
 import { CronPanel } from "./CronPanel";
 import { ConnectionManagerPage } from "./ConnectionManagerPage";
 import { AboutPanel } from "./connection-manager/AboutPanel";
+import { AppUpdateDialog } from "./AppUpdateDialog";
+import { useAppUpdate } from "../hooks/useAppUpdate";
+import { useAppPreferences } from "../hooks/useAppPreferences";
 import { SyncSettingsPanel } from "./SyncSettingsPanel";
 import { useConfigSync, type ConfigSync } from "../hooks/useConfigSync";
 import type { ConnectionPayload, CronEntry, ScriptLibraryItem } from "../types";
@@ -20,7 +23,7 @@ vi.mock("antd", async (original) => {
   return { ...ant, App: { useApp: () => ({ message: ipc.message }) },
     Form: Object.assign(() => null, ant.Form, { useForm: () => [form] }) };
 });
-vi.mock("@tauri-apps/api/core", () => ({ invoke: ipc.invoke }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: ipc.invoke, Channel: class {} }));
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: async () => "0.9.2" }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: ipc.openUrl }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({
@@ -96,26 +99,66 @@ it.each([true, false])("keeps a dirty script as a separate draft after a concurr
   expect(rows.find((row) => row.id !== script.id)?.content).toBe("draft");
 });
 
-it("checks for an update only on request and opens the exact release on download", async () => {
-  const render = () => hookDriver.render(AboutPanel);
-  ipc.invoke.mockResolvedValue({ status: "available", version: "0.10.0" });
-  ipc.openUrl.mockResolvedValue(undefined);
+it("downloads once at startup, shows progress and waits for confirmation even after deferring", async () => {
+  const persist = vi.fn();
+  let finish!: (value: unknown) => void;
+  ipc.invoke.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const render = () => hookDriver.render(() => {
+    const updater = useAppUpdate(true, false, persist);
+    return { updater, about: AboutPanel({ updater }), dialog: AppUpdateDialog({ updater }) };
+  });
+  expect(find(render().about, (p) => p.loading === true)).toBeDefined();
+  const [command, { automatic, progress }] = ipc.invoke.mock.calls[0];
+  expect([command, automatic]).toEqual(["check_app_update", true]);
+  progress.onmessage({ version: "0.10.0", percent: 73 });
+  expect(render().updater.state).toMatchObject({ status: "downloading", percent: 73 });
+  progress.onmessage({ version: "0.10.0", percent: 100 });
+  expect(render().dialog).toBeNull();
+  finish({ status: "ready", version: "0.10.0" });
+  await vi.waitFor(() => expect(render().dialog?.props.cancelText).toBe("稍后"));
+  render().dialog?.props.onCancel();
+  expect(render().dialog).toBeNull();
+  await render().updater.install();
+  expect(ipc.invoke).toHaveBeenCalledOnce();
+  expect(persist).not.toHaveBeenCalled();
+  click(render().about, (p) => p.children === "安装并重启");
+  const confirm = render().dialog?.props.onOk;
+  await Promise.all([confirm(), confirm()]);
+  expect(persist).toHaveBeenCalledOnce();
+  expect(ipc.invoke).toHaveBeenCalledTimes(2);
+  expect(ipc.invoke).toHaveBeenLastCalledWith("install_app_update", { version: "0.10.0" });
+  expect(ipc.openUrl).not.toHaveBeenCalled();
+});
+
+it("blocks restart for active transfers or unsaved editors and handles an installation failure", async () => {
+  const persist = vi.fn();
+  const render = (transferring = false) => hookDriver.render(() => useAppUpdate(true, transferring, persist));
+  ipc.invoke.mockResolvedValueOnce({ status: "ready", version: "0.10.0" }).mockRejectedValueOnce("安装未完成");
+  await vi.waitFor(() => expect(render(true).prompt).toBe(true));
+  await render(true).install();
+  const clean = render().markDirtyEditor();
+  await render().install();
+  expect(persist).not.toHaveBeenCalled();
+  clean();
+  await render().install();
+  expect(render().state).toEqual({ status: "error", message: "安装未完成" });
+  expect(AppUpdateDialog({ updater: render() })?.props.okText).toBe("重新检查");
+});
+
+it("keeps startup update checks off if the preferences request fails", async () => {
+  ipc.invoke.mockRejectedValueOnce("preferences unavailable");
+  const render = () => hookDriver.render(() => useAppPreferences());
+  await vi.waitFor(() => expect(render()?.values.autoDownloadUpdates).toBe(false));
+  expect(ipc.message.error).toHaveBeenCalledOnce();
+});
+
+it("respects disabled startup checks, allows retry and distinguishes unpublished builds", async () => {
+  const render = () => hookDriver.render(() => AboutPanel({ updater: useAppUpdate(false, false, vi.fn()) }));
+  ipc.invoke.mockRejectedValueOnce("无法连接 GitHub").mockResolvedValueOnce({ status: "unpublished" });
   await vi.waitFor(() => expect(find(render(), (p) => p.children === "v0.9.2")).toBeDefined());
   expect(ipc.invoke).not.toHaveBeenCalled();
   click(render(), (p) => p.children === "检查更新");
-  expect(ipc.invoke).toHaveBeenCalledWith("check_app_update");
-  expect(find(render(), (p) => p.loading === true)).toBeDefined();
-  const download = (p: Props) => Boolean(p.onClick) && Array.isArray(p.children) && p.children.join("") === "下载 v0.10.0";
-  await vi.waitFor(() => expect(find(render(), download)).toBeDefined());
-  expect(ipc.openUrl).not.toHaveBeenCalled();
-  click(render(), download);
-  expect(ipc.openUrl).toHaveBeenCalledWith("https://github.com/qiweiff/star-ssh/releases/tag/v0.10.0");
-});
-
-it("allows retry after a failed update check and distinguishes an unpublished build", async () => {
-  const render = () => hookDriver.render(AboutPanel);
-  ipc.invoke.mockRejectedValueOnce("无法连接 GitHub").mockResolvedValueOnce({ status: "unpublished" });
-  click(render(), (p) => p.children === "检查更新");
+  expect(ipc.invoke).toHaveBeenCalledWith("check_app_update", expect.objectContaining({ automatic: false }));
   await vi.waitFor(() => expect(find(render(), (p) => p.type === "error" && p.title === "无法连接 GitHub")).toBeDefined());
   click(render(), (p) => p.children === "检查更新");
   await vi.waitFor(() => expect(find(render(), (p) => String(p.title).includes("暂未发布正式版"))).toBeDefined());

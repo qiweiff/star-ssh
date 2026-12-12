@@ -141,11 +141,13 @@ pub fn run_ssh_service(data_dir: std::path::PathBuf) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
+        .manage(app_update::UpdateState::default())
         .manage(SshState::default())
         .manage(DockerStreamState::default())
         .manage(FileTransferState::default())
         .manage(CertIssueState::default())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init());
     #[cfg(any(windows, target_os = "linux"))]
@@ -166,6 +168,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_update::check_app_update,
+            app_update::install_app_update,
             get_app_preferences,
             save_app_preferences,
             list_keyboard_interactive_requests,

@@ -3,6 +3,13 @@
   "productName": "star-ssh",
   "version": "0.1.0",
   "identifier": "com.starssh.app",
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "requireSignedVersion": true,
+      "windows": { "installMode": "passive" }
+    }
+  },
   "build": {
     "beforeDevCommand": "npm run dev:desktop",
     "devUrl": "http://localhost:1420",

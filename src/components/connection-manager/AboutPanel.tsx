@@ -1,45 +1,43 @@
-import { useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
-import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Alert, App, Button, Tooltip, Typography } from "antd";
-import { BookOpen, Download, History, RefreshCw, Star } from "lucide-react";
+import { Alert, App, Button, Progress, Typography } from "antd";
+import { BookOpen, History, RefreshCw, RotateCw, Star } from "lucide-react";
+import type { AppUpdate, UpdateState } from "../../hooks/useAppUpdate";
 import { usePanelData } from "../../hooks/usePanelData";
 import { appErrorMessage } from "../../utils/errors";
 
 const repository = "https://github.com/qiweiff/star-ssh";
 const releases = `${repository}/releases`;
 
-type UpdateResult =
-  | { status: "unpublished" | "current" }
-  | { status: "available"; version: string };
-
-type UpdateState = UpdateResult | { status: "idle" | "checking" } | { status: "error"; message: string };
-
 function updateNotice(update: UpdateState) {
   switch (update.status) {
-    case "idle": return "点击「检查更新」，查看 GitHub 上的最新正式版。";
+    case "idle": return "检查更新后将自动下载新版本，安装前会请你确认。";
+    case "manual": return "此构建仅支持手动检查版本。正式安装版支持自动更新。";
     case "checking": return "正在从 GitHub 获取最新版本…";
-    case "unpublished": return "GitHub 上暂未发布正式版。";
+    case "unpublished": return "GitHub 上暂未发布正式版更新清单。";
     case "current": return "当前已是最新版本。";
-    case "available": return `发现新版本 v${update.version}，可前往 GitHub 下载。`;
+    case "available": return `发现正式版 v${update.version}。此构建不支持自动安装。`;
+    case "downloading": return update.percent === 100 ? "正在验证安装包签名…" : `正在下载 StarSSH v${update.version}…`;
+    case "ready": return `v${update.version} 已下载并通过签名验证，可以安装了。`;
+    case "installing": return `正在安装 v${update.version}，安装完成后将自动重启。`;
     case "error": return update.message;
   }
 }
 
-export function AboutPanel() {
+function checkLabel(update: UpdateState) {
+  switch (update.status) {
+    case "checking": return "检查中…";
+    case "downloading": return update.percent === 100 ? "验证中…" : "下载中…";
+    case "installing": return "安装中…";
+    default: return "检查更新";
+  }
+}
+
+export function AboutPanel({ updater }: { updater: AppUpdate }) {
   const { message } = App.useApp();
   const version = usePanelData("app-version", getVersion);
-  const [update, setUpdate] = useState<UpdateState>({ status: "idle" });
-
-  async function checkUpdate() {
-    setUpdate({ status: "checking" });
-    try {
-      setUpdate(await invoke<UpdateResult>("check_app_update"));
-    } catch (error) {
-      setUpdate({ status: "error", message: appErrorMessage(error) });
-    }
-  }
+  const update = updater.state;
+  const busy = update.status === "checking" || update.status === "downloading" || update.status === "installing";
 
   function openLink(url: string) {
     void openUrl(url).catch((error) => message.error(appErrorMessage(error)));
@@ -75,23 +73,23 @@ export function AboutPanel() {
             <Button icon={<History size={15} />} onClick={() => openLink(releases)}>
               更新日志
             </Button>
-            {update.status === "available" ? (
-              <Tooltip title="在浏览器中打开此版本的 GitHub 下载页">
-                <Button type="primary" icon={<Download size={15} />} onClick={() => openLink(`${releases}/tag/v${update.version}`)}>
-                  下载 v{update.version}
-                </Button>
-              </Tooltip>
+            {update.status === "ready" ? (
+              <Button type="primary" icon={<RotateCw size={15} />} onClick={updater.confirm}>
+                安装并重启
+              </Button>
             ) : (
-              <Button type="primary" icon={<RefreshCw size={15} />} loading={update.status === "checking"} onClick={checkUpdate}>
-                {update.status === "checking" ? "检查中…" : "检查更新"}
+              <Button type="primary" icon={<RefreshCw size={15} />} loading={busy} onClick={updater.check}>
+                {checkLabel(update)}
               </Button>
             )}
           </div>
         </div>
         <Alert
-          type={update.status === "error" ? "error" : update.status === "current" ? "success" : "info"}
+          type={update.status === "error" ? "error" : update.status === "current" || update.status === "ready" ? "success" : "info"}
           showIcon
           title={updateNotice(update)}
+          description={update.status === "downloading" && update.percent > 0 && update.percent < 100
+            ? <Progress percent={update.percent} status="active" size="small" /> : undefined}
         />
       </div>
     </section>

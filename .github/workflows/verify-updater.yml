@@ -1,0 +1,48 @@
+name: Verify updater signing
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Prepare the locked Tauri CLI and Minisign
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends minisign
+      - name: Sign a fixed test message
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$TAURI_SIGNING_PRIVATE_KEY" || -z "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]]; then
+            echo "::error::Both Tauri signing secrets must be configured."
+            exit 1
+          fi
+          umask 077
+          file="$RUNNER_TEMP/star-ssh-signing-check.txt"
+          printf '%s\n' 'StarSSH update signing verification' > "$file"
+          if ! node node_modules/@tauri-apps/cli/tauri.js signer sign --app-version 0.0.0 "$file" >/dev/null 2>&1; then
+            echo "::error::Tauri could not sign the test message. Check the private key and password."
+            exit 1
+          fi
+      - name: Verify the signature with the repository public key
+        env:
+          STAR_SSH_UPDATER_PUBKEY: ${{ vars.STAR_SSH_UPDATER_PUBKEY }}
+        run: |
+          bash scripts/verify-update-signatures.sh 0.0.0 "$RUNNER_TEMP/star-ssh-signing-check.txt"
+          echo "The signing key, password and updater public key match."

@@ -4,10 +4,11 @@ use std::{fs, io, path::PathBuf, sync::Mutex};
 use tauri::State;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub(crate) struct AppPreferences {
     pub(crate) restore_workspace_on_startup: bool,
     pub(crate) notify_ai_authentication: bool,
+    pub(crate) auto_download_updates: bool,
 }
 
 impl Default for AppPreferences {
@@ -15,6 +16,7 @@ impl Default for AppPreferences {
         Self {
             restore_workspace_on_startup: true,
             notify_ai_authentication: true,
+            auto_download_updates: true,
         }
     }
 }
@@ -26,16 +28,20 @@ pub(crate) struct PreferencesState {
 
 impl PreferencesState {
     pub(crate) fn load(path: PathBuf) -> Self {
+        // A read failure must not silently undo a user's opt-out.
+        let offline = AppPreferences {
+            auto_download_updates: false,
+            ..AppPreferences::default()
+        };
         let values = match fs::read(&path) {
             Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
                 eprintln!("Could not parse app preferences: {error}");
-                AppPreferences::default()
+                offline
             }),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => AppPreferences::default(),
             Err(error) => {
-                if error.kind() != io::ErrorKind::NotFound {
-                    eprintln!("Could not read app preferences: {error}");
-                }
-                AppPreferences::default()
+                eprintln!("Could not read app preferences: {error}");
+                offline
             }
         };
         Self {
@@ -93,7 +99,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn loads_defaults_and_persists_both_preferences() {
+    fn checks_on_first_launch_but_stays_offline_if_preferences_cannot_be_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("_preferences.json");
+        assert!(
+            PreferencesState::load(path.clone())
+                .get()
+                .auto_download_updates
+        );
+        fs::write(&path, b"{").unwrap();
+        assert!(!PreferencesState::load(path).get().auto_download_updates);
+        assert!(
+            !PreferencesState::load(dir.path().to_owned())
+                .get()
+                .auto_download_updates
+        );
+    }
+
+    #[test]
+    fn loads_defaults_and_persists_preferences() {
         let dir =
             std::env::temp_dir().join(format!("starssh-preferences-{}", uuid::Uuid::new_v4()));
         let path = dir.join("_preferences.json");
@@ -102,6 +126,7 @@ mod tests {
         let next = AppPreferences {
             restore_workspace_on_startup: false,
             notify_ai_authentication: false,
+            auto_download_updates: false,
         };
         state.save(next).unwrap();
         assert_eq!(state.get(), next);

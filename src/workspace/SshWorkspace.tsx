@@ -60,6 +60,7 @@ type Props = {
   filePanelWidth: number;
   setFilePanelWidth: (width: number) => void;
   transfers: ReturnType<typeof useFileTransfers>;
+  markDirtyEditor: () => () => void;
   connections: Pick<
     ReturnType<typeof useConnectionManager>,
     "scriptLibrary" | "openScriptManager" | "editWorkspaceConnection" | "reopenConnectionForm"
@@ -78,6 +79,7 @@ export function SshWorkspace({
   filePanelWidth,
   setFilePanelWidth,
   transfers,
+  markDirtyEditor,
   connections,
   menus,
 }: Props) {
@@ -426,6 +428,7 @@ export function SshWorkspace({
           editorAction={
             <WorkspaceFileEditor
               active={rootActive}
+              markDirtyEditor={markDirtyEditor}
               connected={ssh.status === "ready"}
               connection={tab.connection}
               editorOpenRequest={panels.editorRequest}

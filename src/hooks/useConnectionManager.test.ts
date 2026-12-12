@@ -35,7 +35,7 @@ const form = {
   resetFields: () => { values = structuredClone(initialConnectionFormValues); },
   validateFields: async () => structuredClone(values),
 };
-const preferences = { values: { restoreWorkspaceOnStartup: false, notifyAiAuthentication: false }, saving: false, onChange: vi.fn() };
+const preferences = { values: { restoreWorkspaceOnStartup: false, notifyAiAuthentication: false, autoDownloadUpdates: false }, saving: false, onChange: vi.fn() };
 const tabs = { connect: vi.fn(), restoreWorkspace: vi.fn() };
 let manager: ReturnType<typeof useConnectionManager>;
 function render() {

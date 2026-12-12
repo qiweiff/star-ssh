@@ -4,6 +4,7 @@ import { Star } from "lucide-react";
 import zhCN from "antd/locale/zh_CN";
 import { CommandPalette } from "./components/CommandPalette";
 import { ConnectionManagerPage } from "./components/ConnectionManagerPage";
+import { AppUpdateDialog } from "./components/AppUpdateDialog";
 import { GeneratedTitleTooltip } from "./components/GeneratedTitleTooltip";
 import { PanelLoading } from "./components/PanelData";
 import type { PreferencesPanelProps } from "./components/connection-manager/PreferencesPanel";
@@ -12,6 +13,7 @@ import { TextContextMenu } from "./components/TextContextMenu";
 import { WindowFrame } from "./components/WindowFrame";
 import { useConnectionManager } from "./hooks/useConnectionManager";
 import { useAppPreferences } from "./hooks/useAppPreferences";
+import { useAppUpdate } from "./hooks/useAppUpdate";
 import { useFileTransfers } from "./hooks/useFileTransfers";
 import { useSshAuthentication } from "./hooks/useSshAuthentication";
 import { useTerminalTabs } from "./hooks/useTerminalTabs";
@@ -61,10 +63,15 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
   activeTabId.current = terminalTabs.activeTabId;
   const transfers = useFileTransfers(activeTabId);
   const menus = useTabMenus();
-  const frame = useWindowControls(modal, () => {
+  function persistWorkspace() {
     terminalTabs.persistWorkspace();
     workspace.persistWorkspaceLayout();
-  });
+  }
+  const frame = useWindowControls(modal, persistWorkspace);
+  const transferring = Object.values(transfers.transferTasksByTabId).some((tasks) =>
+    tasks.some((task) => task.status === "running" || task.status === "queued"),
+  );
+  const updater = useAppUpdate(preferences.values.autoDownloadUpdates, transferring, persistWorkspace);
   const { drag, start } = useTabDrag((id: string, target: { key: string; after: boolean }) =>
     terminalTabs.reorderTab(id, target.key, target.after),
   );
@@ -189,6 +196,7 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
         setFilePanelWidth={workspace.setFilePanelWidth}
         menus={menus}
         transfers={transfers}
+        markDirtyEditor={updater.markDirtyEditor}
         connections={connections}
       />
     ),
@@ -224,6 +232,7 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
       />
       {menus.overlays}
       {modalContextHolder}
+      <AppUpdateDialog updater={updater} />
       {authentication.dialog && <KeyboardInteractiveModal key={authentication.dialog.request.requestId} {...authentication.dialog} />}
       <div
         className={configurationActive ? "terminal-tabs-shell is-configuration-active" : "terminal-tabs-shell"}
@@ -267,7 +276,7 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
           items={rootItems}
         />
         <div className="configuration-content" hidden={!configurationActive}>
-          <ConnectionManagerPage {...connections.pageProps} />
+          <ConnectionManagerPage {...connections.pageProps} updater={updater} />
         </div>
       </div>
     </main>
