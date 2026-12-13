@@ -1,6 +1,6 @@
 [package]
 name = "star-ssh"
-version = "0.1.1"
+version = "0.1.2"
 description = "StarSSH desktop workspace for SSH, SFTP and server management"
 authors = ["StarSSH contributors"]
 license = "Apache-2.0"
