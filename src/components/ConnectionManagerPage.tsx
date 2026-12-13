@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { App as AntApp, Button, Drawer, Empty, Form, type FormInstance, Input, Space, Tooltip, Typography } from "antd";
-import { Bot, Cloud, Code2, FileDown, Info, Plus, Server, Settings } from "lucide-react";
+import { FileDown, Plus, Search } from "lucide-react";
 import type { ConnectionForm, SavedConnection, ScriptLibraryItem } from "../types";
 import type { PanelDataStatus } from "../hooks/usePanelData";
 import { ScriptLibraryPanel } from "./ScriptLibraryPanel";
@@ -19,6 +19,7 @@ import { ScopedModal, WorkspaceContainerProvider } from "../utils/tabScopedModal
 import styles from "./ConnectionManagerPage.module.css";
 
 import { AboutPanel } from "./connection-manager/AboutPanel";
+import { SettingsPage, SettingsSidebar, type ConnectionManagerSection } from "./connection-manager/SettingsLayout";
 import { AdvancedConnectionOptions, ConnectionFields } from "./connection-manager/ConnectionFormFields";
 import { PreferencesPanel, type PreferencesPanelProps } from "./connection-manager/PreferencesPanel";
 import { RecentConnections } from "./connection-manager/RecentConnections";
@@ -59,7 +60,7 @@ type ConnectionManagerPageProps = {
   sync: ConfigSync;
 };
 
-export type ConnectionManagerSection = "connections" | "scripts" | "sync" | "mcp" | "preferences" | "about";
+export type { ConnectionManagerSection } from "./connection-manager/SettingsLayout";
 
 function classNames(...names: Array<string | false>) {
   return names.filter(Boolean).join(" ");
@@ -334,145 +335,77 @@ export function ConnectionManagerPage({
   return (
     <WorkspaceContainerProvider value={getModalLayer}>
       <section className="connection-manager" aria-label="配置中心" ref={pageRef}>
-        <aside className="connection-manager-sidebar">
-          <div className="connection-manager-sidebar-title">设置</div>
-          <button
-            type="button"
-            className="connection-manager-nav-item"
-            aria-current={activeSection === "connections" ? "page" : undefined}
-            onClick={() => onSectionChange("connections")}
-          >
-            <Server size={16} />
-            <span>连接管理</span>
-          </button>
-          <button
-            type="button"
-            className="connection-manager-nav-item"
-            aria-current={activeSection === "sync" ? "page" : undefined}
-            onClick={() => onSectionChange("sync")}
-          >
-            <Cloud size={16} />
-            <span>配置同步</span>
-          </button>
-          <button
-            type="button"
-            className="connection-manager-nav-item"
-            aria-current={activeSection === "mcp" ? "page" : undefined}
-            onClick={() => onSectionChange("mcp")}
-          >
-            <Bot size={16} />
-            <span>AI / MCP</span>
-          </button>
-          <button
-            type="button"
-            className="connection-manager-nav-item"
-            aria-current={activeSection === "scripts" ? "page" : undefined}
-            onClick={() => onSectionChange("scripts")}
-          >
-            <Code2 size={16} />
-            <span>脚本库管理</span>
-          </button>
-          <button
-            type="button"
-            className="connection-manager-nav-item"
-            aria-current={activeSection === "preferences" ? "page" : undefined}
-            onClick={() => onSectionChange("preferences")}
-          >
-            <Settings size={16} />
-            <span>偏好设置</span>
-          </button>
-          <button
-            type="button"
-            className="connection-manager-nav-item"
-            aria-current={activeSection === "about" ? "page" : undefined}
-            onClick={() => onSectionChange("about")}
-          >
-            <Info size={16} />
-            <span>关于</span>
-          </button>
-        </aside>
-
-        <div className={classNames(
-          "connection-manager-content",
-          activeSection === "connections" && "connection-manager-connections",
-        )}>
+        <SettingsSidebar current={activeSection} onChange={onSectionChange} />
+        <div className="connection-manager-content">
           {activeSection === "connections" ? (
-            <section className="saved-connections-pane">
-              <div className="saved-connections-header">
-                <Typography.Title level={5}>已保存连接</Typography.Title>
-                <Space wrap>
+            <SettingsPage
+              section="connections"
+              bodyClassName="connection-manager-connections"
+              actions={
+                <Space>
                   <Tooltip title="创建空分组">
-                      <Button
-                        size="small"
-                        type="text"
-                        icon={<Plus size={14} />}
-                        disabled={dragSaving}
-                        onClick={() => openGroupModal()}
-                      >
-                      分组
+                    <Button icon={<Plus size={14} />} disabled={dragSaving} onClick={() => openGroupModal()}>
+                      新建分组
                     </Button>
                   </Tooltip>
-                  <Button
-                    type="primary"
-                    icon={<Plus size={14} />}
-                    disabled={dragSaving}
-                    onClick={onNewConnection}
-                  >
+                  <Button type="primary" icon={<Plus size={14} />} disabled={dragSaving} onClick={onNewConnection}>
                     新建连接
                   </Button>
                 </Space>
-              </div>
-
-              <Input
-                allowClear
-                size="small"
-                placeholder="搜索名称、主机、用户、分组或备注"
-                value={connectionQuery}
-                onChange={(event) => setConnectionQuery(event.target.value)}
-              />
-              {groups.length === 0 ? (
-                <Empty
-                  image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description={connectionQuery ? "没有匹配的连接" : "暂无保存连接"}
+              }
+            >
+              <section className="saved-connections-pane" aria-label="已保存连接">
+                <Input
+                  allowClear
+                  prefix={<Search size={14} aria-hidden="true" />}
+                  aria-label="搜索已保存连接"
+                  placeholder="搜索名称、主机、用户、分组或备注"
+                  value={connectionQuery}
+                  onChange={(event) => setConnectionQuery(event.target.value)}
                 />
-              ) : (
-                <div ref={groupListRef} className={`saved-group-list${connectionDrag.drag || groupDrag.drag ? " is-dragging" : ""}`}>
-                  {groups.map((group) => (
-                    <SavedGroupPanel
-                      key={group.name}
-                      group={group}
-                      expanded={Boolean(connectionQuery.trim()) || expandedGroups.has(group.name)}
-                      dragId={connectionDrag.drag?.source}
-                      dropTarget={connectionDrag.drag?.target}
-                      groupDragName={groupDrag.drag?.source}
-                      groupDropTarget={groupDrag.drag?.target}
-                      onToggle={() => toggleGroup(group.name)}
-                      onConnect={onConnectSaved}
-                      onEdit={onEditSaved}
-                      onManageMcp={(connection) => setMcpConnectionId(connection.id)}
-                      onManageGroupMcp={(name) => setMcpGroup({ name, id: groupIds[name] })}
-                      onDelete={onDeleteSaved}
-                      onExport={onExportConnectionFile}
-                      onDragMouseDown={handleDragMouseDown}
-                      onGroupDragMouseDown={handleGroupDragMouseDown}
-                      onDeleteGroup={onDeleteGroup}
-                      onRenameGroup={openGroupModal}
-                      saving={saving}
-                    />
-                  ))}
-                </div>
-              )}
-            </section>
+                {groups.length === 0 ? (
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description={connectionQuery ? "没有匹配的连接" : "暂无保存连接"}
+                  />
+                ) : (
+                  <div ref={groupListRef} className={`saved-group-list${connectionDrag.drag || groupDrag.drag ? " is-dragging" : ""}`}>
+                    {groups.map((group) => (
+                      <SavedGroupPanel
+                        key={group.name}
+                        group={group}
+                        expanded={Boolean(connectionQuery.trim()) || expandedGroups.has(group.name)}
+                        dragId={connectionDrag.drag?.source}
+                        dropTarget={connectionDrag.drag?.target}
+                        groupDragName={groupDrag.drag?.source}
+                        groupDropTarget={groupDrag.drag?.target}
+                        onToggle={() => toggleGroup(group.name)}
+                        onConnect={onConnectSaved}
+                        onEdit={onEditSaved}
+                        onManageMcp={(connection) => setMcpConnectionId(connection.id)}
+                        onManageGroupMcp={(name) => setMcpGroup({ name, id: groupIds[name] })}
+                        onDelete={onDeleteSaved}
+                        onExport={onExportConnectionFile}
+                        onDragMouseDown={handleDragMouseDown}
+                        onGroupDragMouseDown={handleGroupDragMouseDown}
+                        onDeleteGroup={onDeleteGroup}
+                        onRenameGroup={openGroupModal}
+                        saving={saving}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+              <RecentConnections
+                className="connection-manager-recent"
+                connections={recentConnections}
+                onConnect={onConnectSaved}
+              />
+            </SettingsPage>
           ) : activeSection === "sync" ? (
-            <section className="connection-manager-sync-pane">
-              <div className="connection-manager-section-header">
-                <Typography.Title level={5}>配置同步</Typography.Title>
-                <Typography.Text type="secondary">
-                  前台活跃时，每分钟检查连接、分组、脚本库和自建 CA 的更新。
-                </Typography.Text>
-              </div>
+            <SettingsPage section="sync">
               <SyncSettingsPanel sync={sync} />
-            </section>
+            </SettingsPage>
           ) : activeSection === "mcp" ? (
             <McpSettingsPanel
               active={active}
@@ -490,13 +423,6 @@ export function ConnectionManagerPage({
               state={scriptLibraryState}
               saving={scriptsSaving}
               onSaveScripts={onSaveScripts}
-            />
-          )}
-          {activeSection === "connections" && (
-            <RecentConnections
-              className="connection-manager-recent"
-              connections={recentConnections}
-              onConnect={onConnectSaved}
             />
           )}
         </div>

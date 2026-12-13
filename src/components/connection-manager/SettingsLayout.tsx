@@ -1,0 +1,91 @@
+import { useId, type ReactNode } from "react";
+import { Bot, Cloud, Code2, Info, Server, Settings } from "lucide-react";
+
+const sections = {
+  connections: {
+    title: "连接管理",
+    icon: Server,
+    description: "拖入 StarSSH 导出的 JSON 文件即可导入连接。",
+  },
+  sync: {
+    title: "配置同步",
+    icon: Cloud,
+    description: "前台活跃时，每分钟检查连接、分组、脚本库和自建 CA 的更新。",
+  },
+  mcp: {
+    title: "AI / MCP",
+    icon: Bot,
+    description: "在 StarSSH 完成 OTP 验证后，可用系统 ssh 或 scp 连接本机网关。",
+  },
+  scripts: {
+    title: "脚本库管理",
+    icon: Code2,
+    description: "登录同步账号后，保存的脚本会自动同步到其他设备。",
+  },
+  preferences: {
+    title: "偏好设置",
+    icon: Settings,
+    description: "选择颜色主题，调整启动选项、自动更新和桌面通知。",
+  },
+  about: {
+    title: "关于",
+    icon: Info,
+    description: "查看 StarSSH 版本、更新状态和项目链接。",
+  },
+};
+
+export type ConnectionManagerSection = keyof typeof sections;
+const sectionKeys = Object.keys(sections) as ConnectionManagerSection[];
+
+export function SettingsSidebar({ current, onChange }: {
+  current: ConnectionManagerSection;
+  onChange: (section: ConnectionManagerSection) => void;
+}) {
+  return (
+    <nav className="connection-manager-sidebar" aria-label="设置">
+      <div className="connection-manager-sidebar-title">设置</div>
+      {sectionKeys.map((key) => {
+        const { title, icon: Icon } = sections[key];
+        return (
+          <button
+            key={key}
+            type="button"
+            className="connection-manager-nav-item"
+            aria-current={current === key ? "page" : undefined}
+            onClick={() => onChange(key)}
+          >
+            <Icon size={16} aria-hidden="true" />
+            <span>{title}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+export function SettingsPage({ section, actions, bodyClassName, children }: {
+  section: ConnectionManagerSection;
+  actions?: ReactNode;
+  bodyClassName?: string;
+  children: ReactNode;
+}) {
+  const headingId = useId();
+  const { title, description, icon: Icon } = sections[section];
+  return (
+    <section className="settings-page" aria-labelledby={headingId}>
+      <header className="settings-page-header">
+        <div className="settings-page-heading">
+          <span className="settings-page-icon"><Icon size={22} aria-hidden="true" /></span>
+          <div>
+            <h1 id={headingId}>{title}</h1>
+            <p>{description}</p>
+          </div>
+        </div>
+        {actions && <div className="settings-page-actions">{actions}</div>}
+      </header>
+      <div key={section} className={bodyClassName ? `settings-page-body ${bodyClassName}` : "settings-page-body"}>
+        {children}
+      </div>
+    </section>
+  );
+}

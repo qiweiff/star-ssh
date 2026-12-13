@@ -24,6 +24,7 @@ import { formatConnectionTarget } from "../utils/connections";
 import { ScopedModal as Modal } from "../utils/tabScopedModal";
 import { AiConnectionIdCard } from "./AiConnectionIdCard";
 import { PanelTabs } from "./PanelTabs";
+import { SettingsPage } from "./connection-manager/SettingsLayout";
 
 type McpSettingsPanelProps = {
   active: boolean;
@@ -86,30 +87,18 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
     }
   }
 
-  if (loading) {
-    return (
-      <div className="mcp-settings-loading">
-        <Spin />
-      </div>
-    );
-  }
+  const stats = (
+    <div className="mcp-overview-stats">
+      <McpStat icon={<TerminalSquare size={16} />} value="3" label="MCP 工具" />
+      <McpStat icon={<KeyRound size={16} />} value={String(enabledIdCount)} label="可用 ID" />
+    </div>
+  );
 
   return (
-    <section className="mcp-settings-panel">
-      <div className="mcp-settings-scroll">
-        <div className="mcp-overview">
-          <div>
-            <Typography.Title level={4}>AI / MCP</Typography.Title>
-            <Typography.Text type="secondary">
-              OTP 在 StarSSH 完成，随后可用系统 ssh/scp 连接本机网关。
-            </Typography.Text>
-          </div>
-          <div className="mcp-overview-stats">
-            <McpStat icon={<TerminalSquare size={16} />} value="3" label="MCP 工具" />
-            <McpStat icon={<KeyRound size={16} />} value={String(enabledIdCount)} label="可用 ID" />
-          </div>
-        </div>
-
+    <SettingsPage section="mcp" actions={stats}>
+      {loading ? (
+        <div className="mcp-settings-loading"><Spin /></div>
+      ) : (
         <PanelTabs
           items={[
             {
@@ -193,7 +182,7 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
             },
           ]}
         />
-      </div>
+      )}
 
       <Modal
         title="生成 AI 连接 ID"
@@ -253,7 +242,7 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
           </label>
         </div>
       </Modal>
-    </section>
+    </SettingsPage>
   );
 }
 
@@ -261,8 +250,8 @@ function McpStat({ icon, value, label }: { icon: React.ReactNode; value: string;
   return (
     <div className="mcp-stat">
       <span className="mcp-stat-icon">{icon}</span>
-      <span className="mcp-stat-value">{value}</span>
       <span className="mcp-stat-label">{label}</span>
+      <span className="mcp-stat-value">{value}</span>
     </div>
   );
 }

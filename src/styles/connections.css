@@ -28,37 +28,100 @@
 .connection-manager-content {
   min-width: 0;
   min-height: 0;
+  container-type: inline-size;
+}
+
+.settings-page {
+  --settings-inset: 24px;
+  --settings-gap: 18px;
+  --settings-form-width: 680px;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100%;
+  background: var(--app-panel);
+}
+
+.settings-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-inline: var(--settings-inset);
+  padding-block: 20px 16px;
+  border-bottom: 1px solid var(--app-border-soft);
+}
+
+.settings-page-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.settings-page-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: calc(var(--app-radius) * 2);
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+}
+
+.settings-page-heading h1 {
+  margin: 0;
+  color: var(--app-text);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 25px;
+}
+
+.settings-page-heading p {
+  margin: 3px 0 0;
+  color: var(--app-text-muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.settings-page-actions {
+  flex: none;
+}
+
+.settings-page-body {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--settings-gap) var(--settings-inset);
+}
+
+@container (max-width: 820px) {
+  .settings-page {
+    --settings-inset: 16px;
+    --settings-gap: 14px;
+  }
+
+  .settings-page-header {
+    padding-block: 16px 14px;
+  }
+}
+
+@container (max-width: 640px) {
+  .settings-page-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
 }
 
 .connection-manager-connections {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(224px, 27%, 320px);
   grid-template-rows: minmax(0, 1fr);
-}
-
-.connection-manager-sync-pane {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: 14px;
-  height: 100%;
-  min-height: 0;
-  padding: 16px 18px;
-  background: var(--app-panel);
-}
-
-.connection-manager-preferences,
-.connection-manager-about {
-  display: grid;
-  align-content: start;
-  height: 100%;
-  min-height: 0;
-  padding: 24px clamp(16px, 3vw, 40px);
-  overflow: auto;
-  background: var(--app-panel);
+  gap: var(--settings-gap);
 }
 
 .connection-manager-about {
-  gap: 22px;
   container-type: inline-size;
 }
 
@@ -131,9 +194,12 @@
 }
 
 @media (max-height: 460px) {
-  .connection-manager-about {
-    gap: 12px;
-    padding-block: 12px;
+  .settings-page {
+    --settings-gap: 12px;
+  }
+
+  .settings-page-header {
+    padding-block: 10px;
   }
 
   .about-card {
@@ -142,12 +208,19 @@
   }
 }
 
+.preference-group-title {
+  margin: 0 0 4px;
+  color: var(--app-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
 .preference-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  max-width: 640px;
+  max-width: var(--settings-form-width);
   min-height: 52px;
   padding-block: 8px;
   border-bottom: 1px solid var(--app-border-soft);
@@ -164,20 +237,6 @@
 .preference-label .preference-help {
   flex: none;
   color: var(--app-text-muted);
-}
-
-.connection-manager-section-header {
-  display: grid;
-  gap: 4px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--app-border-soft);
-}
-
-.connection-manager-section-header h5.ant-typography {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--app-text);
 }
 
 .data-storage-field {
@@ -222,12 +281,9 @@
 .saved-connections-pane {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  height: 100%;
+  gap: 10px;
   min-width: 0;
   min-height: 0;
-  padding: 14px 16px 16px;
-  background: var(--app-panel);
 }
 
 .recent-connections h2 {
@@ -307,14 +363,14 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 14px 12px;
+  padding-inline-start: var(--settings-gap);
   border-left: 1px solid var(--app-border-soft);
-  background: var(--app-panel-soft);
 }
 
 .connection-manager-recent h2 {
   color: var(--app-text);
-  font-size: 16px;
+  font-size: 14px;
+  line-height: 30px;
 }
 
 .connection-manager-recent .recent-connections-list {
@@ -544,19 +600,6 @@
   white-space: nowrap;
 }
 
-.saved-connections-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex: 0 0 auto;
-}
-
-.saved-connections-header h5.ant-typography {
-  margin-top: 0;
-  margin-bottom: 0;
-}
-
 .editing-connection-hint {
   display: block;
   margin: 6px 0 14px;
@@ -591,15 +634,12 @@
 
 .sync-settings-panel {
   display: grid;
-  align-content: start;
   gap: 12px;
   min-width: 0;
-  min-height: 0;
-  overflow: auto;
 }
 
 .sync-settings-form {
-  max-width: 680px;
+  max-width: var(--settings-form-width);
 }
 
 .sync-account-row {
@@ -666,6 +706,8 @@
   }
 
   .connection-manager-recent {
+    padding-inline-start: 0;
+    padding-top: 8px;
     border-left: 0;
     border-top: 1px solid var(--app-border-soft);
   }

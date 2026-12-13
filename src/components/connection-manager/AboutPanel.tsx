@@ -1,10 +1,11 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Alert, App, Button, Progress, Typography } from "antd";
+import { Alert, App, Button, Progress } from "antd";
 import { BookOpen, History, RefreshCw, RotateCw, Star } from "lucide-react";
 import type { AppUpdate, UpdateState } from "../../hooks/useAppUpdate";
 import { usePanelData } from "../../hooks/usePanelData";
 import { appErrorMessage } from "../../utils/errors";
+import { SettingsPage } from "./SettingsLayout";
 
 const repository = "https://github.com/qiweiff/star-ssh";
 const releases = `${repository}/releases`;
@@ -44,11 +45,7 @@ export function AboutPanel({ updater }: { updater: AppUpdate }) {
   }
 
   return (
-    <section className="connection-manager-about" aria-label="关于">
-      <header className="connection-manager-section-header">
-        <Typography.Title level={5}>关于</Typography.Title>
-        <Typography.Text type="secondary">查看版本信息与更新状态。</Typography.Text>
-      </header>
+    <SettingsPage section="about" bodyClassName="connection-manager-about">
       <div className="about-card">
         <div className="about-overview">
           <div className="about-product">
@@ -92,6 +89,6 @@ export function AboutPanel({ updater }: { updater: AppUpdate }) {
             ? <Progress percent={update.percent} status="active" size="small" /> : undefined}
         />
       </div>
-    </section>
+    </SettingsPage>
   );
 }

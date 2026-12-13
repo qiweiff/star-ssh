@@ -1,14 +1,15 @@
 .theme-picker {
   min-width: 0;
-  max-width: 640px;
-  margin: 22px 0 12px;
-  padding: 0 0 20px;
+  max-width: var(--settings-form-width);
+  margin: 0 0 var(--settings-gap);
+  padding: 0 0 var(--settings-gap);
   border: 0;
   border-block-end: 1px solid var(--app-border-soft);
 }
 
 .theme-picker legend {
   margin-block-end: 12px;
+  color: var(--app-text);
   padding: 0;
   font-weight: 600;
   font-size: 14px;
