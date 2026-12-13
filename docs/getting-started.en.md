@@ -10,10 +10,8 @@ Install StarSSH on your computer. You can skip sync and AI setup. You don’t ne
 
 Open the [latest stable release](https://github.com/qiweiff/star-ssh/releases/latest) and choose the installer for your computer. You can skip the source archives. Check your download against `SHA256SUMS` from the same release before installing.
 
-| Desktop | Filename ending | Installation |
-| --- | --- | --- |
-| Windows x64 | `_x64-setup.exe` | Double-click the installer. WebView2 is required. |
-| Ubuntu amd64 | `_amd64.deb` | Open a terminal in the download folder. Type `sudo apt install ./` followed immediately by the full filename and press Enter. Your desktop needs a keyring that provides Secret Service. |
+- **Windows x64** — Download the file ending in `_x64-setup.exe` and double-click it. WebView2 is required.
+- **Ubuntu amd64** — Download the file ending in `_amd64.deb`. In the download folder, open a terminal and type `sudo apt install ./` followed immediately by the full filename. Press Enter. Your desktop needs a keyring that provides Secret Service.
 
 <details>
 <summary>How do I check my download?</summary>
@@ -40,12 +38,10 @@ If the check fails, stop and download the matching files from the release page a
 
 Open **连接管理** (Connections) and click **新建连接** (New connection) at the top right. Give it a **名称** (Name) you’ll recognize, such as “My website”. You can leave **分组** (Group) and **备注** (Notes) empty.
 
-| Field | What to enter |
-| --- | --- |
-| IP / 主机名 | Your server’s IP address or hostname. Leave out `https://` and any page path. |
-| 端口 | The SSH port. Keep the default `22` unless you were given a different one. |
-| 账号 | Use the server login name. Your hosting account may have a different username and password. |
-| 认证方式 | Choose **密码** for the server password or **私钥 → 选择文件** for the private key file you kept when setting up the server. If the key has a passphrase, enter it in **私钥口令**. Choose **Keyboard Interactive** if your administrator asks you to use interactive prompts. |
+- **IP / 主机名** (Host) — Enter your server’s IP address or hostname. Leave out `https://` and any page path.
+- **端口** (Port) — Keep the default SSH port `22` unless you were given a different one.
+- **账号** (Username) — Use the server login name. Your hosting account may have a different username and password.
+- **认证方式** (Authentication) — Choose **密码** for the server password or **私钥 → 选择文件** for the private key file you kept when setting up the server. If the key has a passphrase, enter it in **私钥口令**. Choose **Keyboard Interactive** if your administrator asks you to use interactive prompts.
 
 The example below uses fictional details. Replace `site.example.com` and `demo` with your own host and username. Leave **高级功能** (Advanced features) at its defaults. That section is collapsed in the screenshot.
 

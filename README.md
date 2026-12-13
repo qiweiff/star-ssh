@@ -1,13 +1,13 @@
 <h1 align="center"><img src="public/star-ssh.svg" width="36" alt=""> StarSSH</h1>
 
-<p align="center"><strong>左边拖文件，右边看日志。双击打开配置文件，改完直接存回服务器。</strong></p>
+<p align="center"><strong>左边传文件，右边看日志，双击改配置。</strong></p>
 
-<p align="center">一款管理服务器的开源 SSH 客户端，适用于 Windows 和 Ubuntu。免费使用，无需注册，服务器上不用额外装常驻程序。</p>
+<p align="center">免费开源的 SSH 客户端，支持 Windows 和 Ubuntu。无需注册，服务器上不用额外装常驻程序。</p>
 
 <p align="center">
-  <a href="https://github.com/qiweiff/star-ssh/releases/latest"><strong>下载 Windows / Ubuntu 版</strong></a> ·
-  <a href="docs/getting-started.md">第一次连接图解</a> ·
-  <a href="#让-ai-帮你查问题">用 AI 查问题</a> ·
+  <a href="https://github.com/qiweiff/star-ssh/releases/latest"><strong>下载正式版</strong></a> ·
+  <a href="docs/getting-started.md">连接图解</a> ·
+  <a href="#让-ai-帮你查问题">AI 助手</a> ·
   <a href="README_EN.md">English</a>
 </p>
 

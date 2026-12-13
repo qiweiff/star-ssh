@@ -1,14 +1,14 @@
 <h1 align="center"><img src="public/star-ssh.svg" width="36" alt=""> StarSSH</h1>
 
-<p align="center"><strong>Drag files in on the left. Watch logs on the right. Double-click a file to edit it on the server.</strong></p>
+<p align="center"><strong>Drop files on the left. Watch logs on the right. Double-click to edit.</strong></p>
 
 <p align="center">A free, open-source SSH client for Windows and Ubuntu. No sign-up or always-on agent on your server. The interface is in Simplified Chinese.</p>
 
 <p align="center">
-  <a href="https://github.com/qiweiff/star-ssh/releases/latest"><strong>Download for Windows or Ubuntu</strong></a> ·
-  <a href="docs/getting-started.en.md">First connection with screenshots</a> ·
+  <a href="https://github.com/qiweiff/star-ssh/releases/latest"><strong>Download</strong></a> ·
+  <a href="docs/getting-started.en.md">Get started</a> ·
   <a href="#ask-your-ai-assistant">Use AI</a> ·
-  <a href="README.md">简体中文</a>
+  <a href="README.md">中文</a>
 </p>
 
 [![StarSSH shows logo.png selected on the left and two failed requests for Logo.png in the access log on the right](docs/screenshots/website.png)](docs/screenshots/website.png)
