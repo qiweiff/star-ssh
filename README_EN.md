@@ -1,30 +1,54 @@
 <p align="center">
-  <img src="public/star-ssh.svg" width="88" alt="">
+  <img src="public/star-ssh.svg" width="80" alt="">
 </p>
 
-<h1 align="center">StarSSH</h1>
+<h1 align="center">StarSSH · Open-source SSH and SFTP client</h1>
 
-<p align="center">Run SSH terminals, edit remote files and manage Linux services in one desktop workspace.</p>
-
-<p align="center">
-  <a href="https://github.com/qiweiff/star-ssh/actions/workflows/ci.yml"><img src="https://github.com/qiweiff/star-ssh/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-</p>
+<p align="center">A small server footprint and a built-in MCP server for AI agents. Available for Windows and Linux (Ubuntu).</p>
 
 <p align="center">
-  <a href="https://github.com/qiweiff/star-ssh/releases">Downloads</a> ·
+  <a href="https://github.com/qiweiff/star-ssh/releases/latest">Download</a> ·
   <a href="#first-connection">First connection</a> ·
-  <a href="SECURITY.md">Security</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="docs/server-footprint.md">Server benchmarks</a> ·
+  <a href="docs/ssh-mcp.en.md">AI setup</a> ·
   <a href="README.md">简体中文</a>
 </p>
 
-[![SSH workspace in the Ocean theme with a remote file tree and a terminal showing container health](docs/screenshots/workspace.png)](docs/screenshots/workspace.png)
+**StarSSH** puts an SFTP file manager and an SSH terminal side by side. Double-click a remote file to edit it in Monaco. Before saving, the editor checks whether the file has changed on the server.
 
-*Browse files over SFTP while checking service health in the terminal. The screenshots show the StarSSH frontend with sample hosts, files and terminal output. The interface is in Chinese.*
+- **Lightweight on the server.** Terminal sessions and SFTP use your existing SSH service. You don't need a persistent agent, a management panel, another open port or a StarSSH account. [See server measurements](docs/server-footprint.md#english-summary).
+- **Share SSH connections with AI agents.** Connect Codex, Claude Code or Cursor over MCP. You can grant access to a saved connection without pasting SSH passwords, private keys or one-time codes into chat.
+
+[![StarSSH in the Ocean theme with an SFTP file tree and an SSH terminal showing container health](docs/screenshots/workspace.png)](docs/screenshots/workspace.png)
+
+*Screenshots use sample hosts, files and terminal output. The desktop interface is in Simplified Chinese.*
+
+## What runs on the server?
+
+| Task | Server requirements and changes |
+| --- | --- |
+| Use a terminal, transfer files or edit remote text | New connections leave helper transfer off. Use an existing SSH account. File operations require the SFTP subsystem. |
+| Give an AI client access | The MCP server and SSH gateway run on your computer. The remote machine needs no AI service. Commands and file access use the SSH account's permissions. |
+| Inspect processes or system information, manage Docker or use the website panel | Opt in per connection. StarSSH transfers a Linux helper over SFTP and invokes it over SSH. Each inspection command exits when it finishes. |
+| Host websites, manage services or forward ports | Your actions can write configuration, start persistent services or open ports. Installing the dedicated Nginx instance is a separate step. |
+
+In our **[v0.1.1 server benchmark](docs/server-footprint.md#english-summary)**, a shell and SFTP session created no StarSSH data directory on a Debian 12 container with one CPU core and 512 MiB of RAM. Enabling the helper left **7.49 MiB** of files. No helper process was present during idle sampling. The entire container averaged **0.013% of one core** while idle and **0.53%** while we requested the process list every 2.5 seconds. We measured each case for 60 seconds. Results depend on load and process count.
+
+## How can AI agents use SSH?
+
+StarSSH implements the [Model Context Protocol (MCP)](docs/ssh-mcp.en.md) over stdio. Your choice of AI client supplies the model. The desktop and AI can reuse an authenticated SSH connection while keeping their channels separate.
+
+1. Save a test connection. In **配置中心 → AI / MCP → MCP 配置**, copy the local server configuration.
+2. Follow the [MCP setup guide](docs/ssh-mcp.en.md) for your client. Under **连接 ID**, generate an ID for a single host.
+3. In a trusted client, replace the placeholder with your ID and try a local status check. The first successful check starts the [local SSH gateway](docs/ssh-mcp.en.md#verify-the-connection).
+
+> Only call StarSSH's `ssh_session_status` for `<connection ID>`. Tell me whether a connection is available for reuse. Do not open a new session or run remote commands.
+
+To inspect a remote log, the client also needs access to a local command runner and tools such as `ssh`. An authorized client can run commands and read or write files as the SSH user. Start with a restricted account and review [group access and revocation](docs/ssh-mcp.en.md#access-and-revocation) before expanding access.
 
 ## Install
 
-Check [GitHub Releases](https://github.com/qiweiff/star-ssh/releases) for installers. If there are no packages yet, [run from source](#run-from-source). SSH and SFTP work without a sync account or a remote helper.
+[Download the latest stable release](https://github.com/qiweiff/star-ssh/releases/latest) or [run from source](#run-from-source).
 
 | Desktop | Release asset | Installation |
 | --- | --- | --- |
@@ -54,11 +78,10 @@ To disable automatic downloads, turn off **启动时自动检查并下载更新*
 - **Remote development** includes a Monaco editor that keeps unsaved changes across disconnects, a script library and Tmux sessions.
 - **Operations** include process monitoring, Docker logs, systemd and OpenRC services, Cron, hosts and environment variables.
 - **Websites and certificates** include a dedicated Nginx installation, reverse proxies and upstream groups. Deployment workflows can [switch backends from the command line](docs/nginx-upstream-cli.md).
-- **AI and MCP** access can be granted per host or group. An authorized client can run commands and read and write files as the SSH user. Adding a server to an authorized group extends that access.
 
 ## Optional components and data
 
-**Remote helper.** New profiles leave helper transfer off. Enable **传输 star-ssh-helper** under **高级功能** and reconnect to use panels that require it. StarSSH installs the helper under `/var/lib/star-ssh/` on Linux amd64 or arm64. The SSH user needs permission to write and execute files there. Some operations require additional privileges. Nginx installation is a separate action. See the [installation and removal notes](SECURITY.md#远端-helper-和-nginx).
+**Remote helper.** Enable **传输 star-ssh-helper** under **高级功能** and reconnect to use panels that require it. StarSSH installs the helper under `/var/lib/star-ssh/` on Linux amd64 or arm64. The SSH user needs permission to write and execute files there. Some operations require additional privileges. Disabling transfer leaves existing files and managed services in place. See the [installation and removal notes](SECURITY.md#远端-helper-和-nginx).
 
 **Configuration sync.** [Host the sync service](backend/README.md), back up your local data and enter your own server address in **配置同步**. Register on the first device, then sign in on the others. End-to-end encrypted records include credentials, groups, scripts, recent connections and the CA library. Two-factor authentication is available.
 
@@ -77,6 +100,6 @@ Development builds compile both helper architectures without Docker. Packaging u
 
 ## Contribute
 
-Open an [issue](https://github.com/qiweiff/star-ssh/issues) for bugs or suggestions. [Report security concerns privately](SECURITY.md#报告安全问题). Remove host details, keys, codes, connection IDs and personal information before sharing logs or screenshots.
+See the [contribution guide](CONTRIBUTING.md) and [CI results](https://github.com/qiweiff/star-ssh/actions/workflows/ci.yml). Open an [issue](https://github.com/qiweiff/star-ssh/issues) for bugs or suggestions. [Report security concerns privately](SECURITY.md#报告安全问题). Remove host details, keys, codes, connection IDs and personal information before sharing logs or screenshots.
 
 StarSSH is licensed under the [Apache License 2.0](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for bundled components.

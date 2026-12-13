@@ -1,0 +1,151 @@
+{
+  "project": "StarSSH",
+  "version": "0.1.1",
+  "source": "aaad36c286c5dfd43f613721e7e3c16560aa01b8",
+  "artifact": "star-ssh_0.1.1_x64-setup.exe",
+  "helper": {
+    "platform": "linux-amd64",
+    "schemaVersion": 113,
+    "sha256": "6bd8121208463273fa831a057ff2eca6eb2a9bef70466cb6455507e76c16a2b6"
+  },
+  "server": {
+    "system": "Debian 12.15",
+    "kernel": "6.6.87.2-microsoft-standard-WSL2",
+    "architecture": "x86_64",
+    "openssh": "9.2p1 Debian-2+deb12u10",
+    "cpuLimit": 1,
+    "memoryLimitMiB": 512,
+    "init": true
+  },
+  "idleObservations": [
+    {
+      "phase": "baseline",
+      "samples": 1,
+      "processes": ["sshd"],
+      "rssAtStartKiB": [2904],
+      "sumRssKiB": {
+        "min": 2904,
+        "median": 2904,
+        "max": 2904
+      },
+      "samePidsAtEachSample": true,
+      "tcpListenAtStartAndEnd": [22],
+      "udpListenAtStartAndEnd": [],
+      "starSshDirectoryBytesByFile": null
+    },
+    {
+      "phase": "basic",
+      "samples": 61,
+      "processes": ["sshd", "sshd", "sshd", "bash", "sftp-server"],
+      "rssAtStartKiB": [4184, 9232, 5396, 3328, 1664],
+      "sumRssKiB": {
+        "min": 23804,
+        "median": 23804,
+        "max": 23804
+      },
+      "samePidsAtEachSample": true,
+      "tcpListenAtStartAndEnd": [22],
+      "udpListenAtStartAndEnd": [],
+      "starSshDirectoryBytesByFile": null
+    },
+    {
+      "phase": "after-basic",
+      "samples": 1,
+      "processes": ["sshd"],
+      "rssAtStartKiB": [4184],
+      "sumRssKiB": {
+        "min": 4184,
+        "median": 4184,
+        "max": 4184
+      },
+      "samePidsAtEachSample": true,
+      "tcpListenAtStartAndEnd": [22],
+      "udpListenAtStartAndEnd": [],
+      "starSshDirectoryBytesByFile": null
+    },
+    {
+      "phase": "helper",
+      "samples": 61,
+      "processes": ["sshd", "sshd", "sshd", "bash", "sftp-server"],
+      "rssAtStartKiB": [4184, 9488, 5684, 3456, 2048],
+      "sumRssKiB": {
+        "min": 24860,
+        "median": 24860,
+        "max": 24860
+      },
+      "samePidsAtEachSample": true,
+      "tcpListenAtStartAndEnd": [22],
+      "udpListenAtStartAndEnd": [],
+      "starSshDirectoryBytesByFile": {
+        "_star_ssh.json": 19,
+        "_data_location.json": 33,
+        "star-ssh-helper": 7856290
+      }
+    },
+    {
+      "phase": "after-helper",
+      "samples": 1,
+      "processes": ["sshd"],
+      "rssAtStartKiB": [4184],
+      "sumRssKiB": {
+        "min": 4184,
+        "median": 4184,
+        "max": 4184
+      },
+      "samePidsAtEachSample": true,
+      "tcpListenAtStartAndEnd": [22],
+      "udpListenAtStartAndEnd": [],
+      "starSshDirectoryBytesByFile": {
+        "_star_ssh.json": 19,
+        "_data_location.json": 33,
+        "star-ssh-helper": 7856290
+      }
+    },
+    {
+      "phase": "after-poll",
+      "samples": 1,
+      "processes": ["sshd"],
+      "rssAtStartKiB": [4184],
+      "sumRssKiB": {
+        "min": 4184,
+        "median": 4184,
+        "max": 4184
+      },
+      "samePidsAtEachSample": true,
+      "tcpListenAtStartAndEnd": [22],
+      "udpListenAtStartAndEnd": [],
+      "starSshDirectoryBytesByFile": {
+        "_star_ssh.json": 19,
+        "_data_location.json": 33,
+        "star-ssh-helper": 7856290
+      }
+    }
+  ],
+  "cgroupCpu": {
+    "idle": {
+      "seconds": 60.00028331694193,
+      "cpu_seconds": 0.007611,
+      "single_cpu_pct": 0.01268494010235936,
+      "throttled_usec": 0
+    },
+    "processListEvery2500ms": {
+      "seconds": 60.00030275201425,
+      "cpu_seconds": 0.318405,
+      "single_cpu_pct": 0.5306723222980919,
+      "throttled_usec": 0
+    },
+    "processListRoundTripMs": [313, 313, 310, 311, 312, 312, 312, 310, 313, 312, 313, 316, 318, 312, 316, 316, 311, 313, 314, 316, 313, 312, 316, 316]
+  },
+  "helperPeakRSSKiB": [
+    {
+      "command": "system-info --json",
+      "runs": [7168, 6784, 6912, 6656, 6784, 7168, 7040, 6912, 6784, 6784, 6912, 6656, 6912, 6912, 6784, 6784, 6784, 6912, 6784, 6784],
+      "median": 6784
+    },
+    {
+      "command": "process-list --json",
+      "runs": [7168, 7296, 7168, 7296, 7040, 7296, 7296, 7552, 7296, 7168, 7040, 7040, 7296, 7168, 7296, 7296, 7168, 7296, 7296, 7040],
+      "median": 7296
+    }
+  ]
+}
