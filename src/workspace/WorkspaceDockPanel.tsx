@@ -19,6 +19,8 @@ import type {
   RemoteFileEntry,
   ScriptLibraryItem,
   TerminalPane,
+  TerminalTab,
+  TmuxSessionInfo,
 } from "../types";
 import type { WorkspaceSsh } from "../utils/workspaceReadiness";
 import type { DockPanelKey, DockSide } from "../utils/workspaceTabs";
@@ -26,7 +28,6 @@ import {
   ENVIRONMENT_RELOAD_COMMAND,
   shellSingleQuote,
   TMUX_INSTALL_COMMAND,
-  tmuxCreateSessionCommand,
 } from "./terminalCommands";
 
 type Props = {
@@ -43,6 +44,8 @@ type Props = {
   openFile: (file: RemoteFileEntry, afterSave?: RemoteEditorAfterSave) => void;
   openPath: (path: string) => void;
   openCommand: (title: string, command: string) => void;
+  openTmux: (session: TmuxSessionInfo, sessions: TmuxSessionInfo[]) => void;
+  terminalTabs: TerminalTab[];
   sendActive: (data: string) => Promise<void>;
   editConnection: (connection: ConnectionPayload, key?: { content: string; passphrase: string }) => void;
 };
@@ -61,16 +64,13 @@ export function WorkspaceDockPanel({
   openFile,
   openPath,
   openCommand,
+  openTmux,
+  terminalTabs,
   sendActive,
   editConnection,
 }: Props) {
   const { message } = App.useApp();
   const installTmux = () => openCommand("安装 tmux", TMUX_INSTALL_COMMAND);
-  const attachTmux = (name: string) =>
-    openCommand(
-      `tmux ${name}`,
-      `export LANG="\${LANG:-C.UTF-8}" LC_ALL="\${LC_ALL:-C.UTF-8}" LC_CTYPE="\${LC_CTYPE:-C.UTF-8}"; tmux -u attach-session -t ${shellSingleQuote(name)}\r`,
-    );
   if (panel === "scripts") {
     return (
       <ScriptLibraryPanel
@@ -131,9 +131,9 @@ export function WorkspaceDockPanel({
       return (
         <TmuxPanel
           connection={connection}
-          onAttach={(session) => attachTmux(session.name)}
+          tabs={terminalTabs}
+          onAttach={openTmux}
           onInstall={installTmux}
-          onCreateSession={(name) => openCommand(`tmux ${name}`, tmuxCreateSessionCommand(name))}
         />
       );
     case "cron":

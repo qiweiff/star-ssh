@@ -29,6 +29,7 @@ import { monoFont } from "../theme/palettes";
 
 type TerminalPanelProps = {
   connected: boolean;
+  focusRequest?: number;
   output: TerminalOutput;
   helperStatus?: ReactNode;
   onSend: (data: string) => void | Promise<void>;
@@ -39,6 +40,7 @@ type TerminalPanelProps = {
 
 export function TerminalPanel({
   connected,
+  focusRequest,
   output,
   helperStatus,
   onSend,
@@ -289,6 +291,14 @@ export function TerminalPanel({
     setSearchQuery("");
     terminalRef.current?.focus();
   }
+
+  useEffect(() => {
+    if (!focusRequest) return;
+    const frame = requestAnimationFrame(() => {
+      if (activeRef.current) terminalRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusRequest]);
 
   function focusTerminal() {
     terminalRef.current?.focus();

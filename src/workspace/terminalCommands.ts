@@ -37,21 +37,6 @@ fi
 echo "[star-ssh] installed version:"
 tmux -V
 '\r`;
-export function tmuxCreateSessionCommand(session: string) {
-  const escaped = shellSingleQuote(session);
-  return `export LANG="\${LANG:-C.UTF-8}" LC_ALL="\${LC_ALL:-C.UTF-8}" LC_CTYPE="\${LC_CTYPE:-C.UTF-8}"
-name=${escaped}
-echo "[star-ssh] creating tmux session: $name"
-if tmux -u has-session -t "$name" 2>/dev/null; then
-  echo "[star-ssh] session already exists"
-else
-  tmux -u new-session -d -s "$name" "\${SHELL:-/bin/sh}"
-  echo "[star-ssh] created"
-fi
-echo "[star-ssh] sessions:"
-tmux -u list-sessions 2>/dev/null || true
-\r`;
-}
 export function shellSingleQuote(value: string) {
   return `'${value.replace(/'/g, `'\"'\"'`)}'`;
 }

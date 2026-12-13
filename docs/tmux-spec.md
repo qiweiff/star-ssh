@@ -1,89 +1,28 @@
-# star-ssh Tmux 管理器需求规格文档
+# StarSSH Tmux 会话树
 
-## 功能清单
+连接服务器后，点击工作区标签栏的「＋」，选择「Tmux」。面板展示当前 SSH 用户在默认 tmux 服务里的会话。远端未安装 tmux 时，可以在终端里安装。
 
-| 编号 | 功能 | 说明 |
-|------|------|------|
-| T1 | **会话列表** | 展示所有 tmux 会话：名称、窗口数、创建时间、Attach 状态 |
-| T2 | **一键 Attach** | 在当前终端 pane 中执行 `tmux attach -t <name>` |
-| T3 | **发送按键** | Ctrl+C / Enter / 自定义文本到指定会话 |
-| T4 | **实时输出** | capture-pane 获取 pane 内容，支持增量拉取 + 自动刷新 |
-| T5 | **窗口管理** | 展开会话查看窗口列表，创建/切换/关闭/重命名窗口 |
-| T6 | **输出搜索** | 在捕获的输出中搜索关键词 |
+## 使用会话和窗口
 
-## 核心设计
+- 点击「新建会话」并输入名称。默认「创建并进入」会打开右侧终端，「仅后台创建」会保留当前终端。
+- 点击会话名展开窗口，点击「进入」打开会话。已经从 StarSSH 的会话树打开过该会话时，点击「转到」即可回到原来的终端，包括已移到另一侧或其他 SSH 标签下的终端。
+- 点击窗口名称即可切换并进入。若另有客户端连接，切换前会提示其他终端也可能受到影响。
+- 点击会话旁的「＋」新建窗口，可以指定启动命令。窗口行的「…」提供重命名和关闭操作。关闭最后一个窗口会结束整个会话。
+- 终端内使用 tmux 的分离快捷键（默认先按 Ctrl+B，再按 D）可让会话继续在后台运行。
 
-面板通过 SSH 查询远端默认 tmux socket。用户从面板、终端或其他工具创建的会话都会出现在列表中。
+「后台运行」表示没有终端连接该会话。「有连接」表示存在客户端连接。「本机已打开」表示当前 StarSSH 实例有可以直接转到的终端。多窗口会话会标出当前窗口，未连接时标出默认进入的窗口。
 
-```
-tmux list-sessions -F "#{session_name}:#{session_created}:#{session_windows}:#{?session_attached,1,0}"
-```
+## 刷新和终端定位
 
-桌面端通过 SSH 执行远端的 tmux 原生命令。
+面板可见时默认每 3 秒刷新一次。点击刷新按钮可立即获取会话和窗口，旁边的箭头可暂停自动刷新或查看上次刷新时间。暂停后操作窗口时仍会核对目标，避免误操作已经变动的会话。
 
-| 用户操作 | 实际命令 |
-|---------|---------|
-| 查看会话列表 | `tmux list-sessions -F ...` |
-| Attach | `tmux attach-session -t <name>` (在终端 pane 中执行) |
-| 发送 Ctrl+C | `tmux send-keys -t <name> C-c` |
-| 获取输出 | `tmux capture-pane -t <name> -p -S -200` |
-| 创建窗口 | `tmux new-window -t <session> -n <name> <cmd>` |
-| 关闭窗口 | `tmux kill-window -t <session>:<index>` |
+桌面端通过同一次 SSH 请求调用 `list-windows -a` 和 `list-clients`，无需额外安装常驻服务。创建会话使用 `new-session -d`，需要进入时再打开终端。操作以 tmux 服务进程、会话和窗口的 ID 为依据，窗口序号只用于显示。
 
-## 前端布局
-
-```
-┌─ Tmux ───────────────────────────────────┐
-│                                           │
-│  📺 5 个会话                               │
-│                                           │
-│  ┌───────────────────────────────────────┐│
-│  │ ⚡ api-server                 2 窗口   ││
-│  │   [Attach] [输出] [Ctrl+C]             ││
-│  │                                        ││
-│  │   ┌ 最近输出 ───────────────────────┐  ││
-│  │   │ Server listening on :3000...    │  ││
-│  │   │ GET /api/health 200 (2ms)      │  ││
-│  │   └──── [刷新] [自动: 3s] ─────────┘  ││
-│  ├───────────────────────────────────────┤│
-│  │ 🔵 nginx-log               1 窗口     ││
-│  │   [Attach] [输出] [Ctrl+C]             ││
-│  ├───────────────────────────────────────┤│
-│  │ ⚪ backup-task (有人 attached) 1 窗口  ││
-│  │   [输出] [Ctrl+C]                      ││
-│  └───────────────────────────────────────┘│
-└──────────────────────────────────────────┘
-```
-
-## 数据模型
-
-```typescript
-export type TmuxSessionInfo = {
-  name: string;
-  windows: number;
-  attached: boolean;
-  createdAt: string;
-  lastActivity: string;
-  size: { cols: number; rows: number };
-};
-
-export type TmuxWindowInfo = {
-  index: number;
-  name: string;
-  active: boolean;
-  command: string;
-};
-
-export type TmuxSessionOutput = {
-  lines: string[];
-  totalLines: number;
-};
-```
-
-## 桌面端实现
+StarSSH 通过面板启动 tmux 客户端时，在终端输出中标记客户端进程号。结合 SSH 目标和客户端列表可以定位已有终端。手动在普通终端中运行 tmux 时，面板仍能看到会话及其连接状态。分离或 SSH 断开后，StarSSH 解除该终端的关联，不会把关联保存到下次启动。
 
 | 入口 | 职责 |
 | --- | --- |
-| `src/components/TmuxPanel.tsx` | 展示并刷新会话和窗口，提供安装、创建会话和 Attach 入口。 |
-| `src-tauri/src/tmux.rs` | 通过 SSH 执行远端 tmux 命令，查询安装状态和会话列表，创建、选择、重命名或关闭窗口。 |
-| `src/workspace/WorkspaceDockPanel.tsx` | 在终端中安装 tmux、创建会话或 Attach 到所选会话。 |
+| `src/components/TmuxPanel.tsx`、`TmuxDialog.tsx` | 会话树、可见性、刷新、操作和确认 |
+| `src/workspace/tmux.ts`、`src/hooks/useTerminalTabs.ts` | 终端关联、复用和分离 |
+| `src/workspace/useWorkspacePanels.ts` | 激活终端所属的标签和分栏 |
+| `src-tauri/src/tmux.rs` | 获取快照、创建会话和操作窗口 |

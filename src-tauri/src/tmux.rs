@@ -3,280 +3,296 @@ use crate::{
     models::ConnectionConfig,
     pure_ssh::{exec_command_cached, SshConnectionParams},
 };
-use serde::Deserialize;
-use serde_json::json;
-use std::time::Duration;
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, time::Duration};
 
 const TMUX_TIMEOUT: Duration = Duration::from_secs(12);
-const DEFAULT_SOCKET: &str = "default";
-const SESSION_FORMAT: &str = "#{session_name}\t#{session_created}\t#{session_windows}\t#{?session_attached,1,0}\t#{session_activity}\t#{session_width}\t#{session_height}";
-const WINDOW_FORMAT: &str =
-    "#{window_index}\t#{window_name}\t#{?window_active,1,0}\t#{pane_current_command}";
+const WINDOW_FORMAT: &str = "W\t#{pid}\t#{session_id}\t#{window_id}\t#{window_index}\t#{window_active}\t#{session_name}\t#{window_name}\t#{pane_current_command}";
+const CLIENT_FORMAT: &str = "C\t#{session_id}\t#{client_pid}";
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub(crate) struct TmuxConnectionRequest {
     pub(crate) connection: ConnectionConfig,
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct TmuxSessionRequest {
+pub(crate) struct TmuxSessionCreateRequest {
     pub(crate) connection: ConnectionConfig,
-    pub(crate) session: String,
-    pub(crate) socket: Option<String>,
+    pub(crate) name: String,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TmuxWindowCreateRequest {
     pub(crate) connection: ConnectionConfig,
-    pub(crate) session: String,
-    pub(crate) socket: Option<String>,
+    pub(crate) session: u32,
     pub(crate) window_name: String,
     pub(crate) command: String,
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub(crate) struct TmuxWindowRequest {
     pub(crate) connection: ConnectionConfig,
-    pub(crate) session: String,
-    pub(crate) socket: Option<String>,
+    pub(crate) session: u32,
     pub(crate) window: u32,
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub(crate) struct TmuxWindowRenameRequest {
     pub(crate) connection: ConnectionConfig,
-    pub(crate) session: String,
-    pub(crate) socket: Option<String>,
+    pub(crate) session: u32,
     pub(crate) window: u32,
     pub(crate) name: String,
 }
 
-#[tauri::command]
-pub(crate) async fn tmux_list(request: TmuxConnectionRequest) -> Result<serde_json::Value, String> {
-    let default_format = format!("{DEFAULT_SOCKET}\t{SESSION_FORMAT}");
-    let command = format!(
-        r#"if ! command -v tmux >/dev/null 2>&1; then
-  exit 127
-fi
-tmux -u list-sessions -F {default_format} 2>/dev/null || true
-"#,
-        default_format = shell_escape_arg(&default_format),
-    );
-    let output = run_tmux_exec(request.connection, &command, true).await?;
-    let sessions = output
-        .lines()
-        .filter_map(parse_tmux_session_line)
-        .collect::<Vec<_>>();
-    Ok(serde_json::Value::Array(sessions))
+#[derive(Debug, Serialize)]
+pub(crate) struct TmuxSnapshot {
+    installed: bool,
+    sessions: Vec<TmuxSession>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TmuxSession {
+    server_pid: u32,
+    id: u32,
+    name: String,
+    client_pids: Vec<u32>,
+    windows: Vec<TmuxWindow>,
+}
+
+#[derive(Debug, Serialize)]
+struct TmuxWindow {
+    id: u32,
+    index: u32,
+    active: bool,
+    name: String,
+    command: String,
+}
+
+// One SSH exec and one tmux client for the whole tree, including attached clients.
+fn list_command() -> String {
+    format!(
+        "tmux -u list-windows -a -F {} \\; list-clients -F {}",
+        shell_escape_arg(WINDOW_FORMAT),
+        shell_escape_arg(CLIENT_FORMAT)
+    )
 }
 
 #[tauri::command]
-pub(crate) async fn tmux_status(
-    request: TmuxConnectionRequest,
-) -> Result<serde_json::Value, String> {
-    let output = run_tmux_exec(
-        request.connection,
-        "if command -v tmux >/dev/null 2>&1; then printf '1\\t%s\\t%s\\n' \"$(command -v tmux)\" \"$(tmux -V 2>/dev/null)\"; else printf '0\\t\\t\\n'; fi",
-        false,
+pub(crate) async fn tmux_list(request: TmuxConnectionRequest) -> Result<TmuxSnapshot, String> {
+    let output = exec_command_cached(
+        &SshConnectionParams::from(&request.connection),
+        &list_command(),
+        TMUX_TIMEOUT,
     )
     .await?;
-    let fields = output.trim_end().split('\t').collect::<Vec<_>>();
-    Ok(json!({
-        "installed": fields.first() == Some(&"1"),
-        "path": fields.get(1).copied().unwrap_or_default(),
-        "version": fields.get(2).copied().unwrap_or_default(),
-    }))
-}
-
-#[tauri::command]
-pub(crate) async fn tmux_windows(request: TmuxSessionRequest) -> Result<serde_json::Value, String> {
-    let socket = normalize_socket(request.socket.as_deref())?;
-    let command = tmux_command(
-        socket,
-        &[
-            "list-windows",
-            "-t",
-            request.session.as_str(),
-            "-F",
-            WINDOW_FORMAT,
-        ],
-    );
-    let output = run_tmux_exec(request.connection, &command, true).await?;
-    let windows = output
-        .lines()
-        .filter_map(parse_tmux_window_line)
-        .collect::<Vec<_>>();
-    Ok(serde_json::Value::Array(windows))
-}
-
-#[tauri::command]
-pub(crate) async fn tmux_window_create(
-    request: TmuxWindowCreateRequest,
-) -> Result<serde_json::Value, String> {
-    let socket = normalize_socket(request.socket.as_deref())?;
-    let command = if request.command.trim().is_empty() {
-        tmux_command(
-            socket,
-            &[
-                "new-window",
-                "-t",
-                request.session.as_str(),
-                "-n",
-                request.window_name.as_str(),
-            ],
-        )
+    let installed = output.exit_status != Some(127);
+    let sessions = if output.exit_status == Some(0) {
+        parse_tree(&output.stdout)?
+    } else if !installed || is_tmux_no_server_error(&output.stderr) {
+        Vec::new()
     } else {
-        tmux_command(
-            socket,
-            &[
-                "new-window",
-                "-t",
-                request.session.as_str(),
-                "-n",
-                request.window_name.as_str(),
-                request.command.as_str(),
-            ],
-        )
+        return Err(failure(&output.stderr, &output.stdout));
     };
-    run_tmux_exec(request.connection, &command, false).await?;
-    Ok(json!({ "created": true }))
+    Ok(TmuxSnapshot {
+        installed,
+        sessions,
+    })
+}
+
+fn session_id(raw: &str) -> Result<u32, String> {
+    raw.strip_prefix('$')
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(|| "无效的 tmux 会话 ID".to_string())
+}
+
+fn parse_tree(output: &str) -> Result<Vec<TmuxSession>, String> {
+    let mut sessions = BTreeMap::new();
+    for line in output.lines() {
+        let fields = line.splitn(9, '\t').collect::<Vec<_>>();
+        match fields.as_slice() {
+            ["W", server, sid, wid, index, active, session, name, command] => {
+                let server_pid = server.parse().map_err(|_| "无效的 tmux 服务 PID")?;
+                let id = session_id(sid)?;
+                let window = TmuxWindow {
+                    id: wid
+                        .strip_prefix('@')
+                        .and_then(|id| id.parse().ok())
+                        .ok_or("无效的 tmux 窗口 ID")?,
+                    index: index.parse().map_err(|_| "无效的 tmux 窗口序号")?,
+                    active: *active == "1",
+                    name: name.to_string(),
+                    command: command.to_string(),
+                };
+                sessions
+                    .entry(id)
+                    .or_insert_with(|| TmuxSession {
+                        server_pid,
+                        id,
+                        name: session.to_string(),
+                        client_pids: Vec::new(),
+                        windows: Vec::new(),
+                    })
+                    .windows
+                    .push(window);
+            }
+            ["C", sid, pid] => {
+                if let Some(session) = sessions.get_mut(&session_id(sid)?) {
+                    session
+                        .client_pids
+                        .push(pid.parse().map_err(|_| "无效的 tmux 客户端 PID")?);
+                }
+            }
+            _ => continue,
+        }
+    }
+    Ok(sessions.into_values().collect())
 }
 
 #[tauri::command]
-pub(crate) async fn tmux_window_kill(
-    request: TmuxWindowRequest,
-) -> Result<serde_json::Value, String> {
-    let socket = normalize_socket(request.socket.as_deref())?;
-    let target = format!("{}:{}", request.session, request.window);
-    let command = tmux_command(socket, &["kill-window", "-t", target.as_str()]);
-    run_tmux_exec(request.connection, &command, false).await?;
-    Ok(json!({ "killed": true }))
-}
-
-#[tauri::command]
-pub(crate) async fn tmux_window_rename(
-    request: TmuxWindowRenameRequest,
-) -> Result<serde_json::Value, String> {
-    let socket = normalize_socket(request.socket.as_deref())?;
-    let target = format!("{}:{}", request.session, request.window);
-    let command = tmux_command(
-        socket,
+pub(crate) async fn tmux_session_create(
+    request: TmuxSessionCreateRequest,
+) -> Result<TmuxSession, String> {
+    let name = request.name.trim();
+    if name.is_empty() || name.contains(['.', ':']) || name.contains(char::is_control) {
+        return Err("会话名称不能为空，也不能包含点号、冒号或控制字符".into());
+    }
+    let output = run_tmux_exec(
+        request.connection,
         &[
-            "rename-window",
-            "-t",
-            target.as_str(),
-            request.name.as_str(),
+            "new-session",
+            "-d",
+            "-P",
+            "-F",
+            "#{pid}\t#{session_id}",
+            "-s",
+            name,
         ],
-    );
-    run_tmux_exec(request.connection, &command, false).await?;
-    Ok(json!({ "renamed": true }))
+    )
+    .await?;
+    let (server, id) = output
+        .trim()
+        .split_once('\t')
+        .ok_or("无效的 tmux 会话信息")?;
+    Ok(TmuxSession {
+        server_pid: server.parse().map_err(|_| "无效的 tmux 服务 PID")?,
+        id: session_id(id)?,
+        name: name.to_owned(),
+        windows: Vec::new(),
+        client_pids: Vec::new(),
+    })
 }
 
 #[tauri::command]
-pub(crate) async fn tmux_window_select(
-    request: TmuxWindowRequest,
-) -> Result<serde_json::Value, String> {
-    let socket = normalize_socket(request.socket.as_deref())?;
-    let target = format!("{}:{}", request.session, request.window);
-    let command = tmux_command(socket, &["select-window", "-t", target.as_str()]);
-    run_tmux_exec(request.connection, &command, false).await?;
-    Ok(json!({ "selected": true }))
+pub(crate) async fn tmux_window_create(request: TmuxWindowCreateRequest) -> Result<(), String> {
+    let target = format!("${}:", request.session);
+    let mut args = vec![
+        "new-window",
+        "-d",
+        "-t",
+        &target,
+        "-n",
+        &request.window_name,
+    ];
+    if !request.command.trim().is_empty() {
+        args.extend(["--", &request.command]);
+    }
+    run_tmux_exec(request.connection, &args).await.map(|_| ())
 }
 
-async fn run_tmux_exec(
-    connection: ConnectionConfig,
-    command: &str,
-    allow_tmux_no_server: bool,
-) -> Result<String, String> {
-    let params = SshConnectionParams::from(&connection);
-    let output = exec_command_cached(&params, command, TMUX_TIMEOUT).await;
-    let output = output?;
-    if output.exit_status.unwrap_or_default() == 0 {
-        return Ok(output.stdout);
-    }
-
-    let message = first_non_empty_line(&output.stderr)
-        .or_else(|| first_non_empty_line(&output.stdout))
-        .unwrap_or_else(|| "tmux command failed".to_string());
-    if allow_tmux_no_server && is_tmux_no_server_error(&message) {
-        return Ok(String::new());
-    }
-    if output.exit_status == Some(127) {
-        return Err("TMUX_NOT_INSTALLED: tmux executable not found in PATH".to_string());
-    }
-    Err(message)
+// Window indices may change between displaying a row and confirming an action.
+fn window_target(session: u32, window: u32) -> String {
+    format!("${session}:@{window}")
 }
 
-fn tmux_command(socket: &str, args: &[&str]) -> String {
-    debug_assert_eq!(socket, DEFAULT_SOCKET);
+#[tauri::command]
+pub(crate) async fn tmux_window_kill(request: TmuxWindowRequest) -> Result<(), String> {
+    let target = window_target(request.session, request.window);
+    run_tmux_exec(request.connection, &["kill-window", "-t", &target])
+        .await
+        .map(|_| ())
+}
+
+#[tauri::command]
+pub(crate) async fn tmux_window_rename(request: TmuxWindowRenameRequest) -> Result<(), String> {
+    let target = window_target(request.session, request.window);
+    run_tmux_exec(
+        request.connection,
+        &["rename-window", "-t", &target, "--", &request.name],
+    )
+    .await
+    .map(|_| ())
+}
+
+#[tauri::command]
+pub(crate) async fn tmux_window_select(request: TmuxWindowRequest) -> Result<(), String> {
+    let target = window_target(request.session, request.window);
+    run_tmux_exec(request.connection, &["select-window", "-t", &target])
+        .await
+        .map(|_| ())
+}
+
+async fn run_tmux_exec(connection: ConnectionConfig, args: &[&str]) -> Result<String, String> {
     let mut parts = vec!["tmux".to_string(), "-u".to_string()];
     parts.extend(args.iter().map(|arg| shell_escape_arg(arg)));
-    parts.join(" ")
-}
-
-fn normalize_socket(socket: Option<&str>) -> Result<&'static str, String> {
-    match socket.unwrap_or(DEFAULT_SOCKET) {
-        "" | DEFAULT_SOCKET => Ok(DEFAULT_SOCKET),
-        value => Err(format!("unsupported tmux socket: {value}")),
+    let output = exec_command_cached(
+        &SshConnectionParams::from(&connection),
+        &parts.join(" "),
+        TMUX_TIMEOUT,
+    )
+    .await?;
+    if output.exit_status == Some(0) {
+        Ok(output.stdout)
+    } else {
+        Err(failure(&output.stderr, &output.stdout))
     }
 }
 
-fn parse_tmux_session_line(line: &str) -> Option<serde_json::Value> {
-    let fields = line.split('\t').collect::<Vec<_>>();
-    if fields.len() < 8 {
-        return None;
-    }
-    let socket = normalize_socket(Some(fields[0])).ok()?;
-    let name = fields[1];
-    if name.is_empty() {
-        return None;
-    }
-    Some(json!({
-        "name": name,
-        "socket": socket,
-        "createdAt": fields[2],
-        "windows": parse_u32(fields[3]),
-        "attached": fields[4] == "1",
-        "lastActivity": fields[5],
-        "size": {
-            "cols": parse_u32(fields[6]),
-            "rows": parse_u32(fields[7]),
-        }
-    }))
-}
-
-fn parse_tmux_window_line(line: &str) -> Option<serde_json::Value> {
-    let fields = line.split('\t').collect::<Vec<_>>();
-    if fields.len() < 4 {
-        return None;
-    }
-    Some(json!({
-        "index": parse_u32(fields[0]),
-        "name": fields[1],
-        "active": fields[2] == "1",
-        "command": fields[3],
-    }))
-}
-
-fn parse_u32(value: &str) -> u32 {
-    value.trim().parse::<u32>().unwrap_or_default()
-}
-
-fn first_non_empty_line(value: &str) -> Option<String> {
-    value
+fn failure(stderr: &str, stdout: &str) -> String {
+    stderr
         .lines()
+        .chain(stdout.lines())
         .map(str::trim)
         .find(|line| !line.is_empty())
-        .map(ToString::to_string)
+        .unwrap_or("tmux 命令执行失败")
+        .to_string()
 }
 
 fn is_tmux_no_server_error(message: &str) -> bool {
     message.contains("no server running")
         || message.contains("No such file or directory")
-        || message.contains("can't find session")
+        || message.contains("no sessions")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn associates_stable_window_ids_and_clients_with_each_session() {
+        let rows = parse_tree(concat!(
+            "W\t120\t$3\t@8\t0\t1\tdev\t日志\tjournalctl\n",
+            "W\t120\t$3\t@12\t1\t0\tdev\tzsh\tzsh\n",
+            "W\t120\t$4\t@14\t0\t1\tdev-2\tshell\tbash\n",
+            "C\t$3\t182\nC\t$3\t195\n",
+        ))
+        .unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].server_pid, 120);
+        assert_eq!(rows[0].client_pids, [182, 195]);
+        assert!(rows[1].client_pids.is_empty());
+        let w = &rows[0].windows[0];
+        assert!(w.active);
+        assert_eq!(w.name, "日志");
+        assert_eq!(window_target(rows[0].id, w.id), "$3:@8");
+        assert_eq!(rows[0].windows[1].index, 1);
+    }
+
+    #[test]
+    fn an_invalid_id_does_not_fall_back_to_window_zero() {
+        assert!(parse_tree("W\t120\t$3\tbad\t0\t1\tdev\tzsh\tzsh").is_err());
+        assert!(parse_tree("").unwrap().is_empty());
+        assert!(session_id("demo").is_err());
+    }
 }

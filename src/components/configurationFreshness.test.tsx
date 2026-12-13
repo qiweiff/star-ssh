@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { isValidElement, type ReactNode } from "react";
 import { hookDriver } from "../test/hookDriver";
 import { ScriptLibraryPanel } from "./ScriptLibraryPanel";
+import { TmuxPanel } from "./TmuxPanel";
+import type { TmuxAction } from "./TmuxDialog";
 import { HostManagerPanel } from "./HostManagerPanel";
 import { CronPanel } from "./CronPanel";
 import { ConnectionManagerPage } from "./ConnectionManagerPage";
@@ -16,7 +18,8 @@ import type { ConnectionPayload, CronEntry, ScriptLibraryItem } from "../types";
 const ipc = vi.hoisted(() => ({ invoke: vi.fn(), openUrl: vi.fn(), confirm: vi.fn(), message: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("react", async (original) => {
   const { react } = (await import("../test/hookDriver")).hookDriver;
-  return { ...await original<typeof import("react")>(), ...react, useLayoutEffect: react.useEffect };
+  return { ...await original<typeof import("react")>(), ...react, useLayoutEffect: react.useEffect,
+    useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read() };
 });
 vi.mock("antd", async (original) => {
   const ant = await original<typeof import("antd")>();
@@ -68,6 +71,52 @@ beforeEach(() => {
   vi.stubGlobal("document", new EventTarget());
 });
 afterEach(() => { hookDriver.reset(); vi.resetAllMocks(); vi.unstubAllGlobals(); });
+
+async function tmuxManager() {
+  const connection = { host: "demo.example.org", port: 22, username: "demo" } as ConnectionPayload;
+  const session = {
+    serverPid: 11, id: 0, name: "dev", clientPids: [19], windows: [
+      { id: 7, index: 0, active: true, name: "logs", command: "tail" },
+      { id: 8, index: 1, active: false, name: "shell", command: "zsh" },
+    ],
+  };
+  ipc.invoke.mockImplementation(async (cmd) => {
+    if (cmd === "tmux_list") return { installed: true, sessions: [structuredClone(session)] };
+  });
+  const onAttach = vi.fn();
+  const render = () => hookDriver.render(() => TmuxPanel({ connection, tabs: [], onAttach, onInstall: vi.fn() }));
+  const dialog = () => element<{ action: TmuxAction; onSubmit: (fields: {}) => void }>(render(), (p) => "onSubmit" in p && "action" in p);
+  render();
+  await vi.waitFor(() => expect(find(render(), (p) => p.className === "tmux-window-open")).toBeDefined());
+  return { render, session, dialog, onAttach };
+}
+
+it("rechecks the current tmux window before switching a shared session", async () => {
+  const { render, session, dialog, onAttach } = await tmuxManager();
+  session.windows[0].active = false;
+  session.windows[1].active = true;
+  click(render(), (p) => p.className === "tmux-window-open");
+  await vi.waitFor(() => expect(dialog().action.kind).toBe("select"));
+  expect(onAttach).not.toHaveBeenCalled();
+  dialog().onSubmit({});
+  await vi.waitFor(() => expect(onAttach).toHaveBeenCalledOnce());
+  expect(ipc.invoke).toHaveBeenCalledWith("tmux_window_select", {
+    request: expect.objectContaining({ window: 7, session: 0 }),
+  });
+});
+
+it("reconfirms the last tmux window and never closes a reused ID after a server restart", async () => {
+  const { render, session, dialog } = await tmuxManager();
+  const { menu } = element<{ menu: { onClick: (info: { key: string }) => void } }>(render(), (p) => Boolean(p.menu));
+  menu.onClick({ key: "close" });
+  session.windows.pop();
+  dialog().onSubmit({});
+  await vi.waitFor(() => expect(dialog().action).toMatchObject({ kind: "close", session: { windows: session.windows } }));
+  session.serverPid++;
+  dialog().onSubmit({});
+  await vi.waitFor(() => expect(ipc.message.error).toHaveBeenCalledWith("原会话已结束，请重新选择"));
+  expect(ipc.invoke.mock.calls.some(([cmd]) => cmd === "tmux_window_kill")).toBe(false);
+});
 
 const script: ScriptLibraryItem = { id: "a", name: "Demo", content: "old", description: "", sortOrder: 0, createdAt: 1, updatedAt: 1 };
 function scriptManager(data = [script]) {

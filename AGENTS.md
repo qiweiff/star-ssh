@@ -61,5 +61,5 @@
 | 程序运行 | 由 systemd 或 OpenRC 管理的远端程序及其日志 | `src/components/ProgramsPanel.tsx`、`src-tauri/src/programs.rs`、`helper/programs.go`、`helper/program_runner.go` | `ProgramsPanel`、`programs_action`、`programService` |
 | Docker | Docker 面板 | `src/components/DockerPanel.tsx`、后端在 `src-tauri/src/docker.rs` | `DockerPanel`、`docker_container_list` |
 | 端口转发 | SSH 端口转发规则面板 | `src/components/PortForwardPanel.tsx`、规则管理在 `src-tauri/src/port_forward/rules.rs` | `PortForwardPanel`、`set_ssh_port_forward_enabled` |
-| Tmux | Tmux 会话面板 | `src/components/TmuxPanel.tsx`、后端在 `src-tauri/src/tmux.rs` | `TmuxPanel`、`tmux_list`、`tmux_status` |
+| Tmux | Tmux 会话面板 | `src/components/TmuxPanel.tsx`、后端在 `src-tauri/src/tmux.rs` | `TmuxPanel`、`tmux_list`、`tmux_session_create` |
 | Cron、定时任务 | Cron 管理器面板（用户 crontab + 系统级 /etc/crontab、/etc/cron.d、周期目录；系统级仅 root 可见可改） | `src/components/CronPanel.tsx`、后端在 `src-tauri/src/cron.rs` | `CronPanel`、`cron_list`、`cron_save_user`、`cron_save_file`、`cron-panel` |

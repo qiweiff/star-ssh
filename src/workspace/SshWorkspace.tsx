@@ -210,6 +210,8 @@ export function SshWorkspace({
         openFile={(file, afterSave) => panels.openFile(file, { afterSave })}
         openPath={panels.openPath}
         openCommand={panels.openCommand}
+        openTmux={panels.openTmux}
+        terminalTabs={terminals.tabs}
         sendActive={(data) => terminals.sendRaw(tab.activeTerminalPaneId, data)}
         editConnection={connections.editWorkspaceConnection}
       />
@@ -225,6 +227,7 @@ export function SshWorkspace({
         return (
           <TerminalPanel
             connected={Boolean(pane.sessionId)}
+            focusRequest={pane.focusRequest}
             output={pane.output}
             helperStatus={helperStatusPane === pane.id ? helperStatus : undefined}
             onSend={(data) => terminals.sendRaw(pane.id, data)}

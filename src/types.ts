@@ -146,6 +146,8 @@ export type TerminalTab = {
 export type TerminalPane = {
   id: string;
   title: string;
+  tmux?: { session: number; serverPid: number; clientPid?: number };
+  focusRequest?: number;
   connection?: ConnectionPayload;
   path?: string;
   sessionId: string | null;
@@ -258,22 +260,20 @@ export type LocalUploadWalkEntry = {
 };
 
 export type TmuxSessionInfo = {
+  id: number;
+  serverPid: number;
   name: string;
-  socket: "default";
-  windows: number;
-  attached: boolean;
-  createdAt: string;
-  lastActivity: string;
-  size: { cols: number; rows: number };
+  clientPids: number[];
+  windows: TmuxWindowInfo[];
 };
 
-export type TmuxStatus = {
+export type TmuxSnapshot = {
   installed: boolean;
-  version?: string;
-  path?: string;
+  sessions: TmuxSessionInfo[];
 };
 
 export type TmuxWindowInfo = {
+  id: number;
   index: number;
   name: string;
   active: boolean;
