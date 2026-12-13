@@ -1,6 +1,78 @@
 # 参与 StarSSH 开发
 
-欢迎提交复现步骤、文档修正、测试和代码。提交前请删除真实连接配置、日志、密钥、MCP 连接 ID 和个人信息。涉及漏洞或凭据泄露时，请按[安全说明](SECURITY.md)私下报告。
+[提交改动](#提交改动) · [准备环境](#准备环境) · [改动位置](#改动位置) · [运行检查](#运行检查) · [本地打包](#本地打包)
+
+欢迎[反馈问题](https://github.com/qiweiff/star-ssh/issues)、修正文档、补充测试或提交代码。只改文档时，可以直接按下面的流程提交，无需搭建桌面开发环境。
+
+公开内容前，请删除真实连接配置、日志、密钥、MCP 连接 ID 和个人信息。涉及漏洞或凭据泄露时，请按[安全说明](SECURITY.md#报告安全问题)私下报告。
+
+## 提交改动
+
+StarSSH 采用 GitHub Flow。`main` 是唯一的长期分支，所有改动都通过 Pull Request（PR）合并。分支保护同样适用于管理员，禁止直接推送、强制推送或删除 `main`。
+
+### 1. 从最新的 main 创建工作分支
+
+第一次贡献时，先 [Fork StarSSH](https://github.com/qiweiff/star-ssh/fork)，再把下面的 `YOUR-NAME` 换成你的 GitHub 用户名。`origin` 指向你的 Fork，`upstream` 指向 StarSSH 原仓库。
+
+```sh
+git clone https://github.com/YOUR-NAME/star-ssh.git
+cd star-ssh
+git remote add upstream https://github.com/qiweiff/star-ssh.git
+```
+
+如果你有写入权限且直接克隆了原仓库，可跳过上面的步骤，并把下文命令中的 `upstream` 换成 `origin`。
+
+每次贡献用一个短期分支，只解决一个问题。新功能用 `feature/*`，修复用 `fix/*`，文档用 `docs/*`，重构用 `refactor/*`。下面以改进[安装说明](docs/getting-started.md)为例。
+
+```sh
+git fetch upstream
+git switch --no-track -c docs/install-guide upstream/main
+```
+
+### 2. 检查改动并推送
+
+文档改动请预览排版并检查链接。代码改动请先[准备环境](#准备环境)，再按改动范围[运行检查](#运行检查)。修改文件写入或会话逻辑时，请覆盖远端文件被修改、替换失败、SSH 断开时有未保存内容、后台标签恢复等场景。
+
+提交前核对暂存内容。使用本仓库的 [Agent 工作流程](AGENTS.md#分支与合并流程)时，请子 Agent 独立审查，修复问题并复查通过后再提交。手动贡献无需使用 AI 工具。
+
+```sh
+git add -- docs/getting-started.md
+git diff --cached
+git diff --cached --check
+git commit -m "补充安装说明"
+git push -u origin docs/install-guide
+```
+
+### 3. 创建草稿 PR
+
+在 [GitHub 比较页面](https://github.com/qiweiff/star-ssh/compare)，将目标分支设为 `qiweiff/star-ssh` 的 `main`，来源分支选自己的 `docs/install-guide`，再选择 **Create draft pull request**。如果看不到自己的 Fork，请选 **compare across forks**。[从 Fork 创建 PR 的详细步骤](https://docs.github.com/zh/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request-from-a-fork)
+
+- 说明原来的问题、改动效果、测试平台和已运行的检查。界面改动可以附上使用虚构数据的截图。
+- 如果 GitHub 提示工作流等待批准，请等维护者[批准运行](https://docs.github.com/zh/actions/how-tos/manage-workflow-runs/approve-runs-from-forks)。无需重新提交 PR。
+- 如果 `main` 有新提交，在工作分支执行 `git fetch upstream` 和 `git merge --no-commit upstream/main`。如有冲突，解决后用 `git add` 暂存相关文件。按第 2 步重新检查和审查。若 `git status` 显示合并尚待提交，执行 `git commit --no-edit`，最后用 `git push` 更新 PR。
+
+### 4. 通过检查并合并
+
+确认工作分支已同步最新的 `main`，且当前提交的 [GitHub Actions CI](.github/workflows/ci.yml) 三项检查全部通过，再点击 **Ready for review** 通知维护者审查。
+
+| 检查 | 覆盖范围 |
+| --- | --- |
+| `frontend` | 类型检查、前端测试和构建 |
+| `go` | Linux helper 和同步服务测试 |
+| `desktop` | Rust 测试、OpenSSH 文件操作和双设备同步测试 |
+
+如需修改，请在同一分支重复检查、审查和推送，等最新一轮 CI 通过。维护者确认后合并 PR，GitHub 不强制要求额外账号批准。
+
+确认 PR 已合并后，切回并更新本地 `main`，再清理工作分支。如已在 GitHub 删除远程分支，跳过最后一行。
+
+```sh
+git switch main
+git pull --ff-only upstream main
+git branch -d docs/install-guide
+git push origin --delete docs/install-guide
+```
+
+合并不会自动发版。维护者按需为 `main` 上已验证的提交打版本标签，详见[发布流程](docs/releasing.md)。
 
 ## 准备环境
 
@@ -69,7 +141,3 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml --lib -- --include-igno
 - 第一次构建或缓存失效时，Docker Buildx 需要能运行两种架构的 Linux 容器。下载来源和 SHA-256 见 [sources.txt](scripts/nginx/sources.txt)。如遇 `exec format error`，请按 [Docker 多平台构建说明](https://docs.docker.com/build/building/multi-platform/) 检查模拟器或使用原生构建节点，然后重试 `npm run prepare:resources`。
 - 在 Windows 上构建 Ubuntu 包时，启动 Docker Desktop 并切换到 Linux 容器。运行 `npm run build:ubuntu`，脚本会在 Ubuntu 22.04 容器中生成 amd64 安装包并写入 `src-tauri/target/release/bundle/deb/`。
 - 标签、发布条件和校验文件见[版本发布流程](docs/releasing.md)。
-
-## 提交改动
-
-每个 Pull Request 尽量集中解决一个问题。说明原来的行为、改动效果、测试平台和已运行的检查。界面改动可以附上使用虚构数据的截图。修改文件写入或会话逻辑时，请同时覆盖错误和中断场景，例如远端文件已被修改、替换失败、SSH 断开后未保存的编辑内容以及后台标签恢复。
