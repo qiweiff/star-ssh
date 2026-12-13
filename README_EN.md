@@ -53,7 +53,7 @@ We tested StarSSH v0.1.1 against a Debian 12 container with one CPU core and 512
 | Script library | Save frequent commands and send them to the active terminal. |
 | Linux management | Monitor resources and processes, read Docker logs, and manage services, scheduled jobs and environment variables. |
 | Websites | Manage Nginx sites, reverse proxies, load balancing and certificates. |
-| Sync | Keep connections local by default or enable encrypted sync through a [self-hosted service](backend/README.md). |
+| Sync | Connections stay local by default. [Self-host encrypted sync](backend/README_EN.md) with Docker Compose or a Linux binary for amd64 or arm64. Registration is open, so restrict access to trusted clients. |
 
 Screenshots　[Connections](docs/screenshots/connections.png) · [Files and terminal](docs/screenshots/workspace.png) · [Remote editor](docs/screenshots/editor.png)
 

@@ -2,6 +2,8 @@
 .gitignore
 .dockerignore
 data
+deploy/data
+deploy/.env*
 logs
 *.log
 *.tar

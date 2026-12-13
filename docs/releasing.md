@@ -4,8 +4,8 @@
 | --- | --- |
 | 推送至 `main`、提交 Pull Request 或手动运行 [CI](../.github/workflows/ci.yml) | 类型检查、前端测试和构建、Go 测试、Rust 与集成测试 |
 | 手动运行 [Verify updater signing](../.github/workflows/verify-updater.yml) | 在 `main` 上签署固定测试文本并验签，不打包、不上传产物、不发布版本 |
-| 手动运行 [Release](../.github/workflows/release.yml) | 完整检查和双平台打包，安装包作为临时 Actions 产物保存 3 天，不创建标签或 Release |
-| 推送符合规则的版本标签 | 发布两个安装包、`SHA256SUMS` 和更新说明。正式版还会发布含签名的 `latest.json` |
+| 手动运行 [Release](../.github/workflows/release.yml) | 完整检查、桌面端打包、同步服务打包和两种架构的容器启动测试。临时产物保存 3 天，不推送镜像，不创建标签或 Release |
+| 推送符合规则的版本标签 | 发布两个安装包、同步服务压缩包、`compose.yaml`、`SHA256SUMS` 和对应的 GHCR 镜像。正式版还会发布含签名的 `latest.json` 并更新镜像的 `latest` 标签 |
 
 ## 版本号
 
@@ -34,13 +34,19 @@
 
 `scripts/sign-update.mjs` 使用锁定的 Tauri CLI 为每个平台最终文件签名，签名绑定应用版本。生成的 `latest.json` 包含两个安装包的下载地址和签名。客户端从 [最新正式版的清单](https://github.com/qiweiff/star-ssh/releases/latest/download/latest.json) 读取更新。首次支持该机制的正式版需要手动安装一次，后续仅接受版本号更高的正式版。预发布和手动运行 Release 生成的安装包不使用签名密钥，也不启用自动安装。
 
+## 同步服务和 GHCR
+
+首次发布前确认仓库允许 GitHub Actions 使用 `packages: write`。正式标签和预发布标签都会生成对应版本的 `ghcr.io/qiweiff/star-ssh-sync` 镜像。首次推送后，在 GitHub 的 Packages 中打开该镜像，进入 Package settings，将可见性设为 Public，再从未登录的 Docker 环境拉取并验证。公开仓库不会自动公开镜像。参见 [GitHub 的包可见性说明](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)。
+
+在 Linux 仓库根目录运行 `bash scripts/package-sync.sh` 可生成 `tmp/sync-release/`。需要 Go、Node.js、Cargo、GNU tar、gzip 和 Docker Compose。两个压缩包均含可执行文件、部署文档和许可声明。Release 附件使用同版本镜像，仓库里的 [Compose 模板](../backend/deploy/compose.yaml) 跟随最新正式版。容器构建直接解压对应的二进制包，并在临时数据目录中检查 `/health`。
+
 ## 打包与发布
 
 1. 确认目标提交的 CI 已通过。需要预演时，在 Actions 中选择 **Release → Run workflow**。公开仓库的临时产物也可能被其他用户下载，演练时只使用适合公开的源码和资源。
 2. 工作流在 Linux 上使用 Docker Buildx 和 QEMU 从[固定来源](../scripts/nginx/sources.txt)构建 amd64 和 arm64 的 Nginx，随后运行带 Nginx 的 helper 测试。两个打包任务复用相同的资源和哈希清单。中间资源保留 1 天。
 3. Windows 生成 x64 NSIS 安装程序，Ubuntu 通过 [22.04 容器](../scripts/ubuntu/Dockerfile)生成 amd64 的 Debian 包。二者都包含 helper、Nginx 和第三方声明。可按[本地打包说明](../CONTRIBUTING.md#本地打包)复现。
-4. 决定公开发布时，将版本标签推送到已审查的提交。只有标签触发的发布任务持有仓库内容写权限。它检查两个安装包、计算 SHA-256、核对远端标签指向，再用 [GitHub CLI](https://cli.github.com/manual/gh_release_create) 创建 Release。
-5. 发布后从 [Releases](https://github.com/qiweiff/star-ssh/releases) 下载全部附件，在同一目录运行 `sha256sum --check SHA256SUMS`，确认每个文件都显示 `OK`。Tauri 更新签名与 Windows Authenticode 独立，当前流程未配置 Authenticode。
+4. 决定公开发布时，将版本标签推送到已审查的提交。只有标签触发的发布任务持有仓库内容和包写权限。它检查安装包和服务文件、生成 SHA-256 清单、核对远端标签指向，推送版本镜像后再用 [GitHub CLI](https://cli.github.com/manual/gh_release_create) 创建 Release。仅正式版在 Release 创建成功后更新镜像的 `latest` 标签。桌面更新清单只列桌面安装包。
+5. 发布后从 [Releases](https://github.com/qiweiff/star-ssh/releases) 下载全部附件，在同一目录运行 `sha256sum --check SHA256SUMS`，确认每个文件都显示 `OK`。运行 `docker buildx imagetools inspect ghcr.io/qiweiff/star-ssh-sync:<版本标签>` 核对两个 Linux 平台，在隔离目录用发布的编排检查启动、重启和数据持久化。服务开放注册，测试时保持默认回环绑定。Tauri 更新签名与 Windows Authenticode 独立，当前流程未配置 Authenticode。
 6. 在隔离的 Windows 和 Ubuntu 测试机上启动上一正式版，确认新包下载和验签成功。「稍后」应保留会话，在「关于」确认安装后再检查重启和新版本号。Ubuntu 的 `.deb` 安装可能需要系统授权。
 
 如果任务失败，先查看对应任务日志。修复源码后使用新版本或新的预发布序号，避免重新指向已公开的标签。
