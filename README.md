@@ -1,61 +1,91 @@
-<h1 align="center"><img src="public/star-ssh.svg" width="36" alt=""> StarSSH</h1>
-
-<p align="center"><strong>左边传文件，右边看日志，双击改配置。</strong></p>
-
-<p align="center">免费开源的 SSH 客户端，支持 Windows 和 Ubuntu。无需注册，服务器上不用额外装常驻程序。</p>
-
 <p align="center">
-  <a href="https://github.com/qiweiff/star-ssh/releases/latest"><strong>下载正式版</strong></a> ·
-  <a href="docs/getting-started.md">连接图解</a> ·
-  <a href="#让-ai-帮你查问题">AI 助手</a> ·
-  <a href="README_EN.md">English</a>
+  <img src="./public/star-ssh.svg" alt="StarSSH" width="128" />
 </p>
 
-[![StarSSH 已连接到“我的网站”。左边选中了 logo.png，右边的访问记录却显示找不到 Logo.png](docs/screenshots/website.png)](docs/screenshots/website.png)
+<h1 align="center">StarSSH</h1>
 
-**图片明明已经传上去了，为什么网页上还是看不到？** 上图是一个演示网站。左边的文件叫 `logo.png`，右边两条红色的 `404` 显示网页要找的是 `Logo.png`。这台服务器区分大小写，一个字母就让网页找不到图了。
+<p align="center">
+  支持 AI 助手的开源 SSH 客户端。
+</p>
 
-双击左边的 [`index.html`](docs/screenshots/website-edit.png)，把第 10 行的图片名改成小写，按 `Ctrl+S` 保存。关掉编辑器，回到终端。刷新网页后，看看 `/logo.png` 的访问记录有没有变成 `200`（请求成功）。
+<p align="center">
+  <a href="./README_EN.md">English</a> | 简体中文
+</p>
 
-## 第一次连接
+<p align="center">
+  <a href="https://github.com/qiweiff/star-ssh/releases"><img alt="发布版本" src="https://img.shields.io/github/v/release/qiweiff/star-ssh?label=Release&amp;color=087db9" /></a>
+  <a href="./LICENSE"><img alt="Apache 2.0" src="https://img.shields.io/badge/License-Apache_2.0-2465aa" /></a>
+  <a href="./docs/ssh-mcp.md"><img alt="AI 助手接入指南" src="https://img.shields.io/badge/AI-MCP-6955ae" /></a>
+  <a href="#平台"><img alt="Windows · Ubuntu" src="https://img.shields.io/badge/Platforms-Windows_%7C_Ubuntu-475569" /></a>
+</p>
 
-1. 在[下载页](https://github.com/qiweiff/star-ssh/releases/latest)选**自己电脑**对应的安装包。Windows x64 选 `.exe`，Ubuntu amd64 选 `.deb`。界面为简体中文。
-2. 点「新建连接」，填服务器地址、端口和账号，选密码或私钥。想先试试就点「仅连接」，下次还想用就点「保存并连接」。
-3. 首次连接时，通过服务商控制台或管理员核对服务器指纹，确认连对了机器再继续。左边看到文件列表、右边出现命令提示符，就可以开始了。
+<p align="center">
+  <a href="https://github.com/qiweiff/star-ssh/releases/latest"><img alt="下载 StarSSH" src="./.github/assets/download-zh.svg" /></a>
+</p>
 
-[各项怎么填、如何核对安装包、连不上怎么办 →](docs/getting-started.md)
+## 概述
 
-## 平时可以怎么用？
+StarSSH 把 SFTP 文件管理器和 SSH 终端并排放在同一个窗口里。你可以拖放上传文件，双击编辑远程配置，或在文件夹里右键打开终端。每台服务器都有独立的标签页，切换主机时可以保留当前的工作。
 
-- **传文件。** 把电脑上的文件拖进左侧目录就能上传。要把备份带回电脑，右键选「下载」。文件传输使用 SFTP。
-- **改配置。** 双击文本文件直接编辑。保存时如果发现别人也改过文件，StarSSH 会先问你是否覆盖。
-- **少敲一长串路径。** 在左边找到文件夹，右键选「打开终端」，新终端就从这个目录开始。
-- **同时管几台机器。** 把家里的 NAS、个人网站和测试机[按用途分组](docs/screenshots/connections.png)，每台机器开一个标签。点左上角的星标就能回去选另一台。
-- **少打重复的命令。** 把常用的查日志、看磁盘空间等命令存进「脚本库」，下次从左侧的「+」就能找到。
-- **查服务器为什么变慢。** 在 Linux 上开启可选的管理功能后，可以看哪个进程最占内存、查 Docker 容器日志，还能管理网站和证书。
+StarSSH 免费使用，无需注册。你也可以授权 Codex、Claude Code 或 Cursor 复用已登录的 SSH 连接，和你同时操作同一台服务器。
 
-## 让 AI 帮你查问题
+日常使用只需服务器已有的 SSH 和 SFTP 服务，无需安装常驻程序或开放额外端口。进程管理、Docker 等面板使用可选的 Linux 辅助程序，按连接单独开启。
 
-如果你已经在用 **Codex、Claude Code 或 Cursor**，可以通过 MCP 授权它访问一台测试机。助手能通过你已登录的 SSH 连接单独查看文件。你可以在终端里继续看日志，像平时一样在助手里提问。
+| 服务器端实测 | 结果 |
+| --- | --- |
+| 仅使用终端和 SFTP | 未创建 StarSSH 数据目录 |
+| 新增监听端口 | 0 |
+| 开启辅助程序后的磁盘占用 | 7.49 MiB |
+| 保持连接空闲时的平均 CPU 占用 | 0.013% |
+| 每 2.5 秒刷新进程列表时的平均 CPU 占用 | 0.53% |
 
-> 测试站首页的图片打不开。先告诉我你想检查哪些文件，等我同意后，再核对首页里的图片名和目录里的实际文件名。只解释原因，别改文件。
+使用 StarSSH v0.1.1 在 1 核、512 MiB 的 Debian 12 容器中测试。两项 CPU 数据均为开启辅助程序后整个容器的单核占用，各测 60 秒。空闲时未观察到辅助程序常驻。实际开销随进程数量和负载变化。[查看测试方法与数据](docs/server-footprint.md)
 
-AI 助手需要另行配置，日常连接和传文件都用不到它。你不用把 SSH 密码或私钥贴进对话。**助手能做什么取决于服务器账号的权限**，一句「别改文件」无法强制只读。日志和文件内容可能发给模型服务商，建议先用权限受限的测试账号。
+## 功能
 
-[连接自己的 AI 助手，了解授权和撤销方式 →](docs/ssh-mcp.md)
+| 功能 | 说明 |
+| --- | --- |
+| 连接管理 | 按名称、主机或分组查找服务器，支持密码、私钥和交互式验证 |
+| SSH 终端 | 多标签、多终端、断线重连，支持端口转发和 tmux 会话 |
+| SFTP 文件管理 | 拖放上传、下载、查看传输进度、修改权限，右键从当前目录打开终端 |
+| 远程编辑 | 多文件编辑、语法高亮和查找替换，保存前检查远端文件是否已被修改 |
+| AI 助手 | 通过 MCP 将单台服务器或分组授权给 AI 客户端，验证码仍在 StarSSH 中输入 |
+| 脚本库 | 保存和复用常用命令，在当前终端中运行 |
+| Linux 管理 | 查看系统资源、进程和 Docker 日志，管理后台程序、定时任务和环境变量 |
+| 网站与证书 | 管理 Nginx 网站、反向代理、负载均衡和证书 |
+| 配置同步 | 连接默认保存在本机，可通过[自建服务](backend/README.md)在多台电脑间加密同步 |
 
-## 服务器上会多装东西吗？
+界面预览　[连接管理](docs/screenshots/connections.png) · [文件与终端](docs/screenshots/workspace.png) · [远程编辑器](docs/screenshots/editor.png)
 
-**日常开终端、传文件和改配置，服务器上无需安装 StarSSH，也不用额外开放端口。** 我们用 1 核、512 MiB 的 Debian 测试机验证过，普通连接没有创建 StarSSH 数据目录。
+## 平台
 
-想用进程管理器或 Docker 面板，可以[只为这台机器开启辅助程序](docs/getting-started.md#以后用得上的设置)。这次实测它和配套文件共占 **7.49 MiB 磁盘**，查询结束后没有观察到辅助程序常驻。关闭开关后文件仍会保留，已经托管的网站和服务也会继续运行。
+| 电脑系统 | 运行要求 | 安装包 |
+| --- | --- | --- |
+| Windows x64 | WebView2 | `.exe` |
+| Ubuntu amd64 | Secret Service 钥匙串服务 | `.deb` |
 
-[查看服务器端占用实测](docs/server-footprint.md) · [了解如何停用和清理](SECURITY.md#远端-helper-和-nginx)
+从 [GitHub Releases 下载正式版](https://github.com/qiweiff/star-ssh/releases/latest)，安装在自己的电脑上。界面目前为简体中文。正式版默认在启动时检查并下载更新，等你确认后再安装并重启。
 
-## 保存的连接会上传吗？
+第一次使用时，点「新建连接」，填写服务器地址、端口和账号，选择认证方式。点「仅连接」即可试用，核对服务器指纹后继续。[安装和首次连接图解](docs/getting-started.md)
 
-你保存的连接默认只留在这台电脑上。需要多台电脑共用时，可以[自建同步服务](backend/README.md)并主动开启同步。同步内容包括保存的登录凭据，使用前请先阅读[数据和隐私说明](SECURITY.md)。
+## AI 助手
 
----
+StarSSH 内置本地 MCP 服务，搭配你自己的 AI 客户端使用。在「配置中心 → AI / MCP」中复制配置，为已保存的连接生成 ID，即可在助手里请它查看日志、分析故障。助手使用独立通道，不会占用你正在操作的终端。
 
-[反馈问题](https://github.com/qiweiff/star-ssh/issues) · [私下报告安全问题](SECURITY.md#报告安全问题) · [从源码运行与参与开发](CONTRIBUTING.md) · [Apache 2.0 许可证](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)
+授权后，助手可以用该 SSH 账号执行命令和读写文件。建议先用权限受限的测试账号，并留意哪些内容会发送给模型服务商。
+
+[Codex](docs/ssh-mcp.md#codex) · [Claude Code](docs/ssh-mcp.md#claude-code) · [Cursor](docs/ssh-mcp.md#cursor) · [授权与撤销](docs/ssh-mcp.md#授权范围与撤销)
+
+## 服务器管理
+
+在连接的「高级功能」里开启「传输 star-ssh-helper」并重新连接，即可使用需要辅助程序的面板。支持 Linux amd64 和 arm64。系统信息和进程查询结束后，辅助程序会退出。
+
+关闭传输不会删除已上传的文件。主动部署的网站、托管程序和端口转发会产生各自的资源开销。[安装条件与清理方法](SECURITY.md#远端-helper-和-nginx)
+
+## 参与贡献
+
+欢迎[反馈问题或建议](https://github.com/qiweiff/star-ssh/issues)。从源码运行、构建和测试请参阅[贡献指南](CONTRIBUTING.md)。安全问题请[私下报告](SECURITY.md#报告安全问题)。
+
+## 许可证
+
+StarSSH 使用 [Apache License 2.0](LICENSE)。随附组件的许可信息见[第三方声明](THIRD_PARTY_NOTICES.md)。

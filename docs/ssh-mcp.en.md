@@ -2,7 +2,7 @@
 
 [StarSSH home](../README_EN.md) · [简体中文](ssh-mcp.md) · [First connection](getting-started.en.md) · [Revoke access](#access-and-revocation)
 
-Want help finding a broken image link or reading an error log? After setup, **ask in your usual AI client**. StarSSH handles the server connection and any one-time passwords. You won’t need another server-side service or an extra open port on the host.
+StarSSH lets your AI assistant reuse an authenticated SSH connection through MCP. After setup, **ask in your usual AI client**. StarSSH handles sign-in and one-time passwords. You won’t need another service or an extra open port on the host.
 
 Use a trusted client that supports local MCP tools. To read remote files, it also needs to run tools such as `ssh` on your computer. Start with a restricted test account. Consider which files and logs your AI provider might receive.
 
@@ -13,7 +13,7 @@ Use a trusted client that supports local MCP tools. To read remote files, it als
 3. Find the new entry and check for **可用** (Enabled). You’ll use **复制 ID** (Copy ID) to [verify the connection](#verify-the-connection). Treat this ID as sensitive and share it only with a trusted client.
 
 <p align="center">
-  <img src="screenshots/ai-host.png" width="460" alt="The AI connection dialog with one server selected and a label for the test website">
+  <img src="screenshots/ai-host.png" width="460" alt="The AI connection dialog with a single test server selected and a label for log analysis">
 </p>
 
 ## Configure one client

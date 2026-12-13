@@ -36,17 +36,17 @@ If the check fails, stop and download the matching files from the release page a
 
 ## 2. Enter your server details
 
-Open **连接管理** (Connections) and click **新建连接** (New connection) at the top right. Give it a **名称** (Name) you’ll recognize, such as “My website”. You can leave **分组** (Group) and **备注** (Notes) empty.
+Open **连接管理** (Connections) and click **新建连接** (New connection) at the top right. Give it a **名称** (Name) you’ll recognize, such as “Test server”. You can leave **分组** (Group) and **备注** (Notes) empty.
 
 - **IP / 主机名** (Host) — Enter your server’s IP address or hostname. Leave out `https://` and any page path.
 - **端口** (Port) — Keep the default SSH port `22` unless you were given a different one.
 - **账号** (Username) — Use the server login name. Your hosting account may have a different username and password.
 - **认证方式** (Authentication) — Choose **密码** for the server password or **私钥 → 选择文件** for the private key file you kept when setting up the server. If the key has a passphrase, enter it in **私钥口令**. Choose **Keyboard Interactive** if your administrator asks you to use interactive prompts.
 
-The example below uses fictional details. Replace `site.example.com` and `demo` with your own host and username. Leave **高级功能** (Advanced features) at its defaults. That section is collapsed in the screenshot.
+Replace the sample host `test.example.com` and username `demo` with your own. Leave **高级功能** (Advanced features) at its defaults. That section is collapsed in the screenshot.
 
 <p align="center">
-  <img src="screenshots/first-connection.png" width="420" alt="New connection form with site.example.com, port 22 and username demo. The first button saves and connects. The third connects once.">
+  <img src="screenshots/first-connection.png" width="420" alt="New connection form with test.example.com, port 22 and username demo. The first button saves and connects. The third connects once.">
 </p>
 
 - **Try it once.** Click **仅连接** (Connect only). This won’t add the profile to your saved connections.
