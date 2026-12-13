@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { readStoredValue, writeStoredValue } from "../utils/appStorage";
 import { appErrorMessage } from "../utils/errors";
+import type { AppPreferences } from "./useAppPreferences";
 
 type CheckResult =
   | { status: "manual" | "unpublished" | "current" }
@@ -14,9 +16,12 @@ export type UpdateState =
   | { status: "error"; message: string };
 
 export type AppUpdate = ReturnType<typeof useAppUpdate>;
+type UpdatePreferences = Pick<AppPreferences, "autoDownloadUpdates" | "notifyAppUpdates">;
+const reminderKey = "last-update-reminder";
 
-export function useAppUpdate(autoDownload: boolean, transferring: boolean, persist: () => void) {
+export function useAppUpdate(preferences: UpdatePreferences, transferring: boolean, persist: () => void) {
   const [state, setState] = useState<UpdateState>({ status: "idle" });
+  const [newVersion, setNewVersion] = useState<string>();
   const [prompt, setPrompt] = useState(false);
   const [dirtyEditors, setDirtyEditors] = useState(0);
   const markDirtyEditor = useCallback(() => {
@@ -25,34 +30,76 @@ export function useAppUpdate(autoDownload: boolean, transferring: boolean, persi
   }, []);
   const blocked = dirtyEditors > 0 ? "请先在远程文件编辑器中保存或放弃更改。"
     : transferring ? "请等待文件传输完成，或取消传输后再安装。" : undefined;
-  const started = useRef(false);
+  const options = useRef(preferences);
+  options.current = preferences;
+  const checkedDay = useRef("");
+  const reminded = useRef("");
   const busy = useRef(false);
+  const checking = state.status === "checking" || state.status === "downloading";
+  const readyVersion = state.status === "ready" ? state.version : undefined;
 
-  async function check(automatic = false) {
-    if (busy.current) return;
+  const check = useCallback(async (automatic = false) => {
+    const day = new Date().toDateString();
+    if (busy.current || (automatic && checkedDay.current === day)) return;
+    checkedDay.current = day;
     busy.current = true;
+    let receiving = true;
     setState({ status: "checking" });
     try {
       const progress = new Channel<DownloadProgress>();
       progress.onmessage = (data) => {
+        if (!receiving) return;
+        setNewVersion(data.version);
         setState((current) => current.status === "checking" || current.status === "downloading"
           ? { status: "downloading", ...data } : current);
       };
-      const result = await invoke<CheckResult>("check_app_update", { automatic, progress });
+      const result = await invoke<CheckResult>("check_app_update", { automatic, day, progress });
       setState(result);
-      setPrompt(result.status === "ready");
+      setNewVersion("version" in result ? result.version : undefined);
+      const { autoDownloadUpdates, notifyAppUpdates } = options.current;
+      const shouldPrompt = result.status === "ready" && notifyAppUpdates &&
+        (!automatic || autoDownloadUpdates) && reminded.current !== result.version &&
+        readStoredValue(reminderKey, "") !== result.version;
+      if (shouldPrompt) {
+        reminded.current = result.version;
+        writeStoredValue(reminderKey, result.version);
+      }
+      setPrompt(shouldPrompt);
     } catch (error) {
-      setState({ status: "error", message: appErrorMessage(error) });
+      // A failed refresh leaves the previous signed installer pending in Rust.
+      if (automatic && readyVersion) {
+        setNewVersion(readyVersion);
+        setState({ status: "ready", version: readyVersion });
+      } else {
+        setState({ status: "error", message: appErrorMessage(error) });
+      }
     } finally {
+      receiving = false;
       busy.current = false;
     }
-  }
+  }, [readyVersion]);
 
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    if (autoDownload) void check(true);
-  }, [autoDownload]);
+    // Resume after the request settles so a download spanning midnight doesn't skip a day.
+    if (!preferences.autoDownloadUpdates || prompt || checking) return;
+    let timer: ReturnType<typeof setTimeout>;
+    function schedule() {
+      clearTimeout(timer);
+      void check(true);
+      const midnight = new Date();
+      midnight.setHours(24, 0, 0, 0);
+      timer = setTimeout(schedule, midnight.getTime() - Date.now());
+    }
+    schedule();
+    // A sleeping computer or a suspended WebView may miss the midnight timer.
+    window.addEventListener("focus", schedule);
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", schedule);
+      document.removeEventListener("visibilitychange", schedule);
+    };
+  }, [preferences.autoDownloadUpdates, prompt, checking, check]);
 
   async function install() {
     if (!prompt || state.status !== "ready" || blocked || busy.current) return;
@@ -68,7 +115,7 @@ export function useAppUpdate(autoDownload: boolean, transferring: boolean, persi
   }
 
   return {
-    state, prompt, blocked, markDirtyEditor, install,
+    state, newVersion, prompt, blocked, markDirtyEditor, install,
     check: () => check(),
     confirm: () => setPrompt(true),
     defer: () => { if (!busy.current) setPrompt(false); },

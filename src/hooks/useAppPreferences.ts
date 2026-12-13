@@ -7,12 +7,14 @@ export type AppPreferences = {
   restoreWorkspaceOnStartup: boolean;
   notifyAiAuthentication: boolean;
   autoDownloadUpdates: boolean;
+  notifyAppUpdates: boolean;
 };
 
 const readErrorPreferences: AppPreferences = {
   restoreWorkspaceOnStartup: true,
   notifyAiAuthentication: true,
   autoDownloadUpdates: false,
+  notifyAppUpdates: false,
 };
 
 export function useAppPreferences() {

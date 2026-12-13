@@ -96,7 +96,7 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
   const transferring = Object.values(transfers.transferTasksByTabId).some((tasks) =>
     tasks.some((task) => task.status === "running" || task.status === "queued"),
   );
-  const updater = useAppUpdate(preferences.values.autoDownloadUpdates, transferring, persistWorkspace);
+  const updater = useAppUpdate(preferences.values, transferring, persistWorkspace);
   const { drag, start } = useTabDrag((id: string, target: { key: string; after: boolean }) =>
     terminalTabs.reorderTab(id, target.key, target.after),
   );
@@ -297,8 +297,16 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
             closable: false,
             forceRender: true,
             label: (
-              <Tooltip title="配置中心" placement="bottom">
-                <span className="configuration-tab">StarSSH</span>
+              <Tooltip
+                title={updater.newVersion ? `发现新版本 v${updater.newVersion}，在「关于」中查看` : "配置中心"}
+                placement="bottom"
+              >
+                <span className="configuration-tab">
+                  StarSSH
+                  {updater.newVersion && (
+                    <span className="configuration-update-dot" role="img" aria-label={`有新版本 v${updater.newVersion}`} />
+                  )}
+                </span>
               </Tooltip>
             ),
             children: <ConnectionManagerPage {...connections.pageProps} updater={updater} />,

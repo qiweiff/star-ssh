@@ -127,10 +127,20 @@
 }
 
 .configuration-tab {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   font-weight: 600;
-  text-align: center;
   user-select: none;
+}
+
+.configuration-update-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--app-accent);
 }
 
 .workspace-tab-group {

@@ -99,12 +99,14 @@ it.each([true, false])("keeps a dirty script as a separate draft after a concurr
   expect(rows.find((row) => row.id !== script.id)?.content).toBe("draft");
 });
 
+const updates = { autoDownloadUpdates: true, notifyAppUpdates: true };
+
 it("downloads once at startup, shows progress and waits for confirmation even after deferring", async () => {
   const persist = vi.fn();
   let finish!: (value: unknown) => void;
   ipc.invoke.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
   const render = () => hookDriver.render(() => {
-    const updater = useAppUpdate(true, false, persist);
+    const updater = useAppUpdate(updates, false, persist);
     return { updater, about: AboutPanel({ updater }), dialog: AppUpdateDialog({ updater }) };
   });
   expect(find(render().about, (p) => p.loading === true)).toBeDefined();
@@ -132,7 +134,7 @@ it("downloads once at startup, shows progress and waits for confirmation even af
 
 it("blocks restart for active transfers or unsaved editors and handles an installation failure", async () => {
   const persist = vi.fn();
-  const render = (transferring = false) => hookDriver.render(() => useAppUpdate(true, transferring, persist));
+  const render = (transferring = false) => hookDriver.render(() => useAppUpdate(updates, transferring, persist));
   ipc.invoke.mockResolvedValueOnce({ status: "ready", version: "0.10.0" }).mockRejectedValueOnce("安装未完成");
   await vi.waitFor(() => expect(render(true).prompt).toBe(true));
   await render(true).install();
@@ -153,7 +155,7 @@ it("keeps startup update checks off if the preferences request fails", async () 
 });
 
 it("respects disabled startup checks, allows retry and distinguishes unpublished builds", async () => {
-  const render = () => hookDriver.render(() => AboutPanel({ updater: useAppUpdate(false, false, vi.fn()) }));
+  const render = () => hookDriver.render(() => AboutPanel({ updater: useAppUpdate({ ...updates, autoDownloadUpdates: false }, false, vi.fn()) }));
   ipc.invoke.mockRejectedValueOnce("无法连接 GitHub").mockResolvedValueOnce({ status: "unpublished" });
   await vi.waitFor(() => expect(find(render(), (p) => p.children === "v0.9.2")).toBeDefined());
   expect(ipc.invoke).not.toHaveBeenCalled();
@@ -170,7 +172,7 @@ it("keeps an open MCP dialog on its group across a rename and closes it after de
   let refreshKey = 0;
   ipc.invoke.mockImplementation(async (cmd) => cmd === "connection_group_catalog"
     ? { groups: name ? [name] : [], ids: name ? { [name]: "same-id" } : {} } : []);
-  const props = { active: true, activeSection: "connections", savedConnections: [], recentConnections: [], form } as unknown as Parameters<typeof ConnectionManagerPage>[0];
+  const props = { active: true, activeSection: "connections", savedConnections: [], recentConnections: [], form, updater: {} } as unknown as Parameters<typeof ConnectionManagerPage>[0];
   const render = () => hookDriver.render(() => ConnectionManagerPage({ ...props, refreshKey }));
   render();
   await vi.waitFor(() => expect(Boolean(find(render(), (p) => "onManageGroupMcp" in p))).toBe(true));
