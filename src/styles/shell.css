@@ -120,44 +120,17 @@
   overflow-wrap: anywhere;
 }
 
-.connection-icon.ant-btn {
-  gap: 8px;
-  height: 30px;
-  margin-right: 10px;
-  padding-inline: 9px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.connection-icon img {
+.connection-icon {
   display: block;
+  margin-inline: 2px 8px;
+  user-select: none;
 }
 
-.terminal-tabs-shell {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.terminal-tabs-shell > .terminal-tabs {
-  display: contents;
-}
-
-.terminal-tabs-shell > .terminal-tabs > .ant-tabs-nav {
-  grid-area: 1 / 1;
-}
-
-.terminal-tabs-shell > .terminal-tabs > .ant-tabs-content-holder,
-.terminal-tabs-shell > .configuration-content {
-  grid-area: 2 / 1;
-  min-width: 0;
-  min-height: 0;
-}
-
-.terminal-tabs-shell.is-configuration-active > .terminal-tabs > .ant-tabs-content-holder {
-  display: none;
+.configuration-tab {
+  display: block;
+  font-weight: 600;
+  text-align: center;
+  user-select: none;
 }
 
 .workspace-tab-group {
@@ -169,6 +142,7 @@
 }
 
 .terminal-tabs.ant-tabs > .ant-tabs-nav {
+  --root-tab-width: 96px;
   min-height: 43px;
   margin: 0;
   padding: 8px 128px 4px 6px;
@@ -211,17 +185,19 @@
   border-block-start-color: var(--app-accent);
 }
 
-.terminal-tabs-shell.is-configuration-active > .terminal-tabs.ant-tabs-card > .ant-tabs-nav .ant-tabs-tab-active {
-  border-block-start-color: transparent;
-  background: var(--app-panel-soft);
+.terminal-tabs > .ant-tabs-nav .ant-tabs-nav-wrap {
+  scroll-padding-inline-start: calc(var(--root-tab-width) + 2px);
 }
 
-.terminal-tabs-shell.is-configuration-active > .terminal-tabs > .ant-tabs-nav .ant-tabs-tab-active .ant-tabs-tab-btn {
-  color: var(--app-text-muted);
+.terminal-tabs > .ant-tabs-nav .ant-tabs-tab:has(.configuration-tab) {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 2;
+  box-shadow: 2px 0 var(--app-bg);
 }
 
-.connection-icon.ant-btn[aria-pressed="true"] {
-  background: var(--app-accent-soft);
+.terminal-tabs > .ant-tabs-nav .ant-tabs-tab:has(.configuration-tab):not(.ant-tabs-tab-active):hover {
+  background: var(--app-hover);
   color: var(--app-text);
 }
 
@@ -247,7 +223,7 @@
 }
 
 .terminal-tabs > .ant-tabs-nav .ant-tabs-tab {
-  min-width: 96px;
+  min-width: var(--root-tab-width);
 }
 
 :is(.terminal-tabs, .file-workspace-tabs) > .ant-tabs-nav .ant-tabs-tab {

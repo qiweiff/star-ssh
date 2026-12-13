@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type MouseEvent } from "react";
-import { App as AntApp, Button, ConfigProvider, Modal, Tabs, Tooltip, type TabsProps } from "antd";
+import { App as AntApp, ConfigProvider, Modal, Tabs, Tooltip, type TabsProps } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import { CommandPalette } from "./components/CommandPalette";
 import { ConnectionManagerPage } from "./components/ConnectionManagerPage";
@@ -29,6 +29,32 @@ import { useWorkbenchTheme } from "./theme/appearance";
 import { antTheme } from "./theme/antd";
 import "antd/dist/reset.css";
 import "./App.css";
+
+const CONFIGURATION_TAB = "configuration";
+const ROOT_TAB_SELECTOR = ".terminal-tabs > .ant-tabs-nav .ant-tabs-tab";
+
+// The root strip scrolls natively. rc-tabs resets scrollLeft on keyboard focus.
+function revealTerminalTab(target: HTMLElement | null) {
+  const tab = target?.closest<HTMLElement>(ROOT_TAB_SELECTOR);
+  if (tab?.querySelector("[data-root-tab-id]")) {
+    tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+}
+
+function handleRootTabMouseDown(event: MouseEvent<HTMLElement>) {
+  if (!(event.target instanceof Element) || event.target.closest(".ant-tabs-tab-remove")) return;
+  const tab = event.target.closest<HTMLElement>(ROOT_TAB_SELECTOR);
+  const strip = tab?.closest<HTMLElement>(".ant-tabs-nav-wrap");
+  if (!tab || !strip) return;
+
+  // Prevent middle-click autoscroll and keep the tab under the pointer until click or drop.
+  event.preventDefault();
+  if (event.button === 0) {
+    const left = strip.scrollLeft;
+    tab.querySelector<HTMLElement>('[role="tab"]')?.focus({ preventScroll: true });
+    strip.scrollLeft = left;
+  }
+}
 
 function Desktop() {
   const preferences = useAppPreferences();
@@ -169,6 +195,7 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
     forceRender: true,
     label: (
       <span
+        ref={!configurationActive && tab.id === terminalTabs.activeTabId ? revealTerminalTab : undefined}
         className={dragClassName(
           drag?.source === tab.id,
           drag?.target?.key === tab.id ? drag.target : undefined,
@@ -233,51 +260,52 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
       {modalContextHolder}
       <AppUpdateDialog updater={updater} />
       {authentication.dialog && <KeyboardInteractiveModal key={authentication.dialog.request.requestId} {...authentication.dialog} />}
-      <div
-        className={configurationActive ? "terminal-tabs-shell is-configuration-active" : "terminal-tabs-shell"}
-        onContextMenuCapture={handleRootTabsContextMenu}
-        onMouseDownCapture={(event) => {
-          if (
-            event.button === 2 &&
-            event.target instanceof Element &&
-            event.target.closest(".ant-tabs-tab")?.querySelector("[data-root-tab-id]")
-          )
-            event.preventDefault();
+      <Tabs
+        className="workspace-tab-group terminal-tabs"
+        type="editable-card"
+        activeKey={configurationActive ? CONFIGURATION_TAB : terminalTabs.activeTabId}
+        onChange={(key) => {
+          if (key === CONFIGURATION_TAB) {
+            showConfiguration();
+          } else {
+            leaveConfiguration();
+            terminalTabs.setActiveTabId(key);
+          }
         }}
-      >
-        <Tabs
-          className="workspace-tab-group terminal-tabs"
-          type="editable-card"
-          activeKey={terminalTabs.activeTabId}
-          onChange={terminalTabs.setActiveTabId}
-          onTabClick={leaveConfiguration}
-          onWheelCapture={handleTabsHorizontalWheel}
-          tabBarExtraContent={{
-            left: (
-              <Tooltip title="配置中心" placement="bottom" trigger={["hover", "focus"]}>
-                <Button
-                  className="connection-icon"
-                  aria-label="配置中心"
-                  aria-pressed={configurationActive}
-                  onClick={showConfiguration}
-                  type="text"
-                  icon={<img src="/star-ssh.svg" alt="" width={20} height={20} />}
-                >
-                  StarSSH
-                </Button>
+        onWheelCapture={handleTabsHorizontalWheel}
+        onFocus={(event) => {
+          if (event.target.matches('[role="tab"]')) revealTerminalTab(event.target);
+        }}
+        onKeyDown={(event) => {
+          if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && event.target instanceof Element
+            && event.target.closest(ROOT_TAB_SELECTOR)) {
+            event.preventDefault();
+          }
+        }}
+        onContextMenuCapture={handleRootTabsContextMenu}
+        onMouseDownCapture={handleRootTabMouseDown}
+        tabBarExtraContent={{
+          left: <img className="connection-icon" src="/star-ssh.svg" alt="" width={28} height={28} draggable={false} />,
+        }}
+        onEdit={(key, action) => {
+          if (action === "add") connections.openNewConnectionPage();
+          else if (typeof key === "string" && key !== CONFIGURATION_TAB) closeTerminalTabs([key]);
+        }}
+        items={[
+          {
+            key: CONFIGURATION_TAB,
+            closable: false,
+            forceRender: true,
+            label: (
+              <Tooltip title="配置中心" placement="bottom">
+                <span className="configuration-tab">StarSSH</span>
               </Tooltip>
             ),
-          }}
-          onEdit={(key, action) => {
-            if (action === "add") connections.openNewConnectionPage();
-            else if (typeof key === "string") closeTerminalTabs([key]);
-          }}
-          items={rootItems}
-        />
-        <div className="configuration-content" hidden={!configurationActive}>
-          <ConnectionManagerPage {...connections.pageProps} updater={updater} />
-        </div>
-      </div>
+            children: <ConnectionManagerPage {...connections.pageProps} updater={updater} />,
+          },
+          ...rootItems,
+        ]}
+      />
     </main>
   );
 }
