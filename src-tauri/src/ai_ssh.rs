@@ -1,4 +1,5 @@
 use crate::{
+    connection_file,
     local_ipc::write_private_file,
     models::{ConnectionConfig, SavedConnection},
     paths::{ensure_data_dir, sanitize_file_segment},
@@ -81,18 +82,30 @@ fn connection_id_prefix(group: Option<&str>) -> &'static str {
     }
 }
 
+pub(crate) fn validate_alias(id: &str, group: bool) -> Result<(), String> {
+    let prefix = connection_id_prefix(group.then_some(""));
+    if !id.strip_prefix(prefix).is_some_and(|suffix| {
+        suffix.len() == 12 && suffix.bytes().all(|byte| byte.is_ascii_hexdigit())
+    }) {
+        return Err("AI 连接 ID 格式无效".into());
+    }
+    Ok(())
+}
+
 pub(crate) fn list_connection_ids(data_dir: &Path) -> Result<Vec<AiConnectionIdRecord>, String> {
     let path = data_dir.join(CONNECTION_IDS_FILE);
     if !path.exists() {
         return Ok(Vec::new());
     }
     let mut records: Vec<AiConnectionIdRecord> = read_json(&path)?;
+    let mut seen = std::collections::HashSet::new();
     for record in &records {
-        let prefix = connection_id_prefix(record.group.as_deref());
-        if !record.id.strip_prefix(prefix).is_some_and(|suffix| {
-            suffix.len() == 12 && suffix.bytes().all(|byte| byte.is_ascii_hexdigit())
-        }) {
-            return Err("AI 连接 ID 格式无效".into());
+        validate_alias(&record.id, record.group.is_some())?;
+        if !seen.insert(&record.id)
+            || record.group.is_some() != record.connection_id.is_empty()
+            || record.group.as_ref().is_some_and(String::is_empty)
+        {
+            return Err("AI 连接 ID 重复或目标无效".into());
         }
     }
     records.sort_by_key(|record| std::cmp::Reverse(record.created_at));
@@ -105,6 +118,7 @@ pub(crate) fn create_connection_id(
     label: String,
 ) -> Result<AiConnectionIdRecord, String> {
     let _lock = lock_connection_id_updates()?;
+    let _files = crate::config_sync::lock_profile_writes(data_dir)?;
     let connection = load_connection(data_dir, &connection_id)?;
     create_id(data_dir, connection_id, None, &label, connection.name)
 }
@@ -115,6 +129,7 @@ pub(crate) fn create_group_id(
     label: String,
 ) -> Result<AiConnectionIdRecord, String> {
     let _lock = lock_connection_id_updates()?;
+    let _files = crate::config_sync::lock_profile_writes(data_dir)?;
     ensure_named_connection_group(data_dir, &group)?;
     create_id(data_dir, String::new(), Some(group.clone()), &label, group)
 }
@@ -161,13 +176,26 @@ pub(crate) fn set_connection_id_enabled(
     data_dir: &Path,
     id: &str,
     enabled: bool,
+    expected: Option<serde_json::Value>,
 ) -> Result<AiConnectionIdRecord, String> {
     let _lock = lock_connection_id_updates()?;
+    let _files = crate::config_sync::lock_profile_writes(data_dir)?;
     let mut records = list_connection_ids(data_dir)?;
     let record = records
         .iter_mut()
         .find(|record| record.id == id)
         .ok_or_else(|| "AI connection ID not found".to_string())?;
+    if enabled {
+        let target = if let Some(group) = &record.group {
+            json!({"group":group})
+        } else {
+            let c = load_connection(data_dir, &record.connection_id)?;
+            json!({"connectionId": c.id, "host": c.host, "port":c.port, "username":c.username})
+        };
+        if expected.as_ref() != Some(&target) {
+            return Err("授权目标已变化，请重新核对后再授权".into());
+        }
+    }
     record.enabled = enabled;
     let updated = record.clone();
     write_connection_ids(data_dir, &records)?;
@@ -176,6 +204,7 @@ pub(crate) fn set_connection_id_enabled(
 
 pub(crate) fn delete_connection_id(data_dir: &Path, id: &str) -> Result<(), String> {
     let _lock = lock_connection_id_updates()?;
+    let _files = crate::config_sync::lock_profile_writes(data_dir)?;
     let mut records = list_connection_ids(data_dir)?;
     let original_len = records.len();
     records.retain(|record| record.id != id);
@@ -193,12 +222,17 @@ pub(crate) fn validate_connection_id(
 }
 
 fn resolve_connection_id(data_dir: &Path, id: &str) -> Result<AiConnectionIdRecord, String> {
+    if crate::config_sync::local::has_pending_install(data_dir)? {
+        return Err("配置尚未完成同步，请在 StarSSH 中重试同步".into());
+    }
     let record = list_connection_ids(data_dir)?
         .into_iter()
         .find(|record| record.id == id)
         .ok_or_else(|| "AI connection ID not found".to_string())?;
     if !record.enabled {
-        return Err("AI connection ID is disabled".to_string());
+        return Err(
+            "AI connection ID is disabled on this device. Enable it in StarSSH → AI / MCP → 连接 ID → 允许本机使用.".into(),
+        );
     }
     Ok(record)
 }
@@ -206,6 +240,7 @@ fn resolve_connection_id(data_dir: &Path, id: &str) -> Result<AiConnectionIdReco
 pub(crate) fn list_group_servers(data_dir: &Path, id: &str) -> Result<AiGroupServers, String> {
     let profile = crate::config_sync::configuration_dir(data_dir)?;
     let data_dir = profile.as_path();
+    let _files = connection_file::lock_writes(data_dir)?;
     let group = resolve_connection_id(data_dir, id)?
         .group
         .ok_or_else(|| "This AI connection ID refers to a single server".to_string())?;
@@ -239,6 +274,7 @@ fn resolve_ssh_target(
 ) -> Result<(AiConnectionIdRecord, SavedConnection), String> {
     let profile = crate::config_sync::configuration_dir(data_dir)?;
     let data_dir = profile.as_path();
+    let _files = connection_file::lock_writes(data_dir)?;
     // The gateway username carries both selectors so every channel can recheck membership.
     let (access_id, server_id) = id
         .split_once('.')
@@ -295,6 +331,7 @@ pub(crate) fn ai_connection_params(
 fn connection_config(connection: SavedConnection) -> ConnectionConfig {
     ConnectionConfig {
         id: Some(connection.id),
+        host_key_connection_id: None,
         host: connection.host,
         port: connection.port,
         username: connection.username,
@@ -308,7 +345,10 @@ fn connection_config(connection: SavedConnection) -> ConnectionConfig {
     }
 }
 
-fn write_connection_ids(data_dir: &Path, records: &[AiConnectionIdRecord]) -> Result<(), String> {
+pub(crate) fn write_connection_ids(
+    data_dir: &Path,
+    records: &[AiConnectionIdRecord],
+) -> Result<(), String> {
     let content = serde_json::to_vec_pretty(records)
         .map_err(|error| format!("Could not serialize AI connection IDs: {error}"))?;
     write_private_file(&data_dir.join(CONNECTION_IDS_FILE), &content)
@@ -368,11 +408,13 @@ pub(crate) fn create_ai_connection_id(
     connection_id: String,
     label: String,
 ) -> Result<AiConnectionIdRecord, String> {
-    create_connection_id(
+    let record = create_connection_id(
         &crate::config_sync::ensure_configuration_dir(&app)?,
         connection_id,
         label,
-    )
+    )?;
+    crate::config_sync::changed(&app);
+    Ok(record)
 }
 
 #[tauri::command]
@@ -381,11 +423,13 @@ pub(crate) fn create_ai_group_id(
     group: String,
     label: String,
 ) -> Result<AiConnectionIdRecord, String> {
-    create_group_id(
+    let record = create_group_id(
         &crate::config_sync::ensure_configuration_dir(&app)?,
         group,
         label,
-    )
+    )?;
+    crate::config_sync::changed(&app);
+    Ok(record)
 }
 
 #[tauri::command]
@@ -393,17 +437,21 @@ pub(crate) fn set_ai_connection_id_enabled(
     app: AppHandle,
     id: String,
     enabled: bool,
+    expected: Option<serde_json::Value>,
 ) -> Result<AiConnectionIdRecord, String> {
     set_connection_id_enabled(
         &crate::config_sync::ensure_configuration_dir(&app)?,
         &id,
         enabled,
+        expected,
     )
 }
 
 #[tauri::command]
 pub(crate) fn delete_ai_connection_id(app: AppHandle, id: String) -> Result<(), String> {
-    delete_connection_id(&crate::config_sync::ensure_configuration_dir(&app)?, &id)
+    delete_connection_id(&crate::config_sync::ensure_configuration_dir(&app)?, &id)?;
+    crate::config_sync::changed(&app);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -420,6 +468,8 @@ mod tests {
         write_test_connection_file(
             &data_dir.join(format!("{id}.json")),
             &SavedConnection {
+                host_key_fingerprint: None,
+                host_key_unverified: false,
                 id: id.to_string(),
                 name: "测试服务器".to_string(),
                 host: "127.0.0.1".to_string(),
@@ -487,7 +537,7 @@ mod tests {
         }
         assert_eq!(list_connection_ids(&data_dir).unwrap().len(), 2);
 
-        let disabled = set_connection_id_enabled(&data_dir, &first.id, false).unwrap();
+        let disabled = set_connection_id_enabled(&data_dir, &first.id, false, None).unwrap();
         assert!(!disabled.enabled);
         assert!(resolve_connection_id(&data_dir, &first.id).is_err());
 
@@ -556,7 +606,7 @@ mod tests {
             1
         );
 
-        set_connection_id_enabled(&data_dir, &group.id, false).unwrap();
+        set_connection_id_enabled(&data_dir, &group.id, false, None).unwrap();
         assert!(list_group_servers(&data_dir, &group.id).is_err());
         let second = ssh_target_id(group.id.clone(), Some("second")).unwrap();
         assert!(validate_connection_id(&data_dir, &second).is_err());

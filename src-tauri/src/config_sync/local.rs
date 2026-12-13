@@ -1,6 +1,6 @@
 use super::{crypto::decode, read_sealed, save_sealed, Items, SyncState};
 use crate::{
-    ai_ssh::{list_connection_ids, CONNECTION_IDS_FILE},
+    ai_ssh::CONNECTION_IDS_FILE,
     connection_file,
     local_ipc::write_private_file,
     models::{RecentConnectionMeta, SavedConnection, ScriptLibraryItem},
@@ -23,6 +23,10 @@ const SCRIPTS: &str = "_scripts.json";
 const RECENT: &str = "_recent_connections.json";
 const JOURNAL: &str = "_sync_v2_apply";
 
+pub(crate) fn has_pending_install(dir: &Path) -> Result<bool, String> {
+    dir.join(JOURNAL).try_exists().map_err(|e| e.to_string())
+}
+
 pub(crate) fn read_optional<T: serde::de::DeserializeOwned + Default>(
     path: &Path,
 ) -> Result<T, String> {
@@ -39,8 +43,9 @@ pub(super) fn read_items(dir: &Path, key: &str) -> Result<Items, String> {
     let groups = crate::saved_connections::read_custom_groups(&dir.join(GROUPS))?;
     let mut names: BTreeSet<_> = groups.iter().filter(|n| !n.is_empty()).cloned().collect();
     let mut connections = Vec::new();
+    let known = crate::host_keys::known_hosts(dir)?;
     for path in crate::saved_connections::connection_paths(dir)? {
-        let doc: Value =
+        let mut doc: Value =
             serde_json::from_slice(&connection_file::read(&path)?).map_err(|e| e.to_string())?;
         let c: SavedConnection = serde_json::from_value(doc.clone()).map_err(|e| e.to_string())?;
         validate_id(&c.id)?;
@@ -49,6 +54,13 @@ pub(super) fn read_items(dir: &Path, key: &str) -> Result<Items, String> {
         }
         if !c.group.is_empty() {
             names.insert(c.group.clone());
+        }
+        // Only project keys for saved endpoints in this account, never the whole trust store.
+        if c.host_key_fingerprint.is_none() {
+            if let Some(pin) = known.get(&crate::host_keys::identity(&c.host, c.port)) {
+                crate::host_keys::validate_fingerprint(pin)?;
+                doc["hostKeyFingerprint"] = json!(pin);
+            }
         }
         connections.push((c, doc));
     }
@@ -88,6 +100,7 @@ pub(super) fn read_items(dir: &Path, key: &str) -> Result<Items, String> {
         doc["group"] = json!(ids.get(&c.group).map(String::as_str).unwrap_or(""));
         items.insert(format!("connection:{}", c.id), doc);
     }
+    super::mcp::collect(dir, &group_key, &ids, &mut items)?;
     for (file, kind) in [(SCRIPTS, "script"), (RECENT, "recent")] {
         let rows: Vec<Value> = read_optional(&dir.join(file))?;
         for row in rows {
@@ -181,11 +194,14 @@ fn render(items: &Items) -> Result<BTreeMap<String, Value>, String> {
                 if c.id != id || !case_ids.insert(id.to_ascii_lowercase()) {
                     return Err("连接 ID 不一致或重复".into());
                 }
+                if let Some(pin) = &c.host_key_fingerprint {
+                    crate::host_keys::validate_fingerprint(pin)?;
+                }
                 let mut doc = value.clone();
                 doc["group"] = json!(named.get(&c.group).map(String::as_str).unwrap_or(""));
                 files.insert(format!("{id}.json"), doc);
             }
-            "group" => {}
+            "group" | "mcp" => {}
             "script" => {
                 let s: ScriptLibraryItem =
                     serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
@@ -310,29 +326,14 @@ pub(super) fn install(
             });
         }
     }
-    let old_groups = groups(before)?;
-    let new_groups = groups(after)?;
-    if old_groups != new_groups {
-        let old_names: BTreeMap<_, _> = old_groups.iter().map(|(id, name)| (name, id)).collect();
-        let mut aliases = list_connection_ids(dir)?;
-        let original = json!(aliases);
-        aliases.retain_mut(|alias| {
-            let Some(name) = alias.group.as_ref() else {
-                return true;
-            };
-            let Some(id) = old_names.get(name) else {
-                return true;
-            };
-            alias.group = new_groups.get(*id).cloned();
-            alias.group.is_some()
-        });
-        if original != json!(aliases) {
-            edits.push(Edit {
-                file: CONNECTION_IDS_FILE.into(),
-                before: existing(dir, CONNECTION_IDS_FILE)?,
-                after: Some(json!(aliases)),
-            })
-        }
+    let aliases = super::mcp::render(dir, before, after)?;
+    let current = existing(dir, CONNECTION_IDS_FILE)?;
+    if current.as_ref().unwrap_or(&json!([])) != &aliases {
+        edits.push(Edit {
+            file: CONNECTION_IDS_FILE.into(),
+            before: current,
+            after: Some(aliases),
+        })
     }
     let journal = Journal {
         edits,
@@ -422,6 +423,50 @@ mod tests {
         assert!(connection_file::is_encrypted(&fs::read(path).unwrap()));
         assert_eq!(super::super::engine::checkpoint(&dir).unwrap().revision, 7);
         assert!(!dir.join(JOURNAL).exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn pending_revocation_blocks_alias_edits_until_replay() {
+        use crate::ai_ssh::{
+            create_group_id, delete_connection_id, list_group_servers, set_connection_id_enabled,
+        };
+        let dir =
+            std::env::temp_dir().join(format!("starssh-alias-journal-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join(GROUPS), r#"["","demo"]"#).unwrap();
+        let first = create_group_id(&dir, "demo".into(), String::new()).unwrap();
+        let second = create_group_id(&dir, "demo".into(), String::new()).unwrap();
+        let key = super::super::crypto::encode(&[7; 32]);
+        let before = read_items(&dir, &key).unwrap();
+        let first_key = before
+            .iter()
+            .find(|(_, v)| v["id"] == first.id)
+            .unwrap()
+            .0
+            .clone();
+        let mut state = SyncState::default();
+        state.base = before.clone();
+        state.base.insert(first_key.clone(), Value::Null);
+        let journal = Journal {
+            state: state.clone(),
+            edits: vec![Edit {
+                file: CONNECTION_IDS_FILE.into(),
+                before: existing(&dir, CONNECTION_IDS_FILE).unwrap(),
+                after: Some(json!([second])),
+            }],
+        };
+        save_sealed(&dir, JOURNAL, &journal).unwrap();
+        assert!(list_group_servers(&dir, &first.id).is_err());
+        assert!(set_connection_id_enabled(&dir, &second.id, false, None).is_err());
+        assert!(delete_connection_id(&dir, &second.id).is_err());
+        recover(&dir).unwrap();
+        assert!(list_group_servers(&dir, &first.id).is_err());
+        assert!(list_group_servers(&dir, &second.id).is_ok());
+        // A stale copy of the file must not turn a known deletion into a fresh upload.
+        let merged = super::super::engine::merge(&mut state, &before, Items::new());
+        assert!(!merged.contains_key(&first_key));
+        assert!(super::super::engine::diff(&state.base, &merged).is_empty());
         fs::remove_dir_all(dir).unwrap();
     }
 

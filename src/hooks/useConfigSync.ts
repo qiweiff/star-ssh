@@ -136,7 +136,7 @@ export function useConfigSync(onApplied: (profileChanged: boolean) => void) {
     if (name === "logout") scheduler.current?.enable(false);
     try {
       const result = await execute<T>(name, params);
-      if (name !== "history" && name !== "inspect") {
+      if (name !== "history" && name !== "inspect" && name !== "hostKeys") {
         await refresh();
         setError("");
       }

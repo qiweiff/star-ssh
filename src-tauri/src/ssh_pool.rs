@@ -33,6 +33,7 @@ pub(crate) struct SshPool {
 }
 
 pub(crate) struct PooledSession {
+    pub(crate) trusted: crate::host_keys::TrustedHost,
     pub(crate) handle: SharedSshSession,
     pub(crate) retired: watch::Sender<bool>,
     pub(crate) x11_leases: Arc<AtomicUsize>,
@@ -161,11 +162,15 @@ impl SshPool {
             .as_ref()
             .filter(|session| !session.handle.is_closed())
         {
-            session.activity().touch(from_ai);
-            return Ok(session.clone());
+            if params.trusted_host(data_dir)?.as_ref() == Some(&session.trusted) {
+                session.activity().touch(from_ai);
+                return Ok(session.clone());
+            }
         }
         if let Some(closed) = current.take() {
-            closed.retire();
+            if closed.handle.is_closed() {
+                closed.retire();
+            }
         }
 
         let context = KeyboardInteractiveContext {
@@ -177,9 +182,11 @@ impl SshPool {
         let x11_leases = Arc::new(AtomicUsize::new(0));
         let x11 = x11_target.map(|target| (target, x11_leases.clone()));
         let remote_forwards = Arc::<RemoteForwardRoutes>::default();
-        let handle =
-            Arc::new(connect_authenticated(&params, context, x11, remote_forwards.clone()).await?);
+        let (handle, trusted) =
+            connect_authenticated(&params, context, x11, remote_forwards.clone()).await?;
+        let handle = Arc::new(handle);
         let session = Arc::new(PooledSession {
+            trusted,
             handle,
             retired: watch::channel(false).0,
             x11_leases,
@@ -202,11 +209,14 @@ impl SshPool {
         let session = if open {
             let key = params.cache_key();
             let session = self.connect(data_dir, params, true, None, None).await?;
-            self.check_ai_access(data_dir, id, &key)?;
+            self.check_ai_access(data_dir, id, &key, &session.trusted)?;
             Some(session)
         } else {
             let entry = self.entries().get(&params.cache_key()).cloned();
-            entry.and_then(|entry| entry.try_lock().ok().and_then(|current| current.clone()))
+            let trusted = params.trusted_host(data_dir)?;
+            entry
+                .and_then(|entry| entry.try_lock().ok().and_then(|current| current.clone()))
+                .filter(|session| trusted.as_ref() == Some(&session.trusted))
         };
         Ok(ai_status(access, session.as_ref()))
     }
@@ -226,7 +236,7 @@ impl SshPool {
             .acquire_owned()
             .await
             .map_err(|_| "SSH channel queue is closed".to_string())?;
-        self.check_ai_access(data_dir, id, &key)?;
+        self.check_ai_access(data_dir, id, &key, &session.trusted)?;
         if session.handle.is_closed() {
             return Err("SSH connection closed while waiting for a channel".to_string());
         }
@@ -237,9 +247,15 @@ impl SshPool {
         })
     }
 
-    fn check_ai_access(&self, data_dir: &Path, id: &str, key: &str) -> Result<(), String> {
+    fn check_ai_access(
+        &self,
+        data_dir: &Path,
+        id: &str,
+        key: &str,
+        trusted: &crate::host_keys::TrustedHost,
+    ) -> Result<(), String> {
         let (_, params) = ai_connection_params(data_dir, id)?;
-        if params.cache_key() != key {
+        if params.cache_key() != key || params.trusted_host(data_dir)?.as_ref() != Some(trusted) {
             return Err("AI SSH connection settings changed; reopen the session".to_string());
         }
         Ok(())

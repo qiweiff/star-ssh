@@ -117,6 +117,7 @@ pub(super) fn resolve_conflict(
     if use_saved {
         put(&mut next, &conflict.item, conflict.value.clone());
     }
+    super::mcp::prune(&mut next, &state.base);
     state.conflicts.remove(id);
     Ok(next)
 }
@@ -126,6 +127,16 @@ pub(super) fn merge(state: &mut SyncState, current: &Items, incoming: Items) -> 
     for (id, remote) in incoming {
         let base = state.base.insert(id.clone(), remote.clone());
         let local = current.get(&id).unwrap_or(&Value::Null);
+        // IDs are immutable. Deletion wins even if another device was offline.
+        if id.starts_with("mcp:")
+            && (remote.is_null()
+                || base
+                    .as_ref()
+                    .is_some_and(|old| old.is_null() || local.is_null()))
+        {
+            next.remove(&id);
+            continue;
+        }
         if local == &remote || base.as_ref() == Some(&remote) {
             continue;
         }
@@ -153,6 +164,7 @@ pub(super) fn merge(state: &mut SyncState, current: &Items, incoming: Items) -> 
         }
         put(&mut next, &id, winner);
     }
+    super::mcp::prune(&mut next, &state.base);
     // Connections may have been moved concurrently with a group deletion.
     let mut names = BTreeSet::new();
     for (k, v) in next.iter_mut().filter(|(k, _)| k.starts_with("group:")) {
@@ -208,12 +220,14 @@ fn unpack(data: Value, s: &Session) -> Result<(u64, Items), String> {
     let delta: Delta = serde_json::from_value(data).map_err(|e| e.to_string())?;
     let key = decode(&s.key)?;
     let mut items = Items::new();
+    let mac = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &key);
     for (id, body) in delta.changes {
         let plain = decrypt(&key, &id, &body)?;
-        items.insert(
-            id,
-            serde_json::from_slice(&plain).map_err(|e| e.to_string())?,
-        );
+        let value = serde_json::from_slice(&plain).map_err(|e| e.to_string())?;
+        if id.starts_with("mcp:") {
+            super::mcp::validate(&mac, &id, &value)?;
+        }
+        items.insert(id, value);
     }
     Ok((delta.revision, items))
 }
@@ -341,20 +355,21 @@ pub(super) async fn restore(
         .authed(root, s, "version", json!({"revision":revision}))
         .await?;
     let (_, mut desired) = unpack(reply, s)?;
-    desired.retain(|_, v| !v.is_null());
+    desired.retain(|k, v| !v.is_null() && !k.starts_with("mcp:"));
     locked(dir, || {
         let state = checkpoint(dir)?;
         let current = local::read_items(dir, &s.key)?;
         if !diff(&state.base, &current).is_empty() {
             return Err("恢复时本机配置发生变化，请重试".into());
         }
-        // CA material is an additive fingerprint-indexed library.
+        // Keep current MCP grants only. History cannot resurrect a revoked ID.
         desired.extend(
             current
                 .iter()
-                .filter(|(k, _)| k.starts_with("ca:"))
+                .filter(|(k, _)| k.starts_with("ca:") || k.starts_with("mcp:"))
                 .map(|(k, v)| (k.clone(), v.clone())),
         );
+        super::mcp::prune(&mut desired, &state.base);
         local::install(dir, &current, &desired, &state)
     })?;
     applied();

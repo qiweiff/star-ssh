@@ -1,7 +1,9 @@
 mod account;
 mod crypto;
 mod engine;
+mod host_keys;
 pub(crate) mod local;
+mod mcp;
 mod progress;
 #[cfg(test)]
 mod tests;
@@ -31,6 +33,16 @@ fn locked<T>(dir: &Path, op: impl FnOnce() -> Result<T, String>) -> Result<T, St
     let _files = connection_file::lock_writes(dir)?;
     op()
 }
+// Called after taking the ID lock. Do not let a local edit race a half-applied
+// revocation or change what a pending journal expects to find on disk.
+pub(crate) fn lock_profile_writes(dir: &Path) -> Result<fs::File, String> {
+    let guard = connection_file::lock_writes(dir)?;
+    if local::has_pending_install(dir)? {
+        return Err("配置上次写入未完成，请先在「配置同步」中重试同步".into());
+    }
+    Ok(guard)
+}
+
 fn read_sealed<T: DeserializeOwned>(dir: &Path, name: &str) -> Result<Option<T>, String> {
     let path = dir.join(name);
     if !path.try_exists().map_err(|e| e.to_string())? {
@@ -228,6 +240,13 @@ pub(crate) async fn sync_action(
     let notify = || applied(&app, false);
     match action.as_str() {
         "run" => engine::run(&root, &dir, &api, &mut s, &notify).await?,
+        "hostKeys" => return locked(&dir, || host_keys::review(&dir, &s.key, None)),
+        "trustHostKeys" => {
+            locked(&dir, || {
+                host_keys::review(&dir, &s.key, Some(&params["report"]))
+            })?;
+            notify();
+        }
         "history" => return Ok(api.authed(&root, &mut s, "history", json!({})).await?),
         "restore" => {
             engine::restore(

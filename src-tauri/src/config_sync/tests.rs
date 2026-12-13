@@ -81,6 +81,47 @@ fn seed_connections_and_cas(dir: &Path) -> Vec<String> {
     write_ca_library(dir, &cas).unwrap();
     cas.into_keys().collect()
 }
+
+#[test]
+fn bulk_trust_skips_imports_conflicts_and_stale_summaries() {
+    let dir = std::env::temp_dir().join(format!("starssh-review-{}", uuid::Uuid::new_v4()));
+    fs::create_dir_all(&dir).unwrap();
+    seed_connections_and_cas(&dir);
+    let key = crypto::encode(&[5; 32]);
+    let path = dir.join("conn-fixture.json");
+    let mut doc: Value = serde_json::from_slice(&connection_file::read(&path).unwrap()).unwrap();
+    let pin = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    let other = "SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA";
+    let sync = |doc: &Value| {
+        connection_file::write(&path, &serde_json::to_vec(doc).unwrap()).unwrap();
+        let mut state = SyncState::default();
+        state.base = local::read_items(&dir, &key).unwrap();
+        save_sealed(&dir, STATE, &state).unwrap();
+        host_keys::review(&dir, &key, None).unwrap()
+    };
+    doc["hostKeyFingerprint"] = json!(pin);
+    doc["hostKeyUnverified"] = json!(true);
+    assert_eq!(sync(&doc)["count"], 0);
+    doc.as_object_mut().unwrap().remove("hostKeyUnverified");
+    let report = sync(&doc);
+    assert_eq!(report["count"], 1);
+    doc["hostKeyFingerprint"] = json!(other);
+    assert_eq!(sync(&doc)["count"], 1);
+    assert!(host_keys::review(&dir, &key, Some(&report)).is_err());
+    assert!(crate::host_keys::known_hosts(&dir).unwrap().is_empty());
+    crate::host_keys::write_trusted(&dir, &[("[server.invalid]:22".into(), pin.into())].into())
+        .unwrap();
+    let conflicted = sync(&doc);
+    assert_eq!(conflicted["count"], 0);
+    assert_eq!(conflicted["rows"][0]["conflict"], true);
+    assert!(host_keys::review(&dir, &key, Some(&conflicted)).is_err());
+    assert_eq!(
+        crate::host_keys::known_hosts(&dir).unwrap()["[server.invalid]:22"],
+        pin
+    );
+    fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn remote_delete_keeps_offline_edit_and_tombstone() {
     let mut s = SyncState::default();
@@ -137,6 +178,10 @@ fn resolving_a_conflict_requires_the_exact_values_that_were_inspected() {
 #[tokio::test]
 #[ignore = "starts a real Go backend; requires the Go toolchain"]
 async fn two_devices_against_go_backend() {
+    use crate::ai_ssh::{
+        create_connection_id, create_group_id, delete_connection_id, list_group_servers,
+        set_connection_id_enabled, validate_connection_id,
+    };
     let port = TcpListener::bind(("127.0.0.1", 0))
         .unwrap()
         .local_addr()
@@ -212,6 +257,19 @@ async fn two_devices_against_go_backend() {
         locked(d, || activate(d, s)).unwrap();
     }
     let ca_ids = seed_connections_and_cas(&left);
+    let single =
+        create_connection_id(&left, "conn-fixture".into(), "private-id-label".into()).unwrap();
+    let group = create_group_id(&left, "team".into(), String::new()).unwrap();
+    let pin = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    crate::host_keys::write_trusted(
+        &left,
+        &[
+            ("[server.invalid]:22".into(), pin.into()),
+            ("[temporary.invalid]:22".into(), pin.into()),
+        ]
+        .into(),
+    )
+    .unwrap();
     scripts(&left, &[script("one", "private-fixture-A")]);
     scripts(&right, &[script("two", "private-fixture-B")]);
     engine::run(&left, &left, &api, &mut a, &|| {})
@@ -228,6 +286,44 @@ async fn two_devices_against_go_backend() {
         local::read_items(&right, &b.key).unwrap()
     );
     let received = local::read_items(&right, &b.key).unwrap();
+    assert_eq!(
+        received["connection:conn-fixture"]["hostKeyFingerprint"],
+        pin
+    );
+    assert!(crate::host_keys::known_hosts(&right).unwrap().is_empty());
+    let report = host_keys::review(&right, &b.key, None).unwrap();
+    assert_eq!(report["count"], 1);
+    host_keys::review(&right, &b.key, Some(&report)).unwrap();
+    assert!(host_keys::review(&right, &b.key, Some(&report)).is_err());
+    let trusted = crate::host_keys::known_hosts(&right).unwrap();
+    assert_eq!(trusted.len(), 1);
+    assert_eq!(trusted["[server.invalid]:22"], pin);
+    assert!(validate_connection_id(&right, &single.id).is_err());
+    assert!(list_group_servers(&right, &group.id).is_err());
+    assert!(set_connection_id_enabled(&right, &single.id, true, None).is_err());
+    set_connection_id_enabled(
+        &right,
+        &single.id,
+        true,
+        Some(json!({
+            "connectionId":"conn-fixture", "host":"server.invalid", "port":22, "username":"alice"
+        })),
+    )
+    .unwrap();
+    set_connection_id_enabled(&right, &group.id, true, Some(json!({"group":"team"}))).unwrap();
+    assert!(validate_connection_id(&right, &single.id).is_ok());
+    assert_eq!(
+        list_group_servers(&right, &group.id).unwrap().servers.len(),
+        1
+    );
+    set_connection_id_enabled(&right, &single.id, false, None).unwrap();
+    assert!(validate_connection_id(&left, &single.id).is_ok());
+    assert_eq!(received, local::read_items(&right, &b.key).unwrap());
+    assert_eq!(received.keys().filter(|k| k.starts_with("mcp:")).count(), 2);
+    for (key, value) in received.iter().filter(|(k, _)| k.starts_with("mcp:")) {
+        assert!(!key.contains("starssh-"));
+        assert!(value.get("enabled").is_none());
+    }
     assert_eq!(
         local::read_optional::<Vec<String>>(&right.join("_groups.json")).unwrap(),
         ["team", "", "empty"]
@@ -287,6 +383,11 @@ async fn two_devices_against_go_backend() {
             .unwrap();
     assert_eq!(renamed["group"], "renamed");
     assert_eq!(
+        list_group_servers(&right, &group.id).unwrap().group,
+        "renamed"
+    );
+    assert!(validate_connection_id(&right, &single.id).is_err());
+    assert_eq!(
         local::read_items(&right, &b.key).unwrap()["connection:conn-fixture"]["group"],
         group_id
     );
@@ -294,6 +395,8 @@ async fn two_devices_against_go_backend() {
     assert!(!local::read_items(&right, &b.key)
         .unwrap()
         .contains_key("script:one"));
+    delete_connection_id(&left, &group.id).unwrap();
+    delete_connection_id(&left, &single.id).unwrap();
     engine::restore(&left, &left, &api, &mut a, 1, &|| {})
         .await
         .unwrap();
@@ -304,6 +407,13 @@ async fn two_devices_against_go_backend() {
         local::read_items(&right, &b.key).unwrap()["script:one"]["content"],
         "private-fixture-A"
     );
+    for device in [&left, &right] {
+        assert!(crate::ai_ssh::list_connection_ids(device)
+            .unwrap()
+            .is_empty());
+        assert!(list_group_servers(device, &group.id).is_err());
+        assert!(validate_connection_id(device, &single.id).is_err());
+    }
     let setup = api
         .security(&left, &mut a, "setup", &json!({"password":"correct-horse"}))
         .await
@@ -387,6 +497,10 @@ async fn two_devices_against_go_backend() {
             "PRIVATE KEY",
             "private-fixture-A",
             "private-fixture-B",
+            "private-id-label",
+            &single.id,
+            &group.id,
+            pin,
             "correct-horse",
             recovery,
             setup["secret"].as_str().unwrap(),

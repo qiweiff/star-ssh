@@ -10,11 +10,15 @@ Use a trusted client that supports local MCP tools. To read remote files, it als
 
 1. Follow the [first connection guide](getting-started.en.md) and choose **保存并连接** (Save and connect). If you previously chose **仅连接** (Connect only), save the host first. Keep StarSSH open for any fingerprint or authentication prompts.
 2. Click **StarSSH** at the top left. Go to **AI / MCP → 连接 ID → 生成 ID** (Generate ID). Select **单台服务器** (One server), pick your test host under **保存连接** and give it a recognizable **显示名称** (Label). Click **生成** (Generate).
-3. Find the new entry and check for **可用** (Enabled). You’ll use **复制 ID** (Copy ID) to [verify the connection](#verify-the-connection). Treat this ID as sensitive and share it only with a trusted client.
+3. Find the new entry and check for **本机可用** (Enabled on this device). You’ll use **复制 ID** (Copy ID) to [verify the connection](#verify-the-connection). Treat this ID as sensitive and share it only with a trusted client.
 
 <p align="center">
   <img src="screenshots/ai-host.png" width="460" alt="The AI connection dialog with a single test server selected and a label for log analysis">
 </p>
+
+## Use the same ID on another computer
+
+Sign in to the same sync account. Under **AI / MCP → 连接 ID**, find the ID marked **本机未授权** (Not authorized on this device). Turn on **允许本机使用**, check the target and click **授权本机**. Group IDs follow group renames. Configure the local MCP launch path on each computer.
 
 ## Configure one client
 
@@ -97,4 +101,4 @@ Follow `gateway.sshConfig` for the address, port and `gateway.user`. Reference t
 - Asking an agent to read only is a request. Enforce permissions with the SSH account on the server.
 - A group grant includes hosts added later. Files, logs and metadata may reach the AI provider. Keep IDs, local configuration and sensitive output out of public chats, issues and repositories.
 - Restrict gateway access to trusted local environments and protect the app data directory. See [security notes](../SECURITY.md#ai--mcp-授权).
-- In **AI / MCP → 连接 ID**, turn off **允许使用** or delete the ID to block new access. To end ongoing work, close the relevant client, disconnect active sessions and check remote jobs.
+- In **AI / MCP → 连接 ID**, turn off **允许本机使用** to block new access on this computer. Choose **从所有设备删除** to revoke it on other devices when they next sync. To end ongoing work, close the relevant client, disconnect active sessions and check remote jobs.

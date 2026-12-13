@@ -81,7 +81,7 @@ impl Api {
     async fn post(&self, path: &str, token: Option<&str>, body: Value) -> Result<Value, ApiError> {
         let mut req = self
             .client
-            .post(format!("{}/v2/{}", self.server, path))
+            .post(format!("{}/v3/{}", self.server, path))
             .json(&body);
         if let Some(token) = token {
             req = req.bearer_auth(token)
@@ -91,10 +91,17 @@ impl Api {
             .await
             .map_err(|e| format!("无法连接同步服务：{e}"))?;
         let status = resp.status();
+        if matches!(status.as_u16(), 404 | 426) {
+            return Err(
+                "同步服务地址或版本不匹配，请检查服务根地址并将同步服务升级到 v0.2.0 或更新版本"
+                    .to_string()
+                    .into(),
+            );
+        }
         let value: Value = resp
             .json()
             .await
-            .map_err(|_| format!("同步服务器未返回 v2 响应（HTTP {status}）"))?;
+            .map_err(|_| format!("同步服务器未返回 v3 响应（HTTP {status}）"))?;
         let code = value["status"].as_i64().unwrap_or(0);
         if !status.is_success() || code != 200 {
             return Err(ApiError {

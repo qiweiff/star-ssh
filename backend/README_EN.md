@@ -1,6 +1,9 @@
-# StarSSH configuration sync v2
+# StarSSH configuration sync v3
 
 [简体中文](README.md)
+
+> [!IMPORTANT]
+> **v0.2.0 and v0.1.x cannot sync with each other.** Finish syncing and close all desktop clients. Stop the server, back up the entire `data/` directory and upgrade the server first. Keep the database and master key. Allow `/v3/` on path-restricted proxies. Upgrade all desktop clients before resuming sync. Restart any running AI clients to load the new local MCP service. Local-only users can update the desktop app directly.
 
 Run one optional sync server for all your computers. Regular SSH and SFTP use does not require this service.
 
@@ -37,7 +40,7 @@ No separate database or Go installation is required. The server runs in the fore
 
 ## Connect and upgrade
 
-Run `curl -fsS http://127.0.0.1:14403/health` on the host. Look for `"ok":true`. In StarSSH, open configuration sync and enter the server's base URL without `/v2`. HTTP works only on loopback. For other devices, use a trusted HTTPS reverse proxy with restricted access, even on a LAN. A proxy running on the host can forward to `http://127.0.0.1:14403`. A containerized proxy must share a trusted network with the service and can use `http://star-ssh-sync:14403`. Other containers on that network can also register.
+Run `curl -fsS http://127.0.0.1:14403/health` on the host. Look for `"ok":true`. In StarSSH, open configuration sync and enter the server's base URL without `/v3`. HTTP works only on loopback. For other devices, use a trusted HTTPS reverse proxy with restricted access, even on a LAN. A proxy running on the host can forward to `http://127.0.0.1:14403`. A containerized proxy must share a trusted network with the service and can use `http://star-ssh-sync:14403`. Other containers on that network can also register.
 
 Stop the service and back up the full data directory and any external key before upgrading. For Compose, replace the release YAML in place, keep the original `.env`, then run `docker compose pull && docker compose up -d`. For a standalone installation, verify and replace the executable, then restart in the original directory. Check health again. Run only one instance per data directory.
 
@@ -59,7 +62,7 @@ Register an account on the first device, then sign in with it on other devices. 
 
 ## Protocol
 
-`GET /health` checks readiness. Business endpoints use POST under `/v2` and use a JSON envelope. Registration and login use `start` and `finish` messages. Successful login returns a short-lived access token and a revocable device refresh token. An enabled second factor must be verified before a session or wrapped data key is released. Factor changes and password changes require fresh account verification and revoke prior sessions.
+`GET /health` checks readiness. Business endpoints use POST under `/v3` and use a JSON envelope. Registration and login use `start` and `finish` messages. Successful login returns a short-lived access token and a revocable device refresh token. An enabled second factor must be verified before a session or wrapped data key is released. Factor changes and password changes require fresh account verification and revoke prior sessions.
 
 `pull` accepts the last applied revision. An unchanged account returns an empty changes map. `push` requires a base revision, unique batch ID and encrypted changes. The transaction checks the base revision, applies the batch and stores a receipt. Business status `10001` asks the client to pull and merge. Deleted records remain encrypted tombstones. `history` lists the last five commits and `version` retrieves their encrypted records.
 

@@ -18,6 +18,11 @@ export function KeyboardInteractiveModal({
   const { message } = AntApp.useApp();
   const [responses, setResponses] = useState(() => initialResponses ?? request.prompts.map(() => ""));
   const [submitting, setSubmitting] = useState(false);
+  const key = request.hostKey;
+  const mismatch = Boolean(key && (
+    (key.previousFingerprint && key.previousFingerprint !== key.fingerprint)
+    || (key.expectedFingerprint && key.expectedFingerprint !== key.fingerprint)
+  ));
   const complete = responses.every((value) => value.length > 0);
 
   function onResponseChange(index: number, value: string) {
@@ -56,6 +61,7 @@ export function KeyboardInteractiveModal({
           <Button
             type="primary"
             loading={submitting}
+            danger={mismatch}
             disabled={!complete}
             onClick={() => void respond(false)}
           >
@@ -67,14 +73,16 @@ export function KeyboardInteractiveModal({
       <div className="keyboard-interactive-modal-body">
         <Alert
           type={
-            request.hostKey || request.source === "mcp" ? "warning" : "info"
+            mismatch ? "error" : request.hostKey || request.source === "mcp" ? "warning" : "info"
           }
           showIcon
           message={
             request.hostKey
-              ? request.hostKey.previousFingerprint
-                ? "服务器指纹已变化，请再次确认"
-                : "首次连接此服务器，请确认指纹"
+              ? mismatch
+                ? "服务器指纹不一致，请先向管理员核实"
+                : request.hostKey.expectedFingerprint
+                  ? "当前指纹与连接记录一致，请确认是否在本机信任"
+                  : "首次连接此服务器，请确认指纹"
               : request.source === "mcp"
                 ? "AI / MCP 正在请求 SSH 认证"
                 : "SSH 服务器需要额外认证"
@@ -88,14 +96,19 @@ export function KeyboardInteractiveModal({
             </Typography.Text>
             {request.hostKey.previousFingerprint ? (
               <Typography.Text copyable>
-                原指纹：{request.hostKey.previousFingerprint}
+                本机信任的指纹：{request.hostKey.previousFingerprint}
               </Typography.Text>
             ) : null}
+            {request.hostKey.expectedFingerprint && request.hostKey.expectedFingerprint !== request.hostKey.previousFingerprint && (
+              <Typography.Text copyable>
+                {request.hostKey.unverified ? "导入文件中的指纹" : "连接记录中的指纹"}：{request.hostKey.expectedFingerprint}
+              </Typography.Text>
+            )}
             <Typography.Text copyable>
               当前指纹：{request.hostKey.fingerprint}
             </Typography.Text>
             <Typography.Paragraph>
-              请核对服务器身份。选择「信任此指纹并继续连接」后才会保存当前指纹。
+              请通过服务商控制台或管理员核对当前指纹。无法确认时请选择「拒绝」。
             </Typography.Paragraph>
           </Space>
         ) : null}
@@ -151,7 +164,7 @@ export function KeyboardInteractiveModal({
           className="keyboard-interactive-privacy"
         >
           {request.hostKey
-            ? "主机指纹只保存在本机，用于后续连接核验。"
+            ? "信任后，已保存连接的指纹会随配置同步。其他设备需要单独确认。"
             : "响应仅用于本次认证，不会保存到连接配置或发送给 AI。"}
         </Typography.Text>
       </div>

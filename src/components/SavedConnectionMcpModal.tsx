@@ -36,6 +36,7 @@ export function SavedConnectionMcpModal({ target, controller, onClose }: {
           {group
             ? "生成后可复制 ID 交给 AI 查询服务器的名称和备注，并连接该分组当前的服务器。"
             : "生成后可复制 ID 交给 AI 操作此服务器。停用或删除后，不能再用该 ID 发起访问。"}
+          连接 ID 随账号同步，授权只在本机生效。
         </Typography.Paragraph>
         <div className="saved-connection-mcp-create">
           <Input name="mcp-connection-label" autoComplete="off" value={label}

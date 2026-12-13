@@ -68,6 +68,21 @@ beforeEach(async () => {
 });
 afterEach(() => hookDriver.reset());
 
+it("keeps the host-key binding but uses draft credentials for a one-off connection", async () => {
+  tabs.connect.mockClear();
+  manager.pageProps.onEditSaved(initial);
+  await settle();
+  form.setFieldsValue({ sshUser: "draft" });
+  await manager.pageProps.onConnectFromForm();
+  expect(tabs.connect.mock.calls[0][0]).toMatchObject({ hostKeyConnectionId: initial.id, username: "draft" });
+  expect(tabs.connect.mock.calls[0][0].id).toBeUndefined();
+  manager.pageProps.onEditSaved(initial);
+  await settle();
+  form.setFieldsValue({ port: initial.port + 1 });
+  await manager.pageProps.onConnectFromForm();
+  expect(tabs.connect.mock.calls[1][0].hostKeyConnectionId).toBeUndefined();
+});
+
 it("refreshes an untouched open form and its save baseline, even when the update timestamp is unchanged", async () => {
   manager.pageProps.onEditSaved(initial);
   await settle();

@@ -120,7 +120,14 @@ mod remote_path_tests {
 }
 
 static SFTP_RUNTIME: OnceLock<Runtime> = OnceLock::new();
-static SFTP_SESSION_CACHE: OnceLock<Mutex<HashMap<String, Arc<SftpSession>>>> = OnceLock::new();
+type SftpChannel = Arc<tokio::sync::OnceCell<Arc<SftpSession>>>;
+
+struct CachedSftp {
+    owner: std::sync::Weak<russh::client::Handle<crate::pure_ssh::SshClient>>,
+    channel: SftpChannel,
+}
+
+static SFTP_SESSION_CACHE: OnceLock<Mutex<HashMap<String, CachedSftp>>> = OnceLock::new();
 
 pub(crate) fn file_list(
     connection: &ConnectionConfig,
@@ -1219,28 +1226,31 @@ where
     })
 }
 
-async fn open_cached_sftp(
+pub(crate) async fn open_cached_sftp(
     params: &SshConnectionParams,
     session: &crate::pure_ssh::SharedSshSession,
 ) -> Result<Arc<SftpSession>, String> {
-    let cache_key = params.cache_key();
-    if let Some(sftp) = sftp_session_cache()
-        .lock()
-        .map_err(|_| "SFTP session cache is unavailable".to_string())?
-        .get(&cache_key)
+    // Reserve the channel for this exact SSH link before awaiting the open.
+    // If a new handshake replaces the link, a late result can only fill its old cell.
+    let owner = Arc::downgrade(session);
+    let channel = {
+        let mut cache = sftp_session_cache()
+            .lock()
+            .map_err(|_| "SFTP session cache is unavailable".to_string())?;
+        let entry = cache.entry(params.cache_key()).or_insert_with(|| CachedSftp {
+            owner: owner.clone(),
+            channel: Arc::default(),
+        });
+        if !entry.owner.ptr_eq(&owner) {
+            entry.owner = owner;
+            entry.channel = Arc::default();
+        }
+        entry.channel.clone()
+    };
+    channel
+        .get_or_try_init(|| async { open_sftp(session).await.map(Arc::new) })
+        .await
         .cloned()
-    {
-        return Ok(sftp);
-    }
-
-    let sftp = Arc::new(open_sftp(session).await?);
-    let mut cache = sftp_session_cache()
-        .lock()
-        .map_err(|_| "SFTP session cache is unavailable".to_string())?;
-    Ok(cache
-        .entry(cache_key)
-        .or_insert_with(|| Arc::clone(&sftp))
-        .clone())
 }
 
 pub(crate) fn invalidate_sftp_cache(params: &SshConnectionParams) {
@@ -1254,7 +1264,7 @@ pub(crate) fn invalidate_sftp_cache_key(cache_key: &str) {
         .and_then(|mut cache| cache.remove(cache_key));
 }
 
-fn sftp_session_cache() -> &'static Mutex<HashMap<String, Arc<SftpSession>>> {
+fn sftp_session_cache() -> &'static Mutex<HashMap<String, CachedSftp>> {
     SFTP_SESSION_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 

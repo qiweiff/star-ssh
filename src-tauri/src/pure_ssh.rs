@@ -30,6 +30,7 @@ pub(crate) type SharedSshSession = Arc<client::Handle<SshClient>>;
 
 // Desktop caches local IPC links and SFTP channels. Only the service caches remote SSH connections.
 struct CachedDesktopLink {
+    trusted: Option<crate::host_keys::TrustedHost>,
     session: Option<SharedSshSession>,
     last_used: Instant,
 }
@@ -43,6 +44,8 @@ pub(crate) enum SshClient {
         fingerprint: String,
     },
     Remote {
+        connection_id: Option<String>,
+        verified: Arc<OnceLock<crate::host_keys::TrustedHost>>,
         host: String,
         port: u16,
         username: String,
@@ -73,16 +76,25 @@ impl client::Handler for SshClient {
                 fingerprint: expected,
             } => Ok(*expected == fingerprint),
             Self::Remote {
+                connection_id,
+                verified,
                 host,
                 port,
                 username,
                 context,
                 ..
             } => {
-                crate::host_keys::verify(host, *port, username, fingerprint, context)
-                    .await
-                    .map_err(|error| russh::Error::from(std::io::Error::other(error)))?;
-                Ok(true)
+                let trusted = crate::host_keys::verify(
+                    connection_id.as_deref(),
+                    host,
+                    *port,
+                    username,
+                    fingerprint,
+                    context,
+                )
+                .await
+                .map_err(|error| russh::Error::from(std::io::Error::other(error)))?;
+                Ok(verified.get_or_init(|| trusted.clone()) == &trusted)
             }
         }
     }
@@ -154,7 +166,7 @@ pub(crate) struct SshConnectionParams {
 impl From<&ConnectRequest> for SshConnectionParams {
     fn from(value: &ConnectRequest) -> Self {
         Self {
-            id: value.id.clone(),
+            id: value.id.clone().or_else(|| value.host_key_connection_id.clone()),
             host: value.host.clone(),
             port: value.port,
             username: value.username.clone(),
@@ -172,7 +184,7 @@ impl From<&ConnectRequest> for SshConnectionParams {
 impl From<&ConnectionConfig> for SshConnectionParams {
     fn from(value: &ConnectionConfig) -> Self {
         Self {
-            id: value.id.clone(),
+            id: value.id.clone().or_else(|| value.host_key_connection_id.clone()),
             host: value.host.clone(),
             port: value.port,
             username: value.username.clone(),
@@ -187,12 +199,14 @@ impl From<&ConnectionConfig> for SshConnectionParams {
     }
 }
 
+type VerifiedSession = (client::Handle<SshClient>, crate::host_keys::TrustedHost);
+
 pub(crate) async fn connect_authenticated(
     params: &SshConnectionParams,
     context: KeyboardInteractiveContext,
     x11: Option<(X11ForwardTarget, Arc<AtomicUsize>)>,
     remote_forwards: Arc<RemoteForwardRoutes>,
-) -> Result<client::Handle<SshClient>, String> {
+) -> Result<VerifiedSession, String> {
     connect_with_authentication(params, context, x11, remote_forwards, AuthRequirement::Normal).await
 }
 
@@ -222,7 +236,7 @@ pub(crate) async fn connect_key_only(
             AuthRequirement::KeyOnly
         },
     )
-    .await
+    .await.map(|(session, _)| session)
 }
 
 async fn connect_with_authentication(
@@ -231,7 +245,8 @@ async fn connect_with_authentication(
     x11: Option<(X11ForwardTarget, Arc<AtomicUsize>)>,
     remote_forwards: Arc<RemoteForwardRoutes>,
     requirement: AuthRequirement,
-) -> Result<client::Handle<SshClient>, String> {
+) -> Result<VerifiedSession, String> {
+    let verified = Arc::new(OnceLock::new());
     let config = client::Config {
         keepalive_interval: Some(Duration::from_secs(15)),
         keepalive_max: 3,
@@ -254,6 +269,8 @@ async fn connect_with_authentication(
             Arc::new(config),
             socket,
             SshClient::Remote {
+                connection_id: params.id.clone(),
+                verified: verified.clone(),
                 x11,
                 remote_forwards,
                 host: params.host.clone(),
@@ -295,7 +312,11 @@ async fn connect_with_authentication(
         return Err("SSH authentication failed".to_string());
     }
 
-    Ok(session)
+    let trusted = verified.get().ok_or("SSH 未完成主机身份核验")?.clone();
+    if params.trusted_host(&context.data_dir)?.as_ref() != Some(&trusted) {
+        return Err("身份验证期间服务器指纹已变化，请重新连接".into());
+    }
+    Ok((session, trusted))
 }
 
 async fn authenticate_session(
@@ -612,17 +633,23 @@ pub(crate) async fn connect_cached_for_attempt(
     let entry = desktop_link_entry(&cache_key)?;
     let mut current = entry.lock().await;
     current.last_used = Instant::now();
+    let root = crate::ssh_service::desktop_data_dir()?;
     if let Some(session) = current.session.as_ref() {
-        if !session.is_closed() {
+        if !session.is_closed() && current.trusted.is_some() && params.trusted_host(root)? == current.trusted {
             return Ok(session.clone());
         }
     }
 
     if let Some(session) = current.session.take() {
         crate::sftp_files::invalidate_sftp_cache(params);
-        disconnect(&session).await;
+        // Existing channels may still be using a link that no longer qualifies for reuse.
+        if session.is_closed() {
+            disconnect(&session).await;
+        }
     }
-    let session = Arc::new(crate::ssh_service::connect_desktop(params, attempt_id).await?);
+    let (session, trusted) = crate::ssh_service::connect_desktop(params, attempt_id).await?;
+    let session = Arc::new(session);
+    current.trusted = Some(trusted);
     current.session = Some(session.clone());
     current.last_used = Instant::now();
     Ok(session)
@@ -676,6 +703,7 @@ fn desktop_link_entry(cache_key: &str) -> Result<DesktopLinkEntry, String> {
         .entry(cache_key.to_string())
         .or_insert_with(|| {
             Arc::new(AsyncMutex::new(CachedDesktopLink {
+                trusted: None,
                 session: None,
                 last_used: Instant::now(),
             }))
@@ -737,6 +765,10 @@ fn start_link_reaper() {
 }
 
 impl SshConnectionParams {
+    pub(crate) fn trusted_host(&self, root: &std::path::Path) -> Result<Option<crate::host_keys::TrustedHost>, String> {
+        crate::host_keys::trusted_host(root, self.id.as_deref(), &self.host, self.port)
+    }
+
     pub(crate) fn x11_target(&self) -> Result<Option<X11ForwardTarget>, String> {
         self.enable_x11_forwarding
             .then(|| parse_x11_display(&self.x11_display))

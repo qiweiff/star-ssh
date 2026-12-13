@@ -150,7 +150,7 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
                       <div>
                         <Typography.Title level={5}>AI 连接 ID</Typography.Title>
                         <Typography.Text type="secondary">
-                          可为单台服务器或分组生成 ID。分组 ID 可查询并连接该分组当前的服务器。
+                          连接 ID 随账号同步。新设备需手动授权，关闭开关只停用本机。
                         </Typography.Text>
                       </div>
                       <Button type="primary" icon={<Plus size={14} />}

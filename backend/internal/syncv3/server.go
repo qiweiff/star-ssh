@@ -1,4 +1,4 @@
-package syncv2
+package syncv3
 
 import (
 	"crypto/aes"
@@ -88,6 +88,7 @@ CREATE TABLE IF NOT EXISTS commits (user TEXT NOT NULL, batch TEXT NOT NULL, rev
  PRIMARY KEY(user,batch), UNIQUE(user,rev));`
 
 func Open(root string, master []byte) (*Server, error) {
+	// The on-disk database and key derivation are independent of the HTTP protocol.
 	dir := filepath.Join(root, "v2")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
@@ -209,7 +210,11 @@ func (s *Server) allow(key string, max int) bool {
 type operation func(*sql.Tx, string, request) (any, error)
 
 func (s *Server) Routes(engine *gin.Engine) {
-	g := engine.Group("/v2")
+	// v3 adds independently revocable MCP records. Older clients cannot apply them.
+	engine.POST("/v2/*path", func(c *gin.Context) {
+		c.JSON(http.StatusUpgradeRequired, gin.H{"status": http.StatusUpgradeRequired, "errmessage": "请将 StarSSH 桌面端升级到 v0.2.0 或更新版本"})
+	})
+	g := engine.Group("/v3")
 	bind := func(path string, protected bool, op operation) {
 		g.POST(path, func(c *gin.Context) {
 			c.Header("Cache-Control", "no-store")
@@ -259,7 +264,7 @@ func (s *Server) Routes(engine *gin.Engine) {
 				response.WriteError(c, f.code, f.msg)
 				return
 			}
-			log.Printf("sync v2 %s: %v", path, err)
+			log.Printf("sync v3 %s: %v", path, err)
 			response.WriteError(c, 500, "同步服务暂时不可用")
 		})
 	}

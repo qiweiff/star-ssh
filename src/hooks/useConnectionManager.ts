@@ -208,6 +208,10 @@ export function useConnectionManager(
       const payload = toConnectionPayload(values);
       if (action === "connect") {
         hideConnectionEditor();
+        // Keep the edited credentials, but check the saved host's pin when the endpoint is unchanged.
+        if (expected && expected.host.toLowerCase() === payload.host.toLowerCase() && expected.port === payload.port) {
+          payload.hostKeyConnectionId = expected.id;
+        }
         void terminalTabs.connect(payload);
         return;
       }
@@ -247,6 +251,8 @@ export function useConnectionManager(
       if (!copy) throw new Error("已保留编辑草稿");
       savedConnection = await invoke<SavedConnection>("save_connection", { request: { ...request, id: undefined } });
     }
+    if (expected && (expected.host !== savedConnection.host || expected.port !== savedConnection.port ||
+      expected.username !== savedConnection.username)) setCustomGroupsRefreshKey((key) => key + 1);
     setSavedConnections((connections) =>
       connections.some((connection) => connection.id === savedConnection.id)
         ? connections.map((connection) => connection.id === savedConnection.id ? savedConnection : connection)
@@ -376,6 +382,7 @@ export function useConnectionManager(
 
   async function deleteSavedConnection(id: string) {
     await invoke("delete_saved_connection", { id });
+    setCustomGroupsRefreshKey((key) => key + 1);
     const draftKey = `saved:${id}`;
     connectionDrafts.current.delete(draftKey);
     if (activeDraftKey.current === draftKey) hideConnectionEditor();

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { App as AntApp } from "antd";
-import type { AiConnectionIdRecord } from "../types";
+import { formatConnectionTarget } from "../utils/connections";
+import type { AiConnectionIdRecord, SavedConnection } from "../types";
 
 export type AiConnectionIdsController = ReturnType<typeof useAiConnectionIds>;
 
@@ -85,12 +86,28 @@ export function useAiConnectionIds(active: boolean, refreshKey = 0) {
     }
   }
 
-  async function setEnabled(item: AiConnectionIdRecord, enabled: boolean) {
+  function confirmEnable(item: AiConnectionIdRecord, connection?: SavedConnection) {
+    if (!item.group && !connection) return;
+    modal.confirm({
+      title: "允许 AI 在本机使用此 ID？",
+      content: item.group
+        ? `AI 可查看分组「${item.group}」中服务器的名称和备注，并连接组内当前及后续加入的服务器。`
+        : `AI 可通过本机访问 ${formatConnectionTarget(connection!)}，执行命令和读写文件。`,
+      okText: "授权本机",
+      cancelText: "取消",
+      onOk: () => setEnabled(item, true, connection),
+    });
+  }
+
+  async function setEnabled(item: AiConnectionIdRecord, enabled: boolean, connection?: SavedConnection) {
     try {
       await withBusy(item.id, async () => {
         const updated = await invoke<AiConnectionIdRecord>("set_ai_connection_id_enabled", {
           id: item.id,
           enabled,
+          expected: enabled ? (item.group ? { group: item.group } : {
+            connectionId: item.connectionId, host: connection?.host, port: connection?.port, username: connection?.username,
+          }) : undefined,
         });
         mutationRevisionRef.current += 1;
         setItems((current) => current.map((record) => record.id === updated.id ? updated : record));
@@ -102,11 +119,9 @@ export function useAiConnectionIds(active: boolean, refreshKey = 0) {
 
   function confirmDelete(item: AiConnectionIdRecord) {
     modal.confirm({
-      title: "删除 AI 连接 ID？",
-      content: item.group
-        ? `删除 ${item.id} 后，AI 将无法再使用它查询或连接分组「${item.group}」内的服务器。`
-        : `删除 ${item.id} 后，AI 将无法再使用它通过本机 ssh/scp 网关访问对应服务器。`,
-      okText: "删除",
+      title: "从所有设备删除此 ID？",
+      content: `删除 ${item.id} 后，本机将立即阻止新访问。其他设备在下次同步后生效。只想在这台电脑停用时，请关闭「允许本机使用」。`,
+      okText: "从所有设备删除",
       cancelText: "取消",
       okButtonProps: { danger: true },
       onOk: () => withBusy(item.id, async () => {
@@ -118,7 +133,7 @@ export function useAiConnectionIds(active: boolean, refreshKey = 0) {
     });
   }
 
-  return { items, loading, error, refresh, creating, busyIds, create, createGroup, setEnabled, confirmDelete };
+  return { items, loading, error, refresh, creating, busyIds, create, createGroup, setEnabled, confirmEnable, confirmDelete };
 }
 
 function errorText(error: unknown) {
