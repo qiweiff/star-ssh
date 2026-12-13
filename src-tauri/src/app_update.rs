@@ -1,7 +1,7 @@
 use crate::file_replace::LocalDownload;
 use reqwest::{redirect::Policy, Client, Response, StatusCode};
 use semver::Version;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     fs,
     io::{Read, Write},
@@ -16,6 +16,7 @@ const RELEASES: &str = "https://github.com/qiweiff/star-ssh/releases";
 const MANIFEST: &str = "https://github.com/qiweiff/star-ssh/releases/latest/download/latest.json";
 const PUBLIC_KEY: Option<&str> = option_env!("STAR_SSH_UPDATER_PUBKEY");
 const MAX_PACKAGE: u64 = 512 * 1024 * 1024;
+const MAX_MANIFEST: u64 = 128 * 1024;
 const BUSY: &str = "正在处理更新，请稍后再试。";
 
 #[derive(Default)]
@@ -176,20 +177,82 @@ async fn read_response(
     Ok(bytes)
 }
 
+type ManifestResult = Result<Option<serde_json::Value>, String>;
+
+// Only memoize the daily lookup. Restoring a downloaded installer still requires
+// the same URL, version and signature checks as a fresh download.
+#[derive(Serialize, Deserialize)]
+struct DailyCheck {
+    day: String,
+    result: ManifestResult,
+}
+
+fn cached_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
+    let file = fs::File::open(path).ok()?;
+    serde_json::from_reader(file.take(MAX_MANIFEST + 1024)).ok()
+}
+
+async fn fetch_manifest(client: &Client) -> ManifestResult {
+    let response = client
+        .get(MANIFEST)
+        .timeout(Duration::from_secs(15))
+        .send()
+        .await
+        .map_err(|_| "无法连接 GitHub，请检查网络后重试。")?;
+    if response.status() == StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    serde_json::from_slice(&read_response(response, MAX_MANIFEST, |_| {}).await?)
+        .map(Some)
+        .map_err(|_| "无法读取更新清单，请稍后重试。".into())
+}
+
+async fn daily_manifest(
+    path: &Path,
+    day: String,
+    automatic: bool,
+    fetch: impl std::future::Future<Output = ManifestResult>,
+) -> ManifestResult {
+    if automatic {
+        if let Some(check) = cached_json::<DailyCheck>(path).filter(|check| check.day == day) {
+            return check.result;
+        }
+    }
+    let check = DailyCheck {
+        day,
+        result: fetch.await,
+    };
+    if let Ok(bytes) = serde_json::to_vec(&check) {
+        let _ = cache_package(path, &bytes);
+    }
+    check.result
+}
+
+// A newer release can be discovered while the user has a deferred installer.
+// Keep its signed manifest until a replacement has been verified and committed.
+fn restore_installer(
+    builder: UpdaterBuilder,
+    current: &Version,
+    key: &str,
+    suffix: &str,
+    path: &Path,
+) -> Option<Update> {
+    let manifest: serde_json::Value = cached_json(&path.with_extension("verified.json"))?;
+    let version = newer_version(current, manifest["version"].as_str()?).ok()??;
+    let update = parse_update(builder, manifest, key, &version, suffix).ok()?;
+    update.verify(&read_package(path)?).ok()?;
+    Some(update)
+}
+
 #[tauri::command]
 pub(crate) async fn check_app_update(
     app: AppHandle,
     state: State<'_, UpdateState>,
     automatic: bool,
+    day: String,
     progress: Channel<DownloadProgress>,
 ) -> Result<CheckResult, String> {
     let mut pending = state.0.try_lock().map_err(|_| BUSY)?;
-    if let Some(update) = pending.as_ref() {
-        return Ok(CheckResult::Ready {
-            version: update.version.clone(),
-        });
-    }
-
     let signing = PUBLIC_KEY
         .map(str::trim)
         .filter(|key| !key.is_empty())
@@ -198,26 +261,65 @@ pub(crate) async fn check_app_update(
     if automatic && signing.is_none() {
         return Ok(CheckResult::Manual);
     }
-    let client = github_client()?;
-    let response = client
-        .get(MANIFEST)
-        .timeout(Duration::from_secs(15))
-        .send()
-        .await
-        .map_err(|_| "无法连接 GitHub，请检查网络后重试。")?;
-    if response.status() == StatusCode::NOT_FOUND {
-        return Ok(CheckResult::Unpublished);
+    let result = prepare_update(&app, &mut pending, signing, automatic, day, progress).await;
+    if automatic && result.is_err() && pending.is_none() {
+        if let Some((key, suffix)) = signing {
+            let path = cache_path(&app)?;
+            let restored = tauri::async_runtime::spawn_blocking(move || {
+                restore_installer(
+                    app.updater_builder(),
+                    &app.package_info().version,
+                    key,
+                    suffix,
+                    &path,
+                )
+            })
+            .await
+            .ok()
+            .flatten();
+            if let Some(update) = restored {
+                let version = update.version.clone();
+                *pending = Some(update);
+                return Ok(CheckResult::Ready { version });
+            }
+        }
     }
-    let manifest: serde_json::Value =
-        serde_json::from_slice(&read_response(response, 128 * 1024, |_| {}).await?)
-            .map_err(|_| "无法读取更新清单，请稍后重试。")?;
+    result
+}
+
+async fn prepare_update(
+    app: &AppHandle,
+    pending: &mut Option<Update>,
+    signing: Option<(&str, &str)>,
+    automatic: bool,
+    day: String,
+    progress: Channel<DownloadProgress>,
+) -> Result<CheckResult, String> {
+    let client = github_client()?;
+    let path = cache_path(app)?;
+    let verified_path = path.with_extension("verified.json");
+    let lookup = fetch_manifest(&client);
+    let manifest = if signing.is_some() {
+        daily_manifest(&path.with_extension("json"), day, automatic, lookup).await?
+    } else {
+        lookup.await?
+    };
+    let Some(manifest) = manifest else {
+        *pending = None;
+        if signing.is_some() {
+            let _ = fs::remove_file(verified_path);
+        }
+        return Ok(CheckResult::Unpublished);
+    };
     let Some(version) = newer_version(
         &app.package_info().version,
         manifest["version"].as_str().unwrap_or_default(),
     )?
     else {
         if signing.is_some() {
-            let _ = fs::remove_file(cache_path(&app)?);
+            *pending = None;
+            let _ = fs::remove_file(&path);
+            let _ = fs::remove_file(verified_path);
         }
         return Ok(CheckResult::Current);
     };
@@ -225,9 +327,14 @@ pub(crate) async fn check_app_update(
         return Ok(CheckResult::Available { version });
     };
 
-    let update = parse_update(app.updater_builder(), manifest, key, &version, suffix)?;
+    let update = parse_update(
+        app.updater_builder(),
+        manifest.clone(),
+        key,
+        &version,
+        suffix,
+    )?;
 
-    let path = cache_path(&app)?;
     let report = |percent| {
         let _ = progress.send(DownloadProgress {
             version: version.clone(),
@@ -263,6 +370,9 @@ pub(crate) async fn check_app_update(
         })
         .await
         .map_err(|_| "无法验证下载的安装包。")??;
+    }
+    if let Ok(bytes) = serde_json::to_vec(&manifest) {
+        let _ = cache_package(&verified_path, &bytes);
     }
     *pending = Some(update);
     Ok(CheckResult::Ready { version })
@@ -359,6 +469,58 @@ mod tests {
         assert!(parse("1.2.3", "https://example.invalid/setup.exe").is_err());
         let relabelled = parse("1.2.4", &package_url("1.2.4", "x64-setup.exe")).unwrap();
         assert!(relabelled.verify(b"StarSSH updater test").is_err());
+
+        // An interrupted download for 1.2.4 must not prevent resuming 1.2.3 offline.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("update.bin");
+        let manifest = serde_json::json!({
+            "version": "1.2.3",
+            "platforms": { "windows-x86_64": { "url": package_url("1.2.3", "x64-setup.exe"), "signature": SIGNATURE } }
+        });
+        cache_package(&path, b"StarSSH updater test").unwrap();
+        cache_package(
+            &path.with_extension("verified.json"),
+            &serde_json::to_vec(&manifest).unwrap(),
+        )
+        .unwrap();
+        cache_package(&path.with_extension("json"), br#"{"version":"1.2.4"}"#).unwrap();
+        let restore = |current| {
+            restore_installer(
+                app.updater_builder().target("windows-x86_64"),
+                &current,
+                KEY,
+                "x64-setup.exe",
+                &path,
+            )
+        };
+        assert_eq!(restore(Version::new(1, 2, 2)).unwrap().version, "1.2.3");
+        assert!(restore(Version::new(1, 2, 3)).is_none());
+        cache_package(&path, b"modified").unwrap();
+        assert!(restore(Version::new(1, 2, 2)).is_none());
+    }
+
+    #[tokio::test]
+    async fn checks_once_per_day_but_allows_manual_refresh() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("check.json");
+        let check = |day: &str, auto, result| {
+            daily_manifest(&path, day.to_owned(), auto, std::future::ready(result))
+        };
+        let release = Ok(Some(serde_json::json!({"version":"1.2.3"})));
+        let offline = Err("offline".to_owned());
+        fs::write(&path, b"{").unwrap();
+        assert_eq!(check("today", true, offline.clone()).await, offline);
+        assert_eq!(check("today", true, Ok(None)).await, offline);
+        assert_eq!(check("today", false, release.clone()).await, release);
+        assert_eq!(
+            daily_manifest(&path, "today".into(), true, async {
+                panic!("duplicate check")
+            })
+            .await,
+            release
+        );
+        assert_eq!(check("tomorrow", true, offline.clone()).await, offline);
+        assert_eq!(check("next day", true, Ok(None)).await, Ok(None));
     }
 
     #[test]

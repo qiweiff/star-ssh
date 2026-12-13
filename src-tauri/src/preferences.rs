@@ -9,6 +9,7 @@ pub(crate) struct AppPreferences {
     pub(crate) restore_workspace_on_startup: bool,
     pub(crate) notify_ai_authentication: bool,
     pub(crate) auto_download_updates: bool,
+    pub(crate) notify_app_updates: bool,
 }
 
 impl Default for AppPreferences {
@@ -17,6 +18,7 @@ impl Default for AppPreferences {
             restore_workspace_on_startup: true,
             notify_ai_authentication: true,
             auto_download_updates: true,
+            notify_app_updates: true,
         }
     }
 }
@@ -117,6 +119,14 @@ mod tests {
     }
 
     #[test]
+    fn adding_update_reminders_keeps_an_existing_opt_out() {
+        let prefs: AppPreferences =
+            serde_json::from_str(r#"{"autoDownloadUpdates": false}"#).unwrap();
+        assert!(!prefs.auto_download_updates);
+        assert!(prefs.notify_app_updates);
+    }
+
+    #[test]
     fn loads_defaults_and_persists_preferences() {
         let dir =
             std::env::temp_dir().join(format!("starssh-preferences-{}", uuid::Uuid::new_v4()));
@@ -127,6 +137,7 @@ mod tests {
             restore_workspace_on_startup: false,
             notify_ai_authentication: false,
             auto_download_updates: false,
+            notify_app_updates: false,
         };
         state.save(next).unwrap();
         assert_eq!(state.get(), next);

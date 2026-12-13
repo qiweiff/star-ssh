@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react";
+import { Tag, Tooltip } from "antd";
 import { Bot, Cloud, Code2, Info, Server, Settings } from "lucide-react";
 
 const sections = {
@@ -37,9 +38,10 @@ const sections = {
 export type ConnectionManagerSection = keyof typeof sections;
 const sectionKeys = Object.keys(sections) as ConnectionManagerSection[];
 
-export function SettingsSidebar({ current, onChange }: {
+export function SettingsSidebar({ current, onChange, newVersion }: {
   current: ConnectionManagerSection;
   onChange: (section: ConnectionManagerSection) => void;
+  newVersion?: string;
 }) {
   return (
     <nav className="connection-manager-sidebar" aria-label="设置">
@@ -56,6 +58,11 @@ export function SettingsSidebar({ current, onChange }: {
           >
             <Icon size={16} aria-hidden="true" />
             <span>{title}</span>
+            {key === "about" && newVersion && (
+              <Tooltip title={`StarSSH v${newVersion}`}>
+                <Tag color="processing" variant="filled">新版本</Tag>
+              </Tooltip>
+            )}
           </button>
         );
       })}

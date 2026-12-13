@@ -215,6 +215,10 @@
   font-weight: 600;
 }
 
+.preference-row + .preference-group-title {
+  margin-top: 24px;
+}
+
 .preference-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

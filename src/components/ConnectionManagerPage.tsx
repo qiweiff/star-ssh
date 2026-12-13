@@ -335,7 +335,7 @@ export function ConnectionManagerPage({
   return (
     <WorkspaceContainerProvider value={getModalLayer}>
       <section className="connection-manager" aria-label="配置中心" ref={pageRef}>
-        <SettingsSidebar current={activeSection} onChange={onSectionChange} />
+        <SettingsSidebar current={activeSection} onChange={onSectionChange} newVersion={updater.newVersion} />
         <div className="connection-manager-content">
           {activeSection === "connections" ? (
             <SettingsPage
