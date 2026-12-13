@@ -308,7 +308,7 @@ function SavedConnectionRow({
                       导出连接文件
                       <Tooltip
                         trigger={["hover", "focus", "click"]}
-                        title={<>导出的 JSON 包含用于分发的<strong>明文</strong>连接信息和已配置的 TOTP 密钥。请妥善保管。</>}
+                        title={<>导出的 JSON 包含用于分发的<strong>明文</strong>连接信息、服务器指纹及已保存的凭据（含 TOTP 密钥）。请妥善保管。</>}
                       >
                         <Button
                           size="small"

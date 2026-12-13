@@ -24,7 +24,7 @@ use uuid::Uuid;
 
 const EVENT_NAME: &str = "ssh-keyboard-interactive-request";
 const CANCELLED_EVENT_NAME: &str = "ssh-keyboard-interactive-cancelled";
-const BRIDGE_CONFIG_FILE: &str = "_keyboard_interactive_bridge.json";
+const BRIDGE_CONFIG_FILE: &str = "_keyboard_interactive_bridge_v2.json";
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(120);
 const COMMAND_PREVIEW_CHARS: usize = 180;
 
@@ -185,7 +185,9 @@ pub(crate) async fn request_responses(
 async fn request_from_app(request: KeyboardInteractiveRequest) -> Result<Vec<String>, String> {
     if request.host_key.is_some() {
         let app = APP_HANDLE.get().ok_or("StarSSH UI is unavailable")?;
-        return crate::host_keys::confirm_in_app(&ensure_data_dir(app)?, request).await;
+        let result = crate::host_keys::confirm_in_app(&ensure_data_dir(app)?, request).await?;
+        crate::config_sync::changed(app);
+        return Ok(result);
     }
     enqueue_request(request).await
 }

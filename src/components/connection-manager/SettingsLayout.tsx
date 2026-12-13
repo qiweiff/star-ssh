@@ -10,7 +10,7 @@ const sections = {
   sync: {
     title: "配置同步",
     icon: Cloud,
-    description: "前台活跃时，每分钟检查连接、分组、脚本库和自建 CA 的更新。",
+    description: "前台活跃时，每分钟同步连接、服务器指纹、MCP 连接 ID、分组、脚本库和自建 CA。",
   },
   mcp: {
     title: "AI / MCP",

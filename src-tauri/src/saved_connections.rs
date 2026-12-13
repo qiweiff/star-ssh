@@ -28,7 +28,7 @@ pub(crate) fn list_saved_connections(app: AppHandle) -> Result<Vec<SavedConnecti
 pub(crate) fn get_saved_connection(app: AppHandle, id: String) -> Result<SavedConnection, String> {
     let _lock = lock_connection_id_updates()?;
     let dir = ensure_data_dir(&app)?;
-    let _files = connection_file::lock_writes(&dir)?;
+    let _files = crate::config_sync::lock_profile_writes(&dir)?;
     read_connection_file(&dir, &id)?
         .filter(|record| record.id == id)
         .ok_or_else(|| "这条连接已被删除或不在当前账号中".into())
@@ -119,12 +119,19 @@ pub(crate) fn save_connection(
 ) -> Result<SavedConnection, String> {
     let _lock = lock_connection_id_updates()?;
     let data_dir = ensure_data_dir(&app)?;
-    let _files_lock = connection_file::lock_writes(&data_dir)?;
+    let _files_lock = crate::config_sync::lock_profile_writes(&data_dir)?;
     let now = current_timestamp()?;
     let existing = match request.id.as_deref() {
         Some(id) => read_connection_file(&data_dir, id)?,
         None => None,
     };
+    // A host-key decision during editing must not turn an unchanged draft into a copy.
+    let mut expected = expected;
+    if let (Some(base), Some(current)) = (&mut expected, &existing) {
+        base.host_key_fingerprint
+            .clone_from(&current.host_key_fingerprint);
+        base.host_key_unverified = current.host_key_unverified;
+    }
     if expected.is_some() && expected.as_ref() != existing.as_ref() {
         return Err("连接草稿版本已过期".into());
     }
@@ -153,7 +160,12 @@ pub(crate) fn save_connection(
     if let Some(value) = &totp_secret {
         crate::ssh_totp::validate_ssh_totp(value)?;
     }
+    let same_server = existing
+        .as_ref()
+        .filter(|old| old.port == request.port && old.host.eq_ignore_ascii_case(&request.host));
     let connection = SavedConnection {
+        host_key_fingerprint: same_server.and_then(|old| old.host_key_fingerprint.clone()),
+        host_key_unverified: same_server.is_some_and(|old| old.host_key_unverified),
         id: id.clone(),
         name,
         host: request.host,
@@ -177,9 +189,36 @@ pub(crate) fn save_connection(
     let path = data_dir.join(format!("{id}.json"));
     let content = serde_json::to_vec_pretty(&connection)
         .map_err(|error| format!("Could not serialize connection: {error}"))?;
+    if let Some(old) = &existing {
+        revoke_changed_target(&data_dir, old, &connection)?;
+    }
     connection_file::write(&path, &content)?;
     changed(&app);
     Ok(connection)
+}
+
+// Revoke before replacing the saved target. On write failure the safe state
+// is to require reauthorization, even if the previous connection is retained.
+fn revoke_changed_target(
+    dir: &Path,
+    old: &SavedConnection,
+    new: &SavedConnection,
+) -> Result<(), String> {
+    if old.host == new.host && old.port == new.port && old.username == new.username {
+        return Ok(());
+    }
+    let mut aliases = list_connection_ids(dir)?;
+    let mut changed = false;
+    for record in &mut aliases {
+        if record.connection_id == old.id && record.enabled {
+            record.enabled = false;
+            changed = true;
+        }
+    }
+    if changed {
+        crate::ai_ssh::write_connection_ids(dir, &aliases)?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -189,7 +228,7 @@ pub(crate) fn import_saved_connection(
 ) -> Result<SavedConnection, String> {
     let _lock = lock_connection_id_updates()?;
     let data_dir = ensure_data_dir(&app)?;
-    let _files_lock = connection_file::lock_writes(&data_dir)?;
+    let _files_lock = crate::config_sync::lock_profile_writes(&data_dir)?;
     let saved = import_saved_connection_file(&data_dir, &path)?;
     changed(&app);
     Ok(saved)
@@ -232,6 +271,11 @@ fn import_saved_connection_file(data_dir: &Path, source: &Path) -> Result<SavedC
         crate::ssh_totp::validate_ssh_totp(value)?;
     }
 
+    // A plaintext file can never grant trust, even if it claims to be verified.
+    if let Some(pin) = &connection.host_key_fingerprint {
+        crate::host_keys::validate_fingerprint(pin)?;
+    }
+    connection.host_key_unverified = connection.host_key_fingerprint.is_some();
     connection.id = new_connection_id();
     let destination = data_dir.join(format!("{}.json", connection.id));
     let content = serde_json::to_vec_pretty(&connection)
@@ -253,7 +297,7 @@ pub(crate) fn list_custom_groups(app: AppHandle) -> Result<Vec<String>, String> 
 pub(crate) fn connection_group_catalog(app: AppHandle) -> Result<Value, String> {
     let _lock = lock_connection_id_updates()?;
     let dir = ensure_data_dir(&app)?;
-    let _files = connection_file::lock_writes(&dir)?;
+    let _files = crate::config_sync::lock_profile_writes(&dir)?;
     let identities: std::collections::BTreeMap<String, String> =
         crate::config_sync::local::read_optional(&dir.join(crate::config_sync::local::GROUP_IDS))?;
     Ok(json!({ "groups": read_custom_groups(&dir.join(GROUPS_FILE))?, "ids": identities }))
@@ -290,7 +334,7 @@ pub(crate) fn save_custom_groups(
 ) -> Result<(), String> {
     let _lock = lock_connection_id_updates()?;
     let dir = ensure_data_dir(&app)?;
-    let _files = connection_file::lock_writes(&dir)?;
+    let _files = crate::config_sync::lock_profile_writes(&dir)?;
     let path = dir.join(GROUPS_FILE);
     if let Some(base) = expected {
         if base != read_custom_groups(&path)? {
@@ -311,7 +355,6 @@ fn write_custom_groups(path: &Path, groups: &[String]) -> Result<(), String> {
 }
 
 pub(crate) fn ensure_named_connection_group(data_dir: &Path, group: &str) -> Result<(), String> {
-    let _files = connection_file::lock_writes(data_dir)?;
     if group.is_empty() {
         return Err("请选择一个已命名的分组".into());
     }
@@ -337,7 +380,7 @@ pub(crate) fn delete_custom_group(app: AppHandle, group: String) -> Result<(), S
 
 fn delete_custom_group_in(data_dir: &Path, group: &str) -> Result<(), String> {
     let _lock = lock_connection_id_updates()?;
-    let _files = connection_file::lock_writes(data_dir)?;
+    let _files = crate::config_sync::lock_profile_writes(data_dir)?;
     if group.is_empty() || !list_group_connections(data_dir, group)?.is_empty() {
         return Err("只能删除已命名的空分组".into());
     }
@@ -371,7 +414,7 @@ fn rename_connection_group_in(
     new_name: &str,
 ) -> Result<(Vec<String>, Vec<SavedConnection>), String> {
     let _lock = lock_connection_id_updates()?;
-    let _files_lock = connection_file::lock_writes(data_dir)?;
+    let _files_lock = crate::config_sync::lock_profile_writes(data_dir)?;
     if old_name.is_empty() || new_name.is_empty() {
         return Err("分组名称不能为空".into());
     }
@@ -561,7 +604,7 @@ pub(crate) fn save_script_library(
 ) -> Result<(), String> {
     let _lock = lock_connection_id_updates()?;
     let dir = ensure_data_dir(&app)?;
-    let _files = connection_file::lock_writes(&dir)?;
+    let _files = crate::config_sync::lock_profile_writes(&dir)?;
     let path = dir.join(SCRIPTS_FILE);
     if let Some(base) = expected {
         if base != read_scripts(&path)? {
@@ -580,10 +623,15 @@ pub(crate) fn save_script_library(
 pub(crate) fn delete_saved_connection(app: AppHandle, id: String) -> Result<(), String> {
     let _lock = lock_connection_id_updates()?;
     let data_dir = ensure_data_dir(&app)?;
-    let _files_lock = connection_file::lock_writes(&data_dir)?;
+    let _files_lock = crate::config_sync::lock_profile_writes(&data_dir)?;
     let path = data_dir.join(format!("{}.json", sanitize_file_segment(&id)));
     if path.exists() {
         fs::remove_file(path).map_err(|error| format!("Could not delete connection: {error}"))?;
+    }
+    let mut aliases = list_connection_ids(&data_dir)?;
+    if aliases.iter().any(|record| record.connection_id == id) {
+        aliases.retain(|record| record.connection_id != id);
+        crate::ai_ssh::write_connection_ids(&data_dir, &aliases)?;
     }
     let mut metadata = read_recent_connection_metadata(&data_dir)?;
     metadata.retain(|item| item.id != id);
@@ -632,7 +680,23 @@ fn export_saved_connection_to(
     let name = destination.file_name().ok_or("请输入导出文件名")?;
     let source = data_dir.join(format!("{}.json", sanitize_file_segment(id)));
     let content = connection_file::read(&source)?;
-    parse_connection(&source, &content)?;
+    let connection = parse_connection(&source, &content)?;
+    let mut doc: Value = serde_json::from_slice(&content).map_err(|e| e.to_string())?;
+    let known = crate::host_keys::known_hosts(data_dir)?;
+    let trusted = known.get(&crate::host_keys::identity(
+        &connection.host,
+        connection.port,
+    ));
+    if let (Some(trusted), Some(pin)) = (trusted, &connection.host_key_fingerprint) {
+        if pin != trusted {
+            return Err("本机信任的指纹与连接记录不一致，请连接并核对后再导出".into());
+        }
+    }
+    if let Some(pin) = trusted {
+        doc["hostKeyFingerprint"] = json!(pin);
+    }
+    doc.as_object_mut().unwrap().remove("hostKeyUnverified");
+    let content = serde_json::to_vec_pretty(&doc).map_err(|e| e.to_string())?;
     write_private_file(&parent.join(name), &content)
         .map_err(|error| format!("无法导出连接文件：{error}"))?;
     Ok(())
@@ -665,7 +729,7 @@ fn move_saved_connection_in(
     above: bool,
 ) -> Result<Vec<SavedConnection>, String> {
     let _lock = lock_connection_id_updates()?;
-    let _files_lock = connection_file::lock_writes(data_dir)?;
+    let _files_lock = crate::config_sync::lock_profile_writes(data_dir)?;
     let files = read_saved_connection_files(data_dir)?;
     let (mut destination, mut remaining): (Vec<_>, Vec<_>) = files
         .into_iter()
@@ -749,7 +813,7 @@ pub(crate) fn list_recent_connection_metadata(
 pub(crate) fn mark_recent_connection(app: AppHandle, id: String) -> Result<(), String> {
     let _lock = lock_connection_id_updates()?;
     let data_dir = ensure_data_dir(&app)?;
-    let _files = connection_file::lock_writes(&data_dir)?;
+    let _files = crate::config_sync::lock_profile_writes(&data_dir)?;
     let now = current_timestamp()?;
     let mut metadata = read_recent_connection_metadata(&data_dir)?;
     if let Some(item) = metadata.iter_mut().find(|item| item.id == id) {
@@ -836,11 +900,43 @@ mod tests {
         export_saved_connection_to(&data_dir, &data_dir, id, &export).unwrap();
         let shared: Value = serde_json::from_slice(&fs::read(&export).unwrap()).unwrap();
         assert_eq!(shared, document);
+        let single =
+            crate::ai_ssh::create_connection_id(&data_dir, id.into(), "demo".into()).unwrap();
+        let old = read_connection_file(&data_dir, id).unwrap().unwrap();
+        let mut updated = old.clone();
+        updated.name = "New label".into();
+        revoke_changed_target(&data_dir, &old, &updated).unwrap();
+        assert!(crate::ai_ssh::validate_connection_id(&data_dir, &single.id).is_ok());
+        updated.username = "another-user".into();
+        revoke_changed_target(&data_dir, &old, &updated).unwrap();
+        assert!(crate::ai_ssh::validate_connection_id(&data_dir, &single.id).is_err());
         let imported = import_saved_connection_file(&data_dir, &export).unwrap();
         assert_eq!(
             imported.totp_secret.as_deref(),
             document["totpSecret"].as_str()
         );
+
+        let pin = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        crate::host_keys::write_trusted(
+            &data_dir,
+            &[("[example.invalid]:22".into(), pin.into())].into(),
+        )
+        .unwrap();
+        export_saved_connection_to(&data_dir, &data_dir, id, &export).unwrap();
+        let mut json: Value = serde_json::from_slice(&fs::read(&export).unwrap()).unwrap();
+        assert_eq!(json["hostKeyFingerprint"], pin);
+        assert_eq!(json["extra"]["preserve"], true);
+        json["hostKeyUnverified"] = json!(false);
+        fs::write(&export, json.to_string()).unwrap();
+        let other = root.join("other");
+        fs::create_dir(&other).unwrap();
+        let imported = import_saved_connection_file(&other, &export).unwrap();
+        assert!(imported.host_key_unverified);
+        assert_eq!(imported.host_key_fingerprint.as_deref(), Some(pin));
+        assert!(crate::host_keys::known_hosts(&other).unwrap().is_empty());
+        json["hostKeyFingerprint"] = json!("invalid");
+        fs::write(&export, json.to_string()).unwrap();
+        assert!(import_saved_connection_file(&other, &export).is_err());
 
         fs::remove_dir_all(root).unwrap();
     }

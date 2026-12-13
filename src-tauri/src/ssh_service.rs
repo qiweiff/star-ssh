@@ -34,8 +34,8 @@ use tokio::{
 #[cfg(test)]
 mod tests;
 
-const ENDPOINT_FILE: &str = "_ssh_service_v1.json";
-const LOCK_FILE: &str = "_ssh_service.lock";
+const ENDPOINT_FILE: &str = "_ssh_service_v2.json";
+const LOCK_FILE: &str = "_ssh_service_v2.lock";
 const SESSION_USER: &str = "star-ssh-session";
 const MCP_USER: &str = "star-ssh-mcp";
 const SERVICE_IDLE: Duration = Duration::from_secs(60);
@@ -71,7 +71,7 @@ enum Request {
 
 #[derive(Serialize, Deserialize)]
 enum Response {
-    Ready,
+    Ready(crate::host_keys::TrustedHost),
     DesktopStatus(PoolStatus),
     AiStatus(AiSshSessionStatus),
 }
@@ -82,13 +82,16 @@ pub(crate) fn set_desktop_data_dir(data_dir: PathBuf) -> Result<(), String> {
         .map_err(|_| "SSH desktop client is already initialized".to_string())
 }
 
+pub(crate) fn desktop_data_dir() -> Result<&'static Path, String> {
+    DESKTOP_DATA_DIR.get().map(PathBuf::as_path)
+        .ok_or_else(|| "SSH desktop client is unavailable".into())
+}
+
 pub(crate) async fn connect_desktop(
     params: &SshConnectionParams,
     attempt_id: Option<&str>,
-) -> Result<client::Handle<SshClient>, String> {
-    let data_dir = DESKTOP_DATA_DIR
-        .get()
-        .ok_or("SSH desktop client is unavailable")?;
+) -> Result<(client::Handle<SshClient>, crate::host_keys::TrustedHost), String> {
+    let data_dir = desktop_data_dir()?;
     let request = Request::Desktop {
         params: params.clone(),
         attempt_id: attempt_id.map(str::to_owned),
@@ -98,9 +101,7 @@ pub(crate) async fn connect_desktop(
 
 #[tauri::command]
 pub(crate) async fn ssh_pool_status(connection: ConnectionConfig) -> Result<PoolStatus, String> {
-    let data_dir = DESKTOP_DATA_DIR
-        .get()
-        .ok_or("SSH desktop client is unavailable")?;
+    let data_dir = desktop_data_dir()?;
     desktop_pool_status(data_dir, SshConnectionParams::from(&connection).cache_key()).await
 }
 
@@ -144,16 +145,16 @@ pub(crate) async fn open_remote_forward(
 async fn connect_session(
     data_dir: &Path,
     request: Request,
-) -> Result<client::Handle<SshClient>, String> {
+) -> Result<(client::Handle<SshClient>, crate::host_keys::TrustedHost), String> {
     let client = connect_link(data_dir, SESSION_USER).await?;
     let (response, mut stream) = exchange(&client, request).await?;
     match response {
-        Response::Ready => {
+        Response::Ready(trusted) => {
             // Keep the control channel open until the service retires this remote connection.
             tokio::spawn(async move {
                 let _ = stream.read(&mut [0]).await;
             });
-            Ok(client)
+            Ok((client, trusted))
         }
         _ => Err("SSH service returned an unexpected response".to_string()),
     }
@@ -602,8 +603,9 @@ async fn serve_request(
                 .connect(&service.data_dir, params, false, None, attempt_id)
                 .await?;
             let retired = session.retired.subscribe();
+            let trusted = session.trusted.clone();
             let _ = binding.set(Binding { session, x11 });
-            Ok((Response::Ready, Some(retired)))
+            Ok((Response::Ready(trusted), Some(retired)))
         }
         (Scope::Mcp, Request::AiStatus { id, open }) => {
             let mut status = service.pool.ai_status(&service.data_dir, &id, open).await?;

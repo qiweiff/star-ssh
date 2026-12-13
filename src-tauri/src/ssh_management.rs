@@ -597,7 +597,7 @@ async fn verify_connection(
                 None,
                 Arc::default(),
             )
-            .await?
+            .await?.0
         };
         disconnect(&session).await;
         Ok(())

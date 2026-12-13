@@ -37,7 +37,7 @@ export function AiConnectionIdCard({
           <div className="mcp-id-title-row">
             <Typography.Text strong ellipsis>{item.label}</Typography.Text>
             <Tag color={item.enabled ? "success" : "default"}>
-              {item.enabled ? "可用" : "已停用"}
+              {item.enabled ? "本机可用" : "本机未授权"}
             </Tag>
           </div>
           <Typography.Text type="secondary" ellipsis>
@@ -53,13 +53,13 @@ export function AiConnectionIdCard({
         </Tooltip>
       </div>
       <div className="mcp-id-actions">
-        <span>允许使用</span>
+        <span>允许本机使用</span>
         <Switch size="small" checked={item.enabled} loading={busy}
-          disabled={controller.loading || Boolean(controller.error)}
-          aria-label={`允许使用 ${item.id}`}
-          onChange={(enabled) => void controller.setEnabled(item, enabled)} />
-        <Tooltip title="删除 ID">
-          <Button danger type="text" size="small" aria-label={`删除 ID ${item.id}`}
+          disabled={controller.loading || Boolean(controller.error) || (!item.enabled && !item.group && !connection)}
+          aria-label={`允许本机使用 ${item.id}`}
+          onChange={(enabled) => enabled ? controller.confirmEnable(item, connection) : void controller.setEnabled(item, false)} />
+        <Tooltip title="从所有设备删除 ID">
+          <Button danger type="text" size="small" aria-label={`从所有设备删除 ID ${item.id}`}
             icon={<Trash2 size={14} />} disabled={busy || controller.loading || Boolean(controller.error)}
             onClick={() => controller.confirmDelete(item)} />
         </Tooltip>

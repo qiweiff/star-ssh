@@ -16,7 +16,7 @@ export type KeyboardInteractiveRequest = {
   prompts: KeyboardInteractivePrompt[];
   source: "app" | "mcp";
   command?: string;
-  hostKey?: { port: number; fingerprint: string; previousFingerprint?: string | null };
+  hostKey?: { port: number; fingerprint: string; previousFingerprint?: string | null; expectedFingerprint?: string | null; unverified?: boolean };
 };
 
 export type PortForwardEntry = {
@@ -62,6 +62,7 @@ export type ConnectionForm = {
 };
 
 export type ConnectionPayload = {
+  hostKeyConnectionId?: string;
   id?: string;
   name?: string;
   host: string;
@@ -85,6 +86,8 @@ export type SaveConnectionRequest = ConnectionPayload & {
 };
 
 export type SavedConnection = ConnectionPayload & {
+  hostKeyFingerprint?: string;
+  hostKeyUnverified?: boolean;
   id: string;
   name: string;
   createdAt: number;

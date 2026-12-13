@@ -88,6 +88,8 @@ it("requires confirmation to delete, keeps failed deletions visible and permits 
   controller.confirmDelete(existing);
   expect(ipc.invoke.mock.calls.filter(([command]) => command === "delete_ai_connection_id")).toHaveLength(0);
   const confirm = ipc.ui.modal.confirm.mock.calls[0][0];
+  expect(confirm.okText).toBe("从所有设备删除");
+  expect(confirm.content).toContain("下次同步");
   ipc.invoke.mockRejectedValueOnce(new Error("delete failed"));
   await expect(confirm.onOk()).rejects.toThrow("delete failed");
   render();
@@ -96,6 +98,24 @@ it("requires confirmation to delete, keeps failed deletions visible and permits 
   await confirm.onOk();
   render();
   expect(controller.items).toEqual([]);
+});
+
+it("only grants access to a synced group on explicit local approval", async () => {
+  const group = { ...existing, id: "starssh-group-112233445566", connectionId: "", group: "测试组", enabled: false };
+  ipc.invoke.mockResolvedValueOnce([group]);
+  render();
+  await settle();
+  controller.confirmEnable(group);
+  expect(ipc.invoke).toHaveBeenCalledTimes(1);
+  const confirm = ipc.ui.modal.confirm.mock.calls[0][0];
+  expect(confirm.content).toContain("测试组");
+  ipc.invoke.mockResolvedValueOnce({ ...group, enabled: true });
+  await confirm.onOk();
+  render();
+  expect(ipc.invoke).toHaveBeenLastCalledWith("set_ai_connection_id_enabled", {
+    id: group.id, enabled: true, expected: { group: "测试组" },
+  });
+  expect(controller.items[0].enabled).toBe(true);
 });
 
 it("reports loading failures and prevents generation until retry succeeds", async () => {

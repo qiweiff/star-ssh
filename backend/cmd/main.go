@@ -10,7 +10,7 @@ import (
 	"star-ssh/backend/internal/config"
 	"star-ssh/backend/internal/logging"
 	"star-ssh/backend/internal/router"
-	"star-ssh/backend/internal/syncv2"
+	"star-ssh/backend/internal/syncv3"
 )
 
 func main() {
@@ -31,9 +31,9 @@ func main() {
 		defer logFile.Close()
 	}
 
-	server, err := syncv2.Open(cfg.DataDir, cfg.MasterKey)
+	server, err := syncv3.Open(cfg.DataDir, cfg.MasterKey)
 	if err != nil {
-		log.Fatalf("init sync v2: %v", err)
+		log.Fatalf("init sync v3: %v", err)
 	}
 	defer server.Close()
 

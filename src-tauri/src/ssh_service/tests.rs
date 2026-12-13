@@ -437,7 +437,8 @@ async fn check_shared_transport() {
             },
         )
         .await
-        .unwrap(),
+        .unwrap()
+        .0,
     );
     let mut shell = desktop.channel_open_session().await.unwrap();
     shell
@@ -484,6 +485,9 @@ async fn check_shared_transport() {
         sftp.close().await.unwrap();
     }
 
+    let first_sftp = crate::sftp_files::open_cached_sftp(&params, &desktop)
+        .await
+        .unwrap();
     shell.close().await.unwrap();
     crate::pure_ssh::disconnect(&desktop).await;
     while TcpStream::connect((Ipv4Addr::LOCALHOST, reverse_port))
@@ -499,19 +503,29 @@ async fn check_shared_transport() {
             .unwrap(),
         PoolStatus::Connected
     );
-    let reopened = connect_session(
+    let (reopened, _) = connect_session(
         &data_dir,
         Request::Desktop {
-            params,
+            params: params.clone(),
             attempt_id: Some("another-terminal".into()),
         },
     )
     .await
     .unwrap();
+    let reopened = Arc::new(reopened);
+    let next_sftp = crate::sftp_files::open_cached_sftp(&params, &reopened)
+        .await
+        .unwrap();
+    let reused_sftp = crate::sftp_files::open_cached_sftp(&params, &reopened)
+        .await
+        .unwrap();
+    assert!(!Arc::ptr_eq(&first_sftp, &next_sftp));
+    assert!(Arc::ptr_eq(&next_sftp, &reused_sftp));
+    crate::sftp_files::invalidate_sftp_cache(&params);
     assert_exec(&reopened, "desktop command").await;
     assert_eq!(count.load(Ordering::Relaxed), 1);
 
-    set_connection_id_enabled(&data_dir, &access.id, false).unwrap();
+    set_connection_id_enabled(&data_dir, &access.id, false, None).unwrap();
     assert!(mcp
         .status(&data_dir, access.id.clone(), true)
         .await
@@ -571,13 +585,13 @@ async fn check_shared_transport() {
     let second_mcp = McpClient::default();
     let (open, parallel) = tokio::join!(
         mcp.status(&data_dir, other.id.clone(), true),
-        second_mcp.status(&data_dir, other.id, true),
+        second_mcp.status(&data_dir, other.id.clone(), true),
     );
     assert_eq!(
         open.unwrap().gateway.unwrap().port,
         parallel.unwrap().gateway.unwrap().port
     );
-    let desktop_after_ai = connect_session(
+    let (desktop_after_ai, _) = connect_session(
         &data_dir,
         Request::Desktop {
             params: other_params,
@@ -588,6 +602,27 @@ async fn check_shared_transport() {
     .unwrap();
     assert_exec(&desktop_after_ai, "AI connected first").await;
     assert_eq!(count.load(Ordering::Relaxed), 2);
+
+    // A new MCP request cannot silently reuse an authenticated connection
+    // after a different server fingerprint arrives through synchronization.
+    let mut changed = crate::saved_connections::read_connection_file(&data_dir, "other")
+        .unwrap()
+        .unwrap();
+    changed.host_key_fingerprint =
+        Some("SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".into());
+    crate::connection_file::write(
+        &data_dir.join("other.json"),
+        &serde_json::to_vec(&changed).unwrap(),
+    )
+    .unwrap();
+    assert!(
+        !mcp.status(&data_dir, other.id.clone(), false)
+            .await
+            .unwrap()
+            .connected
+    );
+    assert!(mcp.status(&data_dir, other.id, true).await.is_err());
+    assert_exec(&desktop_after_ai, "existing channel unaffected").await;
 
     remote_shutdown
         .await

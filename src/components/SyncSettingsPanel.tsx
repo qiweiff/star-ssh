@@ -1,5 +1,5 @@
 import { Alert, App, Button, Divider, Form, Input, List, Popconfirm, QRCode, Space, Typography } from "antd";
-import { History, RefreshCw, ShieldCheck } from "lucide-react";
+import { Fingerprint, History, RefreshCw, ShieldCheck } from "lucide-react";
 import { useCallback, useState } from "react";
 import { type ConfigSync, type Credentials, type SyncStatus, serverKey } from "../hooks/useConfigSync";
 import { usePanelData } from "../hooks/usePanelData";
@@ -7,6 +7,13 @@ import { qrCodeColors } from "../theme/palettes";
 import { PanelData } from "./PanelData";
 
 type Version = { revision: number; stamp: number };
+type HostKeyReport = {
+  count: number;
+  rows: {
+    id: string; name: string; endpoint: string; fingerprint: string;
+    local: string | null; conflict: boolean; eligible: boolean; unverified: boolean;
+  }[];
+};
 type ConflictDetail = {
   version: string;
   currentDeleted: boolean;
@@ -68,7 +75,7 @@ export function SyncSettingsPanel({ sync }: { sync: ConfigSync }) {
           </Form.Item>
         )}
         <Typography.Paragraph type="secondary">
-          首次启用会合并本机配置。SSH 凭据、脚本和 CA 私钥均在本机加密。
+          首次启用会合并本机配置。SSH 凭据、服务器指纹、MCP 连接 ID、脚本和 CA 私钥均在本机加密后上传。新设备需单独授权 MCP。
         </Typography.Paragraph>
         {sync.error && <Alert type="error" showIcon title={sync.error} />}
         <Space wrap>
@@ -95,6 +102,10 @@ function SignedInSettings({ sync, s, working, perform }: {
 }) {
   const [security, setSecurity] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [showKeys, setShowKeys] = useState(false);
+  const readKeys = useCallback(() => sync.action<HostKeyReport>("hostKeys"), [sync.action]);
+  const keys = usePanelData(showKeys ? JSON.stringify([s.revision, sync.changeNumber]) : undefined, readKeys);
+  const report = keys.data;
   const [selected, setSelected] = useState<string>();
   const conflict = s.conflicts.find((c) => c.id === selected);
   const readHistory = useCallback(() => sync.action<Version[]>("history"), [sync.action]);
@@ -145,6 +156,9 @@ function SignedInSettings({ sync, s, working, perform }: {
       </div>
       {(sync.error || s.localError) && <Alert type="error" showIcon title={sync.error || s.localError} />}
       <Space wrap>
+        <Button icon={<Fingerprint size={15} />} onClick={() => setShowKeys(!showKeys)}>
+          核对服务器指纹
+        </Button>
         <Button icon={<ShieldCheck size={15} />} onClick={() => setSecurity(!security)}>
           账号安全 · 2FA {s.mfa ? "已开启" : "未开启"}
         </Button>
@@ -156,6 +170,48 @@ function SignedInSettings({ sync, s, working, perform }: {
           版本历史
         </Button>
       </Space>
+      {showKeys && (
+        <PanelData state={keys}>
+          {report && (
+            <List
+              size="small"
+              header="仅信任你已在其他设备核验过的指纹。未确认的服务器会在连接时单独询问。"
+              dataSource={report.rows}
+              locale={{ emptyText: "暂无待确认的服务器指纹" }}
+              renderItem={(row) => (
+                <List.Item key={row.id}>
+                  <Space orientation="vertical" size={2}>
+                    <Typography.Text strong>{row.name} · {row.endpoint}</Typography.Text>
+                    <Typography.Text code copyable>{row.fingerprint}</Typography.Text>
+                    {row.local && <Typography.Text type="secondary">本机信任的指纹　{row.local}</Typography.Text>}
+                    {!row.eligible && (
+                      <Typography.Text type="warning">
+                        {row.conflict ? "存在冲突，请在连接时单独核对" : row.unverified ? "来自导入文件，请在连接时单独核对" : "等待同步完成"}
+                      </Typography.Text>
+                    )}
+                  </Space>
+                </List.Item>
+              )}
+              footer={report.count > 0 && (
+                <Popconfirm
+                  title={`在本机信任 ${report.count} 台服务器的指纹？`}
+                  description="仅对本次核对过且无冲突的同步指纹生效。指纹变化时会再次询问。"
+                  okText="确认信任" cancelText="取消"
+                  onConfirm={() => perform(async () => {
+                    try {
+                      await sync.action("trustHostKeys", { report });
+                    } finally {
+                      await keys.refresh();
+                    }
+                  })}
+                >
+                  <Button disabled={busy || keys.loading || Boolean(keys.error)}>信任已同步的指纹（{report.count}）</Button>
+                </Popconfirm>
+              )}
+            />
+          )}
+        </PanelData>
+      )}
       {security && <SecuritySettings sync={sync} />}
       {showHistory && (
         <PanelData state={versions}>
@@ -170,7 +226,7 @@ function SignedInSettings({ sync, s, working, perform }: {
                   <Popconfirm
                     key="restore"
                     title={`恢复版本 ${v.revision}？`}
-                    description="恢复结果会作为新版本同步到其他设备。"
+                    description="恢复结果会作为新版本同步到其他设备。已删除的 MCP 连接 ID 不会恢复。"
                     onConfirm={() =>
                       perform(async () => {
                         await sync.action("restore", { revision: v.revision });

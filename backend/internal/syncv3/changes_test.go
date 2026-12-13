@@ -1,8 +1,11 @@
-package syncv2
+package syncv3
 
 import (
 	"bytes"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -83,5 +86,30 @@ func TestDeltaHistoryAndRetry(t *testing.T) {
 	}
 	if count != 8 {
 		t.Fatal("duplicate commit")
+	}
+}
+
+func TestSyncProtocolRequiresV3AndOpaqueMCPKeys(t *testing.T) {
+	if !itemKey.MatchString("mcp:" + strings.Repeat("d", 64)) {
+		t.Fatal("hashed MCP record rejected")
+	}
+	for _, id := range []string{"mcp:starssh-123456789abc", "mcp:invalid", "mcp:" + strings.Repeat("g", 64)} {
+		if itemKey.MatchString(id) {
+			t.Fatal("unhashed MCP ID accepted")
+		}
+	}
+	s, err := Open(t.TempDir(), bytes.Repeat([]byte{1}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	router := gin.New()
+	s.Routes(router)
+	for path, status := range map[string]int{"/v2/push": http.StatusUpgradeRequired, "/v2/login/start": http.StatusUpgradeRequired, "/v3/pull": http.StatusUnauthorized} {
+		out := httptest.NewRecorder()
+		router.ServeHTTP(out, httptest.NewRequest(http.MethodPost, path, strings.NewReader("{}")))
+		if out.Code != status {
+			t.Fatalf("%s returned %d", path, out.Code)
+		}
 	}
 }

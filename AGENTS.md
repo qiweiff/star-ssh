@@ -50,7 +50,7 @@
 | 左面板侧边栏 | 左侧工作区标签栏 / 左侧面板 TabBar | `src/workspace/SshWorkspace.tsx`，样式在 `src/styles/shell.css` | `file-workspace-tabs`、`renderSide("left")`、`useWorkspacePanels` |
 | 右面板侧边栏 | 右侧工作区标签栏 / 右侧面板 TabBar | `src/workspace/SshWorkspace.tsx`，样式在 `src/styles/shell.css` | `workspace-tabs`、`renderSide("right")`、`useWorkspacePanels` |
 | 配置中心 | 点击左上角的 StarSSH 标签打开的页面 | `src/App.tsx`、`src/components/ConnectionManagerPage.tsx`、表单在 `src/components/connection-manager/`，数据和操作在 `src/hooks/useConnectionManager.ts` | `ConnectionManagerPage`、`connection-manager`、`openConnectionManager` |
-| 配置同步 | 自动双向同步、账号和双重验证 | `src/components/SyncSettingsPanel.tsx`、`src/hooks/useConfigSync.ts`、`src-tauri/src/config_sync/`、`backend/internal/syncv2/` | `SyncSettingsPanel`、`SyncScheduler`、`sync_action` |
+| 配置同步 | 自动双向同步、账号和双重验证 | `src/components/SyncSettingsPanel.tsx`、`src/hooks/useConfigSync.ts`、`src-tauri/src/config_sync/`、`backend/internal/syncv3/` | `SyncSettingsPanel`、`SyncScheduler`、`sync_action` |
 | 脚本库 | 脚本库面板 / 脚本库管理 | `src/components/ScriptLibraryPanel.tsx`、菜单定义在 `src/utils/workspaceTabs.ts`、数据命令在 `src-tauri/src/saved_connections.rs` | `ScriptLibraryPanel`、`list_script_library`、`save_script_library`、`_scripts.json` |
 | 终端 | xterm 终端面板 / SSH 会话 Pane | `src/components/TerminalPanel.tsx`、状态逻辑在 `src/hooks/useTerminalTabs.ts`、后端命令在 `src-tauri/src/session.rs` | `TerminalPanel`、`useTerminalTabs`、`ssh_write`、`terminalPanes` |
 | 任务、传输任务 | 文件传输悬浮面板（文件标签页右下角的悬浮按钮+面板，不再是工作区面板） | `src/components/FileTransferDock.tsx`、入口在 `src/components/FileWorkspaceTabs.tsx`、任务状态在 `src/hooks/useFileTransfers.ts`，上传下载在 `src/utils/fileTransferActions.ts` | `FileTransferDock`、`transferTasksByTabId`、`file-transfer-progress`、`file-transfer-dock` |

@@ -90,7 +90,7 @@ async fn check_authentication(case: Case) {
 
     let bridge = TcpListener::bind("127.0.0.1:0").await.unwrap();
     fs::write(
-        data_dir.join("_keyboard_interactive_bridge.json"),
+        data_dir.join("_keyboard_interactive_bridge_v2.json"),
         serde_json::to_vec(&serde_json::json!({"port": bridge.local_addr().unwrap().port(), "token": "test-token"})).unwrap(),
     ).unwrap();
     let shown_prompts = Arc::new(Mutex::new(Vec::new()));

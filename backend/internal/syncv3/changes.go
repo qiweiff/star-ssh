@@ -1,4 +1,4 @@
-package syncv2
+package syncv3
 
 import (
 	"database/sql"
@@ -9,7 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-var itemKey = regexp.MustCompile(`^(connection|group|script|recent|ca):[A-Za-z0-9_.-]{1,256}$`)
+var itemKey = regexp.MustCompile(`^((connection|group|script|recent|ca):[A-Za-z0-9_.-]{1,256}|mcp:[a-f0-9]{64})$`)
 var batchID = regexp.MustCompile(`^[a-fA-F0-9-]{32,36}$`)
 
 func head(tx *sql.Tx, user string) (int64, error) {

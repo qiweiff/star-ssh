@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ConnectRequest {
     pub(crate) id: Option<String>,
+    pub(crate) host_key_connection_id: Option<String>,
     pub(crate) attempt_id: Option<String>,
     pub(crate) host: String,
     pub(crate) port: u16,
@@ -23,6 +24,7 @@ pub(crate) struct ConnectRequest {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ConnectionConfig {
     pub(crate) id: Option<String>,
+    pub(crate) host_key_connection_id: Option<String>,
     pub(crate) host: String,
     pub(crate) port: u16,
     pub(crate) username: String,
@@ -59,6 +61,10 @@ pub(crate) struct SaveConnectionRequest {
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SavedConnection {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) host_key_fingerprint: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) host_key_unverified: bool,
     pub(crate) id: String,
     pub(crate) name: String,
     pub(crate) host: String,

@@ -54,6 +54,8 @@ Replace the sample host `test.example.com` and username `demo` with your own. Le
 
 The first time you connect, compare **当前指纹** (Current fingerprint) with the **server’s SSH host fingerprint** from your provider or administrator. Your personal login key has its own separate fingerprint. Only click **信任此指纹并继续连接** (Trust and continue) if they match. If it differs or changes unexpectedly, cancel and find out why first.
 
+On a new device, sign in to the same sync account and open **配置同步 → 核对服务器指纹**. Review pending fingerprints before trusting matching entries in bulk. Fingerprints imported from plaintext JSON need individual confirmation when connecting. Keep exported files private as they can include passwords, private keys and one-time password seeds.
+
 ## 3. Check the connection
 
 Type `pwd` in the **终端** (Terminal) on the right and press Enter. On Linux, you’ll see your current directory, such as `/home/demo`. This just displays your location.

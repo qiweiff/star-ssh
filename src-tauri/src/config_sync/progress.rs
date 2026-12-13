@@ -24,6 +24,8 @@ fn fingerprint(dir: &Path) -> Result<String, String> {
         super::STATE,
         "_sync_v2_apply",
         GROUP_IDS,
+        crate::ai_ssh::CONNECTION_IDS_FILE,
+        crate::host_keys::KNOWN_HOSTS,
         "_groups.json",
         "_scripts.json",
         "_recent_connections.json",
