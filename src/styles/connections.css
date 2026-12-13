@@ -69,6 +69,16 @@
   color: var(--app-accent);
 }
 
+.settings-page-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ant-tooltip.settings-page-help-tooltip {
+  max-width: min(316px, calc(100vw - 24px));
+}
+
 .settings-page-heading h1 {
   margin: 0;
   color: var(--app-text);
@@ -238,6 +248,7 @@
   min-width: 0;
 }
 
+.settings-page-title .settings-page-help,
 .preference-label .preference-help {
   flex: none;
   color: var(--app-text-muted);

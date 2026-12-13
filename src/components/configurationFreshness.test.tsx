@@ -70,15 +70,83 @@ beforeEach(() => {
 afterEach(() => { hookDriver.reset(); vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
 const script: ScriptLibraryItem = { id: "a", name: "Demo", content: "old", description: "", sortOrder: 0, createdAt: 1, updatedAt: 1 };
-function scriptEditor() {
-  const state = { data: [script], loaded: true, loading: false, refresh: async () => {} };
+function scriptManager(data = [script]) {
+  const state = { data, loaded: true, loading: false, refresh: async () => {} };
   const save = vi.fn();
   const render = () => hookDriver.render(() => ScriptLibraryPanel({ mode: "manage", state, onSaveScripts: save }));
-  const table = element<{ columns: { render: (value: undefined, row: ScriptLibraryItem) => ReactNode }[] }>(render(), (p) => Array.isArray(p.columns));
-  click(table.columns[table.columns.length - 1].render(undefined, script), (p) => p["aria-label"] === "编辑脚本");
+  const table = element<{
+    dataSource: ScriptLibraryItem[];
+    columns: { render: (value: undefined, row: ScriptLibraryItem, index: number) => ReactNode }[];
+  }>(render(), (p) => Array.isArray(p.columns));
   const editor = () => element<{ open: boolean; onSave: () => void }>(render(), (p) => "editing" in p && "onSave" in p);
-  return { state, editor, save };
+  return { state, editor, save, render, table };
 }
+function scriptEditor() {
+  const manager = scriptManager();
+  const { columns } = manager.table;
+  click(columns[columns.length - 1].render(undefined, script, 0), (p) => p["aria-label"] === "编辑脚本");
+  return manager;
+}
+it("scrolls during a script drag, cancels on Escape, and only saves on a valid drop", () => {
+  const second = { ...script, id: "b", sortOrder: 1 };
+  const { table, save } = scriptManager([script, second]);
+  const handle = table.columns[0].render(undefined, script, 0);
+  const { onMouseDown } = element<{ onMouseDown: (e: unknown) => void }>(handle, (p) => "onMouseDown" in p);
+  const row = { dataset: { rowKey: second.id }, getBoundingClientRect: () => ({ top: 80, height: 20 }) };
+  const root = {
+    scrollTop: 0, contains: (node: unknown) => node === row,
+    getBoundingClientRect: () => ({ top: 0, bottom: 100, left: 0, right: 300 }),
+  };
+  vi.stubGlobal("document", { elementFromPoint: () => ({ closest: () => row }) });
+  const frame = vi.fn().mockReturnValue(1);
+  const cancel = vi.fn();
+  vi.stubGlobal("requestAnimationFrame", frame);
+  vi.stubGlobal("cancelAnimationFrame", cancel);
+  const pointer = { button: 0, clientX: 10, clientY: 95 };
+  function drag() {
+    onMouseDown({ ...pointer, clientY: 10, currentTarget: { closest: () => root }, preventDefault: vi.fn() });
+    window.dispatchEvent(Object.assign(new Event("mousemove"), pointer));
+  }
+  drag();
+  frame.mock.calls[0][0]();
+  expect(root.scrollTop).toBeGreaterThan(0);
+  window.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" }));
+  window.dispatchEvent(Object.assign(new Event("mouseup"), pointer));
+  expect(cancel).toHaveBeenCalledWith(1);
+  expect(save).not.toHaveBeenCalled();
+  drag();
+  window.dispatchEvent(Object.assign(new Event("mouseup"), pointer));
+  expect(save).toHaveBeenCalledOnce();
+  expect(save).toHaveBeenCalledWith([{ ...second, sortOrder: 0 }, { ...script, sortOrder: 1 }]);
+});
+it("moves scripts in display order when old ranks are tied and preserves their contents", () => {
+  const recent = { ...script, id: "b", createdAt: 2 };
+  const last = { ...script, id: "c", content: "other", sortOrder: 9 };
+  const { save, table } = scriptManager([script, recent, last]);
+  const handle = table.columns[0].render(undefined, table.dataSource[0], 0);
+  const { onKeyDown } = element<{ onKeyDown: (e: { key: string; preventDefault: () => void }) => void }>(
+    handle, (p) => "onKeyDown" in p,
+  );
+  onKeyDown({ key: "ArrowUp", preventDefault: vi.fn() });
+  expect(save).not.toHaveBeenCalled();
+  onKeyDown({ key: "ArrowDown", preventDefault: vi.fn() });
+  expect(save).toHaveBeenCalledWith([script, { ...recent, sortOrder: 1 }, { ...last, sortOrder: 2 }]);
+});
+it("adds a new script after the last visible script without renumbering existing ones", async () => {
+  const last = { ...script, id: "b", sortOrder: 12 };
+  const { editor, save, render } = scriptManager([last, script]);
+  click(render().props.actions, (p) => p.children === "添加脚本");
+  fields = { name: "New", content: "df -h" };
+  editor().onSave();
+  await vi.waitFor(() => expect(save).toHaveBeenCalledWith([script, last, expect.objectContaining({ name: "New", sortOrder: 13 })]));
+});
+it("keeps a synced position when saving a dirty script without duplicating it", async () => {
+  const { state, editor, save } = scriptEditor();
+  fields.content = "draft";
+  state.data = [{ ...script, sortOrder: 7 }];
+  editor().onSave();
+  await vi.waitFor(() => expect(save).toHaveBeenCalledWith([expect.objectContaining({ id: script.id, content: "draft", sortOrder: 7 })]));
+});
 it("refreshes an untouched script and closes it on deletion without saving a copy", () => {
   const { state, editor, save } = scriptEditor();
   state.data = [{ ...script, content: "new" }];
