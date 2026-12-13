@@ -265,9 +265,13 @@ pub(crate) fn read_custom_groups(path: &Path) -> Result<Vec<String>, String> {
     }
     let content =
         fs::read_to_string(path).map_err(|error| format!("Could not read groups: {error}"))?;
-    let groups: Vec<String> = serde_json::from_str(&content)
+    let mut groups: Vec<String> = serde_json::from_str(&content)
         .map_err(|error| format!("Could not parse groups: {error}"))?;
-    validate_group_order(&groups)?;
+    // The built-in section has no group ID. Keep its first position, or default
+    // to the top, without rewriting the file during startup or sync reads.
+    let ungrouped = groups.iter().position(String::is_empty).unwrap_or(0);
+    groups.retain(|name| !name.is_empty());
+    groups.insert(ungrouped, String::new());
     Ok(groups)
 }
 
@@ -842,15 +846,47 @@ mod tests {
     }
 
     #[test]
-    fn group_order_requires_one_explicit_ungrouped_section() {
+    fn group_order_recovers_one_ungrouped_section_without_rewriting_on_read() {
         let root = std::env::temp_dir().join(format!("starssh-groups-{}", Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
         let path = root.join(GROUPS_FILE);
         assert_eq!(read_custom_groups(&path).unwrap(), [""]);
-        for invalid in [r#"["team"]"#, r#"["","team",""]"#] {
+        assert!(!path.exists());
+        for (stored, expected) in [
+            (r#"[]"#, vec![""]),
+            (r#"["team","lab"]"#, vec!["", "team", "lab"]),
+            (r#"["team","","lab",""]"#, vec!["team", "", "lab"]),
+            (r#"["team","lab",""]"#, vec!["team", "lab", ""]),
+        ] {
+            fs::write(&path, stored).unwrap();
+            let groups = read_custom_groups(&path).unwrap();
+            assert_eq!(groups, expected);
+            assert_eq!(fs::read_to_string(&path).unwrap(), stored);
+            write_custom_groups(&path, &groups).unwrap();
+            let written: Vec<String> = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            assert_eq!(written, expected);
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn group_order_rejects_malformed_files_and_invalid_writes() {
+        let root = std::env::temp_dir().join(format!("starssh-groups-{}", Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join(GROUPS_FILE);
+        for invalid in [r#"["team","#, r#"["",null]"#, r#"{}"#] {
             fs::write(&path, invalid).unwrap();
             assert!(read_custom_groups(&path).is_err());
             assert_eq!(fs::read_to_string(&path).unwrap(), invalid);
+        }
+        let original = r#"["","team"]"#;
+        fs::write(&path, original).unwrap();
+        for invalid in [
+            vec!["team".into()],
+            vec!["".into(), "team".into(), "".into()],
+        ] {
+            assert!(write_custom_groups(&path, &invalid).is_err());
+            assert_eq!(fs::read_to_string(&path).unwrap(), original);
         }
         fs::remove_dir_all(root).unwrap();
     }
