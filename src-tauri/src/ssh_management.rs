@@ -579,6 +579,7 @@ async fn verify_connection(
         from_ai: false,
         command: None,
         attempt_id: None,
+        bridge: crate::keyboard_interactive::desktop_bridge(),
     };
     timeout(VERIFY_TIMEOUT, async {
         let session = if !matches!(verification, Verification::CurrentCredential)

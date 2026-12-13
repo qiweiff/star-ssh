@@ -86,7 +86,7 @@ pub(crate) async fn verify(
     // Already trusted hosts can still be used by workers without a running UI.
     let seen = snapshot(&context.data_dir, &request)?;
     if !seen.matches(&request) {
-        keyboard_interactive::request_via_bridge(&context.data_dir, request.clone()).await?;
+        keyboard_interactive::request_via_bridge(context, request.clone()).await?;
         let checked = snapshot(&context.data_dir, &request)?;
         if seen.dir != checked.dir || !checked.matches(&request) {
             return Err("服务器身份或账号已变化，请重新连接".into());

@@ -349,17 +349,20 @@ async fn connect_to_gateway(
     client
 }
 
-async fn check_shared_transport() {
-    let data_dir =
-        std::env::temp_dir().join(format!("star-ssh-service-test-{}", uuid::Uuid::new_v4()));
-    fs::create_dir_all(&data_dir).unwrap();
+async fn start_remote(
+    connections: Arc<AtomicUsize>,
+) -> (
+    u16,
+    String,
+    server::RunningServerHandle,
+    tokio::task::JoinHandle<()>,
+) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let key = PrivateKey::from(Ed25519Keypair::from_seed(&[19; 32]));
     let fingerprint = key.public_key().fingerprint(HashAlg::Sha256).to_string();
-    let count = Arc::new(AtomicUsize::new(0));
     let mut remote = Remote {
-        connections: count.clone(),
+        connections,
         channels: HashMap::new(),
         listeners: HashMap::new(),
     };
@@ -373,6 +376,135 @@ async fn check_shared_transport() {
         let _ = shutdown_tx.send(server.handle());
         server.await.unwrap();
     });
+    (
+        port,
+        fingerprint,
+        remote_shutdown.await.unwrap(),
+        remote_task,
+    )
+}
+
+#[test]
+fn desktop_confirms_a_synced_key_after_mcp_cannot_reach_the_shared_bridge() {
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        timeout(Duration::from_secs(15), check_desktop_prompt())
+            .await
+            .unwrap();
+    });
+}
+
+async fn check_desktop_prompt() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let (port, fingerprint, shutdown, remote) = start_remote(Arc::default()).await;
+    let doc = serde_json::json!({
+        "id":"server", "name":"Server", "host":"127.0.0.1", "port":port,
+        "username":"tester", "authType":"password", "password":"password", "privateKey":"",
+        "autoLoadFileManager":false, "installStarSshHelper":false, "enableX11Forwarding":false,
+        "x11Display":"", "group":"", "order":0, "notes":"", "createdAt":0, "updatedAt":0,
+        "hostKeyFingerprint":fingerprint
+    });
+    crate::connection_file::write(
+        &root.join("server.json"),
+        &serde_json::to_vec(&doc).unwrap(),
+    )
+    .unwrap();
+    let mut connection: ConnectionConfig = serde_json::from_value(doc).unwrap();
+    let params = SshConnectionParams::from(&connection);
+    let access = create_connection_id(root, "server".into(), String::new()).unwrap();
+    // A pre-update worker might still be keeping an MCP connection alive.
+    let old_lock = fs::File::create(root.join("_ssh_service_v2.lock")).unwrap();
+    old_lock.try_lock().unwrap();
+    let service = tokio::spawn(serve(root.to_owned()));
+    while !root.join(ENDPOINT_FILE).exists() {
+        assert!(!service.is_finished());
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(!root.join("_ssh_service_v2.json").exists());
+
+    // A worker has no desktop to ask. Failure must not mutate the trust store
+    // or prevent the next desktop attempt from reaching its own UI.
+    let error = McpClient::default()
+        .status(root, access.id, true)
+        .await
+        .err()
+        .unwrap();
+    assert!(
+        error.contains("SSH host key confirmation unavailable"),
+        "{error}"
+    );
+    assert!(crate::host_keys::known_hosts(root).unwrap().is_empty());
+
+    let ui = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    // The shared file can still refer to an exited instance, even when its
+    // port has been reused. Only the originating desktop has the right token.
+    fs::write(
+        root.join("_keyboard_interactive_bridge_v2.json"),
+        serde_json::to_vec(&serde_json::json!({
+            "port":ui.local_addr().unwrap().port(), "token":"stale-desktop"
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let bridge: BridgeConfig = serde_json::from_value(serde_json::json!({
+        "port":ui.local_addr().unwrap().port(), "token":"test-desktop"
+    }))
+    .unwrap();
+    for approve in [false, true] {
+        let request = Request::Desktop {
+            params: params.clone(),
+            attempt_id: Some("retry".into()),
+            bridge: Some(bridge.clone()),
+        };
+        let confirm = async {
+            let (mut socket, _) = ui.accept().await.unwrap();
+            let prompt: serde_json::Value = read_json_frame(&mut socket).await.unwrap();
+            assert_eq!(prompt["token"], "test-desktop");
+            assert_eq!(prompt["request"]["attemptId"], "retry");
+            assert_eq!(prompt["request"]["source"], "app");
+            assert_eq!(prompt["request"]["hostKey"]["fingerprint"], fingerprint);
+            if approve {
+                let endpoint = crate::host_keys::identity("127.0.0.1", port);
+                crate::host_keys::write_trusted(root, &[(endpoint, fingerprint.clone())].into())
+                    .unwrap();
+            }
+            // Even a successful IPC response cannot stand in for local trust.
+            write_json_frame(&mut socket, &serde_json::json!({"responses":[]}))
+                .await
+                .unwrap();
+        };
+        let (result, ()) = tokio::join!(connect_session(root, request), confirm);
+        if approve {
+            let (client, _) = result.unwrap();
+            assert_exec(&client, "connected after confirmation").await;
+        } else {
+            assert!(result.err().unwrap().contains("服务器身份或账号已变化"));
+            assert!(crate::host_keys::known_hosts(root).unwrap().is_empty());
+        }
+    }
+    // With local trust in place, a genuine login rejection must remain distinct.
+    connection.password = "wrong-password".into();
+    let rejected = Request::Desktop {
+        params: SshConnectionParams::from(&connection),
+        attempt_id: None,
+        bridge: Some(bridge),
+    };
+    assert_eq!(
+        connect_session(root, rejected).await.err().unwrap(),
+        "SSH authentication failed"
+    );
+    shutdown.shutdown("server stopped".into());
+    remote.await.unwrap();
+    service.abort();
+    let _ = service.await;
+}
+
+async fn check_shared_transport() {
+    let data_dir =
+        std::env::temp_dir().join(format!("star-ssh-service-test-{}", uuid::Uuid::new_v4()));
+    fs::create_dir_all(&data_dir).unwrap();
+    let count = Arc::new(AtomicUsize::new(0));
+    let (port, fingerprint, remote_shutdown, remote_task) = start_remote(count.clone()).await;
     let display = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
     let display_number = display.local_addr().unwrap().port() - 6000;
     let mut saved_json = serde_json::json!({
@@ -434,6 +566,7 @@ async fn check_shared_transport() {
             Request::Desktop {
                 params: params.clone(),
                 attempt_id: Some("first-terminal".into()),
+                bridge: None,
             },
         )
         .await
@@ -508,6 +641,7 @@ async fn check_shared_transport() {
         Request::Desktop {
             params: params.clone(),
             attempt_id: Some("another-terminal".into()),
+            bridge: None,
         },
     )
     .await
@@ -596,6 +730,7 @@ async fn check_shared_transport() {
         Request::Desktop {
             params: other_params,
             attempt_id: None,
+            bridge: None,
         },
     )
     .await
@@ -624,10 +759,7 @@ async fn check_shared_transport() {
     assert!(mcp.status(&data_dir, other.id, true).await.is_err());
     assert_exec(&desktop_after_ai, "existing channel unaffected").await;
 
-    remote_shutdown
-        .await
-        .unwrap()
-        .shutdown("server stopped".into());
+    remote_shutdown.shutdown("server stopped".into());
     remote_task.await.unwrap();
     while desktop_pool_status(&data_dir, pool_key.clone())
         .await

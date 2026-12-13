@@ -83,9 +83,9 @@ impl Drop for PendingRequestGuard {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct BridgeConfig {
+pub(crate) struct BridgeConfig {
     port: u16,
     token: String,
 }
@@ -110,16 +110,29 @@ pub(crate) struct KeyboardInteractiveContext {
     pub(crate) from_ai: bool,
     pub(crate) command: Option<String>,
     pub(crate) attempt_id: Option<String>,
+    pub(crate) bridge: Option<BridgeConfig>,
 }
 
-static APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
+impl KeyboardInteractiveContext {
+    pub(crate) fn mcp(data_dir: &Path, command: Option<String>) -> Self {
+        Self {
+            data_dir: data_dir.to_path_buf(),
+            from_ai: true,
+            command,
+            attempt_id: None,
+            bridge: None,
+        }
+    }
+}
+
+static DESKTOP: OnceLock<(AppHandle, BridgeConfig)> = OnceLock::new();
 static PENDING_REQUESTS: OnceLock<Mutex<HashMap<String, PendingRequest>>> = OnceLock::new();
 
-pub(crate) fn initialize(app: AppHandle, data_dir: &Path) -> Result<(), String> {
-    APP_HANDLE
-        .set(app.clone())
-        .map_err(|_| "Keyboard Interactive bridge is already initialized".to_string())?;
+pub(crate) fn desktop_bridge() -> Option<BridgeConfig> {
+    DESKTOP.get().map(|(_, bridge)| bridge.clone())
+}
 
+pub(crate) fn initialize(app: AppHandle, data_dir: &Path) -> Result<(), String> {
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0))
         .map_err(|error| format!("Could not start authentication bridge: {error}"))?;
     listener
@@ -135,6 +148,11 @@ pub(crate) fn initialize(app: AppHandle, data_dir: &Path) -> Result<(), String> 
     };
     let config_json = serde_json::to_string(&config)
         .map_err(|error| format!("Could not serialize authentication bridge: {error}"))?;
+    DESKTOP
+        .set((app, config.clone()))
+        .map_err(|_| "Keyboard Interactive bridge is already initialized".to_string())?;
+    // Standalone MCP workers discover the UI on disk. Desktop requests carry
+    // their own address even if a second instance overwrites this file.
     write_private_file(&data_dir.join(BRIDGE_CONFIG_FILE), config_json.as_bytes())
         .map_err(|error| format!("Could not save authentication bridge address: {error}"))?;
 
@@ -143,7 +161,12 @@ pub(crate) fn initialize(app: AppHandle, data_dir: &Path) -> Result<(), String> 
             Ok(listener) => listener,
             Err(_) => return,
         };
-        while let Ok((stream, _)) = listener.accept().await {
+        loop {
+            let Ok((stream, _)) = listener.accept().await else {
+                // A single aborted local connection must not end the listener.
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                continue;
+            };
             let token = config.token.clone();
             tauri::async_runtime::spawn(async move {
                 let _ = handle_bridge_connection(stream, &token).await;
@@ -179,12 +202,12 @@ pub(crate) async fn request_responses(
         command: summarize_prompt_command(context.command.as_deref()),
         host_key: None,
     };
-    request_via_bridge(&context.data_dir, request).await
+    request_via_bridge(context, request).await
 }
 
 async fn request_from_app(request: KeyboardInteractiveRequest) -> Result<Vec<String>, String> {
     if request.host_key.is_some() {
-        let app = APP_HANDLE.get().ok_or("StarSSH UI is unavailable")?;
+        let (app, _) = DESKTOP.get().ok_or("StarSSH UI is unavailable")?;
         let result = crate::host_keys::confirm_in_app(&ensure_data_dir(app)?, request).await?;
         crate::config_sync::changed(app);
         return Ok(result);
@@ -195,7 +218,7 @@ async fn request_from_app(request: KeyboardInteractiveRequest) -> Result<Vec<Str
 pub(crate) async fn enqueue_request(
     request: KeyboardInteractiveRequest,
 ) -> Result<Vec<String>, String> {
-    let app = APP_HANDLE
+    let (app, _) = DESKTOP
         .get()
         .ok_or_else(|| "StarSSH UI is unavailable".to_string())?;
     let request_id = request.request_id.clone();
@@ -348,21 +371,32 @@ async fn handle_bridge_connection(mut stream: TcpStream, token: &str) -> Result<
 }
 
 pub(crate) async fn request_via_bridge(
-    data_dir: &Path,
+    context: &KeyboardInteractiveContext,
     request: KeyboardInteractiveRequest,
 ) -> Result<Vec<String>, String> {
+    let (unavailable, timed_out) = if request.host_key.is_some() {
+        (
+            "SSH host key confirmation unavailable. Open StarSSH to verify the server fingerprint.",
+            "SSH host key confirmation timed out",
+        )
+    } else {
+        (
+            "SSH authentication prompt unavailable. Open StarSSH to complete authentication.",
+            "SSH authentication prompt timed out",
+        )
+    };
     let operation = async {
-        let config_json = fs::read_to_string(data_dir.join(BRIDGE_CONFIG_FILE)).map_err(|_| {
-            "StarSSH must be running to complete Keyboard Interactive authentication".to_string()
-        })?;
-        let config: BridgeConfig = serde_json::from_str(&config_json)
-            .map_err(|error| format!("Could not read authentication bridge: {error}"))?;
+        let config = match &context.bridge {
+            Some(bridge) => bridge.clone(),
+            None => {
+                let data =
+                    fs::read(context.data_dir.join(BRIDGE_CONFIG_FILE)).map_err(|_| unavailable)?;
+                serde_json::from_slice(&data).map_err(|_| unavailable)?
+            }
+        };
         let mut stream = TcpStream::connect(("127.0.0.1", config.port))
             .await
-            .map_err(|_| {
-                "StarSSH must be running to complete Keyboard Interactive authentication"
-                    .to_string()
-            })?;
+            .map_err(|_| unavailable)?;
         write_json_frame(
             &mut stream,
             &BridgeRequest {
@@ -370,18 +404,31 @@ pub(crate) async fn request_via_bridge(
                 request,
             },
         )
-        .await?;
-        let response: BridgeResponse = read_json_frame(&mut stream).await?;
+        .await
+        .map_err(|_| unavailable)?;
+        let response: BridgeResponse = read_json_frame(&mut stream)
+            .await
+            .map_err(|_| unavailable)?;
         match (response.responses, response.error) {
-            (Some(responses), _) => Ok(responses),
+            (Some(responses), None) => Ok(responses),
+            (_, Some(error)) if error == "SSH authentication prompt timed out" => {
+                Err(timed_out.to_string())
+            }
+            (_, Some(error))
+                if error == "Authentication bridge token is invalid"
+                    || error == "StarSSH UI is unavailable"
+                    || error.starts_with("Could not show SSH authentication prompt:") =>
+            {
+                Err(unavailable.to_string())
+            }
             (_, Some(error)) => Err(error),
-            _ => Err("Authentication bridge returned an empty response".to_string()),
+            _ => Err(unavailable.to_string()),
         }
     };
 
     tokio::time::timeout(RESPONSE_TIMEOUT + Duration::from_secs(5), operation)
         .await
-        .map_err(|_| "SSH authentication prompt timed out".to_string())?
+        .map_err(|_| timed_out.to_string())?
 }
 
 #[cfg(test)]

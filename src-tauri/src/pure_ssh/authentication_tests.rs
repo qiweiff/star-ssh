@@ -142,6 +142,7 @@ async fn check_authentication(case: Case) {
                 from_ai: false,
                 command: None,
                 attempt_id: Some("interactive-test".into()),
+                bridge: None,
             },
             None,
             Arc::default(),

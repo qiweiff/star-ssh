@@ -69,6 +69,7 @@ To try an upload, choose a test folder you can write to. Drag in a small `.txt` 
 | What you see | What to check |
 | --- | --- |
 | The connection times out | Check the address and SSH port. Does your network require a company VPN to reach the server? |
+| The same server works on another computer, but no fingerprint prompt appears here | Each device needs its own approval. Open **配置同步 → 核对服务器指纹** on this computer and trust only fingerprints you have verified. If the prompt is still missing, save your work, wait for transfers to finish, then close all StarSSH windows on this computer. Reopen one window and try again. |
 | Authentication fails | Check the server username and sign-in method. For key login, select the private key. The `.pub` file is the public key. |
 | The terminal works but no files appear | Click **加载文件管理器** (Load file manager) if shown. Check that SFTP is available and that you can read the directory. |
 | You can open a file but can’t save it | Check write access to the file and its directory. Try a test file in your own folder first. |
