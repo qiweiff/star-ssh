@@ -2,7 +2,7 @@
 
 [提交改动](#提交改动) · [准备环境](#准备环境) · [改动位置](#改动位置) · [运行检查](#运行检查) · [本地打包](#本地打包)
 
-欢迎[反馈问题](https://github.com/qiweiff/star-ssh/issues)、修正文档、补充测试或提交代码。只改文档时，可以直接按下面的流程提交，无需搭建桌面开发环境。
+欢迎[反馈问题](https://github.com/qiweiff/star-ssh/issues/new/choose)、修正文档、补充测试或提交代码。只改文档时，可以直接按下面的流程提交，无需搭建桌面开发环境。
 
 公开内容前，请删除真实连接配置、日志、密钥、MCP 连接 ID 和个人信息。涉及漏洞或凭据泄露时，请按[安全说明](SECURITY.md#报告安全问题)私下报告。
 
@@ -47,7 +47,7 @@ git push -u origin docs/install-guide
 
 在 [GitHub 比较页面](https://github.com/qiweiff/star-ssh/compare)，将目标分支设为 `qiweiff/star-ssh` 的 `main`，来源分支选自己的 `docs/install-guide`，再选择 **Create draft pull request**。如果看不到自己的 Fork，请选 **compare across forks**。[从 Fork 创建 PR 的详细步骤](https://docs.github.com/zh/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request-from-a-fork)
 
-- 说明原来的问题、改动效果、测试平台和已运行的检查。界面改动可以附上使用虚构数据的截图。
+- 按 [PR 模板](.github/pull_request_template.md)说明原来的问题、改动效果、测试平台和已运行的检查。界面改动可以附上使用虚构数据的截图。
 - 如果 GitHub 提示工作流等待批准，请等维护者[批准运行](https://docs.github.com/zh/actions/how-tos/manage-workflow-runs/approve-runs-from-forks)。无需重新提交 PR。
 - 如果 `main` 有新提交，在工作分支执行 `git fetch upstream` 和 `git merge --no-commit upstream/main`。如有冲突，解决后用 `git add` 暂存相关文件。按第 2 步重新检查和审查。若 `git status` 显示合并尚待提交，执行 `git commit --no-edit`，最后用 `git push` 更新 PR。
 

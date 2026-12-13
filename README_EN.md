@@ -84,7 +84,7 @@ Disabling transfers leaves previously uploaded files in place. Websites, service
 
 ## Contributing
 
-[Report a bug or suggest a feature](https://github.com/qiweiff/star-ssh/issues). For running from source, building and testing, see the [contribution guide](CONTRIBUTING.md). [Report security issues privately](SECURITY.md#报告安全问题).
+[Report a bug, ask a question or suggest a feature](https://github.com/qiweiff/star-ssh/issues/new/choose) or [browse existing issues](https://github.com/qiweiff/star-ssh/issues). For running from source, building and testing, see the [contribution guide](CONTRIBUTING.md). [Report security issues privately](SECURITY.md#报告安全问题).
 
 ## License
 

@@ -1,0 +1,30 @@
+name: 功能建议 / Feature request
+description: 提出新功能或改进现有操作。Suggest a feature or an improvement.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        可以先[搜索已有建议](https://github.com/qiweiff/star-ssh/issues?q=is%3Aissue+label%3Aenhancement)，在相同建议下补充你的使用场景。
+
+        **内容公开。** 示例和截图请使用虚构数据。[安全问题请私下报告 / Security policy](https://github.com/qiweiff/star-ssh/security/policy)
+        **Issues are public.** Use fictional hosts and sample data in examples and screenshots.
+  - type: textarea
+    id: problem
+    attributes:
+      label: 什么场景下不方便？ / What problem are you trying to solve?
+      placeholder: 例如，我经常在多台服务器之间切换，想快速找到刚才编辑过的远程文件。
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 希望怎样操作？ / How should it work?
+      description: 描述理想的操作或结果即可，无需设计实现方案。
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: 目前的替代办法 / Current workaround
+      description: 如果有临时办法，哪些步骤仍然费时或容易出错？
