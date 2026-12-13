@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import {
   App as AntApp,
   Button,
   Form,
   type FormInstance,
   Input,
-  InputNumber,
   List,
   Popconfirm,
   Space,
@@ -15,7 +14,9 @@ import {
   type TableProps,
 } from "antd";
 import { ScopedModal as Modal } from "../utils/tabScopedModal";
-import { ClipboardPenLine, Play, Plus, RefreshCw, Settings, Trash2 } from "lucide-react";
+import { ClipboardPenLine, GripVertical, Play, Plus, RefreshCw, Settings, Trash2 } from "lucide-react";
+import { useMouseDrag } from "../hooks/useMouseDrag";
+import { mouseDropTarget, reorderIds } from "../utils/dragDrop";
 import type { DockSide } from "../utils/workspaceTabs";
 import type { PanelDataStatus } from "../hooks/usePanelData";
 import { PanelData } from "./PanelData";
@@ -37,16 +38,17 @@ type ScriptFormValues = {
   name: string;
   content: string;
   description?: string;
-  sortOrder?: number;
 };
 
-function scriptFields({ name, content, description, sortOrder }: ScriptLibraryItem): ScriptFormValues {
-  return { name, content, description, sortOrder };
+type ScriptDropTarget = { id: string; above: boolean };
+
+function scriptFields({ name, content, description }: ScriptLibraryItem): ScriptFormValues {
+  return { name, content, description };
 }
 
 function matchesScript(values: ScriptFormValues, script: ScriptLibraryItem) {
   return values.name === script.name && values.content === script.content &&
-    (values.description ?? "") === script.description && (values.sortOrder ?? 0) === script.sortOrder;
+    (values.description ?? "") === (script.description ?? "");
 }
 
 export function ScriptLibraryPanel({
@@ -72,6 +74,35 @@ export function ScriptLibraryPanel({
     [state.data],
   );
 
+  const canEdit = state.loaded && !state.loading && !saving && Boolean(onSaveScripts);
+  const canMove = mode === "manage" && canEdit && !modalOpen && sortedScripts.length > 1;
+  const { drag, start } = useMouseDrag<string, ScriptDropTarget>(moveScript, canMove);
+
+  function startScriptDrag(event: MouseEvent<HTMLElement>, source: string) {
+    if (!canMove || event.button !== 0) return;
+    const root = event.currentTarget.closest<HTMLElement>(".script-library-manager");
+    if (!root) return;
+    event.preventDefault();
+    start(event, source, (point) => {
+      const hit = mouseDropTarget(root, "tr[data-row-key]", point);
+      const id = hit?.element.dataset.rowKey;
+      if (hit && id && id !== source) return { id, above: hit.above };
+    }, root);
+  }
+
+  async function moveScript(source: string, target: ScriptDropTarget) {
+    if (!canMove || !onSaveScripts) return;
+    const order = reorderIds(sortedScripts.map((script) => script.id), source, target.id, target.above);
+    if (!order) return;
+    const byId = new Map(sortedScripts.map((script) => [script.id, script]));
+    const reordered = order.map((id, sortOrder) => ({ ...byId.get(id)!, sortOrder }));
+    try {
+      await onSaveScripts(reordered);
+    } catch (error) {
+      message.error(String(error));
+    }
+  }
+
   useEffect(() => {
     if (!modalOpen || !editingScript || !state.data) return;
     const current = state.data.find((s) => s.id === editingScript.id);
@@ -88,7 +119,6 @@ export function ScriptLibraryPanel({
   function openCreateModal() {
     setEditingScript(null);
     form.resetFields();
-    form.setFieldsValue({ sortOrder: 0 });
     setModalOpen(true);
   }
 
@@ -116,7 +146,7 @@ export function ScriptLibraryPanel({
       name: stale ? `${values.name.trim()}（草稿副本）` : values.name.trim(),
       content: values.content,
       description: values.description?.trim() || "",
-      sortOrder: values.sortOrder ?? 0,
+      sortOrder: current && !stale ? current.sortOrder : (sortedScripts[sortedScripts.length - 1]?.sortOrder ?? -1) + 1,
       createdAt: editingScript?.createdAt ?? now,
       updatedAt: now,
     };
@@ -143,9 +173,32 @@ export function ScriptLibraryPanel({
 
   const columns: TableProps<ScriptLibraryItem>["columns"] = [
     {
-      title: "排序",
-      dataIndex: "sortOrder",
-      width: 64,
+      key: "move",
+      width: 40,
+      align: "center",
+      render: (_, record, index) => (
+        <Tooltip title="拖动排序，也可按 ↑ ↓ 调整位置" open={drag ? false : undefined}>
+          <Button
+            type="text"
+            size="small"
+            className="script-drag-handle"
+            icon={<GripVertical size={16} aria-hidden="true" />}
+            aria-label={`调整「${record.name}」的顺序`}
+            aria-keyshortcuts="ArrowUp ArrowDown"
+            aria-disabled={!canMove}
+            disabled={sortedScripts.length < 2}
+            onMouseDown={(event) => startScriptDrag(event, record.id)}
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+              event.preventDefault();
+              if (!canMove || drag) return;
+              const above = event.key === "ArrowUp";
+              const neighbor = sortedScripts[index + (above ? -1 : 1)];
+              if (neighbor) void moveScript(record.id, { id: neighbor.id, above });
+            }}
+          />
+        </Tooltip>
+      ),
     },
     {
       title: "名称",
@@ -179,6 +232,7 @@ export function ScriptLibraryPanel({
             <Button
               size="small"
               aria-label="编辑脚本"
+              disabled={!canEdit}
               icon={<ClipboardPenLine size={14} />}
               onClick={() => openEditModal(record)}
             />
@@ -191,7 +245,7 @@ export function ScriptLibraryPanel({
             onConfirm={() => void deleteScript(record.id)}
           >
             <Tooltip title="删除">
-              <Button size="small" danger aria-label="删除脚本" icon={<Trash2 size={14} />} />
+              <Button size="small" danger disabled={!canEdit} aria-label="删除脚本" icon={<Trash2 size={14} />} />
             </Tooltip>
           </Popconfirm>
         </Space>
@@ -201,10 +255,10 @@ export function ScriptLibraryPanel({
 
   const managerActions = (
     <Space>
-      <Button icon={<RefreshCw size={14} />} loading={state.loading} onClick={() => void state.refresh()}>
+      <Button icon={<RefreshCw size={14} />} loading={state.loading} disabled={saving} onClick={() => void state.refresh()}>
         刷新
       </Button>
-      <Button type="primary" icon={<Plus size={14} />} disabled={!state.loaded} onClick={openCreateModal}>
+      <Button type="primary" icon={<Plus size={14} />} disabled={!canEdit} onClick={openCreateModal}>
         添加脚本
       </Button>
     </Space>
@@ -212,15 +266,26 @@ export function ScriptLibraryPanel({
 
   if (mode === "manage") {
     return (
-      <SettingsPage section="scripts" actions={managerActions} bodyClassName="script-library-manager">
+      <SettingsPage
+        section="scripts"
+        help={<ScriptLibraryHelp />}
+        actions={managerActions}
+        bodyClassName="script-library-manager"
+      >
         <PanelData state={state} empty={sortedScripts.length ? undefined : "暂无脚本"}>
-          <Table
+          <Table<ScriptLibraryItem>
             rowKey="id"
             size="small"
             loading={state.loading}
             columns={columns}
             dataSource={sortedScripts}
-            pagination={{ pageSize: 8 }}
+            pagination={false}
+            className={drag ? "script-drag-active" : undefined}
+            rowClassName={({ id }) => {
+              if (drag?.source === id) return "script-is-dragging";
+              if (drag?.target?.id === id) return drag.target.above ? "script-drop-above" : "script-drop-below";
+              return "";
+            }}
             scroll={{ x: 620 }}
           />
         </PanelData>
@@ -259,7 +324,7 @@ export function ScriptLibraryPanel({
       <div className="script-library-panel-header">
         <Typography.Title level={5}>脚本库</Typography.Title>
         <Typography.Text type="secondary">
-          {connected ? "选择脚本后会发送到当前终端。" : "连接后可使用脚本。"}
+          {connected ? "点击「使用」，命令会逐行发送到另一侧选中的终端。" : "请在另一侧选中已连接的终端。"}
         </Typography.Text>
       </div>
       {side === "left" ? quickActions : null}
@@ -298,6 +363,18 @@ export function ScriptLibraryPanel({
       </PanelData>
       {side === "right" ? quickActions : null}
     </section>
+  );
+}
+
+function ScriptLibraryHelp() {
+  return (
+    <div className="script-library-help">
+      保存常用命令，下次就不用重复输入。比如，把 <code>df -h</code> 存为脚本，就能一键查看磁盘空间。
+      <ol>
+        <li>在 SSH 工作区点标签栏的「＋」→<strong>「脚本库」</strong>。</li>
+        <li>在<strong>另一侧</strong>选中已连接的终端。点击脚本旁的<strong>「使用」</strong>，命令会逐行发送到该终端并执行。</li>
+      </ol>
+    </div>
   );
 }
 
@@ -360,9 +437,6 @@ function ScriptEditorModal({
         </Form.Item>
         <Form.Item name="description" label="描述">
           <Input.TextArea rows={2} placeholder="脚本用途说明" maxLength={300} showCount />
-        </Form.Item>
-        <Form.Item name="sortOrder" label="排序">
-          <InputNumber min={0} className="full-width" />
         </Form.Item>
       </Form>
     </Modal>

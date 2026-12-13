@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
-import { Tag, Tooltip } from "antd";
-import { Bot, Cloud, Code2, Info, Server, Settings } from "lucide-react";
+import { Button, Tag, Tooltip } from "antd";
+import { Bot, CircleHelp, Cloud, Code2, Info, Server, Settings } from "lucide-react";
 
 const sections = {
   connections: {
@@ -70,8 +70,9 @@ export function SettingsSidebar({ current, onChange, newVersion }: {
   );
 }
 
-export function SettingsPage({ section, actions, bodyClassName, children }: {
+export function SettingsPage({ section, help, actions, bodyClassName, children }: {
   section: ConnectionManagerSection;
+  help?: ReactNode;
   actions?: ReactNode;
   bodyClassName?: string;
   children: ReactNode;
@@ -84,7 +85,25 @@ export function SettingsPage({ section, actions, bodyClassName, children }: {
         <div className="settings-page-heading">
           <span className="settings-page-icon"><Icon size={22} aria-hidden="true" /></span>
           <div>
-            <h1 id={headingId}>{title}</h1>
+            <div className="settings-page-title">
+              <h1 id={headingId}>{title}</h1>
+              {help && (
+                <Tooltip
+                  title={help}
+                  trigger={["hover", "focus"]}
+                  placement="rightTop"
+                  classNames={{ root: "settings-page-help-tooltip" }}
+                >
+                  <Button
+                    type="text"
+                    size="small"
+                    className="settings-page-help"
+                    icon={<CircleHelp size={16} aria-hidden="true" />}
+                    aria-label={`查看「${title}」说明`}
+                  />
+                </Tooltip>
+              )}
+            </div>
             <p>{description}</p>
           </div>
         </div>
