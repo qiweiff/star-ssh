@@ -84,7 +84,7 @@ StarSSH 内置本地 MCP 服务，搭配你自己的 AI 客户端使用。在「
 
 ## 参与贡献
 
-欢迎[反馈问题或建议](https://github.com/qiweiff/star-ssh/issues)。从源码运行、构建和测试请参阅[贡献指南](CONTRIBUTING.md)。安全问题请[私下报告](SECURITY.md#报告安全问题)。
+欢迎[反馈问题或建议](https://github.com/qiweiff/star-ssh/issues/new/choose)，也可以[查看已有 Issue](https://github.com/qiweiff/star-ssh/issues)。从源码运行、构建和测试请参阅[贡献指南](CONTRIBUTING.md)。安全问题请[私下报告](SECURITY.md#报告安全问题)。
 
 ## 许可证
 

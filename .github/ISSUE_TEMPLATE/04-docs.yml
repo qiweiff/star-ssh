@@ -1,0 +1,29 @@
+name: 文档纠错或补充 / Documentation
+description: 指出过时的步骤、失效链接或缺少的说明。Report incorrect or missing documentation.
+labels: [documentation]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        指出哪里看不懂也很有帮助。愿意直接修改文档？请看[贡献指南 / Contributing](https://github.com/qiweiff/star-ssh/blob/main/CONTRIBUTING.md)。
+
+        **内容公开。** 只贴公开文档链接，示例请用虚构数据。[安全问题请私下报告 / Security policy](https://github.com/qiweiff/star-ssh/security/policy)
+        **Issues are public.** Share only public documentation links and sample data.
+  - type: input
+    id: page
+    attributes:
+      label: 哪个页面或章节？ / Page or section
+      placeholder: 例如，安装和首次连接图解 → 在电脑上安装
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 哪处不清楚或有误？ / What is unclear, missing or incorrect?
+      description: 如果按文档操作后结果不同，请说明停在哪一步。
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: 建议的改法 / Suggested correction

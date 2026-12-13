@@ -1,0 +1,46 @@
+name: 故障反馈 / Bug report
+description: 功能异常、报错或崩溃。Report unexpected behavior, errors or crashes.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **这里的内容会公开。** 请隐去截图和报错中的主机地址、账号、凭据及 MCP 连接 ID。请勿上传连接配置或完整日志。
+        **Issues are public.** Remove host details, credentials and MCP IDs. Do not attach connection files or full logs.
+
+        [搜索已有反馈 / Search issues](https://github.com/qiweiff/star-ssh/issues) · [安全问题请私下报告 / Security policy](https://github.com/qiweiff/star-ssh/security/policy)
+  - type: textarea
+    id: actual
+    attributes:
+      label: 遇到了什么问题？ / What happened?
+      description: 请写明出错的功能和现象，可以附上已脱敏的报错或截图。
+      placeholder: 例如，在 SFTP 文件管理器拖入文件后，传输任务一直显示等待中。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 如何触发？ / Steps to reproduce
+      description: 偶发问题写出错前的操作和大致频率即可。For intermittent issues, tell us what you did just before it happened.
+      placeholder: |
+        1. 打开……
+        2. 点击……
+        3. 每次都会出现，或偶尔出现……
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果 / Expected behavior
+  - type: input
+    id: client
+    attributes:
+      label: StarSSH 版本和电脑系统 / StarSSH version and desktop OS
+      description: 版本见「配置中心 → 关于」。无法启动时可填安装包版本。Check About or the installer version.
+      placeholder: v0.1.1 · Windows 11
+  - type: input
+    id: server
+    attributes:
+      label: 服务器环境 / Server environment
+      description: 仅远程操作相关问题填写。可注明系统、架构和是否启用辅助程序，无需提供地址。
+      placeholder: Debian 12 · amd64 · 未启用 star-ssh-helper

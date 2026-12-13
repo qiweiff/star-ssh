@@ -1,0 +1,30 @@
+name: 使用求助 / Question
+description: 安装、连接、传文件或接入 AI 时需要帮助。Ask how to use StarSSH.
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [安装和首次连接 / Getting started](https://github.com/qiweiff/star-ssh/blob/main/docs/getting-started.md) · [AI / MCP](https://github.com/qiweiff/star-ssh/blob/main/docs/ssh-mcp.md) · [搜索已有问题 / Search issues](https://github.com/qiweiff/star-ssh/issues)
+
+        **内容公开。** 请勿粘贴真实主机地址、账号、密钥、验证码、MCP 连接 ID、连接配置或完整日志。截图请先打码。
+        **Issues are public.** Hide host details, credentials and MCP IDs. Omit connection files and full logs.
+        [安全问题请私下报告 / Security policy](https://github.com/qiweiff/star-ssh/security/policy)
+  - type: textarea
+    id: question
+    attributes:
+      label: 想做什么，卡在哪一步？ / What are you trying to do?
+      placeholder: 例如，我想让 AI 只访问一台测试机。已经打开了 AI / MCP，接下来在哪里选择这台机器？
+    validations:
+      required: true
+  - type: textarea
+    id: attempts
+    attributes:
+      label: 已经试过哪些方法？ / What have you tried?
+      description: 可以附上参考的文档链接，以及实际看到的结果。
+  - type: input
+    id: environment
+    attributes:
+      label: 使用环境 / Environment
+      description: 只填和问题有关的信息，例如 StarSSH 版本、电脑系统或 AI 客户端。
+      placeholder: Windows 11 · StarSSH v0.1.1 · Cursor
