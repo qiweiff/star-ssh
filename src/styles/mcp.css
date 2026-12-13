@@ -99,6 +99,49 @@
   word-break: break-all;
 }
 
+.mcp-prompt-guide {
+  gap: 8px;
+  margin-bottom: 12px;
+  background: var(--app-panel-soft);
+}
+
+.mcp-prompt-intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--app-text-muted);
+}
+
+.mcp-prompt-intro h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--app-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mcp-prompt-intro svg {
+  color: var(--app-accent);
+}
+
+.mcp-prompt-guide p {
+  margin: 0;
+  color: var(--app-text);
+}
+
+.mcp-prompt-guide code {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 2px 6px;
+  border-radius: var(--app-radius);
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+  font: 12px/1.5 var(--app-mono);
+}
+
 .mcp-id-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -234,6 +277,14 @@
 
 .mcp-create-id-form .ant-select {
   width: 100%;
+}
+
+@media (max-height: 460px) {
+  .mcp-prompt-guide {
+    gap: 4px;
+    margin-bottom: 8px;
+    padding-block: 8px;
+  }
 }
 
 @media (max-width: 520px) {
