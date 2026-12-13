@@ -76,7 +76,7 @@ If you’re still stuck, [report the problem](https://github.com/qiweiff/star-ss
 
 ## When you need more
 
-- **Another host.** Click the star at the top left to return to **连接管理**. Open another connection and your first terminal stays in its own tab.
+- **Another host.** Click **StarSSH** at the top left, then select **连接管理** (Connections). Open another connection and your first terminal stays in its own tab.
 - **Long-running tasks.** If your server has tmux, open **Tmux** from the **+** menu on the left. Create a session and start your task there so you can reattach later.
 - **More tools.** Open **工作区** (Workspace) at the top left for port forwarding, managed programs, websites and certificates. For scheduled tasks, choose **系统 → Cron**.
 - **Updates.** The official stable app checks for and downloads updates at startup by default. After verification, choose **安装并重启** (Install and restart) or **稍后** (Later). A restart disconnects SSH, so save edits and finish transfers first. Resume in **关于** (About) or turn off startup checks in **偏好设置** (Preferences).

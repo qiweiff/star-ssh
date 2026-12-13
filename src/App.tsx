@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState, type MouseEvent } from "react";
 import { App as AntApp, Button, ConfigProvider, Modal, Tabs, Tooltip, type TabsProps } from "antd";
-import { Star } from "lucide-react";
 import zhCN from "antd/locale/zh_CN";
 import { CommandPalette } from "./components/CommandPalette";
 import { ConnectionManagerPage } from "./components/ConnectionManagerPage";
@@ -262,7 +261,7 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
                   aria-pressed={configurationActive}
                   onClick={showConfiguration}
                   type="text"
-                  icon={<Star size={16} aria-hidden="true" />}
+                  icon={<img src="/star-ssh.svg" alt="" width={20} height={20} />}
                 >
                   StarSSH
                 </Button>

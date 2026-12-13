@@ -45,11 +45,11 @@
 | 编辑器、类似 VS Code 的编辑器 | 每个 SSH 标签共享的远程文件编辑器，可从工作区标题栏最右端重新打开 | `src/components/WorkspaceFileEditor.tsx`、`src/components/RemoteEditorWorkspace.tsx`、`src/components/RemoteFileEditor.tsx`、`src/editor/*`、样式在 `src/styles/editor.css` | `WorkspaceFileEditor`、`RemoteEditorWorkspace`、`RemoteFileEditor`、`monaco` |
 | 证书/网站、网站/证书 | 证书网站面板 | `src/components/SiteCertsPanel.tsx`、`src/components/SiteCertsSections.tsx`、`src/components/site-certs/*`、样式在 `src/styles/site-certs.css` | `SiteCertsPanel`、`site-certs`、`site-certs-panel` |
 | 文件管理器 | 文件工作区 / 远程文件管理器 | `src/components/FileWorkspaceTabs.tsx`、`src/components/RemoteFileManager.tsx`、`src/components/RemoteFileActionPanel.tsx`、样式在 `src/styles/files.css` | `FileWorkspaceTabs`、`RemoteFileManager`、`file-workspace-tabs`、`file-action-panel` |
-| 左上角星标 | 根标签栏左侧的配置中心入口。没有 SSH 标签时直接显示配置中心 | `src/App.tsx`，样式在 `src/styles/shell.css` | `connection-icon`、`terminal-tabs` |
+| 左上角 StarSSH 图标 | 根标签栏左侧的配置中心入口。没有 SSH 标签时直接显示配置中心 | `src/App.tsx`、`public/star-ssh.svg`，样式在 `src/styles/shell.css` | `connection-icon`、`terminal-tabs` |
 | 左右面板 | SSH 工作区左右分栏 | `src/workspace/SshWorkspace.tsx`、`src/workspace/layout.ts`，布局工具在 `src/utils/workspaceTabs.ts`，样式在 `src/styles/shell.css` | `ssh-workspace`、`file-workspace-tabs`、`workspace-tabs`、`workspaceGridTemplateColumns` |
 | 左面板侧边栏 | 左侧工作区标签栏 / 左侧面板 TabBar | `src/workspace/SshWorkspace.tsx`，样式在 `src/styles/shell.css` | `file-workspace-tabs`、`renderSide("left")`、`useWorkspacePanels` |
 | 右面板侧边栏 | 右侧工作区标签栏 / 右侧面板 TabBar | `src/workspace/SshWorkspace.tsx`，样式在 `src/styles/shell.css` | `workspace-tabs`、`renderSide("right")`、`useWorkspacePanels` |
-| 配置中心 | 左上角星标打开的独立页面 | `src/App.tsx`、`src/components/ConnectionManagerPage.tsx`、表单在 `src/components/connection-manager/`，数据和操作在 `src/hooks/useConnectionManager.ts` | `ConnectionManagerPage`、`connection-manager`、`openConnectionManager` |
+| 配置中心 | 点击左上角的 StarSSH 按钮打开的独立页面 | `src/App.tsx`、`src/components/ConnectionManagerPage.tsx`、表单在 `src/components/connection-manager/`，数据和操作在 `src/hooks/useConnectionManager.ts` | `ConnectionManagerPage`、`connection-manager`、`openConnectionManager` |
 | 配置同步 | 自动双向同步、账号和双重验证 | `src/components/SyncSettingsPanel.tsx`、`src/hooks/useConfigSync.ts`、`src-tauri/src/config_sync/`、`backend/internal/syncv2/` | `SyncSettingsPanel`、`SyncScheduler`、`sync_action` |
 | 脚本库 | 脚本库面板 / 脚本库管理 | `src/components/ScriptLibraryPanel.tsx`、菜单定义在 `src/utils/workspaceTabs.ts`、数据命令在 `src-tauri/src/saved_connections.rs` | `ScriptLibraryPanel`、`list_script_library`、`save_script_library`、`_scripts.json` |
 | 终端 | xterm 终端面板 / SSH 会话 Pane | `src/components/TerminalPanel.tsx`、状态逻辑在 `src/hooks/useTerminalTabs.ts`、后端命令在 `src-tauri/src/session.rs` | `TerminalPanel`、`useTerminalTabs`、`ssh_write`、`terminalPanes` |

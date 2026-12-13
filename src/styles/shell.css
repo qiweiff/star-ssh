@@ -129,8 +129,8 @@
   font-weight: 600;
 }
 
-.connection-icon .lucide {
-  color: var(--app-accent);
+.connection-icon img {
+  display: block;
 }
 
 .terminal-tabs-shell {
