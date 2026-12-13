@@ -8,7 +8,7 @@ StarSSH 装在你面前的电脑上。无需注册 StarSSH 账号，也不用先
 
 ## 1. 在电脑上安装
 
-打开 [StarSSH 正式版下载页](https://github.com/qiweiff/star-ssh/releases/latest)，找到与你的电脑系统对应的安装包。页面里的 `Source code` 是源码，可以跳过。安装前请核对同一版本的 `SHA256SUMS`。
+打开 [StarSSH 正式版下载页](https://github.com/qiweiff/star-ssh/releases/latest)，找到与你的电脑系统对应的安装包。只需安装客户端时，可以跳过同步服务的 `.tar.gz`、`compose.yaml` 和 `Source code`。安装前请核对同一版本的 `SHA256SUMS`。
 
 - **Windows x64**　选文件名以 `_x64-setup.exe` 结尾的安装包，双击运行。需要 WebView2。
 - **Ubuntu amd64**　选文件名以 `_amd64.deb` 结尾的安装包。在下载目录打开终端，输入 `sudo apt install ./`，接着输入完整文件名并回车。桌面环境需提供 Secret Service 钥匙串服务。
@@ -16,12 +16,12 @@ StarSSH 装在你面前的电脑上。无需注册 StarSSH 账号，也不用先
 <details>
 <summary>怎样核对安装包？</summary>
 
-在下载页找到 `SHA256SUMS` 和安装包，把两个文件放到同一个文件夹。以下示例使用 v0.1.3，下载其他版本时请替换文件名。该版本的 Windows 安装包尚未使用 Authenticode 签名。
+在下载页找到 `SHA256SUMS` 和安装包，把两个文件放到同一个文件夹。以下示例使用 v0.1.4，下载其他版本时请替换文件名。该版本的 Windows 安装包尚未使用 Authenticode 签名。
 
 **Windows**　在该文件夹里打开 PowerShell，运行下面的命令。用记事本打开 `SHA256SUMS`，把显示的哈希值与同名安装包那一行对照，字母大小写可以忽略。
 
 ```powershell
-Get-FileHash .\star-ssh_0.1.3_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\star-ssh_0.1.4_x64-setup.exe -Algorithm SHA256
 ```
 
 **Ubuntu**　在该文件夹里打开终端，运行下面的命令。确认下载的 `.deb` 文件名后显示 `OK`。
