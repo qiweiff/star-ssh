@@ -14,6 +14,7 @@ import {
 import {
   Clipboard,
   KeyRound,
+  MessageSquareText,
   Plus,
   TerminalSquare,
 } from "lucide-react";
@@ -142,42 +143,44 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
                 </span>
               ),
               children: (
+                <>
+                  <McpPromptGuide />
+                  <section className="mcp-settings-card">
+                    <div className="mcp-card-header">
+                      <div>
+                        <Typography.Title level={5}>AI 连接 ID</Typography.Title>
+                        <Typography.Text type="secondary">
+                          可为单台服务器或分组生成 ID。分组 ID 可查询并连接该分组当前的服务器。
+                        </Typography.Text>
+                      </div>
+                      <Button type="primary" icon={<Plus size={14} />}
+                        disabled={controller.loading || Boolean(controller.error) || (savedConnections.length === 0 && groupNames.length === 0)}
+                        onClick={() => {
+                          setCreateScope(savedConnections.length > 0 ? "server" : "group");
+                          setCreateTarget(undefined);
+                          setCreateOpen(true);
+                        }}>
+                        生成 ID
+                      </Button>
+                    </div>
 
-                <section className="mcp-settings-card">
-          <div className="mcp-card-header">
-            <div>
-              <Typography.Title level={5}>AI 连接 ID</Typography.Title>
-              <Typography.Text type="secondary">
-                可为单台服务器或分组生成 ID。分组 ID 可查询并连接该分组当前的服务器。
-              </Typography.Text>
-            </div>
-            <Button type="primary" icon={<Plus size={14} />}
-              disabled={controller.loading || Boolean(controller.error) || (savedConnections.length === 0 && groupNames.length === 0)}
-              onClick={() => {
-                setCreateScope(savedConnections.length > 0 ? "server" : "group");
-                setCreateTarget(undefined);
-                setCreateOpen(true);
-              }}>
-              生成 ID
-            </Button>
-          </div>
-
-          {controller.error ? (
-            <Alert type="error" showIcon title="加载 MCP 连接 ID 失败" description={controller.error}
-              action={<Button size="small" onClick={() => void controller.refresh()}>重试</Button>} />
-          ) : controller.loading ? (
-            <Spin />
-          ) : connectionIds.length === 0 ? (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="尚未生成 AI 连接 ID" />
-          ) : (
-            <div className="mcp-id-grid">
-              {connectionIds.map((item) => (
-                <AiConnectionIdCard key={item.id} item={item}
-                  connection={savedConnectionMap.get(item.connectionId)} controller={controller} />
-              ))}
-            </div>
-          )}
-                </section>
+                    {controller.error ? (
+                      <Alert type="error" showIcon title="加载 MCP 连接 ID 失败" description={controller.error}
+                        action={<Button size="small" onClick={() => void controller.refresh()}>重试</Button>} />
+                    ) : controller.loading ? (
+                      <Spin />
+                    ) : connectionIds.length === 0 ? (
+                      <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="尚未生成 AI 连接 ID" />
+                    ) : (
+                      <div className="mcp-id-grid">
+                        {connectionIds.map((item) => (
+                          <AiConnectionIdCard key={item.id} item={item}
+                            connection={savedConnectionMap.get(item.connectionId)} controller={controller} />
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                </>
               ),
             },
           ]}
@@ -243,6 +246,19 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
         </div>
       </Modal>
     </SettingsPage>
+  );
+}
+
+function McpPromptGuide() {
+  return (
+    <section className="mcp-settings-card mcp-prompt-guide">
+      <div className="mcp-prompt-intro">
+        <h2><MessageSquareText size={16} aria-hidden="true" />提示词示例</h2>
+        <span>在你信任的 AI 客户端中接入 StarSSH MCP，然后粘贴下方的可用 ID，空一格再输入问题。</span>
+      </div>
+      <p><code>&lt;连接 ID&gt;</code> 告诉我服务器的磁盘剩余空间。</p>
+      <p><code>&lt;分组 ID&gt;</code> 列出这个分组里每台服务器的名称和备注。</p>
+    </section>
   );
 }
 
