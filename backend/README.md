@@ -1,27 +1,64 @@
-# StarSSH configuration sync v2
+# 自建 StarSSH 配置同步服务
 
-The Go service stores account records, device sessions, encrypted configuration changes and revision history in SQLite. Desktop clients authenticate with OPAQUE (RFC 9807) and encrypt individual records before upload. Accounts can enable authenticator-app TOTP and generate eight single-use recovery codes. The server can see item identifiers and revision metadata.
+[English](README_EN.md)
 
-## Run
+想让几台电脑共用连接和脚本，只需在一台可信的机器上部署一次。日常 SSH 和 SFTP 无需部署同步服务，也无需在每台被管理的服务器上安装它。
 
-Use Go 1.26.1 or later and run `go run ./cmd` from this directory. The process listens on `127.0.0.1:14403` by default.
+> [!WARNING]
+> **服务开放注册。任何能访问服务的人都可以创建自己的账号，首个账号注册后仍然如此。** 陌生人注册会占用你的服务器资源。请先在 VPN、防火墙或反向代理上限制来源，再允许其他设备访问。HTTPS 负责传输加密，无法限制注册。
 
-For Docker, create the external `1panel-network` network if needed, then run `docker compose up -d --build`. Compose publishes `127.0.0.1:14403` on the host. The service listens on all container interfaces and is accessible to other containers on that network. Windows users can build and export the Docker image with `build-and-export.bat`.
+## 方式一　Docker Compose
 
-Use an HTTPS reverse proxy for remote clients. Registration is available to anyone who can reach the service. Restrict access to trusted clients and networks before publishing a deployment.
+新建一个空目录，从 [GitHub Releases](https://github.com/qiweiff/star-ssh/releases/latest) 下载 `compose.yaml` 和 `SHA256SUMS` 放进去。也可以在 Linux 终端直接运行以下命令。
 
-Copy `.env.docker.example` to `.env` to configure the Docker bind address, port and instance number. For a local Go process, `STAR_SSH_SYNC_ADDR` sets the listening address, `STAR_SSH_SYNC_DATA_DIR` selects the data directory, and `STAR_SSH_SYNC_LOG_DIR` selects the log directory.
+```sh
+mkdir -p star-ssh-sync && cd star-ssh-sync
+base=https://github.com/qiweiff/star-ssh/releases/latest/download
+curl -fLO "$base/compose.yaml" &&
+curl -fLO "$base/SHA256SUMS" &&
+sha256sum --check --ignore-missing SHA256SUMS &&
+docker compose up -d
+docker compose ps
+```
 
-The first start creates `data/v2/sync.sqlite` and a private `data/v2_master_key`. Deployments can provide `STAR_SSH_SYNC_MASTER_KEY` as a base64-encoded random 32-byte value instead. Keep the same key across restarts. Back up the master key and SQLite database together using a consistent SQLite backup or stopping the service before copying the data directory. The master key protects the OPAQUE server setup and authenticator seeds. Configuration payloads use a separate client-held account key.
+看到 `healthy` 即可连接。Docker 会根据主机选择 amd64 或 arm64 镜像。无需克隆仓库、编译代码或创建 1Panel 网络。Release 附件固定镜像版本，想跟随最新正式版可以复制[使用 latest 的完整编排](https://github.com/qiweiff/star-ssh/blob/main/backend/deploy/compose.yaml)。
 
-## Account setup
+- 默认只发布到宿主机的 `127.0.0.1:14403`。端口冲突时，在编排同目录的 `.env` 中写入 `STAR_SSH_SYNC_PORT=14404`，重新运行 `docker compose up -d`。
+- `./data` 是专用数据目录，容器中的服务使用 UID/GID 1001。不要把已有的其他目录挂载到 `/app/data`。查看日志用 `docker compose logs --tail 100`。
+- 反向代理也在容器中时，代理的 `127.0.0.1` 指向代理容器自己。请让代理与同步服务加入同一个受信任的 Docker 网络，转发到 `http://star-ssh-sync:14403`。同一网络中的容器也能访问注册接口。
 
-Register an account on the first device, then sign in with it on other devices. The first account adopts the desktop's existing configurations. Further accounts and servers use independent local configuration directories.
+## 方式二　直接运行 Linux 可执行文件
 
-## Protocol
+适合不使用 Docker 的服务器。运行 `uname -m` 确认架构，下载对应压缩包和同一版本的 `SHA256SUMS`。服务自带 SQLite，无需安装 Go 或单独的数据库。
 
-`GET /health` checks readiness. Business endpoints use POST under `/v2` and use a JSON envelope. Registration and login use `start` and `finish` messages. Successful login returns a short-lived access token and a revocable device refresh token. An enabled second factor must be verified before a session or wrapped data key is released. Factor changes and password changes require fresh account verification and revoke prior sessions.
+| 服务器架构 | 下载 |
+| --- | --- |
+| x86_64 | [star-ssh-sync-linux-amd64.tar.gz](https://github.com/qiweiff/star-ssh/releases/latest/download/star-ssh-sync-linux-amd64.tar.gz) |
+| aarch64 | [star-ssh-sync-linux-arm64.tar.gz](https://github.com/qiweiff/star-ssh/releases/latest/download/star-ssh-sync-linux-arm64.tar.gz) |
 
-`pull` accepts the last applied revision. An unchanged account returns an empty changes map. `push` requires a base revision, unique batch ID and encrypted changes. The transaction checks the base revision, applies the batch and stores a receipt. Business status `10001` asks the client to pull and merge. Deleted records remain encrypted tombstones. `history` lists the last five commits and `version` retrieves their encrypted records.
+在专用目录中用普通用户运行。以下示例适用于 x86_64，ARM 主机将 `amd64` 换为 `arm64`。
 
-Run `go test ./...` for server tests. From `src-tauri`, `cargo test --lib two_devices_against_go_backend -- --ignored` builds a temporary loopback Go server and exercises two isolated desktop data directories.
+```sh
+sha256sum --check --ignore-missing SHA256SUMS &&
+tar -xzf star-ssh-sync-linux-amd64.tar.gz &&
+./star-ssh-sync
+```
+
+默认前台运行，数据放在当前工作目录的 `data/`。长期运行时可交给 systemd 管理，固定工作目录或将 `STAR_SSH_SYNC_DATA_DIR` 设为绝对路径。可用 `STAR_SSH_SYNC_ADDR` 改监听地址，用 `STAR_SSH_SYNC_LOG_DIR` 指定日志目录。
+
+## 在 StarSSH 中连接
+
+1. 在同步服务器上执行 `curl -fsS http://127.0.0.1:14403/health`，确认返回内容包含 `"ok":true`。
+2. 客户端就在这台电脑上时，可以填写 `http://127.0.0.1:14403`。其他设备必须使用 HTTPS。例如将 `https://sync.example.com` 通过宿主机上的反向代理转发至 `http://127.0.0.1:14403`，使用客户端信任的证书并限制访问来源。内网 IP 也不能直接使用 HTTP。
+3. 在第一台电脑的「配置中心 → 配置同步」填写服务根地址，点击「注册并启用」。无需添加 `/v2` 或 `/health`。在其他电脑使用相同地址和账号「登录并启用同步」。
+
+首个账号沿用本机已有配置，其他账号使用独立的配置目录。配置内容由客户端加密，服务端能看到条目标识和版本元数据。建议启用双重验证并离线保存恢复码。
+
+## 备份与更新
+
+先停止服务，备份整个 `data/` 目录，包含数据库 `v2/sync.sqlite` 和首次启动自动生成的主密钥 `v2_master_key`。若自行设置了 `STAR_SSH_SYNC_MASTER_KEY`，请另外安全备份该值。它必须是 32 个随机字节的 Base64 编码，重启和恢复时必须使用原密钥。不要同时运行两个进程读写同一份数据。
+
+- **Compose**　执行 `docker compose stop`，备份后用新版本的 `compose.yaml` 替换原文件，保留原目录和 `.env`。执行 `docker compose pull && docker compose up -d`。
+- **可执行文件**　停服备份后校验并解压新包，替换程序，从原工作目录启动。再次检查 `/health`。
+
+源码构建、账号和协议说明见 [English](README_EN.md#development)。

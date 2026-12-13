@@ -1,0 +1,20 @@
+# Open registration: anyone who can reach this service can create an account.
+# 开放注册。请先限制访问来源，远程使用时通过 HTTPS 反向代理连接。
+services:
+  star-ssh-sync:
+    image: ghcr.io/qiweiff/star-ssh-sync:latest
+    restart: unless-stopped
+    ports:
+      - "${STAR_SSH_SYNC_BIND_ADDRESS:-127.0.0.1}:${STAR_SSH_SYNC_PORT:-14403}:14403"
+    volumes:
+      - ./data:/app/data
+    environment:
+      STAR_SSH_SYNC_ADDR: ":14403"
+      STAR_SSH_SYNC_DATA_DIR: /app/data
+      STAR_SSH_SYNC_MASTER_KEY: ${STAR_SSH_SYNC_MASTER_KEY:-}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:14403/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

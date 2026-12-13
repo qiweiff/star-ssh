@@ -26,27 +26,32 @@ function collect(directory, label) {
   }
 }
 
-const lock = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
-for (const [path, pkg] of Object.entries(lock.packages)) {
-  if (!path || pkg.dev || !existsSync(join(root, path))) continue;
-  const name = path.split("node_modules/").pop();
-  collect(join(root, path), `npm ${name}@${pkg.version} (${pkg.license ?? "see upstream"})`);
+function collectDesktop() {
+  const lock = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
+  for (const [path, pkg] of Object.entries(lock.packages)) {
+    if (!path || pkg.dev || !existsSync(join(root, path))) continue;
+    const name = path.split("node_modules/").pop();
+    collect(join(root, path), `npm ${name}@${pkg.version} (${pkg.license ?? "see upstream"})`);
+  }
+
+  const target = process.env.TAURI_ENV_TARGET_TRIPLE || run("rustc", ["-vV"]).match(/^host: (.+)$/m)[1].trim();
+  const metadata = JSON.parse(run("cargo", [
+    "metadata", "--format-version", "1", "--locked", "--filter-platform", target,
+    "--manifest-path", "src-tauri/Cargo.toml",
+  ]));
+  for (const pkg of metadata.packages) {
+    if (pkg.source) collect(dirname(pkg.manifest_path), `Cargo ${pkg.name}@${pkg.version} (${pkg.license ?? "see upstream"})`);
+  }
+  return "StarSSH dependencies (" + target + ")\nSee also LICENSE, THIRD_PARTY_NOTICES.md and licenses/upstream.txt.";
 }
 
-const target = process.env.TAURI_ENV_TARGET_TRIPLE || run("rustc", ["-vV"]).match(/^host: (.+)$/m)[1].trim();
-const metadata = JSON.parse(run("cargo", [
-  "metadata", "--format-version", "1", "--locked", "--filter-platform", target,
-  "--manifest-path", "src-tauri/Cargo.toml",
-]));
-for (const pkg of metadata.packages) {
-  if (pkg.source) collect(dirname(pkg.manifest_path), `Cargo ${pkg.name}@${pkg.version} (${pkg.license ?? "see upstream"})`);
-}
-
+const sync = process.argv[2] === "--sync";
+const title = sync ? "StarSSH sync dependencies (Linux amd64 and arm64)\nSee also LICENSE." : collectDesktop();
 collect(run("go", ["env", "GOROOT"]), run("go", ["version"]));
 for (const GOARCH of ["amd64", "arm64"]) {
   const output = run("go", [
-    "-C", "helper", "list", "-mod=readonly", "-deps", "-f",
-    "{{with .Module}}{{if not .Main}}{{.Path}}@{{.Version}}\t{{.Dir}}{{end}}{{end}}", ".",
+    "-C", sync ? "backend" : "helper", "list", "-mod=readonly", "-deps", "-f",
+    "{{with .Module}}{{if not .Main}}{{.Path}}@{{.Version}}\t{{.Dir}}{{end}}{{end}}", sync ? "./cmd" : ".",
   ], { GOARCH, GOOS: "linux", CGO_ENABLED: "0" });
   for (const line of new Set(output.split(/\r?\n/).filter(Boolean))) {
     const [name, dir] = line.split("\t");
@@ -56,9 +61,10 @@ for (const GOARCH of ["amd64", "arm64"]) {
 
 const sections = [...notices].map(([body, labels]) => [...labels].sort().join("\n") + "\n\n" + body);
 const report = [
-  "StarSSH dependencies (" + target + ")\nSee also LICENSE, THIRD_PARTY_NOTICES.md and licenses/upstream.txt.",
+  title,
   [...packages].sort().join("\n"),
   ...sections.sort(),
 ];
-writeFileSync(join(root, "licenses", "dependencies.txt"), report.join("\n\n" + "=".repeat(72) + "\n\n") + "\n");
+const destination = sync ? process.argv[3] : join(root, "licenses", "dependencies.txt");
+writeFileSync(destination, report.join("\n\n" + "=".repeat(72) + "\n\n") + "\n");
 console.log(`Collected ${notices.size} unique notice texts for ${packages.size} dependencies.`);

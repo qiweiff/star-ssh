@@ -53,7 +53,7 @@ StarSSH 免费使用，无需注册。你也可以授权 Codex、Claude Code 或
 | 脚本库 | 保存和复用常用命令，在当前终端中运行 |
 | Linux 管理 | 查看系统资源、进程和 Docker 日志，管理后台程序、定时任务和环境变量 |
 | 网站与证书 | 管理 Nginx 网站、反向代理、负载均衡和证书 |
-| 配置同步 | 连接默认保存在本机，可通过[自建服务](backend/README.md)在多台电脑间加密同步 |
+| 配置同步 | 连接默认保存在本机。可用 [Docker Compose 或 Linux 可执行文件](backend/README.md)自建加密同步服务，支持 amd64 和 arm64。服务开放注册，请限制访问来源。 |
 
 界面预览　[连接管理](docs/screenshots/connections.png) · [文件与终端](docs/screenshots/workspace.png) · [远程编辑器](docs/screenshots/editor.png)
 
