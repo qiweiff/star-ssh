@@ -1,7 +1,8 @@
-import { Button, Switch, Tooltip, Typography } from "antd";
+import { Button, Switch, Tooltip } from "antd";
 import { CircleHelp } from "lucide-react";
 import type { AppPreferences } from "../../hooks/useAppPreferences";
 import { ThemePicker } from "../../theme/ThemePicker";
+import { SettingsPage } from "./SettingsLayout";
 
 export type PreferencesPanelProps = {
   values: AppPreferences;
@@ -29,11 +30,9 @@ const settings = [
 
 export function PreferencesPanel({ values, saving, onChange }: PreferencesPanelProps) {
   return (
-    <section className="connection-manager-preferences" aria-label="偏好设置">
-      <header className="connection-manager-section-header">
-        <Typography.Title level={5}>偏好设置</Typography.Title>
-      </header>
+    <SettingsPage section="preferences">
       <ThemePicker />
+      <h2 className="preference-group-title">启动与通知</h2>
       {settings.map(({ key, label, help }) => (
         <div className="preference-row" key={key}>
           <div className="preference-label">
@@ -56,6 +55,6 @@ export function PreferencesPanel({ values, saving, onChange }: PreferencesPanelP
           />
         </div>
       ))}
-    </section>
+    </SettingsPage>
   );
 }

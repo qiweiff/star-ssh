@@ -19,6 +19,7 @@ import { ClipboardPenLine, Play, Plus, RefreshCw, Settings, Trash2 } from "lucid
 import type { DockSide } from "../utils/workspaceTabs";
 import type { PanelDataStatus } from "../hooks/usePanelData";
 import { PanelData } from "./PanelData";
+import { SettingsPage } from "./connection-manager/SettingsLayout";
 import type { ScriptLibraryItem } from "../types";
 
 type ScriptLibraryPanelProps = {
@@ -144,12 +145,12 @@ export function ScriptLibraryPanel({
     {
       title: "排序",
       dataIndex: "sortOrder",
-      width: 72,
+      width: 64,
     },
     {
       title: "名称",
       dataIndex: "name",
-      width: 180,
+      width: "20%",
       render: (value) => <Typography.Text strong>{value}</Typography.Text>,
     },
     {
@@ -164,13 +165,13 @@ export function ScriptLibraryPanel({
     {
       title: "描述",
       dataIndex: "description",
-      width: 220,
-      ellipsis: true,
-      render: (value?: string) => value || "-",
+      width: "24%",
+      render: (value?: string) => value ? <Typography.Text ellipsis={{ tooltip: true }}>{value}</Typography.Text> : "-",
     },
     {
       title: "操作",
-      width: 118,
+      width: 88,
+      align: "center",
       fixed: "right",
       render: (_, record) => (
         <Space size={6}>
@@ -211,16 +212,7 @@ export function ScriptLibraryPanel({
 
   if (mode === "manage") {
     return (
-      <section className="script-library-manager">
-        <div className="connection-manager-section-header script-library-manager-header">
-          <div>
-            <Typography.Title level={5}>脚本库管理</Typography.Title>
-            <Typography.Text type="secondary">
-              登录同步账号后，保存的脚本会自动同步到其他设备。
-            </Typography.Text>
-          </div>
-          {managerActions}
-        </div>
+      <SettingsPage section="scripts" actions={managerActions} bodyClassName="script-library-manager">
         <PanelData state={state} empty={sortedScripts.length ? undefined : "暂无脚本"}>
           <Table
             rowKey="id"
@@ -229,7 +221,7 @@ export function ScriptLibraryPanel({
             columns={columns}
             dataSource={sortedScripts}
             pagination={{ pageSize: 8 }}
-            scroll={{ x: 820 }}
+            scroll={{ x: 620 }}
           />
         </PanelData>
         <ScriptFormatNote />
@@ -241,7 +233,7 @@ export function ScriptLibraryPanel({
           onCancel={() => setModalOpen(false)}
           onSave={() => void saveForm()}
         />
-      </section>
+      </SettingsPage>
     );
   }
 

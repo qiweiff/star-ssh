@@ -1,20 +1,11 @@
 .script-library-manager {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: 14px;
-  height: 100%;
-  min-height: 0;
-  padding: 20px;
 }
 
-.script-library-manager-header {
-  align-items: flex-start;
-  display: flex;
-  gap: 16px;
-  justify-content: space-between;
-}
-
-.script-library-code-preview {
+.script-library-manager .script-library-code-preview {
   margin: 0;
   max-width: 100%;
 }
@@ -27,6 +18,10 @@
   display: flex;
   gap: 10px;
   padding: 10px 12px;
+}
+
+.script-format-note > :first-child {
+  flex: none;
 }
 
 .script-library-editor {
@@ -42,8 +37,7 @@
   padding: 14px;
 }
 
-.script-library-panel-header h5.ant-typography,
-.script-library-manager-header h5.ant-typography {
+.script-library-panel-header h5.ant-typography {
   margin: 0 0 2px;
 }
 
