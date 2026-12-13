@@ -1,5 +1,16 @@
 # AGENTS.md
 
+## 分支与合并流程
+
+采用 GitHub Flow。`main` 是唯一的长期分支，保持可发布状态，不在上面直接开发或推送。分支保护同样适用于管理员，禁止强制推送或删除 `main`。
+
+1. **新建分支。** 先执行 `git fetch origin`，从最新的 `origin/main` 创建短期分支。一个分支只做一件事。新功能用 `feature/*`，修复用 `fix/*`，文档用 `docs/*`，重构用 `refactor/*`。
+2. **开发与审查。** 按 [贡献指南](CONTRIBUTING.md) 运行与改动相关的本地检查。提交前请子 Agent 独立审查本次改动，修复发现的问题并复查通过后再提交。
+3. **提交 PR。** 推送工作分支，向 `main` 创建草稿 Pull Request，说明改动目的、影响和验证结果。后续修改推送到同一分支，对新增改动重复检查和审查。
+4. **合并。** 确保分支已同步最新的 `main`，且当前 PR 的 [GitHub Actions CI](.github/workflows/ci.yml) 三项检查 `frontend`、`go`、`desktop` 全部通过，再将 PR 转为可审查状态并合并。子 Agent 审查在提交前完成，GitHub 不强制要求其他账号批准。
+5. **清理。** 确认 PR 已合并，切回并快进更新本地 `main`，删除本次任务的本地和远程工作分支。
+6. **按需发布。** 合并不自动发版。仅在明确要求发布时，按 [版本发布流程](docs/releasing.md) 为 `main` 上已验证的提交打版本标签。
+
 ## 项目说明索引
 
 - 自动补全规避规则：`docs/autocomplete-guidelines.md`
