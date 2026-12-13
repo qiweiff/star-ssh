@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { App } from "antd";
 import type { TerminalTabs } from "../hooks/useTerminalTabs";
 import type { UpdateLayout } from "../hooks/useWorkspaceLayout";
-import type { RemoteEditorOpenRequest, RemoteFileEntry, TerminalTab } from "../types";
+import type { RemoteEditorOpenRequest, RemoteFileEntry, TerminalTab, TmuxSessionInfo } from "../types";
 import { type DockSide, type WorkspaceAddKey, filePanelTabKey } from "../utils/workspaceTabs";
 import {
   activatePanel,
@@ -138,6 +138,15 @@ export function useWorkspacePanels(
     const id = terminals.openTerminalWithCommand(tab.id, title, command);
     if (id) update((state) => activatePanel(state, "right", id));
   }
+  function openTmux(session: TmuxSessionInfo, sessions: TmuxSessionInfo[]) {
+    if (!mounted.current) return;
+    const pane = terminals.openTmux(tab.id, tab.target, session, sessions);
+    if (!pane) throw new Error("SSH 连接已变化，请刷新后重试");
+    updateLayout(pane.tabId, (state) => {
+      const side = state.leftPaneIds.includes(pane.paneId) ? "left" : "right";
+      return activatePanel({ ...state, expandedFile: undefined }, side, pane.paneId);
+    });
+  }
   function closable(panel: WorkspacePanel) {
     return panel.kind === "terminal"
       ? tab.terminalPanes.length > 1
@@ -195,6 +204,7 @@ export function useWorkspacePanels(
     openFile,
     openPath,
     openCommand,
+    openTmux,
     close,
     closable,
     drop,

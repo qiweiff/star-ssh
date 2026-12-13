@@ -106,8 +106,8 @@ use ssh_management::{
 };
 use tauri::Manager;
 use tmux::{
-    tmux_list, tmux_status, tmux_window_create, tmux_window_kill, tmux_window_rename,
-    tmux_window_select, tmux_windows,
+    tmux_list, tmux_session_create, tmux_window_create, tmux_window_kill, tmux_window_rename,
+    tmux_window_select,
 };
 
 #[tauri::command]
@@ -255,9 +255,8 @@ pub fn run() {
             site_certs_website_config_reset,
             site_certs_trust_install,
             site_certs_trust_check,
-            tmux_status,
             tmux_list,
-            tmux_windows,
+            tmux_session_create,
             tmux_window_create,
             tmux_window_kill,
             tmux_window_rename,

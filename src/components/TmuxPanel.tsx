@@ -1,283 +1,288 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { App, Button, Dropdown, Input, Popover, Space, Switch, Tooltip, Typography } from "antd";
+import { Check, ChevronDown, ChevronRight, Ellipsis, Plus, RefreshCw, Search, SquarePen, TerminalSquare, X } from "lucide-react";
 import { usePanelData } from "../hooks/usePanelData";
+import type { ConnectionPayload, TerminalTab, TmuxSessionInfo, TmuxSnapshot } from "../types";
+import { appErrorMessage } from "../utils/errors";
+import { connectionTarget } from "../utils/terminalSessions";
+import { useWorkspaceActive } from "../utils/workspaceActivity";
+import { tmuxTerminals } from "../workspace/tmux";
 import { PanelData, PanelEmpty } from "./PanelData";
-import {
-  App as AntApp,
-  Button,
-  Collapse,
-  Input,
-  Space,
-  Switch,
-  Table,
-  Tag,
-  Tooltip,
-  Typography,
-} from "antd";
-import { MousePointer2, Plus, RefreshCw, Search, SquarePen, TerminalSquare, X } from "lucide-react";
-import type { ConnectionPayload, TmuxSessionInfo, TmuxStatus, TmuxWindowInfo } from "../types";
-import { useScopedModal } from "../utils/tabScopedModal";
+import { TmuxDialog, type TmuxAction, type TmuxFields } from "./TmuxDialog";
 
 type TmuxPanelProps = {
   connection: ConnectionPayload;
-  onAttach: (session: TmuxSessionInfo) => void;
+  tabs: TerminalTab[];
+  onAttach: (session: TmuxSessionInfo, sessions: TmuxSessionInfo[]) => void;
   onInstall: () => void;
-  onCreateSession: (session: string) => void;
 };
 
-const TMUX_REFRESH_MS = 3_000;
+function subscribeVisibility(notify: () => void) {
+  document.addEventListener("visibilitychange", notify);
+  return () => document.removeEventListener("visibilitychange", notify);
+}
 
-export function TmuxPanel({ connection, onAttach, onInstall, onCreateSession }: TmuxPanelProps) {
-  const { message } = AntApp.useApp();
-  const modal = useScopedModal();
-  const [windows, setWindows] = useState<Record<string, TmuxWindowInfo[]>>({});
+function useTmuxSessions(connection: ConnectionPayload, autoRefresh: boolean) {
+  const visible = useSyncExternalStore(subscribeVisibility, () => !document.hidden);
+  const active = useWorkspaceActive() && visible;
+  const read = useCallback(async () => {
+    const snapshot = await invoke<TmuxSnapshot>("tmux_list", { request: { connection } });
+    return { ...snapshot, updatedAt: Date.now() };
+  }, [connection]);
+  const state = usePanelData(connectionTarget(connection), read, {
+    auto: false,
+    pollMs: active && autoRefresh ? 3000 : undefined,
+  });
+  const { refresh } = state;
+  useEffect(() => {
+    if (active) void refresh();
+  }, [active, refresh]);
+  return { ...state, read };
+}
+
+export function TmuxPanel({ connection, tabs, onAttach, onInstall }: TmuxPanelProps) {
+  const { message } = App.useApp();
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [keyword, setKeyword] = useState("");
-  const readSessions = useCallback(async () => {
-    const tmuxStatus = await invoke<TmuxStatus>("tmux_status", { request: { connection } });
-    const sessions = tmuxStatus.installed
-      ? await invoke<TmuxSessionInfo[]>("tmux_list", { request: { connection } })
-      : [];
-    return { tmuxStatus, sessions, lastUpdatedAt: Date.now() };
-  }, [connection]);
-  const state = usePanelData(connection, readSessions, { pollMs: autoRefresh ? TMUX_REFRESH_MS : undefined });
-  const { tmuxStatus, sessions, lastUpdatedAt } = state.data ?? {};
+  const [expanded, setExpanded] = useState<Record<number, boolean>>({});
+  const [action, setAction] = useState<TmuxAction>();
+  const [busy, setBusy] = useState(false);
+  const state = useTmuxSessions(connection, autoRefresh);
+  const { sessions = [], installed, updatedAt } = state.data ?? {};
+  const local = tmuxTerminals(tabs, connectionTarget(connection), sessions);
+  const matches = sessions.filter((session) => session.name.toLowerCase().includes(keyword.trim().toLowerCase()));
+  const lastUpdated = updatedAt ? `上次刷新 ${new Date(updatedAt).toLocaleTimeString()}` : "尚未刷新";
 
-  const filteredSessions = useMemo(() => {
-    const value = keyword.trim().toLowerCase();
-    if (!value) return sessions ?? [];
-    return (sessions ?? []).filter((session) => session.name.toLowerCase().includes(value));
-  }, [keyword, sessions]);
+  function expand(id: number, open: boolean) {
+    setExpanded((current) => ({ ...current, [id]: open }));
+  }
 
-  async function loadWindows(session: TmuxSessionInfo) {
+  async function perform(
+    change: TmuxAction | { kind: "enter"; session: TmuxSessionInfo },
+    fields?: TmuxFields,
+  ) {
+    if (busy) return;
+    setBusy(true);
+    let changed = false;
     try {
-      const result = await invoke<TmuxWindowInfo[]>("tmux_windows", {
-        request: { connection, session: session.name, socket: session.socket },
-      });
-      setWindows((items) => ({ ...items, [tmuxSessionKey(session)]: result }));
+      if (change.kind === "session") {
+        const name = fields?.name?.trim();
+        if (!name) return;
+        const created = await invoke<TmuxSessionInfo>("tmux_session_create", { request: { connection, name } });
+        changed = true;
+        setKeyword("");
+        expand(created.id, true);
+        setAction(undefined);
+        if (!fields?.background) onAttach(created, [created]);
+        return;
+      }
+
+      // An external client can move or remove windows even while polling is paused.
+      const latest = await state.read();
+      state.setData(latest);
+      const session = latest.sessions.find((s) => s.id === change.session.id && s.serverPid === change.session.serverPid);
+      if (!session) {
+        setAction(undefined);
+        throw new Error("原会话已结束，请重新选择");
+      }
+      if (change.kind === "enter") {
+        onAttach(session, latest.sessions);
+        return;
+      }
+      const request = { connection, session: session.id };
+      if (change.kind === "window") {
+        await invoke("tmux_window_create", {
+          request: { ...request, windowName: fields?.name?.trim() || "shell", command: fields?.command ?? "" },
+        });
+        changed = true;
+        expand(session.id, true);
+        setAction(undefined);
+        return;
+      }
+
+      const window = session.windows.find((item) => item.id === change.window.id);
+      if (!window) {
+        setAction(undefined);
+        throw new Error("原窗口已关闭，请重新选择");
+      }
+      const target = { ...request, window: window.id };
+      if (change.kind === "select") {
+        if (!window.active) {
+          const client = tmuxTerminals(tabs, connectionTarget(connection), latest.sessions).get(session.id);
+          if (!fields && session.clientPids.some((pid) => pid !== client?.clientPid)) {
+            setAction({ kind: "select", session, window });
+            return;
+          }
+          await invoke("tmux_window_select", { request: target });
+          changed = true;
+        }
+        setAction(undefined);
+        onAttach(session, latest.sessions);
+        return;
+      }
+      if (change.kind === "rename") {
+        await invoke("tmux_window_rename", { request: { ...target, name: fields?.name?.trim() } });
+      } else {
+        if (session.windows.length === 1 && change.session.windows.length !== 1) {
+          setAction({ kind: "close", session, window });
+          return;
+        }
+        await invoke("tmux_window_kill", { request: target });
+      }
+      changed = true;
+      setAction(undefined);
     } catch (error) {
-      message.error(String(error));
+      message.error(appErrorMessage(error));
+    } finally {
+      setBusy(false);
+      if (changed) void state.refresh();
     }
   }
 
-  function createWindow(session: TmuxSessionInfo) {
-    let name = "";
-    let command = "";
-    modal.confirm({
-      title: `创建窗口: ${session.name}`,
-      className: "tmux-action-modal",
-      icon: null,
-      content: (
-        <Space className="tmux-modal-form" direction="vertical">
-          <Input placeholder="窗口名" onChange={(event) => { name = event.target.value; }} />
-          <Input placeholder="命令，可留空" onChange={(event) => { command = event.target.value; }} />
-        </Space>
-      ),
-      okText: "创建",
-      cancelText: "取消",
-      onOk: async () => {
-        await invoke("tmux_window_create", {
-          request: { connection, session: session.name, socket: session.socket, windowName: name || "shell", command },
-        });
-        await loadWindows(session);
-        await state.refresh();
-      },
-    });
-  }
-
-  function createSession() {
-    let name = `star-${Date.now().toString(36)}`;
-    const submit = () => {
-      if (!name) return;
-      onCreateSession(name);
-      message.info(`已打开终端创建 tmux 会话: ${name}`);
-      window.setTimeout(() => void state.refresh(), 1_200);
-    };
-    const instance = modal.confirm({
-      title: "新建 tmux 会话",
-      className: "tmux-action-modal",
-      icon: null,
-      content: (
-        <div className="tmux-modal-form">
-          <Input
-            defaultValue={name}
-            onPressEnter={() => {
-              submit();
-              instance.destroy();
-            }}
-            onChange={(event) => { name = event.target.value.trim(); }}
-          />
-        </div>
-      ),
-      okText: "创建",
-      cancelText: "取消",
-      onOk: submit,
-    });
-  }
-
-  async function renameWindow(session: TmuxSessionInfo, window: TmuxWindowInfo) {
-    let name = window.name;
-    const submit = async () => {
-      await invoke("tmux_window_rename", { request: { connection, session: session.name, socket: session.socket, window: window.index, name } });
-      await loadWindows(session);
-    };
-    const instance = modal.confirm({
-      title: `重命名窗口 ${window.index}`,
-      className: "tmux-action-modal",
-      icon: null,
-      content: (
-        <div className="tmux-modal-form">
-          <Input
-            defaultValue={window.name}
-            onPressEnter={() => {
-              void submit().then(() => instance.destroy());
-            }}
-            onChange={(event) => { name = event.target.value; }}
-          />
-        </div>
-      ),
-      okText: "保存",
-      cancelText: "取消",
-      onOk: submit,
-    });
-  }
-
-  async function killWindow(session: TmuxSessionInfo, window: TmuxWindowInfo) {
-    modal.confirm({
-      title: `删除窗口 ${session.name}:${window.index}？`,
-      content: window.name,
-      okText: "删除",
-      okButtonProps: { danger: true },
-      cancelText: "取消",
-      onOk: async () => {
-        await invoke("tmux_window_kill", { request: { connection, session: session.name, socket: session.socket, window: window.index } });
-        await loadWindows(session);
-        await state.refresh();
-      },
-    });
-  }
-
-  async function selectWindow(session: TmuxSessionInfo, window: TmuxWindowInfo) {
-    await invoke("tmux_window_select", { request: { connection, session: session.name, socket: session.socket, window: window.index } });
-    await loadWindows(session);
-  }
-
   return (
-    <section className="workspace-panel workspace-panel-framed tmux-panel">
+    <section className="workspace-panel workspace-panel-framed tmux-panel" aria-label="Tmux 会话">
       <div className="tmux-toolbar">
-        <Typography.Text strong>Tmux</Typography.Text>
         <Input
-          size="small"
-          prefix={<Search size={14} />}
+          prefix={<Search size={15} aria-hidden="true" />}
           placeholder="搜索会话"
+          aria-label="搜索会话"
+          allowClear
           value={keyword}
           onChange={(event) => setKeyword(event.target.value)}
         />
-        <Space size={8}>
-          {sessions && <Typography.Text type="secondary">{sessions.length} 个会话</Typography.Text>}
-          {lastUpdatedAt ? (
-            <Tooltip title={new Date(lastUpdatedAt).toLocaleString()}>
-              <Typography.Text type="secondary">
-                {new Date(lastUpdatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
-              </Typography.Text>
-            </Tooltip>
-          ) : null}
-          <Tooltip title="自动刷新会话列表">
-            <Switch size="small" checked={autoRefresh} onChange={setAutoRefresh} />
+        <Space.Compact>
+          <Tooltip title={`刷新会话和窗口 · ${lastUpdated}`}>
+            <Button
+              icon={<RefreshCw size={15} />}
+              aria-label="刷新会话和窗口"
+              loading={state.loading}
+              onClick={() => void state.refresh()}
+            />
           </Tooltip>
-          {tmuxStatus?.installed ? (
-            <Button size="small" icon={<Plus size={14} />} onClick={() => createSession()}>新建会话</Button>
-          ) : tmuxStatus && (
-            <Button size="small" onClick={onInstall}>安装 tmux</Button>
-          )}
-          <Tooltip title="刷新">
-            <Button size="small" icon={<RefreshCw size={14} />} loading={state.loading} onClick={() => void state.refresh()} />
-          </Tooltip>
-        </Space>
-      </div>
-
-      <PanelData state={state}>
-        {filteredSessions.length === 0 ? (
-          <div className="tmux-empty-state">
-            <PanelEmpty action={tmuxStatus?.installed ? (
-              <Space>
-                <Button type="primary" icon={<Plus size={14} />} onClick={() => createSession()}>
-                  新建会话
-                </Button>
-                <Button onClick={() => void state.refresh()}>刷新</Button>
+          <Popover
+            trigger="click"
+            placement="bottomRight"
+            content={(
+              <Space orientation="vertical" size={6}>
+                <Space>
+                  <Switch size="small" aria-label="每 3 秒自动刷新" checked={autoRefresh} onChange={setAutoRefresh} />
+                  每 3 秒自动刷新
+                </Space>
+                <Typography.Text type="secondary">{lastUpdated}</Typography.Text>
               </Space>
-            ) : (
-              <Button type="primary" onClick={onInstall}>安装 tmux</Button>
-            )}>
-              {tmuxStatus?.installed
-                ? (keyword.trim() ? "没有匹配的会话" : "tmux 已安装，暂无会话")
-                : "远端未安装 tmux"}
-            </PanelEmpty>
-          </div>
-        ) : (
-          <div className="tmux-session-list">
-            {filteredSessions.map((session) => {
-              const sessionKey = tmuxSessionKey(session);
-              return (
-                <article className="tmux-session" key={sessionKey}>
-                  <div className="tmux-session-header">
-                    <Space size={8}>
-                      <Tag color={session.attached ? "processing" : "default"}>{session.attached ? "attached" : "detached"}</Tag>
-                      <Typography.Text strong>{session.name}</Typography.Text>
-                      <Typography.Text type="secondary">{session.windows} 窗口</Typography.Text>
-                    </Space>
-                    <Space size={6}>
-                      <Tooltip title="打开终端并 Attach">
-                        <Button size="small" icon={<TerminalSquare size={14} />} onClick={() => onAttach(session)} />
-                      </Tooltip>
-                    </Space>
-                  </div>
-                  <Collapse
-                    ghost
-                    size="small"
-                    onChange={() => void loadWindows(session)}
-                    items={[{
-                      key: "windows",
-                      label: "窗口",
-                      children: (
-                        <>
-                          <Button size="small" icon={<Plus size={14} />} onClick={() => createWindow(session)}>创建窗口</Button>
-                          <Table<TmuxWindowInfo>
-                            size="small"
-                            rowKey="index"
-                            pagination={false}
-                            dataSource={windows[sessionKey] ?? []}
-                            columns={[
-                              { title: "#", dataIndex: "index", width: 48 },
-                              { title: "名称", dataIndex: "name", ellipsis: true, render: (value, row) => <Space><span>{value}</span>{row.active ? <Tag color="success">active</Tag> : null}</Space> },
-                              { title: "命令", dataIndex: "command", ellipsis: true },
-                              {
-                                title: "操作",
-                                width: 96,
-                                render: (_, row) => (
-                                  <Space size={4}>
-                                    <Button size="small" icon={<MousePointer2 size={13} />} disabled={row.active} onClick={() => void selectWindow(session, row)} />
-                                    <Button size="small" icon={<SquarePen size={13} />} onClick={() => void renameWindow(session, row)} />
-                                    <Button size="small" danger icon={<X size={13} />} onClick={() => void killWindow(session, row)} />
-                                  </Space>
-                                ),
-                              },
-                            ]}
-                          />
-                        </>
-                      ),
-                    }]}
-                  />
-                </article>
-              );
-            })}
-          </div>
+            )}
+          >
+            <Button className="tmux-refresh-options" icon={<ChevronDown size={13} />} aria-label="刷新设置" />
+          </Popover>
+        </Space.Compact>
+        {installed !== false && (
+          <Button type="primary" icon={<Plus size={15} />} disabled={!installed || busy} onClick={() => setAction({ kind: "session" })}>
+            新建会话
+          </Button>
         )}
-      </PanelData>
+      </div>
+      <div className="tmux-session-list">
+        <PanelData state={state}>
+          {!installed ? (
+            <PanelEmpty action={<Button type="primary" onClick={onInstall}>安装 tmux</Button>}>远端未安装 tmux</PanelEmpty>
+          ) : !matches.length ? (
+            <PanelEmpty>{keyword.trim() ? "没有匹配的会话" : "暂无会话"}</PanelEmpty>
+          ) : matches.map((session) => {
+            const opened = local.has(session.id);
+            const attached = session.clientPids.length > 0;
+            const open = expanded[session.id] ?? (sessions.length === 1 || attached || opened);
+            const stateLabel = opened ? "本机已打开" : attached ? "有连接" : "后台运行";
+            const Chevron = open ? ChevronDown : ChevronRight;
+            return (
+              <article key={session.id} className="tmux-session">
+                <div className="tmux-session-header">
+                  <Tooltip title={`${session.name} · ${session.windows.length} 个窗口`}>
+                    <button
+                      type="button"
+                      className="tmux-session-toggle"
+                      aria-expanded={open}
+                      onClick={() => expand(session.id, !open)}
+                    >
+                      <Chevron size={15} aria-hidden="true" />
+                      <strong>{session.name}</strong>
+                      <span className="tmux-count">{session.windows.length} 个窗口</span>
+                    </button>
+                  </Tooltip>
+                  <span className="tmux-status" data-state={opened ? "local" : attached ? "attached" : "background"}>
+                    {stateLabel}
+                  </span>
+                  <Tooltip title={opened ? "转到已打开的终端" : "在右侧终端进入会话"}>
+                    <Button
+                      color="primary"
+                      variant="filled"
+                      icon={<TerminalSquare size={15} />}
+                      disabled={busy}
+                      onClick={() => void perform({ kind: "enter", session })}
+                    >
+                      {opened ? "转到" : "进入"}
+                    </Button>
+                  </Tooltip>
+                  <Tooltip title="新建窗口">
+                    <Button
+                      type="text"
+                      icon={<Plus size={16} />}
+                      aria-label={`在「${session.name}」新建窗口`}
+                      disabled={busy}
+                      onClick={() => setAction({ kind: "window", session })}
+                    />
+                  </Tooltip>
+                </div>
+                {open && (
+                  <div className="tmux-windows">
+                    {session.windows.map((window) => {
+                      const current = session.windows.length > 1 && window.active;
+                      const command = window.command !== window.name ? window.command : "";
+                      return (
+                        <div className="tmux-window" key={window.id} data-current={current}>
+                          <Tooltip title={`${opened ? "切换到" : "打开"} ${window.name}${command ? " · " + command : ""}`}>
+                            <button type="button" className="tmux-window-open" disabled={busy} onClick={() => void perform({ kind: "select", session, window })}>
+                              <span className="tmux-index">{window.index}</span>
+                              <span className="tmux-window-name">{window.name}</span>
+                              {command && <span className="tmux-command">{command}</span>}
+                              {current && (
+                                <span className="tmux-current">
+                                  <Check size={14} aria-hidden="true" />{attached || opened ? "当前" : "默认进入"}
+                                </span>
+                              )}
+                            </button>
+                          </Tooltip>
+                          <Dropdown
+                            trigger={["click"]}
+                            menu={{
+                              items: [
+                                { key: "rename", label: "重命名", icon: <SquarePen size={14} /> },
+                                { key: "close", label: "关闭窗口", danger: true, icon: <X size={14} /> },
+                              ],
+                              onClick: ({ key }) => setAction({ kind: key === "rename" ? "rename" : "close", session, window }),
+                            }}
+                          >
+                            <Button type="text" size="small" aria-label={`窗口「${window.name}」的更多操作`} icon={<Ellipsis size={16} />} disabled={busy} />
+                          </Dropdown>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </PanelData>
+      </div>
+      {action && (
+        <TmuxDialog
+          action={action}
+          sessions={sessions}
+          busy={busy}
+          onCancel={() => setAction(undefined)}
+          onSubmit={(fields) => void perform(action, fields)}
+        />
+      )}
     </section>
   );
-}
-
-function tmuxSessionKey(session: TmuxSessionInfo) {
-  return `${session.socket}:${session.name}`;
 }

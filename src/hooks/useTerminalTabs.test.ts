@@ -134,6 +134,34 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("reuses pending and attached tmux terminals, then releases them on detach and SSH close", async () => {
+  vi.stubGlobal("requestAnimationFrame", (cb: () => void) => setTimeout(cb, 1));
+  const target = "mock@mock:22";
+  const session = { id: 0, serverPid: 21, name: "dev", windows: [], clientPids: [] };
+  const open = () => hook.openTmux("tab-2", target, session, [session])!;
+  const initial = open();
+  expect(open().paneId).toBe(initial.paneId);
+  await vi.advanceTimersByTimeAsync(10);
+  expect(pending).toHaveLength(1);
+  pending[0]("attached");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(ipc.invoke).toHaveBeenCalledWith("ssh_write", { sessionId: "attached", data: expect.stringContaining("attach-session") });
+  sendEvent({ kind: "output", data: "\x1b]777;starssh-tmux;92\x07" });
+  render();
+  expect(open()).toMatchObject({ paneId: initial.paneId, clientPid: 92 });
+  sendEvent({ kind: "output", data: "\x1b]777;starssh-tmux;0\x07" });
+  render();
+  const second = open();
+  expect(second.paneId).not.toBe(initial.paneId);
+  await vi.advanceTimersByTimeAsync(10);
+  pending[1]("another");
+  await vi.advanceTimersByTimeAsync(0);
+  sendEvent({ kind: "closed" }, 1);
+  render();
+  expect(hook.tabs[0].terminalPanes.find((p) => p.id === second.paneId)?.tmux).toBeUndefined();
+  expect(hook.openTmux("tab-2", "different-host", session, [])).toBeUndefined();
+});
+
 it("opens only the entered terminal", async () => {
   expect(pending).toHaveLength(0);
   const [entered, background] = hook.tabs[0].terminalPanes;

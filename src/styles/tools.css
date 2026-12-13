@@ -30,7 +30,6 @@
   align-self: flex-end;
 }
 
-.tmux-panel,
 .cron-panel {
   display: flex;
   flex-direction: column;
@@ -39,7 +38,6 @@
   overflow: hidden;
 }
 
-.tmux-toolbar,
 .cron-toolbar {
   display: flex;
   align-items: flex-start;
@@ -50,7 +48,6 @@
   background: var(--app-panel);
 }
 
-.tmux-toolbar .ant-input-affix-wrapper,
 .cron-toolbar .ant-input-affix-wrapper {
   max-width: 260px;
 }
@@ -63,8 +60,7 @@
   gap: 10px;
 }
 
-.cron-card,
-.tmux-session {
+.cron-card {
   border: 1px solid var(--app-border-soft);
   border-radius: var(--app-radius);
   padding: 10px;
@@ -86,8 +82,7 @@
   font-size: 12px;
 }
 
-.cron-modal-form,
-.tmux-modal-form {
+.cron-modal-form {
   width: 100%;
   margin-top: 10px;
 }
@@ -116,34 +111,6 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-}
-
-.tmux-session-list {
-  min-height: 0;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.tmux-empty-state {
-  min-height: 0;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.tmux-session-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.tmux-action-modal .ant-modal-confirm-body {
-  align-items: stretch;
 }
 
 .port-forward-table {

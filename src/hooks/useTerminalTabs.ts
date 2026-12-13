@@ -9,9 +9,11 @@ import type {
   TerminalEvent,
   TerminalPane,
   TerminalTab,
+  TmuxSessionInfo,
   SavedConnection,
 } from "../types";
 import { appErrorMessage } from "../utils/errors";
+import { tmuxAttachCommand, tmuxClientReader, tmuxTerminals } from "../workspace/tmux";
 import { readStoredValue, writeStoredValue } from "../utils/appStorage";
 import {
   connectedTerminalSessionId,
@@ -156,6 +158,7 @@ export function useTerminalTabs({
   function handleSessionClosed(tabId: string, paneId: string) {
     updatePane(tabId, paneId, (pane) => ({
       ...pane,
+      tmux: undefined,
       connecting: false,
       connectAttemptId: undefined,
       sessionId: null,
@@ -426,6 +429,7 @@ export function useTerminalTabs({
       : appErrorMessage(error);
     updatePane(tabId, paneId, (currentPane) => ({
       ...currentPane,
+      tmux: undefined,
       connecting: false,
       connectionError: cancelled ? undefined : errorMessage,
       connectAttemptId: undefined,
@@ -438,13 +442,14 @@ export function useTerminalTabs({
     }
   }
 
-  function startTerminalPane(tabId: string, title: string, path?: string, command?: string) {
+  function startTerminalPane(tabId: string, title: string, path?: string, command?: string, tmux?: TerminalPane["tmux"]) {
     const tab = tabsRef.current.find((item) => item.id === tabId);
     if (!tab?.connection) return null;
 
     const connection = tab.connection;
     const pane = {
       ...createTerminalPane(title, path),
+      tmux,
       connection,
       connecting: true,
       connectAttemptId: createConnectAttemptId(),
@@ -465,7 +470,7 @@ export function useTerminalTabs({
         if (!session || findPane(pane.id)?.sessionId !== session.sessionId) return;
         const { sessionId, connection: latest } = session;
         if (targetChanged(latest)) {
-          updatePane(tabId, pane.id, (p) => ({ ...p, path: undefined }));
+          updatePane(tabId, pane.id, (p) => ({ ...p, path: undefined, tmux: undefined }));
           return;
         }
         if (path !== undefined) await invoke("ssh_write", { sessionId, data: shellInputForCd(path) });
@@ -493,6 +498,22 @@ export function useTerminalTabs({
     return startTerminalPane(tabId, title, undefined, command)?.id ?? null;
   }
 
+  function openTmux(tabId: string, target: string, session: TmuxSessionInfo, sessions: TmuxSessionInfo[]) {
+    const tab = tabsRef.current.find((item) => item.id === tabId);
+    if (!tab?.connection || connectionTarget(tab.connection) !== target) return;
+    const existing = tmuxTerminals(tabsRef.current, target, sessions).get(session.id);
+    if (existing) {
+      setActiveTabId(existing.tabId);
+      setActiveTerminalPane(existing.tabId, existing.paneId);
+      updatePane(existing.tabId, existing.paneId, (pane) => ({ ...pane, focusRequest: (pane.focusRequest ?? 0) + 1 }));
+      return existing;
+    }
+    const pane = startTerminalPane(tabId, `tmux ${session.name}`, undefined, tmuxAttachCommand(session.id), {
+      serverPid: session.serverPid, session: session.id,
+    });
+    if (pane) return { tabId, paneId: pane.id };
+  }
+
   async function createSshSession(
     values: ConnectionPayload,
     tabId: string,
@@ -514,12 +535,20 @@ export function useTerminalTabs({
       // The channel belongs to this attempt before Rust starts the shell.
       let liveId: string | undefined;
       let closed = false;
+      const readClient = findPane(paneId)?.tmux && tmuxClientReader();
       let notice = connectionNotice?.(connection) ?? "";
       const events = new Channel<TerminalEvent>((event) => {
         const pane = findPane(paneId);
         if (closed || controller.signal.aborted || !pane) return;
         if (liveId ? pane.sessionId !== liveId : pane.connectAttemptId !== attemptId) return;
         if (event.kind === "output") {
+          if (pane.tmux && readClient) {
+            const clientPid = readClient(event.data);
+            if (clientPid !== undefined) {
+              const tmux = clientPid ? { ...pane.tmux, clientPid } : undefined;
+              updatePane(tabId, paneId, (item) => ({ ...item, tmux }));
+            }
+          }
           pane.output.append(notice + event.data);
           notice = "";
         } else {
@@ -906,6 +935,7 @@ export function useTerminalTabs({
     copyTab,
     openTerminalAtPath,
     openTerminalWithCommand,
+    openTmux,
     persistWorkspace,
     prepareStarSshHelper,
     reconnectPane,
