@@ -303,6 +303,19 @@ it("saves the latest active tab and panes before the debounce", async () => {
   });
 });
 
+it("shows fingerprint guidance in the terminal and workspace when the confirmation window cannot open", async () => {
+  ipc.invoke.mockRejectedValueOnce(new Error(
+    "SSH connection failed: SSH host key confirmation unavailable. Open StarSSH to verify the server fingerprint.",
+  ));
+  await hook.reconnectPane("pane-2");
+  render();
+  const pane = hook.tabs[0].terminalPanes[0];
+  expect(pane.connectionError).toContain("无法打开服务器指纹确认窗口");
+  expect(pane.connectionError).toContain("配置同步 → 核对服务器指纹");
+  expect(pane.output.snapshot()).toContain(pane.connectionError);
+  expect(pane.output.snapshot()).not.toContain("请检查用户名");
+});
+
 it("shows the reconnect hint after a failed attempt and allows retry", async () => {
   ipc.invoke.mockRejectedValueOnce(new Error("network unavailable"));
   await hook.reconnectPane("pane-2");

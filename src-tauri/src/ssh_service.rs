@@ -1,5 +1,6 @@
 use crate::{
     ai_ssh::AiSshSessionStatus,
+    keyboard_interactive::{desktop_bridge, BridgeConfig, KeyboardInteractiveContext},
     local_ipc::{read_json_frame, write_json_frame, write_private_file},
     mcp_ssh_gateway::{self, GatewayState},
     models::ConnectionConfig,
@@ -34,8 +35,10 @@ use tokio::{
 #[cfg(test)]
 mod tests;
 
-const ENDPOINT_FILE: &str = "_ssh_service_v2.json";
-const LOCK_FILE: &str = "_ssh_service_v2.lock";
+// A v2 background service can outlive the desktop and ignores the caller's
+// prompt address. Let it finish existing sessions without taking new ones.
+const ENDPOINT_FILE: &str = "_ssh_service_v3.json";
+const LOCK_FILE: &str = "_ssh_service_v3.lock";
 const SESSION_USER: &str = "star-ssh-session";
 const MCP_USER: &str = "star-ssh-mcp";
 const SERVICE_IDLE: Duration = Duration::from_secs(60);
@@ -59,6 +62,8 @@ enum Request {
         params: SshConnectionParams,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         attempt_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bridge: Option<BridgeConfig>,
     },
     DesktopStatus {
         key: String,
@@ -83,7 +88,9 @@ pub(crate) fn set_desktop_data_dir(data_dir: PathBuf) -> Result<(), String> {
 }
 
 pub(crate) fn desktop_data_dir() -> Result<&'static Path, String> {
-    DESKTOP_DATA_DIR.get().map(PathBuf::as_path)
+    DESKTOP_DATA_DIR
+        .get()
+        .map(PathBuf::as_path)
         .ok_or_else(|| "SSH desktop client is unavailable".into())
 }
 
@@ -95,6 +102,7 @@ pub(crate) async fn connect_desktop(
     let request = Request::Desktop {
         params: params.clone(),
         attempt_id: attempt_id.map(str::to_owned),
+        bridge: desktop_bridge(),
     };
     connect_session(data_dir, request).await
 }
@@ -596,12 +604,23 @@ async fn serve_request(
         (Scope::Session, Request::DesktopStatus { key }) => {
             Ok((Response::DesktopStatus(service.pool.status(&key)), None))
         }
-        (Scope::Session, Request::Desktop { params, attempt_id }) => {
+        (
+            Scope::Session,
+            Request::Desktop {
+                params,
+                attempt_id,
+                bridge,
+            },
+        ) => {
             let x11 = params.enable_x11_forwarding;
-            let session = service
-                .pool
-                .connect(&service.data_dir, params, false, None, attempt_id)
-                .await?;
+            let context = KeyboardInteractiveContext {
+                data_dir: service.data_dir.clone(),
+                from_ai: false,
+                command: None,
+                attempt_id,
+                bridge,
+            };
+            let session = service.pool.connect(params, context).await?;
             let retired = session.retired.subscribe();
             let trusted = session.trusted.clone();
             let _ = binding.set(Binding { session, x11 });

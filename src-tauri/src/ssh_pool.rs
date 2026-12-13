@@ -141,12 +141,10 @@ impl SshPool {
 
     pub(crate) async fn connect(
         &self,
-        data_dir: &Path,
         params: SshConnectionParams,
-        from_ai: bool,
-        command: Option<String>,
-        attempt_id: Option<String>,
+        context: KeyboardInteractiveContext,
     ) -> Result<Arc<PooledSession>, String> {
+        let from_ai = context.from_ai;
         let x11_target = match params.x11_target() {
             Ok(target) => target,
             Err(_) if from_ai => None,
@@ -162,7 +160,7 @@ impl SshPool {
             .as_ref()
             .filter(|session| !session.handle.is_closed())
         {
-            if params.trusted_host(data_dir)?.as_ref() == Some(&session.trusted) {
+            if params.trusted_host(&context.data_dir)?.as_ref() == Some(&session.trusted) {
                 session.activity().touch(from_ai);
                 return Ok(session.clone());
             }
@@ -173,12 +171,6 @@ impl SshPool {
             }
         }
 
-        let context = KeyboardInteractiveContext {
-            data_dir: data_dir.to_path_buf(),
-            from_ai,
-            command,
-            attempt_id,
-        };
         let x11_leases = Arc::new(AtomicUsize::new(0));
         let x11 = x11_target.map(|target| (target, x11_leases.clone()));
         let remote_forwards = Arc::<RemoteForwardRoutes>::default();
@@ -208,7 +200,9 @@ impl SshPool {
         let (access, params) = ai_connection_params(data_dir, id)?;
         let session = if open {
             let key = params.cache_key();
-            let session = self.connect(data_dir, params, true, None, None).await?;
+            let session = self
+                .connect(params, KeyboardInteractiveContext::mcp(data_dir, None))
+                .await?;
             self.check_ai_access(data_dir, id, &key, &session.trusted)?;
             Some(session)
         } else {
@@ -229,7 +223,9 @@ impl SshPool {
     ) -> Result<AiChannelLease, String> {
         let (_, params) = ai_connection_params(data_dir, id)?;
         let key = params.cache_key();
-        let session = self.connect(data_dir, params, true, command, None).await?;
+        let session = self
+            .connect(params, KeyboardInteractiveContext::mcp(data_dir, command))
+            .await?;
         let permit = session
             .ai_slots
             .clone()
