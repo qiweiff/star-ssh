@@ -1,105 +1,61 @@
-<p align="center">
-  <img src="public/star-ssh.svg" width="80" alt="">
-</p>
+<h1 align="center"><img src="public/star-ssh.svg" width="36" alt=""> StarSSH</h1>
 
-<h1 align="center">StarSSH · Open-source SSH and SFTP client</h1>
+<p align="center"><strong>Drag files in on the left. Watch logs on the right. Double-click a file to edit it on the server.</strong></p>
 
-<p align="center">A small server footprint and a built-in MCP server for AI agents. Available for Windows and Linux (Ubuntu).</p>
+<p align="center">A free, open-source SSH client for Windows and Ubuntu. No sign-up or always-on agent on your server. The interface is in Simplified Chinese.</p>
 
 <p align="center">
-  <a href="https://github.com/qiweiff/star-ssh/releases/latest">Download</a> ·
-  <a href="#first-connection">First connection</a> ·
-  <a href="docs/server-footprint.md">Server benchmarks</a> ·
-  <a href="docs/ssh-mcp.en.md">AI setup</a> ·
+  <a href="https://github.com/qiweiff/star-ssh/releases/latest"><strong>Download for Windows or Ubuntu</strong></a> ·
+  <a href="docs/getting-started.en.md">First connection with screenshots</a> ·
+  <a href="#ask-your-ai-assistant">Use AI</a> ·
   <a href="README.md">简体中文</a>
 </p>
 
-**StarSSH** puts an SFTP file manager and an SSH terminal side by side. Double-click a remote file to edit it in Monaco. Before saving, the editor checks whether the file has changed on the server.
+[![StarSSH shows logo.png selected on the left and two failed requests for Logo.png in the access log on the right](docs/screenshots/website.png)](docs/screenshots/website.png)
 
-- **Lightweight on the server.** Terminal sessions and SFTP use your existing SSH service. You don't need a persistent agent, a management panel, another open port or a StarSSH account. [See server measurements](docs/server-footprint.md#english-summary).
-- **Share SSH connections with AI agents.** Connect Codex, Claude Code or Cursor over MCP. You can grant access to a saved connection without pasting SSH passwords, private keys or one-time codes into chat.
+**You uploaded a logo. Why is it missing from the website?** On this demo server, the file on the left is called `logo.png`. The two red `404` entries on the right show the page asking for `Logo.png`. On this server, that capital L matters.
 
-[![StarSSH in the Ocean theme with an SFTP file tree and an SSH terminal showing container health](docs/screenshots/workspace.png)](docs/screenshots/workspace.png)
-
-*Screenshots use sample hosts, files and terminal output. The desktop interface is in Simplified Chinese.*
-
-## What runs on the server?
-
-| Task | Server requirements and changes |
-| --- | --- |
-| Use a terminal, transfer files or edit remote text | New connections leave helper transfer off. Use an existing SSH account. File operations require the SFTP subsystem. |
-| Give an AI client access | The MCP server and SSH gateway run on your computer. The remote machine needs no AI service. Commands and file access use the SSH account's permissions. |
-| Inspect processes or system information, manage Docker or use the website panel | Opt in per connection. StarSSH transfers a Linux helper over SFTP and invokes it over SSH. Each inspection command exits when it finishes. |
-| Host websites, manage services or forward ports | Your actions can write configuration, start persistent services or open ports. Installing the dedicated Nginx instance is a separate step. |
-
-In our **[v0.1.1 server benchmark](docs/server-footprint.md#english-summary)**, a shell and SFTP session created no StarSSH data directory on a Debian 12 container with one CPU core and 512 MiB of RAM. Enabling the helper left **7.49 MiB** of files. No helper process was present during idle sampling. The entire container averaged **0.013% of one core** while idle and **0.53%** while we requested the process list every 2.5 seconds. We measured each case for 60 seconds. Results depend on load and process count.
-
-## How can AI agents use SSH?
-
-StarSSH implements the [Model Context Protocol (MCP)](docs/ssh-mcp.en.md) over stdio. Your choice of AI client supplies the model. The desktop and AI can reuse an authenticated SSH connection while keeping their channels separate.
-
-1. Save a test connection. In **配置中心 → AI / MCP → MCP 配置**, copy the local server configuration.
-2. Follow the [MCP setup guide](docs/ssh-mcp.en.md) for your client. Under **连接 ID**, generate an ID for a single host.
-3. In a trusted client, replace the placeholder with your ID and try a local status check. The first successful check starts the [local SSH gateway](docs/ssh-mcp.en.md#verify-the-connection).
-
-> Only call StarSSH's `ssh_session_status` for `<connection ID>`. Tell me whether a connection is available for reuse. Do not open a new session or run remote commands.
-
-To inspect a remote log, the client also needs access to a local command runner and tools such as `ssh`. An authorized client can run commands and read or write files as the SSH user. Start with a restricted account and review [group access and revocation](docs/ssh-mcp.en.md#access-and-revocation) before expanding access.
-
-## Install
-
-[Download the latest stable release](https://github.com/qiweiff/star-ssh/releases/latest) or [run from source](#run-from-source).
-
-| Desktop | Release asset | Installation |
-| --- | --- | --- |
-| Windows x64 | `star-ssh_*_x64-setup.exe` | Run the installer. WebView2 is required. |
-| Ubuntu amd64 | `star-ssh_*_amd64.deb` | Run `sudo apt install ./file.deb` with the downloaded filename. Your desktop needs Secret Service for credential storage. |
-
-Download `SHA256SUMS` from the same release before installing. On Windows, compare `Get-FileHash .\file.exe -Algorithm SHA256` with the matching entry. On Ubuntu, put both files in the same directory and run `sha256sum --check --ignore-missing SHA256SUMS`. Check that your package is marked `OK`.
-
-**In-app updates** are enabled by default after you install a stable build with the update verification key. At startup, StarSSH checks GitHub Releases and downloads any newer stable version. After signature verification, choose **安装并重启** (Install and restart) or **稍后** (Later). You can resume from **配置中心 → 关于** (Configuration center → About). Save your work and let transfers finish before restarting. Restarting disconnects SSH sessions. Ubuntu may prompt for authorization.
-
-To disable automatic downloads, turn off **启动时自动检查并下载更新** in **偏好设置** (Preferences). Development builds without a verification key, previews and packages from manual workflow runs support manual version checks only.
+Double-click [`index.html`](docs/screenshots/website-edit.png), change the filename on line 10 to lowercase and press `Ctrl+S`. Close the editor to return to the terminal. Refresh the page and look for a `200` (success) next to `/logo.png`.
 
 ## First connection
 
-1. In the configuration center, open **连接管理** (Connections) and click **新建连接** (New connection). Enter the host, port and username. Choose password, private key or keyboard-interactive authentication.
-2. Choose **仅连接** to connect once or **保存并连接** to save the profile and connect. Verify the host fingerprint through a trusted channel.
-3. Use the terminal on the right, or double-click a text file on the left to edit it. The editor checks for remote changes before saving. Press `Ctrl+Shift+P` for the command palette.
-4. Click the star at the top left to open another host. Use the **+** menus to add panels to each side of a workspace.
+1. [Download the installer](https://github.com/qiweiff/star-ssh/releases/latest) for **your computer**. Choose the `.exe` for Windows x64 or the `.deb` for Ubuntu amd64.
+2. Click **新建连接** (New connection). Enter your server address, SSH port and username. Choose password or private key. Click **仅连接** to try it once or **保存并连接** to save the connection for next time.
+3. Check the host fingerprint against your provider’s dashboard or ask your administrator to confirm it before accepting. Look for a file list on the left and a shell prompt on the right.
 
-| Connection groups · Paper | Remote editor · Iris |
-| --- | --- |
-| [![Profiles grouped by purpose](docs/screenshots/connections.png)](docs/screenshots/connections.png) | [![Editing a remote Go file in Monaco](docs/screenshots/editor.png)](docs/screenshots/editor.png) |
+[See the form, check your download or troubleshoot a connection →](docs/getting-started.en.md)
 
-## Features
+## Everyday tasks
 
-- **SSH and SFTP** support multiple tabs and terminals, reconnection, workspace restore, one-time passwords, port forwarding and drag-and-drop transfers. The terminal asks before pasting multiline commands.
-- **Remote development** includes a Monaco editor that keeps unsaved changes across disconnects, a script library and Tmux sessions.
-- **Operations** include process monitoring, Docker logs, systemd and OpenRC services, Cron, hosts and environment variables.
-- **Websites and certificates** include a dedicated Nginx installation, reverse proxies and upstream groups. Deployment workflows can [switch backends from the command line](docs/nginx-upstream-cli.md).
+- **Move files.** Drop a file from your computer into a folder on the left to upload over SFTP. To bring a backup home, right-click it and choose **下载** (Download).
+- **Edit a configuration file.** Double-click a text file to edit it in place. If someone else changed it while you were editing, StarSSH asks before overwriting it.
+- **Skip typing long paths.** Right-click a folder and select **打开终端** (Open terminal). A new terminal starts in that directory.
+- **Switch between machines.** [Group saved connections](docs/screenshots/connections.png) for your home NAS, website and test server. Each opens in its own tab. Click the star in the top left to pick another host.
+- **Reuse commands.** Save frequent tasks like checking disk space in **脚本库** (Script library). Open it again from the **+** menu on the left.
+- **Investigate a slowdown.** On Linux, optional panels show which processes use the most memory and let you read Docker logs, manage websites and check certificates.
 
-## Optional components and data
+## Ask your AI assistant
 
-**Remote helper.** Enable **传输 star-ssh-helper** under **高级功能** and reconnect to use panels that require it. StarSSH installs the helper under `/var/lib/star-ssh/` on Linux amd64 or arm64. The SSH user needs permission to write and execute files there. Some operations require additional privileges. Disabling transfer leaves existing files and managed services in place. See the [installation and removal notes](SECURITY.md#远端-helper-和-nginx).
+If you already use **Codex, Claude Code or Cursor**, you can give it access to a single test server through StarSSH’s built-in MCP server. It can reuse your existing SSH connection on a separate channel while you keep watching the logs.
 
-**Configuration sync.** [Host the sync service](backend/README.md), back up your local data and enter your own server address in **配置同步**. Register on the first device, then sign in on the others. End-to-end encrypted records include credentials, groups, scripts, recent connections and the CA library. Two-factor authentication is available.
+> The logo on my test site is missing. Show me which files you’d like to inspect and wait for my approval. Then compare the image name in the home page with the filename on disk. Explain the difference and leave the files unchanged.
 
-**Local data.** StarSSH uses Windows DPAPI or an encryption key stored through Linux Secret Service to protect saved connections. Scripts and some UI state may be stored in plain text. This edition does not migrate older plain-text profiles, single-CA files or workspace layouts. Review the [security notes](SECURITY.md) before enabling sync or granting access.
+You supply the AI client. It’s optional, and you can keep your SSH password and private key out of chat. **The SSH account determines what the assistant can do.** Asking it to read only won’t enforce permissions. Start with a restricted test account and consider which files and logs your AI provider might receive.
 
-## Run from source
+[Connect your assistant and learn how to revoke access →](docs/ssh-mcp.en.md)
 
-Install Node.js 22.12+, stable Rust, Go 1.22+ and the [Tauri 2 platform prerequisites](https://v2.tauri.app/start/prerequisites/). From the repository root, run the following commands.
+## What runs on my server?
 
-```sh
-npm ci
-npm run tauri dev
-```
+**Terminal sessions, file transfers and remote editing need no StarSSH installation or extra listening port on the server.** On our one-core Debian test host with 512 MiB of RAM, a basic shell and SFTP session created no StarSSH data directory.
 
-Development builds compile both helper architectures without Docker. Packaging uses Docker Buildx to build Nginx from source. The optional sync backend needs Go 1.26.1+. See the [development guide](CONTRIBUTING.md) and [release workflow](docs/releasing.md).
+For the process and Docker panels, you can [enable a helper for an individual host](docs/getting-started.en.md#when-you-need-more). On our test host, the helper and its metadata used **7.49 MiB of disk**. We saw no helper process while idle after the checks. Disabling transfers leaves those files in place. Websites and services you set up can keep running.
 
-## Contribute
+[Server measurements](docs/server-footprint.md#english-summary) · [How to disable and remove the helper](SECURITY.md#远端-helper-和-nginx)
 
-See the [contribution guide](CONTRIBUTING.md) and [CI results](https://github.com/qiweiff/star-ssh/actions/workflows/ci.yml). Open an [issue](https://github.com/qiweiff/star-ssh/issues) for bugs or suggestions. [Report security concerns privately](SECURITY.md#报告安全问题). Remove host details, keys, codes, connection IDs and personal information before sharing logs or screenshots.
+## Do saved connections leave my computer?
 
-StarSSH is licensed under the [Apache License 2.0](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for bundled components.
+They stay on your computer by default. To use them on several machines, you can [host a sync service](backend/README.md) and opt in. Sync includes saved login credentials. Review the [privacy notes](SECURITY.md) first.
+
+---
+
+[Report a problem](https://github.com/qiweiff/star-ssh/issues) · [Report a security issue privately](SECURITY.md#报告安全问题) · [Build and contribute](CONTRIBUTING.md) · [Apache 2.0 license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

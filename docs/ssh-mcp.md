@@ -1,20 +1,28 @@
-# 用 Codex、Claude Code 或 Cursor 通过 MCP 连接 SSH 服务器
+# 让 Codex、Claude Code 或 Cursor 帮你查服务器上的问题
 
-[StarSSH 首页](../README.md) · [English](ssh-mcp.en.md) · [服务器占用实测](server-footprint.md)
+[StarSSH 首页](../README.md) · [English](ssh-mcp.en.md) · [第一次连接](getting-started.md) · [撤销授权](#授权范围与撤销)
 
-StarSSH 是带有本地 MCP Server 的开源 SSH 客户端。它适合已经在用 AI 编程助手、希望让助手复用桌面 SSH 连接的人。AI 客户端通过标准输入输出（stdio）启动 StarSSH 提供的 Model Context Protocol 服务。远端沿用已有的 SSH 服务，无需为 MCP 安装 StarSSH helper 或开放额外端口。
+想让助手核对网站的图片路径，或帮你看一段报错日志？设置好后，**在你平时使用的 AI 助手里提问**。StarSSH 负责连接服务器，验证码也在 StarSSH 里输入。服务器上不用额外装 AI 服务或开端口。
 
-例如，你在终端里看到了应用报错，可以让助手用独立通道查看同一台测试机的日志。一次性验证码（OTP）在 StarSSH 中处理，助手无需知道远端私钥或密码。请把连接 ID 当作敏感授权信息。
+开始前请准备一个可信的 AI 客户端。它要能通过 MCP 调用本机的 StarSSH，查看远程文件时还要能在电脑上运行 `ssh` 等工具。请先用权限受限的测试账号，避免把敏感文件或日志发给模型服务商。
 
 ## 先授权一台测试机
 
-1. [安装 StarSSH](https://github.com/qiweiff/star-ssh/releases/latest)，用权限受限的 SSH 账号「保存并连接」。通过可信渠道核对主机指纹。需要交互认证时，保持桌面应用打开。
-2. 打开「配置中心 → AI / MCP → MCP 配置 → 复制配置」。其中 `command` 是本机程序路径，`args` 包含 `mcp`、`--data-dir` 和应用数据目录。
-3. 在「连接 ID → 生成 ID」中选择单台服务器，给这次授权起一个容易识别的名字。只在受信任的客户端中使用这个 ID。
+1. 按[第一次连接图解](getting-started.md)选择「保存并连接」。如果上次点的是「仅连接」，需要先保存这台主机。保持 StarSSH 打开，方便确认指纹或输入验证码。
+2. 点左上角星标，进入「AI / MCP → 连接 ID → 生成 ID」。选「单台服务器」，在「保存连接」里选中测试机，填一个自己认得的显示名称，再点「生成」。
+3. 在列表里找到这条授权，确认显示「可用」。旁边的「复制 ID」会在[验证连接](#验证连接)时用到。连接 ID 代表访问权限，请只提供给你信任的客户端。
+
+<p align="center">
+  <img src="screenshots/ai-host.png" width="460" alt="生成 AI 连接 ID 窗口，授权范围选择单台服务器，保存连接选择测试机，显示名称为检查测试网站的图片">
+</p>
 
 ## 选择一个 AI 客户端
 
-以下示例使用 Ubuntu 上的虚构本地用户 `alice`。**请将程序路径和数据目录都替换成上一步复制的实际值**，尤其是 Windows 用户。保留已有的其他 MCP 服务配置。无需在配置文件里填写 SSH 凭据或连接 ID。
+点「AI / MCP → MCP 配置 → 复制配置」。这份配置告诉助手怎样启动 StarSSH 的本地 MCP 服务。它和上一步的连接 ID 用途不同。
+
+**只看你正在使用的那一节**　[Codex](#codex) · [Claude Code](#claude-code) · [Cursor](#cursor)
+
+以下例子使用虚构的 Ubuntu 用户 `alice`。把示例里的程序路径（`command`）和数据目录（`--data-dir` 后面的值）换成刚刚复制的实际路径。保留其他服务的配置。这里无需填写 SSH 密码、私钥内容或连接 ID。
 
 ### Codex
 
@@ -53,6 +61,25 @@ claude mcp add --transport stdio star-ssh -- "/usr/bin/star-ssh" mcp --data-dir 
 
 ## 验证连接
 
+重新加载客户端的 MCP 配置，确认能看到 `star-ssh`。在 StarSSH 的「连接 ID」里复制测试机的 ID。
+
+**首次查询前**　成功调用 `ssh_session_status` 也会按需启动本机 SSH 网关。为支持 WSL，网关在运行 StarSSH 的电脑上监听所有 IPv4 接口的随机端口。客户端会收到连接标识和本机网关密钥路径，即使你要求它不在回复中显示这些信息。
+
+在助手的对话中发送下面这段话，把「我的单机连接 ID」换成刚复制的 ID。
+
+> 只调用 StarSSH 的 ssh_session_status，参数 id 为「我的单机连接 ID」。只告诉我连接是否可复用，不要新建会话，不要输出网关配置。
+
+如果助手报告有可复用的连接，就可以试一次远程任务。如果没有，请先确认 StarSSH 里连着刚才保存的测试机，且 ID 显示「可用」。
+
+选一份不含隐私或凭据的测试日志，将下面的路径换成实际文件路径。
+
+> 使用刚才授权的测试机。先列出你准备执行的只读命令，等我确认后，再查看 ~/demo/app.log 的最后 30 行，归纳最近一条错误。不要改文件或重启服务。
+
+第二个任务需要客户端有本地命令执行能力。MCP 负责建立会话，实际读写通过系统的 `ssh`、`scp`、`sftp` 等工具连接网关。AI 通道不会自动继承桌面终端的历史输出或当前目录，请给出明确路径。
+
+<details>
+<summary>排查接入问题时，查看 MCP 工具和本机网关参数</summary>
+
 重新加载客户端的 MCP 配置，确认 `star-ssh` 下有这三个[工具](../src-tauri/src/mcp_server.rs)。
 
 | 工具 | 传入参数 | 实际行为 |
@@ -61,19 +88,9 @@ claude mcp add --transport stdio star-ssh -- "/usr/bin/star-ssh" mcp --data-dir 
 | `ssh_session_open` | 单机 `id`，或分组 `id` 和 `serverId` | 建立或复用已认证的 SSH 连接，返回本机网关配置。 |
 | `ssh_group_list` | 分组 `id` | 列出该组当前的服务器名称、备注和 `serverId`，用于选定目标。 |
 
-**首次查询前**　成功调用 `ssh_session_status` 也会按需启动本机 SSH 网关。为支持 WSL，网关在运行 StarSSH 的电脑上监听所有 IPv4 接口的随机端口。客户端会收到连接标识和本机网关密钥路径，即使你要求它不在回复中显示这些信息。
-
-先用单机 ID 测试，替换下面的占位符。
-
-> 只调用 StarSSH 的 ssh_session_status，参数 id 为「我的单机连接 ID」。只告诉我连接是否可复用，不要新建会话，不要输出网关配置。
-
-再试一个远程任务。请选择不包含隐私或凭据的测试日志。
-
-> 使用刚才授权的测试机。先列出你准备执行的只读命令，等我确认后，再查看 ~/demo/app.log 的最后 30 行，归纳最近一条错误。不要改文件或重启服务。
-
-第二个任务需要客户端有本地命令执行能力。MCP 负责建立会话，实际读写通过系统的 `ssh`、`scp`、`sftp` 等工具连接网关。AI 通道不会自动继承桌面终端的历史输出或当前目录，请给出明确路径。
-
 按返回的 `gateway.sshConfig` 选择地址、端口和 `gateway.user`，通过 `gateway.identityFile` 引用本机密钥。WSL 下参考 `gateway.sshConfigWsl` 和返回的 `gateway.identityFileWsl`（如有）。无需复制密钥内容。
+
+</details>
 
 ## 授权范围与撤销
 

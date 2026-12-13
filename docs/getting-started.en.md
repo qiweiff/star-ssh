@@ -1,0 +1,88 @@
+# Connect to your first server with StarSSH
+
+[Home](../README_EN.md) · [简体中文](getting-started.md) · [Troubleshooting](#troubleshooting)
+
+You’ll need a server or NAS you have permission to access over SSH. Have its address, SSH port, username and password or private key ready. Your provider’s dashboard usually lists the server address and sign-in instructions. For a work or school server, ask the administrator.
+
+Install StarSSH on your computer. You can skip sync and AI setup. You don’t need a StarSSH account. The app is in Simplified Chinese, so the steps below include the labels you’ll see.
+
+## 1. Install the desktop app
+
+Open the [latest stable release](https://github.com/qiweiff/star-ssh/releases/latest) and choose the installer for your computer. You can skip the source archives. Check your download against `SHA256SUMS` from the same release before installing.
+
+| Desktop | Filename ending | Installation |
+| --- | --- | --- |
+| Windows x64 | `_x64-setup.exe` | Double-click the installer. WebView2 is required. |
+| Ubuntu amd64 | `_amd64.deb` | Open a terminal in the download folder. Type `sudo apt install ./` followed immediately by the full filename and press Enter. Your desktop needs a keyring that provides Secret Service. |
+
+<details>
+<summary>How do I check my download?</summary>
+
+Save the installer and `SHA256SUMS` in the same folder. The example uses v0.1.1. Substitute your downloaded filename if the version differs. The Windows installer for v0.1.1 has no Authenticode signature.
+
+**Windows** — Open PowerShell in that folder and run the following command. Open `SHA256SUMS` in Notepad and compare the hash with the line for your installer. Letter case doesn’t matter.
+
+```powershell
+Get-FileHash .\star-ssh_0.1.1_x64-setup.exe -Algorithm SHA256
+```
+
+**Ubuntu** — Run the following command in the download folder. Check that your `.deb` filename appears with `OK`.
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+If the check fails, stop and download the matching files from the release page again.
+
+</details>
+
+## 2. Enter your server details
+
+Open **连接管理** (Connections) and click **新建连接** (New connection) at the top right. Give it a **名称** (Name) you’ll recognize, such as “My website”. You can leave **分组** (Group) and **备注** (Notes) empty.
+
+| Field | What to enter |
+| --- | --- |
+| IP / 主机名 | Your server’s IP address or hostname. Leave out `https://` and any page path. |
+| 端口 | The SSH port. Keep the default `22` unless you were given a different one. |
+| 账号 | Use the server login name. Your hosting account may have a different username and password. |
+| 认证方式 | Choose **密码** for the server password or **私钥 → 选择文件** for the private key file you kept when setting up the server. If the key has a passphrase, enter it in **私钥口令**. Choose **Keyboard Interactive** if your administrator asks you to use interactive prompts. |
+
+The example below uses fictional details. Replace `site.example.com` and `demo` with your own host and username. Leave **高级功能** (Advanced features) at its defaults. That section is collapsed in the screenshot.
+
+<p align="center">
+  <img src="screenshots/first-connection.png" width="420" alt="New connection form with site.example.com, port 22 and username demo. The first button saves and connects. The third connects once.">
+</p>
+
+- **Try it once.** Click **仅连接** (Connect only). This won’t add the profile to your saved connections.
+- **Use it again.** Click **保存并连接** (Save and connect). If you selected a private key file, its contents are saved locally too. Use your own computer. [How StarSSH stores credentials](../SECURITY.md#本机数据)
+
+The first time you connect, compare **当前指纹** (Current fingerprint) with the **server’s SSH host fingerprint** from your provider or administrator. Your personal login key has its own separate fingerprint. Only click **信任此指纹并继续连接** (Trust and continue) if they match. If it differs or changes unexpectedly, cancel and find out why first.
+
+## 3. Check the connection
+
+Type `pwd` in the **终端** (Terminal) on the right and press Enter. On Linux, you’ll see your current directory, such as `/home/demo`. This just displays your location.
+
+Paste that path into the address bar above **文件** (Files) on the left and press Enter. You’re now looking at the same directory on both sides. **此目录为空** just means it’s empty.
+
+To try an upload, choose a test folder you can write to. Drag in a small `.txt` file with no private information and a name that isn’t already in use. Double-click it after the upload finishes. Pressing `Ctrl+S` writes any edits back to the server.
+
+## Troubleshooting
+
+| What you see | What to check |
+| --- | --- |
+| The connection times out | Check the address and SSH port. Does your network require a company VPN to reach the server? |
+| Authentication fails | Check the server username and sign-in method. For key login, select the private key. The `.pub` file is the public key. |
+| The terminal works but no files appear | Click **加载文件管理器** (Load file manager) if shown. Check that SFTP is available and that you can read the directory. |
+| You can open a file but can’t save it | Check write access to the file and its directory. Try a test file in your own folder first. |
+| 远端文件已被修改 (The remote file has changed) | Cancel the save, copy your edits somewhere safe and review the newer server version before overwriting it. |
+
+If you’re still stuck, [report the problem](https://github.com/qiweiff/star-ssh/issues) with your operating system, app version and error message. Remove addresses, usernames, credentials, authentication codes and connection IDs first.
+
+## When you need more
+
+- **Another host.** Click the star at the top left to return to **连接管理**. Open another connection and your first terminal stays in its own tab.
+- **Long-running tasks.** If your server has tmux, open **Tmux** from the **+** menu on the left. Create a session and start your task there so you can reattach later.
+- **More tools.** Open **工作区** (Workspace) at the top left for port forwarding, managed programs, websites and certificates. For scheduled tasks, choose **系统 → Cron**.
+- **Updates.** The official stable app checks for and downloads updates at startup by default. After verification, choose **安装并重启** (Install and restart) or **稍后** (Later). A restart disconnects SSH, so save edits and finish transfers first. Resume in **关于** (About) or turn off startup checks in **偏好设置** (Preferences).
+- **Process and Docker panels.** Under **高级功能**, enable **传输 star-ssh-helper** for the host and reconnect. Supported servers run Linux on amd64 or arm64. Turning transfers off leaves previously uploaded files in place. [Installation and removal](../SECURITY.md#远端-helper-和-nginx)
+- **AI help.** Save a test host and follow the [AI setup guide](ssh-mcp.en.md) to share that connection with your assistant.
