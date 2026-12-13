@@ -8,7 +8,7 @@ Install StarSSH on your computer. You can skip sync and AI setup. You don’t ne
 
 ## 1. Install the desktop app
 
-Open the [latest stable release](https://github.com/qiweiff/star-ssh/releases/latest) and choose the installer for your computer. You can skip the source archives. Check your download against `SHA256SUMS` from the same release before installing.
+Open the [latest stable release](https://github.com/qiweiff/star-ssh/releases/latest) and choose the installer for your computer. For the desktop client, skip the sync server archives, `compose.yaml` and the source code. Check your download against `SHA256SUMS` from the same release before installing.
 
 - **Windows x64** — Download the file ending in `_x64-setup.exe` and double-click it. WebView2 is required.
 - **Ubuntu amd64** — Download the file ending in `_amd64.deb`. In the download folder, open a terminal and type `sudo apt install ./` followed immediately by the full filename. Press Enter. Your desktop needs a keyring that provides Secret Service.
@@ -16,12 +16,12 @@ Open the [latest stable release](https://github.com/qiweiff/star-ssh/releases/la
 <details>
 <summary>How do I check my download?</summary>
 
-Save the installer and `SHA256SUMS` in the same folder. The example uses v0.1.3. Substitute your downloaded filename if the version differs. The Windows installer for v0.1.3 has no Authenticode signature.
+Save the installer and `SHA256SUMS` in the same folder. The example uses v0.1.4. Substitute your downloaded filename if the version differs. The Windows installer for v0.1.4 has no Authenticode signature.
 
 **Windows** — Open PowerShell in that folder and run the following command. Open `SHA256SUMS` in Notepad and compare the hash with the line for your installer. Letter case doesn’t matter.
 
 ```powershell
-Get-FileHash .\star-ssh_0.1.3_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\star-ssh_0.1.4_x64-setup.exe -Algorithm SHA256
 ```
 
 **Ubuntu** — Run the following command in the download folder. Check that your `.deb` filename appears with `OK`.
