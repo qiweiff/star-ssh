@@ -371,6 +371,27 @@ mod tests {
     }
 
     #[test]
+    fn recovering_the_ungrouped_position_preserves_synced_group_ids() {
+        let dir =
+            std::env::temp_dir().join(format!("starssh-group-repair-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let key = super::super::crypto::encode(&[7; 32]);
+        let ids = json!({"b": "id-b", "a": "id-a"});
+        fs::write(dir.join(GROUP_IDS), ids.to_string()).unwrap();
+        for (stored, expected) in [
+            (json!(["b", "", "a", ""]), json!(["b", "", "a"])),
+            (json!(["b", "a"]), json!(["", "b", "a"])),
+        ] {
+            fs::write(dir.join(GROUPS), stored.to_string()).unwrap();
+            let items = read_items(&dir, &key).unwrap();
+            let files = render(&items).unwrap();
+            assert_eq!(files[GROUPS], expected);
+            assert_eq!(files[GROUP_IDS], ids);
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn startup_replays_a_pending_encrypted_ca_edit() {
         let dir = std::env::temp_dir().join(format!("starssh-ca-journal-{}", uuid::Uuid::new_v4()));
         let path = dir.join(CA_LIBRARY_PATH);
