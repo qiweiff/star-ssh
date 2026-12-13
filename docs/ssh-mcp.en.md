@@ -9,7 +9,7 @@ Use a trusted client that supports local MCP tools. To read remote files, it als
 ## Authorize a test host
 
 1. Follow the [first connection guide](getting-started.en.md) and choose **保存并连接** (Save and connect). If you previously chose **仅连接** (Connect only), save the host first. Keep StarSSH open for any fingerprint or authentication prompts.
-2. Click the star at the top left. Go to **AI / MCP → 连接 ID → 生成 ID** (Generate ID). Select **单台服务器** (One server), pick your test host under **保存连接** and give it a recognizable **显示名称** (Label). Click **生成** (Generate).
+2. Click **StarSSH** at the top left. Go to **AI / MCP → 连接 ID → 生成 ID** (Generate ID). Select **单台服务器** (One server), pick your test host under **保存连接** and give it a recognizable **显示名称** (Label). Click **生成** (Generate).
 3. Find the new entry and check for **可用** (Enabled). You’ll use **复制 ID** (Copy ID) to [verify the connection](#verify-the-connection). Treat this ID as sensitive and share it only with a trusted client.
 
 <p align="center">
