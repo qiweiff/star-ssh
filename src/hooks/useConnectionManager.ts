@@ -13,7 +13,10 @@ import type {
   SavedConnection,
   ScriptLibraryItem,
 } from "../types";
-import { matchesSavedConnectionForm, toConnectionForm, toConnectionPayload } from "../utils/connections";
+import {
+  connectionGroupNames, matchesSavedConnectionForm, normalizeGroupNames,
+  sameGroupSelection, toConnectionForm, toConnectionPayload,
+} from "../utils/connections";
 import { appErrorMessage } from "../utils/errors";
 import { useConfigSync } from "./useConfigSync";
 import { useScopedModal } from "../utils/tabScopedModal";
@@ -27,6 +30,11 @@ type ConnectionEditorOptions = {
   overrides?: Partial<ConnectionForm>;
 };
 type ConnectionDraft = { values: ConnectionForm; base?: SavedConnection };
+
+function onlyGroupFieldsChanged(base: SavedConnection, current: SavedConnection) {
+  const keys = Object.keys({ ...base, ...current }) as (keyof SavedConnection)[];
+  return keys.every((key) => ["group", "extraGroups", "order", "updatedAt"].includes(key) || base[key] === current[key]);
+}
 
 export function useConnectionManager(
   terminalTabs: Pick<TerminalTabs, "connect" | "restoreWorkspace">,
@@ -63,14 +71,11 @@ export function useConnectionManager(
   }, [recentConnectionMeta, savedConnections]);
   const [editingConnectionId, setEditingConnectionId] = useState<string | null>(null);
   const editingConnection = savedConnections.find((connection) => connection.id === editingConnectionId) ?? null;
-  const editingGroupRef = useRef<{ id: string; group: string } | null>(null);
   const [customGroupsRefreshKey, setCustomGroupsRefreshKey] = useState(0);
   const [form] = Form.useForm<ConnectionForm>();
   const authType = Form.useWatch("authType", form) ?? "password";
 
   useEffect(() => {
-    const previous = editingGroupRef.current;
-    editingGroupRef.current = editingConnection && { id: editingConnection.id, group: editingConnection.group };
     const base = draftBase.current;
     if (!editorOpen || submittingConnection.current || !base || base.id !== editingConnectionId || base === editingConnection) return;
     const values = form.getFieldsValue(true);
@@ -83,9 +88,15 @@ export function useConnectionManager(
         form.setFieldsValue(toConnectionForm(editingConnection));
       }
       draftBase.current = editingConnection;
-    } else if (editingConnection && previous?.id === editingConnection.id &&
-        previous.group !== editingConnection.group && form.getFieldValue("group") === previous.group) {
-      form.setFieldValue("group", editingConnection.group);
+    } else if (editingConnection && onlyGroupFieldsChanged(base, editingConnection)) {
+      const previous = connectionGroupNames(base);
+      const groups = connectionGroupNames(editingConnection);
+      if (sameGroupSelection(previous, groups)) {
+        draftBase.current = editingConnection;
+      } else if (sameGroupSelection(values.groups, previous)) {
+        form.setFieldValue("groups", groups);
+        draftBase.current = editingConnection;
+      }
     }
   }, [editingConnection, editingConnectionId, editorOpen, saving, form]);
 
@@ -230,11 +241,11 @@ export function useConnectionManager(
   }
 
   async function saveConnection(values: ConnectionForm, payload: ConnectionPayload, expected?: SavedConnection) {
-    const groupName = values.group?.trim() ?? "";
+    const groups = normalizeGroupNames(values.groups);
     const request: SaveConnectionRequest = {
       ...payload,
       id: editingConnectionId ?? undefined,
-      group: groupName,
+      groups,
       notes: values.notes || "",
     };
 
@@ -259,11 +270,12 @@ export function useConnectionManager(
         : [...connections, savedConnection],
     );
     // Keep newly named groups available even after their last connection moves out.
-    if (groupName) {
+    if (groups.length) {
       try {
         const existing = await invoke<string[]>("list_custom_groups");
-        if (!existing.includes(groupName)) {
-          await invoke("save_custom_groups", { groups: [...existing, groupName], expected: existing });
+        const added = groups.filter((name) => !existing.includes(name));
+        if (added.length) {
+          await invoke("save_custom_groups", { groups: [...existing, ...added], expected: existing });
           setCustomGroupsRefreshKey((k) => k + 1);
         }
       } catch {
@@ -425,9 +437,23 @@ export function useConnectionManager(
     }
   }
 
+  function updateDraftGroups(oldName: string, newName?: string, renamed: SavedConnection[] = []) {
+    const replace = (names: string[]) => normalizeGroupNames(names.map((name) => name === oldName ? newName ?? "" : name));
+    for (const draft of connectionDrafts.current.values()) {
+      draft.values.groups = replace(draft.values.groups);
+      const base = draft.base;
+      const current = base && renamed.find((item) => item.id === base.id);
+      if (base && current && onlyGroupFieldsChanged(base, current) &&
+          sameGroupSelection(replace(connectionGroupNames(base)), connectionGroupNames(current))) {
+        draft.base = current;
+      }
+    }
+  }
+
   async function deleteCustomGroup(groupName: string) {
     try {
       await invoke("delete_custom_group", { group: groupName });
+      updateDraftGroups(groupName);
       setCustomGroupsRefreshKey((k) => k + 1);
     } catch (e) {
       message.error(String(e));
@@ -440,16 +466,14 @@ export function useConnectionManager(
       newName,
     });
     await loadSavedConnections(renamed.then(([, connections]) => connections));
-    const [groups] = await renamed;
+    const [groups, connections] = await renamed;
+    updateDraftGroups(oldName, newName, connections);
     setCustomGroupsRefreshKey((k) => k + 1);
-    if (!draftBase.current && form.getFieldValue("group") === oldName) {
-      form.setFieldValue("group", newName);
-    }
     return groups;
   }
 
   async function moveSavedConnection(id: string, target: ConnectionDropTarget) {
-    await loadSavedConnections(invoke<SavedConnection[]>("move_saved_connection", { id, ...target }));
+    await loadSavedConnections(invoke<SavedConnection[]>("move_saved_connection", { id, target }));
   }
 
   async function markRecentConnection(id: string) {

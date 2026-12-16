@@ -1,19 +1,37 @@
-import type { ConnectionForm, ConnectionGroup, ConnectionPayload, SaveConnectionRequest, SavedConnection } from "../types";
+import type { ConnectionForm, ConnectionGroup, ConnectionPayload, SavedConnection } from "../types";
+
+export function normalizeGroupNames(names: string[]): string[] {
+  return [...new Set(names.map((name) => name.trim()).filter(Boolean))];
+}
+
+export function connectionGroupNames(connection: Partial<SavedConnection>): string[] {
+  return [connection.group ?? "", ...(connection.extraGroups ?? []).map((p) => p.group)].filter(Boolean);
+}
+
+export function sameGroupSelection(left: string[], right: string[]) {
+  return left.length === right.length && left.every((name, index) => name === right[index]);
+}
 
 export function buildConnectionGroups(saved: SavedConnection[], order: string[]): ConnectionGroup[] {
-  const byGroup = new Map<string, SavedConnection[]>();
+  const byGroup = new Map<string, { connection: SavedConnection; order: number }[]>();
   for (const connection of saved) {
-    const name = connection.group;
-    const members = byGroup.get(name);
-    if (members) members.push(connection);
-    else byGroup.set(name, [connection]);
+    for (const { group, order } of [connection, ...(connection.extraGroups ?? [])]) {
+      const members = byGroup.get(group) ?? [];
+      members.push({ connection, order });
+      byGroup.set(group, members);
+    }
   }
   if (!saved.length && !order.some(Boolean)) return [];
 
   const names = new Set(order);
   const implicit = [...byGroup.keys()].filter((name) => !names.has(name));
   for (const name of implicit.sort((a, b) => a.localeCompare(b))) names.add(name);
-  return [...names].map((name) => ({ name, label: name || "未分组", connections: byGroup.get(name) ?? [] }));
+  return [...names].map((name) => {
+    const members = byGroup.get(name) ?? [];
+    members.sort((a, b) => a.order - b.order || a.connection.createdAt - b.connection.createdAt ||
+      (a.connection.id < b.connection.id ? -1 : a.connection.id > b.connection.id ? 1 : 0));
+    return { name, label: name || "未分组", connections: members.map(({ connection }) => connection) };
+  });
 }
 
 export const initialConnectionFormValues: ConnectionForm = {
@@ -32,7 +50,7 @@ export const initialConnectionFormValues: ConnectionForm = {
   installStarSshHelper: false,
   enableX11Forwarding: false,
   x11Display: "localhost:0",
-  group: "",
+  groups: [],
   notes: "",
 };
 
@@ -61,7 +79,7 @@ export function toConnectionPayload(values: ConnectionForm): ConnectionPayload {
   };
 }
 
-export function toConnectionForm(connection: SaveConnectionRequest): ConnectionForm {
+export function toConnectionForm(connection: ConnectionPayload & Partial<SavedConnection>): ConnectionForm {
   return {
     name: connection.name,
     host: connection.host,
@@ -79,14 +97,15 @@ export function toConnectionForm(connection: SaveConnectionRequest): ConnectionF
     installStarSshHelper: connection.installStarSshHelper,
     enableX11Forwarding: connection.enableX11Forwarding,
     x11Display: connection.x11Display || "localhost:0",
-    group: connection.group || "",
+    groups: connectionGroupNames(connection),
     notes: connection.notes || "",
   };
 }
 
 export function matchesSavedConnectionForm(values: ConnectionForm, saved: SavedConnection) {
-  const { privateKeyFile, ...fields } = toConnectionForm(saved);
-  return values.privateKeyFile?.content === privateKeyFile?.content &&
+  const { privateKeyFile, groups, ...fields } = toConnectionForm(saved);
+  return sameGroupSelection(values.groups, groups) &&
+    values.privateKeyFile?.content === privateKeyFile?.content &&
     values.privateKeyFile?.path === privateKeyFile?.path &&
     (Object.keys(fields) as (keyof typeof fields)[]).every((key) => values[key] === fields[key]);
 }

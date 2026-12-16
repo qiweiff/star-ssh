@@ -118,6 +118,7 @@ pub(super) fn resolve_conflict(
         put(&mut next, &conflict.item, conflict.value.clone());
     }
     super::mcp::prune(&mut next, &state.base);
+    prune_missing_groups(&mut next);
     state.conflicts.remove(id);
     Ok(next)
 }
@@ -187,19 +188,7 @@ pub(super) fn merge(state: &mut SyncState, current: &Items, incoming: Items) -> 
             v["order"] = json!(index)
         }
     }
-    let group_ids: BTreeSet<_> = next
-        .keys()
-        .filter_map(|k| k.strip_prefix("group:").map(str::to_string))
-        .collect();
-    for (k, v) in &mut next {
-        if k.starts_with("connection:")
-            && v["group"]
-                .as_str()
-                .is_some_and(|g| !g.is_empty() && !group_ids.contains(g))
-        {
-            v["group"] = json!("")
-        }
-    }
+    prune_missing_groups(&mut next);
     next.retain(|id, _| {
         !id.strip_prefix("recent:").is_some_and(|c| {
             state
@@ -209,6 +198,25 @@ pub(super) fn merge(state: &mut SyncState, current: &Items, incoming: Items) -> 
         })
     });
     next
+}
+
+fn prune_missing_groups(items: &mut Items) {
+    let ids: BTreeSet<_> = items
+        .keys()
+        .filter_map(|k| k.strip_prefix("group:").map(str::to_owned))
+        .collect();
+    for (_, doc) in items
+        .iter_mut()
+        .filter(|(k, _)| k.starts_with("connection:"))
+    {
+        // Invalid records are rejected by local::render before installation.
+        if let Ok(mut groups) = crate::connection_groups::ConnectionGroups::deserialize(&*doc) {
+            if groups.names().any(|id| !id.is_empty() && !ids.contains(id)) {
+                groups.remap(|id| ids.get(id).cloned());
+                groups.write_synced(doc);
+            }
+        }
+    }
 }
 
 #[derive(Deserialize)]

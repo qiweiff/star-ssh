@@ -1,4 +1,4 @@
-import { Button, Collapse, Dropdown, Popconfirm, Space, Tooltip, Typography } from "antd";
+import { Button, Collapse, Dropdown, Popconfirm, Space, Tag, Tooltip, Typography } from "antd";
 import {
   Bot,
   ChevronDown,
@@ -14,7 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type { ConnectionGroup, SavedConnection } from "../../types";
-import { formatConnectionTarget, formatTimestamp } from "../../utils/connections";
+import { connectionGroupNames, formatConnectionTarget, formatTimestamp } from "../../utils/connections";
 
 export type GroupDropTarget = {
   name: string;
@@ -22,14 +22,16 @@ export type GroupDropTarget = {
 };
 
 export type ConnectionDropTarget = {
+  sourceGroup: string;
+  keepSource: boolean;
   group: string;
   anchorId?: string;
   above: boolean;
 };
 
-function DragHandle({ onMouseDown }: { onMouseDown: React.MouseEventHandler<HTMLSpanElement> }) {
+function DragHandle({ onMouseDown, hint = "拖动排序" }: { onMouseDown: React.MouseEventHandler<HTMLSpanElement>; hint?: string }) {
   return (
-    <Tooltip title="拖动排序">
+    <Tooltip title={hint}>
       <span
         className="saved-drag-handle"
         onClick={(event) => event.stopPropagation()}
@@ -177,8 +179,9 @@ export function SavedGroupPanel({
             <SavedConnectionRow
               key={conn.id}
               connection={conn}
+              groupName={group.name}
               dragId={dragId}
-              dropTarget={dropTarget}
+              dropTarget={dropTarget?.group === group.name ? dropTarget : undefined}
               onConnect={() => onConnect(conn)}
               onEdit={() => onEdit(conn)}
               onManageMcp={() => onManageMcp(conn)}
@@ -199,6 +202,7 @@ export function SavedGroupPanel({
 
 type SavedConnectionRowProps = {
   connection: SavedConnection;
+  groupName: string;
   dragId?: string;
   dropTarget?: ConnectionDropTarget;
   onConnect: () => void;
@@ -211,6 +215,7 @@ type SavedConnectionRowProps = {
 
 function SavedConnectionRow({
   connection,
+  groupName,
   dragId,
   dropTarget,
   onConnect,
@@ -220,6 +225,7 @@ function SavedConnectionRow({
   onExport,
   onDragMouseDown,
 }: SavedConnectionRowProps) {
+  const groups = connectionGroupNames(connection);
   const isDragging = dragId === connection.id;
   const isDropAbove = dropTarget?.anchorId === connection.id && dropTarget.above;
   const isDropBelow = dropTarget?.anchorId === connection.id && !dropTarget.above;
@@ -234,7 +240,10 @@ function SavedConnectionRow({
         className="saved-conn-collapse"
         expandIcon={({ isActive }) => (
           <span className="saved-conn-controls">
-            <DragHandle onMouseDown={(event) => onDragMouseDown(event, connection.id, connection.group || "")} />
+            <DragHandle
+              hint="拖动排序或移至其他分组，按住 Ctrl 拖动可同时加入另一组"
+              onMouseDown={(event) => onDragMouseDown(event, connection.id, groupName)}
+            />
             <DisclosureIcon expanded={Boolean(isActive)} />
           </span>
         )}
@@ -243,9 +252,14 @@ function SavedConnectionRow({
             key: connection.id,
             label: (
               <div className="saved-conn-summary">
-                <Typography.Text strong ellipsis>
-                  {connection.name}
-                </Typography.Text>
+                <div className="saved-conn-name">
+                  <Typography.Text strong ellipsis>{connection.name}</Typography.Text>
+                  {groups.length > 1 && (
+                    <Tooltip title={groups.join("、")}>
+                      <Tag>{groups.length} 个分组</Tag>
+                    </Tooltip>
+                  )}
+                </div>
                 <Typography.Text type="secondary" ellipsis>
                   {formatConnectionTarget(connection)}
                 </Typography.Text>
@@ -280,7 +294,9 @@ function SavedConnectionRow({
                 </Tooltip>
                 <Popconfirm
                   title="删除连接"
-                  description="确认删除这个连接配置？"
+                  description={groups.length > 1
+                    ? `将从全部 ${groups.length} 个分组删除此连接。只想移出当前分组，请编辑连接并取消勾选「${groupName}」。`
+                    : "确认删除这个连接配置？"}
                   okText="删除"
                   cancelText="取消"
                   onConfirm={onDelete}

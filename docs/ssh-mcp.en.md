@@ -99,6 +99,7 @@ Follow `gateway.sshConfig` for the address, port and `gateway.user`. Reference t
 ## Access and revocation
 
 - Asking an agent to read only is a request. Enforce permissions with the SSH account on the server.
-- A group grant includes hosts added later. Files, logs and metadata may reach the AI provider. Keep IDs, local configuration and sensitive output out of public chats, issues and repositories.
+- A group grant includes hosts added later. Removing a connection from one group leaves access through its other authorized groups and individual IDs intact.
+- Files, logs and metadata may reach the AI provider. Keep IDs, local configuration and sensitive output out of public chats, issues and repositories.
 - Restrict gateway access to trusted local environments and protect the app data directory. See [security notes](../SECURITY.md#ai--mcp-授权).
 - In **AI / MCP → 连接 ID**, turn off **允许本机使用** to block new access on this computer. Choose **从所有设备删除** to revoke it on other devices when they next sync. To end ongoing work, close the relevant client, disconnect active sessions and check remote jobs.

@@ -32,6 +32,7 @@ const form = {
   getFieldsValue: () => values,
   getFieldValue: (field: keyof ConnectionForm) => values[field],
   setFieldsValue: (fields: Partial<ConnectionForm>) => Object.assign(values, structuredClone(fields)),
+  setFieldValue: (field: keyof ConnectionForm, value: unknown) => Object.assign(values, { [field]: value }),
   resetFields: () => { values = structuredClone(initialConnectionFormValues); },
   validateFields: async () => structuredClone(values),
 };
@@ -67,6 +68,60 @@ beforeEach(async () => {
   await settle();
 });
 afterEach(() => hookDriver.reset());
+
+it("saves all selected groups once and keeps the original connection ID", async () => {
+  stored = { ...initial, group: "A", extraGroups: [{ group: "B", order: 5 }] };
+  manager.pageProps.onEditSaved(stored);
+  await settle();
+  expect(values.groups).toEqual(["A", "B"]);
+  form.setFieldsValue({ groups: [" B ", "", "C", "C", "D"] });
+  await manager.pageProps.onSaveOnly();
+  expect(ipc.invoke).toHaveBeenCalledWith("save_connection", {
+    request: expect.objectContaining({ id: initial.id, groups: ["B", "C", "D"] }), expected: stored,
+  });
+  expect(manager.pageProps.recentConnections).toHaveLength(1);
+  expect(ipc.invoke).toHaveBeenCalledWith("save_custom_groups", { groups: ["B", "C", "D"], expected: [] });
+});
+
+it("updates synced memberships on an open draft without replacing the user's group changes", async () => {
+  manager.pageProps.onEditSaved(stored);
+  await settle();
+  form.setFieldsValue({ notes: "local draft" });
+  stored = { ...stored, group: "A", extraGroups: [{ group: "B", order: 4 }] };
+  applied(false);
+  await settle();
+  expect(values).toMatchObject({ notes: "local draft", groups: ["A", "B"] });
+  form.setFieldsValue({ groups: ["A", "C"] });
+  stored = { ...stored, group: "renamed" };
+  applied(false);
+  await settle();
+  expect(values.groups).toEqual(["A", "C"]);
+  await manager.pageProps.onSaveOnly();
+  expect(ipc.invoke).toHaveBeenCalledWith("save_connection", {
+    request: expect.objectContaining({ groups: ["A", "C"] }),
+    expected: expect.objectContaining({ group: "A", extraGroups: [{ group: "B", order: 4 }] }),
+  });
+});
+
+it("follows renamed and deleted groups on a hidden new connection draft", async () => {
+  manager.pageProps.onNewConnection();
+  await settle();
+  form.setFieldsValue({ groups: ["A", "B", "C", "D"] });
+  manager.pageProps.onCloseEditor();
+  await settle();
+  ipc.invoke.mockResolvedValueOnce([["", "A", "C"], []]);
+  await manager.pageProps.onRenameGroup("B", "C");
+  await manager.pageProps.onDeleteGroup("D");
+  manager.pageProps.onNewConnection();
+  await settle();
+  expect(values.groups).toEqual(["A", "C"]);
+});
+
+it("passes the exact source group and drag operation to the desktop", async () => {
+  const target = { sourceGroup: "B", group: "C", keepSource: true, above: false, anchorId: "other" };
+  await manager.pageProps.onMoveConnection(initial.id, target);
+  expect(ipc.invoke).toHaveBeenCalledWith("move_saved_connection", { id: initial.id, target });
+});
 
 it("keeps the host-key binding but uses draft credentials for a one-off connection", async () => {
   tabs.connect.mockClear();
