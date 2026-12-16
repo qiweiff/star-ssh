@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 
-export type MousePoint = { clientX: number; clientY: number };
+export type MousePoint = { clientX: number; clientY: number; ctrlKey?: boolean };
 
 // A press remains a click until the pointer crosses the drag threshold.
 export function useMouseDrag<S, T>(onDrop: (source: S, target: T) => void, enabled = true) {
@@ -51,7 +51,7 @@ export function useMouseDrag<S, T>(onDrop: (source: S, target: T) => void, enabl
         return;
       dragging = true;
       event.preventDefault();
-      point = { clientX: event.clientX, clientY: event.clientY };
+      point = { clientX: event.clientX, clientY: event.clientY, ctrlKey: event.ctrlKey };
       setDrag({ source, target: locate(point) });
       if (scrollContainer && scrollFrame === undefined) scrollFrame = requestAnimationFrame(scrollAtEdge);
     }

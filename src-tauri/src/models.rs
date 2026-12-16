@@ -54,7 +54,7 @@ pub(crate) struct SaveConnectionRequest {
     pub(crate) install_star_ssh_helper: bool,
     pub(crate) enable_x11_forwarding: bool,
     pub(crate) x11_display: String,
-    pub(crate) group: String,
+    pub(crate) groups: Vec<String>,
     pub(crate) notes: String,
 }
 
@@ -80,8 +80,8 @@ pub(crate) struct SavedConnection {
     pub(crate) install_star_ssh_helper: bool,
     pub(crate) enable_x11_forwarding: bool,
     pub(crate) x11_display: String,
-    pub(crate) group: String,
-    pub(crate) order: u64,
+    #[serde(flatten)]
+    pub(crate) groups: crate::connection_groups::ConnectionGroups,
     pub(crate) notes: String,
     pub(crate) created_at: u64,
     pub(crate) updated_at: u64,

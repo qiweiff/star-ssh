@@ -45,16 +45,17 @@ pub(super) fn read_items(dir: &Path, key: &str) -> Result<Items, String> {
     let mut connections = Vec::new();
     let known = crate::host_keys::known_hosts(dir)?;
     for path in crate::saved_connections::connection_paths(dir)? {
-        let mut doc: Value =
-            serde_json::from_slice(&connection_file::read(&path)?).map_err(|e| e.to_string())?;
-        let c: SavedConnection = serde_json::from_value(doc.clone()).map_err(|e| e.to_string())?;
+        let (c, mut doc) = crate::saved_connections::read_connection_document(&path)?;
         validate_id(&c.id)?;
         if path.file_stem().and_then(|p| p.to_str()) != Some(&c.id) {
             return Err("连接文件名与 ID 不一致".into());
         }
-        if !c.group.is_empty() {
-            names.insert(c.group.clone());
-        }
+        names.extend(
+            c.groups
+                .names()
+                .filter(|n| !n.is_empty())
+                .map(str::to_owned),
+        );
         // Only project keys for saved endpoints in this account, never the whole trust store.
         if c.host_key_fingerprint.is_none() {
             if let Some(pin) = known.get(&crate::host_keys::identity(&c.host, c.port)) {
@@ -65,6 +66,7 @@ pub(super) fn read_items(dir: &Path, key: &str) -> Result<Items, String> {
         connections.push((c, doc));
     }
     let previous: BTreeMap<String, String> = read_optional(&dir.join(GROUP_IDS))?;
+    let reserved: BTreeSet<_> = previous.values().collect();
     let mut ids = BTreeMap::new();
     let group_key = hmac::Key::new(hmac::HMAC_SHA256, &decode(key)?);
     let mut ordered = Vec::new();
@@ -79,14 +81,23 @@ pub(super) fn read_items(dir: &Path, key: &str) -> Result<Items, String> {
     ordered.extend(names);
     for (order, name) in ordered.into_iter().enumerate() {
         let id = previous.get(&name).cloned().unwrap_or_else(|| {
-            hex::encode(hmac::sign(&group_key, format!("group/{name}").as_bytes()).as_ref())
+            let derived =
+                hex::encode(hmac::sign(&group_key, format!("group/{name}").as_bytes()).as_ref());
+            // Reusing a renamed group's old name must not inherit its ID or MCP grants.
+            if reserved.contains(&derived) {
+                uuid::Uuid::new_v4().simple().to_string()
+            } else {
+                derived
+            }
         });
         let mut group = json!({"name":name,"order":order});
         // The built-in section has no group ID. Named groups carry its position.
         if order < ungrouped_index {
             group["beforeUngrouped"] = json!(true);
         }
-        items.insert(format!("group:{id}"), group);
+        if items.insert(format!("group:{id}"), group).is_some() {
+            return Err("分组 ID 重复，请检查分组配置".into());
+        }
         ids.insert(name, id);
     }
     if ids != previous {
@@ -96,8 +107,9 @@ pub(super) fn read_items(dir: &Path, key: &str) -> Result<Items, String> {
         )
         .map_err(|e| e.to_string())?
     }
-    for (c, mut doc) in connections {
-        doc["group"] = json!(ids.get(&c.group).map(String::as_str).unwrap_or(""));
+    for (mut c, mut doc) in connections {
+        c.groups.remap(|name| ids.get(name).cloned());
+        c.groups.write_synced(&mut doc);
         items.insert(format!("connection:{}", c.id), doc);
     }
     super::mcp::collect(dir, &group_key, &ids, &mut items)?;
@@ -189,7 +201,7 @@ fn render(items: &Items) -> Result<BTreeMap<String, Value>, String> {
         validate_id(id)?;
         match kind {
             "connection" => {
-                let c: SavedConnection =
+                let mut c: SavedConnection =
                     serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
                 if c.id != id || !case_ids.insert(id.to_ascii_lowercase()) {
                     return Err("连接 ID 不一致或重复".into());
@@ -198,7 +210,8 @@ fn render(items: &Items) -> Result<BTreeMap<String, Value>, String> {
                     crate::host_keys::validate_fingerprint(pin)?;
                 }
                 let mut doc = value.clone();
-                doc["group"] = json!(named.get(&c.group).map(String::as_str).unwrap_or(""));
+                c.groups.remap(|id| named.get(id).cloned());
+                c.groups.write_to(&mut doc);
                 files.insert(format!("{id}.json"), doc);
             }
             "group" | "mcp" => {}
@@ -368,6 +381,25 @@ mod tests {
             assert_eq!(files[GROUP_IDS].as_object().unwrap().len(), 2);
             assert!(files[GROUP_IDS].get("").is_none());
         }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn reusing_a_group_name_after_rename_does_not_merge_the_two_ids() {
+        let dir = std::env::temp_dir().join(format!("starssh-reuse-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let key = super::super::crypto::encode(&[7; 32]);
+        fs::write(dir.join(GROUPS), r#"["","old"]"#).unwrap();
+        let before = read_items(&dir, &key).unwrap();
+        let first = before.keys().next().unwrap();
+        let mut renamed = before.clone();
+        renamed.get_mut(first).unwrap()["name"] = json!("renamed");
+        install(&dir, &before, &renamed, &SyncState::default()).unwrap();
+        fs::write(dir.join(GROUPS), r#"["","old","renamed"]"#).unwrap();
+        let after = read_items(&dir, &key).unwrap();
+        assert_eq!(after.len(), 2);
+        assert_eq!(after[first]["name"], "renamed");
+        assert_eq!(read_items(&dir, &key).unwrap(), after);
         fs::remove_dir_all(dir).unwrap();
     }
 

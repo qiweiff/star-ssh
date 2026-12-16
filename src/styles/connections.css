@@ -581,6 +581,19 @@
   min-width: 0;
 }
 
+.saved-conn-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.saved-conn-name .ant-tag {
+  flex: none;
+  font-size: 11px;
+  line-height: 16px;
+}
+
 .saved-conn-meta {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

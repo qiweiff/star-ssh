@@ -6,7 +6,7 @@ const sections = {
   connections: {
     title: "连接管理",
     icon: Server,
-    description: "拖入 StarSSH 导出的 JSON 文件即可导入连接。",
+    description: "按住 Ctrl 拖动连接可同时加入另一组。拖入 StarSSH 的 JSON 文件可导入连接。",
   },
   sync: {
     title: "配置同步",

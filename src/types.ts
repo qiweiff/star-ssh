@@ -57,7 +57,7 @@ export type ConnectionForm = {
   installStarSshHelper: boolean;
   enableX11Forwarding: boolean;
   x11Display: string;
-  group: string;
+  groups: string[];
   notes: string;
 };
 
@@ -80,8 +80,7 @@ export type ConnectionPayload = {
 };
 
 export type SaveConnectionRequest = ConnectionPayload & {
-  id?: string;
-  group?: string;
+  groups: string[];
   notes?: string;
 };
 
@@ -93,6 +92,7 @@ export type SavedConnection = ConnectionPayload & {
   createdAt: number;
   updatedAt: number;
   group: string;
+  extraGroups?: { group: string; order: number }[];
   notes: string;
   order: number;
 };

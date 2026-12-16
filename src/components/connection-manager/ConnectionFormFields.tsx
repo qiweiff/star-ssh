@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
-  AutoComplete,
   Button,
   Collapse,
   Form,
@@ -9,46 +8,64 @@ import {
   type InputProps,
   InputNumber,
   Radio,
+  Select,
   Switch,
   Tooltip,
+  Typography,
 } from "antd";
-import { ChevronDown, FolderOpen } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 import type { ConnectionForm } from "../../types";
+import { normalizeGroupNames } from "../../utils/connections";
 
 type ConnectionFieldsProps = {
   authType: ConnectionForm["authType"];
   groupNames: string[];
+  mcpGroups: ReadonlySet<string>;
   onSelectPrivateKey: () => void;
 };
 
-export function ConnectionFields({ authType, groupNames, onSelectPrivateKey }: ConnectionFieldsProps) {
+export function ConnectionFields({ authType, groupNames, mcpGroups, onSelectPrivateKey }: ConnectionFieldsProps) {
   const privateKeySource = Form.useWatch("privateKeySource");
   const sshTotpEnabled = Form.useWatch("sshTotpEnabled");
-  const [groupSearch, setGroupSearch] = useState("");
-  const groupQuery = groupSearch.trim().toLowerCase();
-  const groupOptions = groupNames
-    .filter((name) => name.toLowerCase().includes(groupQuery))
-    .map((name) => ({ value: name }));
+  const selected: string[] = Form.useWatch("groups") ?? [];
+  const shared = selected.filter((name) => mcpGroups.has(name));
+  const [search, setSearch] = useState("");
+  const query = search.trim();
+  const available = new Set([...groupNames, ...selected]);
+  const options = [...available]
+    .filter((name) => name !== query && name.toLowerCase().includes(query.toLowerCase()))
+    .map((value) => ({ value, label: value, create: false }));
+  if (query) {
+    options.unshift({ value: query, label: query, create: !available.has(query) });
+  }
 
   return (
     <>
       <Form.Item name="name" label="名称">
         <Input name="ssh-connection-label" placeholder="可选，例如：生产服务器" autoComplete="off" />
       </Form.Item>
-      <Form.Item name="group" label="分组">
-        <AutoComplete<string>
-          options={groupOptions}
-          showSearch={{ filterOption: false, onSearch: setGroupSearch }}
-          showAction={["focus"]}
-          onOpenChange={(open) => {
-            if (!open) setGroupSearch("");
-          }}
-          suffixIcon={<ChevronDown size={14} />}
+      <Form.Item
+        name="groups"
+        label="分组"
+        normalize={normalizeGroupNames}
+        tooltip="可加入多个分组，各组共享同一条连接。清空后归入「未分组」。"
+        extra={shared.length > 0 && (
+          <Typography.Text type="warning">
+            已授权的 AI 可通过「{shared.join("」、「")}」的分组 ID 访问此连接。
+          </Typography.Text>
+        )}
+      >
+        <Select
+          mode="multiple"
+          showSearch={{ searchValue: search, onSearch: setSearch, filterOption: false }}
+          onOpenChange={(open) => { if (!open) setSearch(""); }}
+          onChange={() => setSearch("")}
+          options={options}
+          optionRender={({ data }) => data.create ? `新建分组「${data.value}」` : data.label}
           allowClear
-          placeholder="选择分组或输入新名称"
-        >
-          <Input name="ssh-connection-group" autoComplete="off" />
-        </AutoComplete>
+          notFoundContent="输入组名后按回车创建"
+          placeholder="可多选，输入新组名后按回车"
+        />
       </Form.Item>
       <Form.Item name="notes" label="备注">
         <Input.TextArea

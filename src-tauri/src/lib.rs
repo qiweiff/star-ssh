@@ -3,6 +3,7 @@ mod app_update;
 mod conditional_write;
 mod config_sync;
 mod connection_file;
+mod connection_groups;
 mod cron;
 mod docker;
 mod file_replace;

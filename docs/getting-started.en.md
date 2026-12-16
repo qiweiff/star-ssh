@@ -64,6 +64,16 @@ Paste that path into the address bar above **文件** (Files) on the left and pr
 
 To try an upload, choose a test folder you can write to. Drag in a small `.txt` file with no private information and a name that isn’t already in use. Double-click it after the upload finishes. Pressing `Ctrl+S` writes any edits back to the server.
 
+## Keep one connection in several groups
+
+For example, put a web server in both **Production** and **Web services**. In **分组** (Groups), select multiple groups or type a new name and press Enter. Each group has its own order. Editing the connection updates it everywhere.
+
+- **Add to another group.** Hold Ctrl and drag the handle beside a connection to another group. Dragging without Ctrl replaces only the group you dragged from.
+- **Remove from a group.** Edit the connection and deselect that group. Clear all selections to return it to **未分组** (Ungrouped). Deleting the connection removes it from every group.
+- **Sync across devices.** Update all devices first. Memberships and their positions sync with the connection. Versions up to v0.2.1 show one group and may discard other memberships when saving edits.
+
+JSON exports include all memberships. Check the group names before importing. Each [authorized MCP group ID](ssh-mcp.en.md) can access servers added to that group.
+
 ## Troubleshooting
 
 | What you see | What to check |

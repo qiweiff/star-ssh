@@ -286,7 +286,7 @@ fn resolve_ssh_target(
         (Some(group), Some(server_id)) => {
             let connection = load_connection(data_dir, server_id)
                 .ok()
-                .filter(|connection| connection.group == group)
+                .filter(|connection| connection.groups.contains(group))
                 .ok_or_else(|| {
                     "The selected server is not in this AI connection group".to_string()
                 })?;
@@ -484,8 +484,7 @@ mod tests {
                 install_star_ssh_helper: false,
                 enable_x11_forwarding: false,
                 x11_display: "localhost:0".to_string(),
-                group: String::new(),
-                order: 0,
+                groups: Default::default(),
                 notes: String::new(),
                 created_at: 0,
                 updated_at: 0,
@@ -560,8 +559,11 @@ mod tests {
             write_test_connection(&data_dir, id);
             let path = data_dir.join(format!("{id}.json"));
             let mut connection = read_connection_file(&data_dir, id).unwrap().unwrap();
-            connection.group = group.to_string();
-            connection.order = order;
+            connection.groups = crate::connection_groups::ConnectionGroups::selected(
+                vec![group.into()],
+                None,
+                order,
+            );
             connection.notes = format!("{id} 的备注");
             write_test_connection_file(&path, &connection);
         }
@@ -595,7 +597,7 @@ mod tests {
 
         let path = data_dir.join("first.json");
         let mut moved = read_connection_file(&data_dir, "first").unwrap().unwrap();
-        moved.group = "其他".to_string();
+        moved.groups.move_from("应用", "其他", false).unwrap();
         write_test_connection_file(&path, &moved);
         assert!(ai_connection_params(&data_dir, &first).is_err());
         assert_eq!(

@@ -4,6 +4,8 @@ import {
   buildConnectionGroups,
   formatConnectionTarget,
   initialConnectionFormValues,
+  matchesSavedConnectionForm,
+  normalizeGroupNames,
   toConnectionForm,
   toConnectionPayload,
 } from "./connections";
@@ -36,6 +38,27 @@ describe("saved connection group order", () => {
   it("keeps empty sections available for drops and preserves the empty catalog state", () => {
     expect(buildConnectionGroups([], ["team", ""]).map((g) => g.name)).toEqual(["team", ""]);
     expect(buildConnectionGroups([], [""])).toEqual([]);
+  });
+
+  it("shows one shared record at independent positions in each group", () => {
+    const shared = { ...connection("A"), id: "shared", order: 1, extraGroups: [{ group: "B", order: 0 }] };
+    const others = [connection("A"), { ...connection("B"), order: 1 }];
+    const [a, b, empty] = buildConnectionGroups([shared, ...others], ["A", "B", ""]);
+    expect(a.connections).toEqual([others[0], shared]);
+    expect(b.connections).toEqual([shared, others[1]]);
+    expect(empty.connections).toEqual([]);
+    expect(a.connections[1]).toBe(b.connections[0]);
+    expect(buildConnectionGroups([shared], [""]).map(({ name }) => name)).toEqual(["", "A", "B"]);
+  });
+
+  it("deduplicates group names and detects group-only drafts by value", () => {
+    const saved = { ...connection("A"), extraGroups: [{ group: "B", order: 99 }] };
+    const form = toConnectionForm(saved);
+    expect(form.groups).toEqual(["A", "B"]);
+    expect(normalizeGroupNames([" A ", "  ", "A", "B", " A", "上海，南京"])).toEqual(["A", "B", "上海，南京"]);
+    expect(matchesSavedConnectionForm(structuredClone(form), saved)).toBe(true);
+    expect(matchesSavedConnectionForm({ ...form, groups: ["B"] }, saved)).toBe(false);
+    expect(toConnectionForm(connection("")).groups).toEqual([]);
   });
 });
 

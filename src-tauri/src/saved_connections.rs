@@ -2,11 +2,13 @@ use crate::{
     ai_ssh::{list_connection_ids, lock_connection_id_updates, CONNECTION_IDS_FILE},
     config_sync::{changed, ensure_configuration_dir as ensure_data_dir},
     connection_file,
+    connection_groups::ConnectionGroups,
     file_replace::LocalDownload,
     local_ipc::write_private_file,
     models::{RecentConnectionMeta, SaveConnectionRequest, SavedConnection, ScriptLibraryItem},
     paths::{current_timestamp, sanitize_file_segment},
 };
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
     cmp::Ordering,
@@ -39,8 +41,12 @@ pub(crate) fn list_group_connections(
     group: &str,
 ) -> Result<Vec<SavedConnection>, String> {
     let mut files = read_saved_connection_files(data_dir)?;
-    files.retain(|(_, connection)| connection.group == group);
-    Ok(sorted_connections(files))
+    files.retain(|(_, connection)| connection.groups.contains(group));
+    files.sort_by(|(_, a), (_, b)| compare_in_group(a, b, group));
+    Ok(files
+        .into_iter()
+        .map(|(_, connection)| connection)
+        .collect())
 }
 
 fn sorted_connections(files: Vec<(PathBuf, SavedConnection)>) -> Vec<SavedConnection> {
@@ -48,15 +54,25 @@ fn sorted_connections(files: Vec<(PathBuf, SavedConnection)>) -> Vec<SavedConnec
         .into_iter()
         .map(|(_, connection)| connection)
         .collect();
-    connections.sort_by(compare_connections);
+    connections.sort_by(|a, b| {
+        a.groups
+            .first()
+            .cmp(&b.groups.first())
+            .then_with(|| compare_ties(a, b))
+    });
     connections
 }
 
-fn compare_connections(left: &SavedConnection, right: &SavedConnection) -> Ordering {
-    left.group
-        .cmp(&right.group)
-        .then_with(|| left.order.cmp(&right.order))
-        .then_with(|| left.created_at.cmp(&right.created_at))
+fn compare_in_group(left: &SavedConnection, right: &SavedConnection, group: &str) -> Ordering {
+    left.groups
+        .order_in(group)
+        .cmp(&right.groups.order_in(group))
+        .then_with(|| compare_ties(left, right))
+}
+
+fn compare_ties(left: &SavedConnection, right: &SavedConnection) -> Ordering {
+    left.created_at
+        .cmp(&right.created_at)
         .then_with(|| left.id.cmp(&right.id))
 }
 
@@ -91,13 +107,23 @@ pub(crate) fn connection_paths(data_dir: &Path) -> Result<Vec<PathBuf>, String> 
     Ok(files)
 }
 
-fn parse_connection(path: &Path, content: &[u8]) -> Result<SavedConnection, String> {
-    serde_json::from_slice(content)
-        .map_err(|error| format!("Could not parse {}: {error}", path.display()))
+pub(crate) fn read_connection_document(path: &Path) -> Result<(SavedConnection, Value), String> {
+    let parse_error = |error| format!("Could not parse {}: {error}", path.display());
+    let mut doc: Value =
+        serde_json::from_slice(&connection_file::read(path)?).map_err(parse_error)?;
+    if doc.get("extraGroupIds").is_some() {
+        let group_ids = path.with_file_name(crate::config_sync::local::GROUP_IDS);
+        let ids: std::collections::BTreeMap<String, String> =
+            crate::config_sync::local::read_optional(&group_ids)?;
+        let names = ids.into_iter().map(|(name, id)| (id, name)).collect();
+        ConnectionGroups::restore_local_extras(&mut doc, &names)?;
+    }
+    let saved = SavedConnection::deserialize(&doc).map_err(parse_error)?;
+    Ok((saved, doc))
 }
 
 fn read_connection_path(path: &Path) -> Result<SavedConnection, String> {
-    parse_connection(path, &connection_file::read(path)?)
+    read_connection_document(path).map(|(connection, _)| connection)
 }
 
 pub(crate) fn read_connection_file(
@@ -120,9 +146,19 @@ pub(crate) fn save_connection(
     let _lock = lock_connection_id_updates()?;
     let data_dir = ensure_data_dir(&app)?;
     let _files_lock = crate::config_sync::lock_profile_writes(&data_dir)?;
+    let connection = save_connection_in(&data_dir, request, expected)?;
+    changed(&app);
+    Ok(connection)
+}
+
+fn save_connection_in(
+    data_dir: &Path,
+    request: SaveConnectionRequest,
+    expected: Option<SavedConnection>,
+) -> Result<SavedConnection, String> {
     let now = current_timestamp()?;
     let existing = match request.id.as_deref() {
-        Some(id) => read_connection_file(&data_dir, id)?,
+        Some(id) => read_connection_file(data_dir, id)?,
         None => None,
     };
     // A host-key decision during editing must not turn an unchanged draft into a copy.
@@ -151,7 +187,8 @@ pub(crate) fn save_connection(
         .as_ref()
         .map(|connection| connection.created_at)
         .unwrap_or(now);
-    let order = existing.as_ref().map(|c| c.order).unwrap_or_else(|| now);
+    let groups =
+        ConnectionGroups::selected(request.groups, existing.as_ref().map(|c| &c.groups), now);
 
     let totp_secret = request
         .totp_secret
@@ -180,9 +217,8 @@ pub(crate) fn save_connection(
         install_star_ssh_helper: request.install_star_ssh_helper,
         enable_x11_forwarding: request.enable_x11_forwarding,
         x11_display: request.x11_display,
-        group: request.group,
+        groups,
         notes: request.notes,
-        order,
         created_at,
         updated_at: now,
     };
@@ -190,10 +226,9 @@ pub(crate) fn save_connection(
     let content = serde_json::to_vec_pretty(&connection)
         .map_err(|error| format!("Could not serialize connection: {error}"))?;
     if let Some(old) = &existing {
-        revoke_changed_target(&data_dir, old, &connection)?;
+        revoke_changed_target(data_dir, old, &connection)?;
     }
     connection_file::write(&path, &content)?;
-    changed(&app);
     Ok(connection)
 }
 
@@ -248,13 +283,21 @@ fn import_saved_connection_file(data_dir: &Path, source: &Path) -> Result<SavedC
     if !content.trim_start().starts_with('{') {
         return Err("文件应包含一条 StarSSH 连接记录".into());
     }
-    let mut connection: SavedConnection = serde_json::from_str(content).map_err(|error| {
+    let invalid_format = |error: serde_json::Error| {
         format!(
             "StarSSH 连接格式无效（第 {} 行，第 {} 列）",
             error.line(),
             error.column()
         )
-    })?;
+    };
+    let document: Value = serde_json::from_str(content).map_err(invalid_format)?;
+    if document.get("extraGroupIds").is_some() {
+        return Err(
+            "文件包含无法在本机还原的分组 ID，请在来源设备升级 StarSSH 后重新导出连接".into(),
+        );
+    }
+    let mut connection: SavedConnection = serde_json::from_value(document)
+        .map_err(|_| "StarSSH 连接格式无效，请检查连接字段和分组信息")?;
     if connection.host.trim().is_empty()
         || connection.username.trim().is_empty()
         || connection.port == 0
@@ -428,7 +471,7 @@ fn rename_connection_group_in(
     if groups.iter().any(|name| name == new_name)
         || connections
             .iter()
-            .any(|(_, connection)| connection.group == new_name)
+            .any(|(_, connection)| connection.groups.contains(new_name))
     {
         return Err("该分组名称已存在".into());
     }
@@ -436,14 +479,14 @@ fn rename_connection_group_in(
     let mut replacements = Vec::new();
     let updated_at = current_timestamp()?;
     for (path, connection) in &mut connections {
-        if connection.group != old_name {
+        if !connection.groups.contains(old_name) {
             continue;
         }
+        connection.groups.move_from(old_name, new_name, false)?;
         replacements.push(stage_connection_update(path, |document| {
-            document["group"] = json!(new_name);
+            connection.groups.write_to(document);
             document["updatedAt"] = json!(updated_at);
         })?);
-        connection.group = new_name.into();
         connection.updated_at = updated_at;
     }
 
@@ -679,9 +722,7 @@ fn export_saved_connection_to(
     }
     let name = destination.file_name().ok_or("请输入导出文件名")?;
     let source = data_dir.join(format!("{}.json", sanitize_file_segment(id)));
-    let content = connection_file::read(&source)?;
-    let connection = parse_connection(&source, &content)?;
-    let mut doc: Value = serde_json::from_slice(&content).map_err(|e| e.to_string())?;
+    let (connection, mut doc) = read_connection_document(&source)?;
     let known = crate::host_keys::known_hosts(data_dir)?;
     let trusted = known.get(&crate::host_keys::identity(
         &connection.host,
@@ -702,21 +743,23 @@ fn export_saved_connection_to(
     Ok(())
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ConnectionDropTarget {
+    source_group: String,
+    group: String,
+    anchor_id: Option<String>,
+    above: bool,
+    keep_source: bool,
+}
+
 #[tauri::command]
 pub(crate) fn move_saved_connection(
     app: AppHandle,
     id: String,
-    group: String,
-    anchor_id: Option<String>,
-    above: bool,
+    target: ConnectionDropTarget,
 ) -> Result<Vec<SavedConnection>, String> {
-    let result = move_saved_connection_in(
-        &ensure_data_dir(&app)?,
-        &id,
-        &group,
-        anchor_id.as_deref(),
-        above,
-    )?;
+    let result = move_saved_connection_in(&ensure_data_dir(&app)?, &id, target)?;
     changed(&app);
     Ok(result)
 }
@@ -724,22 +767,21 @@ pub(crate) fn move_saved_connection(
 fn move_saved_connection_in(
     data_dir: &Path,
     id: &str,
-    group: &str,
-    anchor_id: Option<&str>,
-    above: bool,
+    target: ConnectionDropTarget,
 ) -> Result<Vec<SavedConnection>, String> {
     let _lock = lock_connection_id_updates()?;
     let _files_lock = crate::config_sync::lock_profile_writes(data_dir)?;
     let files = read_saved_connection_files(data_dir)?;
+    let group = target.group.as_str();
     let (mut destination, mut remaining): (Vec<_>, Vec<_>) = files
         .into_iter()
-        .partition(|(_, connection)| connection.group == group);
-    destination.sort_by(|(_, left), (_, right)| compare_connections(left, right));
+        .partition(|(_, connection)| connection.groups.contains(group));
+    destination.sort_by(|(_, left), (_, right)| compare_in_group(left, right, group));
 
     let source_position = destination
         .iter()
         .position(|(_, connection)| connection.id == id);
-    let source = match source_position {
+    let mut source = match source_position {
         Some(index) => destination.remove(index),
         None => {
             let index = remaining
@@ -749,13 +791,17 @@ fn move_saved_connection_in(
             remaining.remove(index)
         }
     };
-    let insert_at = match anchor_id {
+    source
+        .1
+        .groups
+        .move_from(&target.source_group, group, target.keep_source)?;
+    let insert_at = match target.anchor_id.as_deref() {
         Some(anchor) => {
             let anchor_index = destination
                 .iter()
                 .position(|(_, connection)| connection.id == anchor)
                 .ok_or("找不到目标连接")?;
-            anchor_index + if above { 0 } else { 1 }
+            anchor_index + if target.above { 0 } else { 1 }
         }
         None => {
             if destination.is_empty()
@@ -780,19 +826,17 @@ fn move_saved_connection_in(
     let mut replacements = Vec::new();
     for (index, (path, connection)) in destination.iter_mut().enumerate() {
         let order = index as u64;
-        let moved_group = connection.group != group;
-        if connection.order == order && !moved_group {
+        let moved_group = connection.id == id && target.source_group != group;
+        if connection.groups.order_in(group) == Some(order) && !moved_group {
             continue;
         }
-        connection.order = order;
+        connection.groups.set_order(group, order);
         if moved_group {
-            connection.group = group.into();
             connection.updated_at = current_timestamp()?;
         }
         replacements.push(stage_connection_update(path, |document| {
-            document["order"] = json!(order);
+            connection.groups.write_to(document);
             if moved_group {
-                document["group"] = json!(group);
                 document["updatedAt"] = json!(connection.updated_at);
             }
         })?);
@@ -1021,25 +1065,142 @@ mod tests {
         let other_original = read("other");
         assert_eq!(ids_in_group("team"), ["older", "added"]);
 
-        move_saved_connection_in(&dir, "added", "team", Some("older"), true).unwrap();
+        let move_added = |source: &str, target: &str, anchor: Option<&str>, above| {
+            move_saved_connection_in(
+                &dir,
+                "added",
+                ConnectionDropTarget {
+                    source_group: source.into(),
+                    group: target.into(),
+                    anchor_id: anchor.map(str::to_owned),
+                    above,
+                    keep_source: false,
+                },
+            )
+        };
+        move_added("team", "team", Some("older"), true).unwrap();
         assert_eq!(ids_in_group("team"), ["added", "older"]);
         let added: Value = serde_json::from_str(&read("added")).unwrap();
         assert_eq!(added["updatedAt"], 9);
         assert_eq!(added["extra"]["preserve"], true);
 
-        move_saved_connection_in(&dir, "added", "", None, false).unwrap();
+        move_added("team", "", None, false).unwrap();
         assert_eq!(ids_in_group(""), ["existing", "added"]);
-        move_saved_connection_in(&dir, "added", "empty", None, false).unwrap();
+        move_added("", "empty", None, false).unwrap();
         assert_eq!(ids_in_group("empty"), ["added"]);
-        move_saved_connection_in(&dir, "added", "team", Some("older"), false).unwrap();
+        move_added("empty", "team", Some("older"), false).unwrap();
         assert_eq!(ids_in_group("team"), ["older", "added"]);
         assert_eq!(read("other"), other_original);
 
         let added_original = read("added");
-        assert!(move_saved_connection_in(&dir, "added", "team", Some("other"), false).is_err());
-        assert!(move_saved_connection_in(&dir, "added", "deleted", None, false).is_err());
+        assert!(move_added("team", "team", Some("other"), false).is_err());
+        assert!(move_added("team", "deleted", None, false).is_err());
         assert_eq!(read("added"), added_original);
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 6);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn saving_a_multi_group_connection_keeps_one_id_and_detects_stale_group_edits() {
+        let dir = std::env::temp_dir().join(format!("starssh-save-groups-{}", Uuid::new_v4()));
+        fs::create_dir(&dir).unwrap();
+        let save = |base: Option<&SavedConnection>, groups: &[&str]| {
+            let request = serde_json::from_value(json!({
+                "id": base.map(|c| &c.id), "name": "Demo", "host":"server.invalid", "port":22,
+                "username":"test", "authType":"password", "password":"", "privateKey":"",
+                "autoLoadFileManager":false, "installStarSshHelper":false,
+                "enableX11Forwarding":false, "x11Display":"", "groups":groups, "notes":""
+            }))
+            .unwrap();
+            save_connection_in(&dir, request, base.cloned())
+        };
+        let first = save(None, &[" A ", "B", "A"]).unwrap();
+        let loaded = read_connection_file(&dir, &first.id).unwrap().unwrap();
+        assert_eq!(loaded, first);
+        assert_eq!(loaded.groups.names().collect::<Vec<_>>(), ["A", "B"]);
+        let updated = save(Some(&loaded), &["B", "C"]).unwrap();
+        assert_eq!(updated.id, first.id);
+        assert_eq!(updated.groups.order_in("B"), first.groups.order_in("B"));
+        assert!(save(Some(&first), &["D"]).is_err());
+        assert!(list_group_connections(&dir, "A").unwrap().is_empty());
+        assert_eq!(
+            list_group_connections(&dir, "C").unwrap(),
+            [updated.clone()]
+        );
+        let cleared = save(Some(&updated), &[]).unwrap();
+        assert_eq!(list_group_connections(&dir, "").unwrap(), [cleared]);
+        assert_eq!(connection_paths(&dir).unwrap().len(), 1);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn grouped_drops_keep_one_record_and_isolate_order_and_mcp_membership() {
+        use crate::ai_ssh::{create_group_id, ssh_target_id, validate_connection_id};
+        let dir = std::env::temp_dir().join(format!("starssh-drops-{}", Uuid::new_v4()));
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join(GROUPS_FILE), r#"["","A","B","C"]"#).unwrap();
+        for (id, group, order) in [("shared", "A", 1), ("a", "A", 0), ("b", "B", 0)] {
+            let doc = json!({
+                "id":id, "host":"example.invalid", "port":22, "username":"test", "name":id,
+                "authType":"password", "password":"", "privateKey":"", "notes":"",
+                "autoLoadFileManager":false, "installStarSshHelper":false, "enableX11Forwarding":false,
+                "x11Display":"", "group":group, "order":order, "createdAt":1, "updatedAt":1,
+                "futureProperty":true
+            });
+            connection_file::write(&dir.join(format!("{id}.json")), doc.to_string().as_bytes())
+                .unwrap();
+        }
+        let members = |name| {
+            list_group_connections(&dir, name)
+                .unwrap()
+                .into_iter()
+                .map(|c| c.id)
+                .collect::<Vec<_>>()
+        };
+        let drag = |from: &str, to: &str, keep, before: Option<&str>| {
+            move_saved_connection_in(
+                &dir,
+                "shared",
+                ConnectionDropTarget {
+                    source_group: from.into(),
+                    group: to.into(),
+                    keep_source: keep,
+                    anchor_id: before.map(str::to_owned),
+                    above: true,
+                },
+            )
+        };
+        let access = |name: &str| {
+            let id = create_group_id(&dir, name.into(), String::new()).unwrap();
+            ssh_target_id(id.id, Some("shared")).unwrap()
+        };
+        let (a, b) = (access("A"), access("B"));
+        assert!(validate_connection_id(&dir, &b).is_err());
+        assert_eq!(drag("A", "B", true, Some("b")).unwrap().len(), 3);
+        assert_eq!(members("A"), ["a", "shared"]);
+        assert_eq!(members("B"), ["shared", "b"]);
+        assert!(validate_connection_id(&dir, &b).is_ok());
+        drag("B", "B", false, None).unwrap();
+        drag("A", "A", false, Some("a")).unwrap();
+        assert_eq!(members("B"), ["b", "shared"]);
+        assert_eq!(members("A"), ["shared", "a"]);
+        assert!(drag("A", "B", false, None).is_err());
+        assert!(drag("A", "", false, None).is_err());
+        assert!(drag("C", "A", true, None).is_err());
+        assert!(delete_custom_group_in(&dir, "B").is_err());
+        rename_connection_group_in(&dir, "B", "DB").unwrap();
+        assert_eq!(members("DB"), ["b", "shared"]);
+        assert!(validate_connection_id(&dir, &b).is_ok());
+        drag("DB", "C", false, None).unwrap();
+        assert_eq!(members("DB"), ["b"]);
+        assert_eq!(members("C"), ["shared"]);
+        assert_eq!(members("A"), ["shared", "a"]);
+        assert!(validate_connection_id(&dir, &b).is_err());
+        assert!(validate_connection_id(&dir, &a).is_ok());
+        let doc: Value =
+            serde_json::from_slice(&connection_file::read(&dir.join("shared.json")).unwrap())
+                .unwrap();
+        assert_eq!(doc["futureProperty"], true);
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -1055,8 +1216,17 @@ mod tests {
             "privateKeyPassphrase": "test passphrase", "autoLoadFileManager": true,
             "installStarSshHelper": false, "enableX11Forwarding": true, "x11Display": ":1",
             "group": "example", "order": 5,
+            "extraGroups": [{"group":"second","order":2}],
             "notes": "test notes", "createdAt": 1, "updatedAt": 2,
         });
+        let mut passthrough = document.clone();
+        passthrough.as_object_mut().unwrap().remove("extraGroups");
+        passthrough["extraGroupIds"] = json!([{"group":"opaque-id","order":2}]);
+        fs::write(&source, passthrough.to_string()).unwrap();
+        assert!(import_saved_connection_file(&dir, &source)
+            .unwrap_err()
+            .contains("重新导出"));
+        assert_eq!(connection_paths(&dir).unwrap().len(), 1);
         let original = document.to_string();
         fs::write(&source, &original).unwrap();
 

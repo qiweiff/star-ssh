@@ -13,9 +13,9 @@ import { useMouseDrag } from "../hooks/useMouseDrag";
 import type { ConfigSync } from "../hooks/useConfigSync";
 import type { AppUpdate } from "../hooks/useAppUpdate";
 import { SyncSettingsPanel } from "./SyncSettingsPanel";
-import { buildConnectionGroups, formatConnectionTarget, initialConnectionFormValues } from "../utils/connections";
+import { buildConnectionGroups, connectionGroupNames, formatConnectionTarget, initialConnectionFormValues } from "../utils/connections";
 import { elementFromDropPoint, mouseDropTarget, reorderIds } from "../utils/dragDrop";
-import { ScopedModal, WorkspaceContainerProvider } from "../utils/tabScopedModal";
+import { ScopedModal, useScopedModal, WorkspaceContainerProvider } from "../utils/tabScopedModal";
 import styles from "./ConnectionManagerPage.module.css";
 
 import { AboutPanel } from "./connection-manager/AboutPanel";
@@ -101,6 +101,7 @@ export function ConnectionManagerPage({
   sync,
 }: ConnectionManagerPageProps) {
   const { message } = AntApp.useApp();
+  const modal = useScopedModal();
   const pageRef = useRef<HTMLElement>(null);
   const modalLayer = useRef<HTMLDivElement>(null);
   const getModalLayer = useCallback(() => modalLayer.current, []);
@@ -110,6 +111,10 @@ export function ConnectionManagerPage({
   const [connectionQuery, setConnectionQuery] = useState("");
   const [importDropFeedback, setImportDropFeedback] = useState<"ready" | "unsupported" | null>(null);
   const connectionIds = useAiConnectionIds(active, refreshKey);
+  const mcpGroups = useMemo(
+    () => new Set(connectionIds.items.flatMap((item) => item.group ? [item.group] : [])),
+    [connectionIds.items],
+  );
   const [mcpConnectionId, setMcpConnectionId] = useState<string | null>(null);
   const [mcpGroup, setMcpGroup] = useState<{ name: string; id?: string } | null>(null);
   const mcpConnection = savedConnections.find((connection) => connection.id === mcpConnectionId);
@@ -152,8 +157,14 @@ export function ConnectionManagerPage({
       for (const path of paths) {
         try {
           const connection = await onImportConnection(path);
-          setExpandedGroups((groups) => new Set(groups).add(connection.group));
-          message.success(`已导入连接：${connection.name}`);
+          const names = connectionGroupNames(connection);
+          setExpandedGroups((groups) => new Set([...groups, ...(names.length ? names : [""])]));
+          const shared = names.filter((name) => mcpGroups.has(name));
+          if (shared.length) {
+            message.warning(`已导入「${connection.name}」，已授权的 AI 可通过「${shared.join("」、「")}」的分组 ID 访问此连接。`);
+          } else {
+            message.success(`已导入连接：${connection.name}`);
+          }
         } catch (error) {
           const fileName = path.split(/[/\\]/).pop();
           message.error(`无法导入 ${fileName}：${error}`);
@@ -199,7 +210,7 @@ export function ConnectionManagerPage({
       document.removeEventListener("visibilitychange", clearDragFeedback);
       unlisten?.();
     };
-  }, [active, activeSection, editorOpen, message, onImportConnection]);
+  }, [active, activeSection, editorOpen, message, onImportConnection, mcpGroups]);
 
   const [groupDialog, setGroupDialog] = useState<{ originalName?: string } | null>(null);
   const [newGroupName, setNewGroupName] = useState("");
@@ -224,7 +235,7 @@ export function ConnectionManagerPage({
     return allGroups.map((group) => ({
       ...group,
       connections: group.connections.filter((connection) =>
-        [connection.name, connection.host, connection.username, connection.group, connection.notes]
+        [connection.name, connection.host, connection.username, group.label, connection.notes]
           .some((value) => value?.toLowerCase().includes(query)),
       ),
     })).filter((group) => group.connections.length > 0);
@@ -244,8 +255,33 @@ export function ConnectionManagerPage({
     }
   }
 
-  const connectionDrag = useMouseDrag<string, ConnectionDropTarget>((id, target) => {
-    void saveDrag(() => onMoveConnection(id, target));
+  const connectionDrag = useMouseDrag<{ id: string; group: string }, ConnectionDropTarget>(({ id }, target) => {
+    void saveDrag(async () => {
+      if (target.sourceGroup !== target.group) {
+        const connection = savedConnections.find((item) => item.id === id);
+        if (!connection) return;
+        const names = connectionGroupNames(connection);
+        if (names.includes(target.group)) {
+          message.info("此连接已在目标分组中");
+          return;
+        }
+        if (!target.group && (names.length > 1 || target.keepSource)) {
+          message.info("请在编辑连接中清空所有分组，再移至未分组");
+          return;
+        }
+        if (mcpGroups.has(target.group)) {
+          const confirmed = await modal.confirm({
+            getContainer: () => getModalLayer() ?? document.body,
+            title: `加入分组「${target.group}」？`,
+            content: `已授权的 AI 可通过该分组的 MCP 连接 ID 访问「${connection.name}」。`,
+            okText: "加入分组", cancelText: "取消",
+          });
+          if (!confirmed) return;
+        }
+      }
+      await onMoveConnection(id, target);
+      setExpandedGroups((groups) => new Set(groups).add(target.group));
+    });
   }, canDrag);
   const groupDrag = useMouseDrag<string, GroupDropTarget>((name, target) => {
     const order = reorderIds(allGroups.map((group) => group.name), name, target.name, target.above);
@@ -273,14 +309,14 @@ export function ConnectionManagerPage({
   function handleDragMouseDown(event: React.MouseEvent<HTMLElement>, id: string, group: string) {
     if (!canDrag || event.button !== 0) return;
     event.preventDefault();
-    connectionDrag.start(event, id, (point) => {
+    connectionDrag.start(event, { id, group }, (point) => {
       const hit = mouseDropTarget(groupListRef.current, "[data-conn-id], [data-group-name]", point);
       if (!hit) return;
       const anchorId = hit.element.dataset.connId;
       const groupName = hit.element.closest<HTMLElement>("[data-saved-group]")?.dataset.savedGroup;
       if (groupName === undefined || anchorId === id || (!anchorId && groupName === group)) return;
-      return { group: groupName, anchorId, above: hit.above };
-    });
+      return { sourceGroup: group, keepSource: Boolean(point.ctrlKey), group: groupName, anchorId, above: hit.above };
+    }, groupListRef.current ?? undefined);
   }
 
   function openGroupModal(originalName?: string) {
@@ -375,7 +411,7 @@ export function ConnectionManagerPage({
                         key={group.name}
                         group={group}
                         expanded={Boolean(connectionQuery.trim()) || expandedGroups.has(group.name)}
-                        dragId={connectionDrag.drag?.source}
+                        dragId={connectionDrag.drag?.source.group === group.name ? connectionDrag.drag.source.id : undefined}
                         dropTarget={connectionDrag.drag?.target}
                         groupDragName={groupDrag.drag?.source}
                         groupDropTarget={groupDrag.drag?.target}
@@ -463,7 +499,7 @@ export function ConnectionManagerPage({
             initialValues={initialConnectionFormValues}
             disabled={saving}
           >
-            <ConnectionFields authType={authType} groupNames={groupNames} onSelectPrivateKey={onSelectPrivateKey} />
+            <ConnectionFields authType={authType} groupNames={groupNames} mcpGroups={mcpGroups} onSelectPrivateKey={onSelectPrivateKey} />
             <AdvancedConnectionOptions />
           </Form>
         </Drawer>

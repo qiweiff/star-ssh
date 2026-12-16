@@ -50,6 +50,7 @@ fn seed_connections_and_cas(dir: &Path) -> Vec<String> {
     use crate::site_certs::ca::{validated_ca_id, write_ca_library, CaMaterial};
     let connection = json!({
         "id":"conn-fixture","name":"Server","group":"team","host":"server.invalid","username":"alice","port":22,
+        "extraGroups":[{"group":"project","order":5}],
         "authType":"keyboardInteractive","password":"private-ssh-fixture","privateKey":"","privateKeyPassphrase":null,
         "totpSecret":RFC_6238_BASE32,
         "autoLoadFileManager":false,"installStarSshHelper":false,"enableX11Forwarding":false,"x11Display":"","order":1,"notes":"","createdAt":1,"updatedAt":1,
@@ -120,6 +121,64 @@ fn bulk_trust_skips_imports_conflicts_and_stale_summaries() {
         pin
     );
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn old_clients_can_pass_through_extra_group_ids_without_creating_phantom_groups() {
+    let dir = std::env::temp_dir().join(format!("starssh-group-upgrade-{}", uuid::Uuid::new_v4()));
+    fs::create_dir_all(&dir).unwrap();
+    seed_connections_and_cas(&dir);
+    let key = crypto::encode(&[7; 32]);
+    let before = local::read_items(&dir, &key).unwrap();
+    let mut older = before["connection:conn-fixture"].clone();
+    let file = dir.join("conn-fixture.json");
+    // An old client translates the first group, preserving unknown fields.
+    older["group"] = json!("team");
+    connection_file::write(&file, &serde_json::to_vec(&older).unwrap()).unwrap();
+    let (saved, doc) = crate::saved_connections::read_connection_document(&file).unwrap();
+    assert_eq!(saved.groups.order_in("project"), Some(5));
+    assert!(doc.get("extraGroupIds").is_none());
+    assert_eq!(local::read_items(&dir, &key).unwrap(), before);
+    for group in ["project", ""] {
+        older["group"] = json!(group);
+        connection_file::write(&file, &serde_json::to_vec(&older).unwrap()).unwrap();
+        let (saved, _) = crate::saved_connections::read_connection_document(&file).unwrap();
+        assert_eq!(saved.groups.names().collect::<Vec<_>>(), [group]);
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn sync_removes_only_deleted_group_memberships() {
+    let mut items = Items::new();
+    let mut state = SyncState::default();
+    for (order, name) in ["a", "b", "c"].into_iter().enumerate() {
+        items.insert(format!("group:{name}"), json!({"name":name,"order":order}));
+    }
+    let key = "connection:shared";
+    items.insert(
+        key.into(),
+        json!({"group":"a","order":1,"extraGroupIds":[
+        {"group":"b","order":3},{"group":"c","order":5}
+    ], "future":true}),
+    );
+    state.base = items.clone();
+    let mut delete = |items, group| {
+        engine::merge(
+            &mut state,
+            items,
+            [(format!("group:{group}"), Value::Null)].into(),
+        )
+    };
+    let after = delete(&items, "b");
+    assert_eq!(
+        after[key]["extraGroupIds"],
+        json!([{"group":"c","order":5}])
+    );
+    let after = delete(&after, "a");
+    assert_eq!(after[key], json!({"group":"c","order":5,"future":true}));
+    let after = delete(&after, "c");
+    assert_eq!(after[key], json!({"group":"","order":5,"future":true}));
 }
 
 #[test]
@@ -326,8 +385,13 @@ async fn two_devices_against_go_backend() {
     }
     assert_eq!(
         local::read_optional::<Vec<String>>(&right.join("_groups.json")).unwrap(),
-        ["team", "", "empty"]
+        ["team", "", "empty", "project"]
     );
+    let project = &received["connection:conn-fixture"]["extraGroupIds"][0];
+    let project_id = project["group"].as_str().unwrap();
+    assert_ne!(project_id, "project");
+    assert_eq!(received[&format!("group:{project_id}")]["name"], "project");
+    assert_eq!(project["order"], 5);
     let group_id = received["connection:conn-fixture"]["group"]
         .as_str()
         .unwrap();
@@ -356,6 +420,7 @@ async fn two_devices_against_go_backend() {
     ));
     let mut updated = received.clone();
     updated.get_mut(&format!("group:{group_id}")).unwrap()["name"] = json!("renamed");
+    updated.get_mut(&format!("group:{project_id}")).unwrap()["name"] = json!("updated-project");
     local::install(
         &left,
         &received,
@@ -382,6 +447,10 @@ async fn two_devices_against_go_backend() {
         serde_json::from_slice(&connection_file::read(&right.join("conn-fixture.json")).unwrap())
             .unwrap();
     assert_eq!(renamed["group"], "renamed");
+    assert_eq!(
+        renamed["extraGroups"],
+        json!([{"group":"updated-project","order":5}])
+    );
     assert_eq!(
         list_group_servers(&right, &group.id).unwrap().group,
         "renamed"
