@@ -3,7 +3,7 @@ import { Alert, Button, Empty, Input, Spin, Typography } from "antd";
 import { Plus } from "lucide-react";
 import type { SavedConnection } from "../types";
 import type { AiConnectionIdsController } from "../hooks/useAiConnectionIds";
-import { formatConnectionTarget } from "../utils/connections";
+import { connectionGroupLabel, formatConnectionTarget } from "../utils/connections";
 import { ScopedModal as Modal } from "../utils/tabScopedModal";
 import { AiConnectionIdCard } from "./AiConnectionIdCard";
 
@@ -29,7 +29,7 @@ export function SavedConnectionMcpModal({ target, controller, onClose }: {
   }
 
   return (
-    <Modal title={`${group ?? connection?.name} · MCP 连接 ID`} open footer={null} width={640} onCancel={onClose}>
+    <Modal title={`${group ? connectionGroupLabel(group) : connection?.name} · MCP 连接 ID`} open footer={null} width={640} onCancel={onClose}>
       <div className="saved-connection-mcp">
         {connection && <Typography.Text type="secondary">{formatConnectionTarget(connection)}</Typography.Text>}
         <Typography.Paragraph type="secondary">

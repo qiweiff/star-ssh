@@ -356,15 +356,15 @@ pub(crate) fn read_custom_groups(path: &Path) -> Result<Vec<String>, String> {
         .map_err(|error| format!("Could not parse groups: {error}"))?;
     // The built-in section has no group ID. Keep its first position, or default
     // to the top, without rewriting the file during startup or sync reads.
-    let ungrouped = groups.iter().position(String::is_empty).unwrap_or(0);
+    let default_index = groups.iter().position(String::is_empty).unwrap_or(0);
     groups.retain(|name| !name.is_empty());
-    groups.insert(ungrouped, String::new());
+    groups.insert(default_index, String::new());
     Ok(groups)
 }
 
 fn validate_group_order(groups: &[String]) -> Result<(), String> {
     if groups.iter().filter(|name| name.is_empty()).count() != 1 {
-        return Err("分组列表必须包含一个未分组位置".into());
+        return Err("分组列表必须且只能包含一个默认分组".into());
     }
     Ok(())
 }
@@ -986,7 +986,7 @@ mod tests {
     }
 
     #[test]
-    fn group_order_recovers_one_ungrouped_section_without_rewriting_on_read() {
+    fn group_order_recovers_one_default_group_without_rewriting_on_read() {
         let root = std::env::temp_dir().join(format!("starssh-groups-{}", Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
         let path = root.join(GROUPS_FILE);
@@ -1127,7 +1127,16 @@ mod tests {
             list_group_connections(&dir, "C").unwrap(),
             [updated.clone()]
         );
-        let cleared = save(Some(&updated), &[]).unwrap();
+        let mixed = save(Some(&updated), &["", "B", "C"]).unwrap();
+        assert_eq!(mixed.groups.names().collect::<Vec<_>>(), ["B", "C", ""]);
+        assert_eq!(
+            read_connection_file(&dir, &mixed.id).unwrap().unwrap(),
+            mixed
+        );
+        assert!(save(Some(&updated), &["C"]).is_err());
+        let cleared = save(Some(&mixed), &[]).unwrap();
+        assert_eq!(cleared.groups.names().collect::<Vec<_>>(), [""]);
+        assert_eq!(cleared.groups.order_in(""), mixed.groups.order_in(""));
         assert_eq!(list_group_connections(&dir, "").unwrap(), [cleared]);
         assert_eq!(connection_paths(&dir).unwrap().len(), 1);
         fs::remove_dir_all(dir).unwrap();
@@ -1185,11 +1194,21 @@ mod tests {
         assert_eq!(members("B"), ["b", "shared"]);
         assert_eq!(members("A"), ["shared", "a"]);
         assert!(drag("A", "B", false, None).is_err());
-        assert!(drag("A", "", false, None).is_err());
+        drag("A", "", true, None).unwrap();
+        assert_eq!(members(""), ["shared"]);
+        assert_eq!(members("A"), ["shared", "a"]);
+        assert_eq!(members("B"), ["b", "shared"]);
+        assert!(drag("B", "", true, None).is_err());
+        assert!(create_group_id(&dir, "".into(), String::new()).is_err());
+        drag("", "C", false, None).unwrap();
+        assert!(members("").is_empty());
+        drag("C", "", false, None).unwrap();
+        assert_eq!(members(""), ["shared"]);
         assert!(drag("C", "A", true, None).is_err());
         assert!(delete_custom_group_in(&dir, "B").is_err());
         rename_connection_group_in(&dir, "B", "DB").unwrap();
         assert_eq!(members("DB"), ["b", "shared"]);
+        assert_eq!(members(""), ["shared"]);
         assert!(validate_connection_id(&dir, &b).is_ok());
         drag("DB", "C", false, None).unwrap();
         assert_eq!(members("DB"), ["b"]);
@@ -1201,6 +1220,7 @@ mod tests {
             serde_json::from_slice(&connection_file::read(&dir.join("shared.json")).unwrap())
                 .unwrap();
         assert_eq!(doc["futureProperty"], true);
+        assert_eq!(doc["defaultGroupOrder"], 0);
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -1215,7 +1235,7 @@ mod tests {
             "username": "test", "authType": "privateKey", "password": "", "privateKey": "sample",
             "privateKeyPassphrase": "test passphrase", "autoLoadFileManager": true,
             "installStarSshHelper": false, "enableX11Forwarding": true, "x11Display": ":1",
-            "group": "example", "order": 5,
+            "group": "example", "order": 5, "defaultGroupOrder": 0,
             "extraGroups": [{"group":"second","order":2}],
             "notes": "test notes", "createdAt": 1, "updatedAt": 2,
         });

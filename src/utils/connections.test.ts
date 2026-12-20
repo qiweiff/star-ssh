@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ConnectionForm, SavedConnection } from "../types";
 import {
   buildConnectionGroups,
+  connectionGroupOptions,
   formatConnectionTarget,
   initialConnectionFormValues,
   matchesSavedConnectionForm,
@@ -27,17 +28,43 @@ describe("saved connection group order", () => {
   });
   const saved = ["implicit-b", "", "implicit-a"].map(connection);
 
-  it("restores the ungrouped section at its saved position", () => {
+  it("restores the default group at its saved position", () => {
     const names = (order: string[]) => buildConnectionGroups(saved, order).map((group) => group.name);
     expect(names(["", "team"])).toEqual(["", "team", "implicit-a", "implicit-b"]);
     expect(names(["team", "", "implicit-b"])).toEqual(["team", "", "implicit-b", "implicit-a"]);
     const groups = buildConnectionGroups(saved, ["team", "implicit-b", "implicit-a", ""]);
-    expect(groups[groups.length - 1]).toEqual({ name: "", label: "未分组", connections: [saved[1]] });
+    expect(groups[groups.length - 1]).toEqual({ name: "", label: "默认分组", connections: [saved[1]] });
   });
 
-  it("keeps empty sections available for drops and preserves the empty catalog state", () => {
+  it("keeps the default group visible even with no connections or catalog", () => {
     expect(buildConnectionGroups([], ["team", ""]).map((g) => g.name)).toEqual(["team", ""]);
-    expect(buildConnectionGroups([], [""])).toEqual([]);
+    expect(buildConnectionGroups([], [])).toEqual([{ name: "", label: "默认分组", connections: [] }]);
+    expect(buildConnectionGroups([], ["", ""])).toHaveLength(1);
+  });
+
+  it("never adds a custom group when searching for the default group by name", () => {
+    const names = ["默认分组", "默认分组测试", "Web"];
+    const locked = connectionGroupOptions(names, [""], " 默认分组 ");
+    expect(locked).toEqual([{ value: "", label: "默认分组", create: false, disabled: true }]);
+    expect(connectionGroupOptions(names, ["Web"], "默认分组")[0]).toMatchObject({
+      value: "", label: "默认分组", create: false, disabled: false,
+    });
+    expect(connectionGroupOptions(names, ["Web", ""], "")[0].disabled).toBe(false);
+    expect(connectionGroupOptions(names, [""], "默认分组（自定义）")[0].value).toBe("默认分组");
+    expect(connectionGroupOptions(names, [""], "Web 2")[0]).toMatchObject({ value: "Web 2", create: true });
+  });
+
+  it("distinguishes an existing named group from the built-in default and sorts each independently", () => {
+    const custom = connection("默认分组");
+    const shared = { ...custom, id: "shared", order: 9, defaultGroupOrder: 0 };
+    const other = { ...connection(""), order: 1 };
+    const [builtIn, named] = buildConnectionGroups([custom, other, shared], ["", "默认分组"]);
+    expect(builtIn.connections).toEqual([shared, other]);
+    expect(named.label).toBe("默认分组（自定义）");
+    expect(named.connections).toEqual([custom, shared]);
+    expect(named.connections[1]).toBe(builtIn.connections[0]);
+    expect(toConnectionForm(shared).groups).toEqual(["默认分组", ""]);
+    expect(matchesSavedConnectionForm(toConnectionForm(custom), shared)).toBe(false);
   });
 
   it("shows one shared record at independent positions in each group", () => {
@@ -58,7 +85,11 @@ describe("saved connection group order", () => {
     expect(normalizeGroupNames([" A ", "  ", "A", "B", " A", "上海，南京"])).toEqual(["A", "B", "上海，南京"]);
     expect(matchesSavedConnectionForm(structuredClone(form), saved)).toBe(true);
     expect(matchesSavedConnectionForm({ ...form, groups: ["B"] }, saved)).toBe(false);
-    expect(toConnectionForm(connection("")).groups).toEqual([]);
+    expect(toConnectionForm(connection("")).groups).toEqual([""]);
+    expect(initialConnectionFormValues.groups).toEqual([""]);
+    expect(normalizeGroupNames([])).toEqual([""]);
+    expect(normalizeGroupNames(["  "])).toEqual([""]);
+    expect(normalizeGroupNames(["", "A", "", " B "])).toEqual(["A", "B", ""]);
   });
 });
 

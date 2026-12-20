@@ -1,11 +1,43 @@
 import type { ConnectionForm, ConnectionGroup, ConnectionPayload, SavedConnection } from "../types";
 
+export const DEFAULT_GROUP_LABEL = "默认分组";
+
+export function connectionGroupLabel(name: string) {
+  if (!name) return DEFAULT_GROUP_LABEL;
+  // Older installations can have a named group with its own MCP grants.
+  return name === DEFAULT_GROUP_LABEL ? "默认分组（自定义）" : name;
+}
+
+export function connectionGroupOptions(groupNames: string[], selected: string[], search: string) {
+  const query = search.trim();
+  const onlyDefault = selected.length === 1 && selected[0] === "";
+  const options = [...new Set(["", ...groupNames, ...selected])].map((value) => ({
+    value, label: connectionGroupLabel(value), create: false, disabled: !value && onlyDefault,
+  }));
+  if (!query) return options;
+  const exact = options.find(({ label }) => label === query);
+  // Enter skips disabled options. Never select a similarly named group by accident.
+  if (exact?.disabled) return [exact];
+  const matches = options.filter((item) => item !== exact && item.label.toLowerCase().includes(query.toLowerCase()));
+  return [exact ?? { value: query, label: query, create: true, disabled: false }, ...matches];
+}
+
 export function normalizeGroupNames(names: string[]): string[] {
-  return [...new Set(names.map((name) => name.trim()).filter(Boolean))];
+  const groups = [...new Set(names.map((name) => name.trim()).filter(Boolean))];
+  if (!groups.length || names.includes("")) groups.push("");
+  return groups;
+}
+
+function groupPositions(connection: Partial<SavedConnection>) {
+  const positions = [{ group: connection.group ?? "", order: connection.order ?? 0 }, ...(connection.extraGroups ?? [])];
+  if (connection.group && connection.defaultGroupOrder != null) {
+    positions.push({ group: "", order: connection.defaultGroupOrder });
+  }
+  return positions;
 }
 
 export function connectionGroupNames(connection: Partial<SavedConnection>): string[] {
-  return [connection.group ?? "", ...(connection.extraGroups ?? []).map((p) => p.group)].filter(Boolean);
+  return groupPositions(connection).map(({ group }) => group);
 }
 
 export function sameGroupSelection(left: string[], right: string[]) {
@@ -15,22 +47,20 @@ export function sameGroupSelection(left: string[], right: string[]) {
 export function buildConnectionGroups(saved: SavedConnection[], order: string[]): ConnectionGroup[] {
   const byGroup = new Map<string, { connection: SavedConnection; order: number }[]>();
   for (const connection of saved) {
-    for (const { group, order } of [connection, ...(connection.extraGroups ?? [])]) {
+    for (const { group, order } of groupPositions(connection)) {
       const members = byGroup.get(group) ?? [];
       members.push({ connection, order });
       byGroup.set(group, members);
     }
   }
-  if (!saved.length && !order.some(Boolean)) return [];
-
-  const names = new Set(order);
+  const names = new Set(order.includes("") ? order : ["", ...order]);
   const implicit = [...byGroup.keys()].filter((name) => !names.has(name));
   for (const name of implicit.sort((a, b) => a.localeCompare(b))) names.add(name);
   return [...names].map((name) => {
     const members = byGroup.get(name) ?? [];
     members.sort((a, b) => a.order - b.order || a.connection.createdAt - b.connection.createdAt ||
       (a.connection.id < b.connection.id ? -1 : a.connection.id > b.connection.id ? 1 : 0));
-    return { name, label: name || "未分组", connections: members.map(({ connection }) => connection) };
+    return { name, label: connectionGroupLabel(name), connections: members.map(({ connection }) => connection) };
   });
 }
 
@@ -50,7 +80,7 @@ export const initialConnectionFormValues: ConnectionForm = {
   installStarSshHelper: false,
   enableX11Forwarding: false,
   x11Display: "localhost:0",
-  groups: [],
+  groups: [""],
   notes: "",
 };
 

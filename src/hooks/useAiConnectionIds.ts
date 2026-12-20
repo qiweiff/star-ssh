@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { App as AntApp } from "antd";
-import { formatConnectionTarget } from "../utils/connections";
+import { connectionGroupLabel, formatConnectionTarget } from "../utils/connections";
 import type { AiConnectionIdRecord, SavedConnection } from "../types";
 
 export type AiConnectionIdsController = ReturnType<typeof useAiConnectionIds>;
@@ -91,7 +91,7 @@ export function useAiConnectionIds(active: boolean, refreshKey = 0) {
     modal.confirm({
       title: "允许 AI 在本机使用此 ID？",
       content: item.group
-        ? `AI 可查看分组「${item.group}」中服务器的名称和备注，并连接组内当前及后续加入的服务器。`
+        ? `AI 可查看分组「${connectionGroupLabel(item.group)}」中服务器的名称和备注，并连接组内当前及后续加入的服务器。`
         : `AI 可通过本机访问 ${formatConnectionTarget(connection!)}，执行命令和读写文件。`,
       okText: "授权本机",
       cancelText: "取消",

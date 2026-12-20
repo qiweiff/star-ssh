@@ -77,20 +77,32 @@ it("saves all selected groups once and keeps the original connection ID", async 
   form.setFieldsValue({ groups: [" B ", "", "C", "C", "D"] });
   await manager.pageProps.onSaveOnly();
   expect(ipc.invoke).toHaveBeenCalledWith("save_connection", {
-    request: expect.objectContaining({ id: initial.id, groups: ["B", "C", "D"] }), expected: stored,
+    request: expect.objectContaining({ id: initial.id, groups: ["B", "C", "D", ""] }), expected: stored,
   });
   expect(manager.pageProps.recentConnections).toHaveLength(1);
   expect(ipc.invoke).toHaveBeenCalledWith("save_custom_groups", { groups: ["B", "C", "D"], expected: [] });
+});
+
+it("restores the default when clearing a draft without creating a custom group", async () => {
+  manager.pageProps.onNewConnection();
+  await settle();
+  expect(values.groups).toEqual([""]);
+  form.setFieldsValue({ groups: [] });
+  await manager.pageProps.onSaveOnly();
+  expect(ipc.invoke).toHaveBeenCalledWith("save_connection", {
+    request: expect.objectContaining({ groups: [""] }), expected: undefined,
+  });
+  expect(ipc.invoke).not.toHaveBeenCalledWith("list_custom_groups");
 });
 
 it("updates synced memberships on an open draft without replacing the user's group changes", async () => {
   manager.pageProps.onEditSaved(stored);
   await settle();
   form.setFieldsValue({ notes: "local draft" });
-  stored = { ...stored, group: "A", extraGroups: [{ group: "B", order: 4 }] };
+  stored = { ...stored, group: "A", extraGroups: [{ group: "B", order: 4 }], defaultGroupOrder: 0 };
   applied(false);
   await settle();
-  expect(values).toMatchObject({ notes: "local draft", groups: ["A", "B"] });
+  expect(values).toMatchObject({ notes: "local draft", groups: ["A", "B", ""] });
   form.setFieldsValue({ groups: ["A", "C"] });
   stored = { ...stored, group: "renamed" };
   applied(false);
@@ -115,6 +127,13 @@ it("follows renamed and deleted groups on a hidden new connection draft", async 
   manager.pageProps.onNewConnection();
   await settle();
   expect(values.groups).toEqual(["A", "C"]);
+  manager.pageProps.onCloseEditor();
+  await settle();
+  await manager.pageProps.onDeleteGroup("A");
+  await manager.pageProps.onDeleteGroup("C");
+  manager.pageProps.onNewConnection();
+  await settle();
+  expect(values.groups).toEqual([""]);
 });
 
 it("passes the exact source group and drag operation to the desktop", async () => {
