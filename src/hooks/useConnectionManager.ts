@@ -33,7 +33,7 @@ type ConnectionDraft = { values: ConnectionForm; base?: SavedConnection };
 
 function onlyGroupFieldsChanged(base: SavedConnection, current: SavedConnection) {
   const keys = Object.keys({ ...base, ...current }) as (keyof SavedConnection)[];
-  return keys.every((key) => ["group", "extraGroups", "order", "updatedAt"].includes(key) || base[key] === current[key]);
+  return keys.every((key) => ["group", "extraGroups", "defaultGroupOrder", "order", "updatedAt"].includes(key) || base[key] === current[key]);
 }
 
 export function useConnectionManager(
@@ -270,10 +270,11 @@ export function useConnectionManager(
         : [...connections, savedConnection],
     );
     // Keep newly named groups available even after their last connection moves out.
-    if (groups.length) {
+    const namedGroups = groups.filter(Boolean);
+    if (namedGroups.length) {
       try {
         const existing = await invoke<string[]>("list_custom_groups");
-        const added = groups.filter((name) => !existing.includes(name));
+        const added = namedGroups.filter((name) => !existing.includes(name));
         if (added.length) {
           await invoke("save_custom_groups", { groups: [...existing, ...added], expected: existing });
           setCustomGroupsRefreshKey((k) => k + 1);
@@ -438,7 +439,9 @@ export function useConnectionManager(
   }
 
   function updateDraftGroups(oldName: string, newName?: string, renamed: SavedConnection[] = []) {
-    const replace = (names: string[]) => normalizeGroupNames(names.map((name) => name === oldName ? newName ?? "" : name));
+    const replace = (names: string[]) => normalizeGroupNames(
+      names.flatMap((name) => name === oldName ? newName ?? [] : name),
+    );
     for (const draft of connectionDrafts.current.values()) {
       draft.values.groups = replace(draft.values.groups);
       const base = draft.base;

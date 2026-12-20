@@ -3,7 +3,7 @@ import { Clipboard, Folder, Server, Trash2 } from "lucide-react";
 import type { AiConnectionIdRecord, SavedConnection } from "../types";
 import type { AiConnectionIdsController } from "../hooks/useAiConnectionIds";
 import { copyTextToClipboard } from "../utils/clipboard";
-import { formatConnectionTarget } from "../utils/connections";
+import { connectionGroupLabel, formatConnectionTarget } from "../utils/connections";
 
 export function AiConnectionIdCard({
   item,
@@ -17,7 +17,7 @@ export function AiConnectionIdCard({
   const { message } = AntApp.useApp();
   const busy = controller.busyIds.has(item.id);
   const target = item.group
-    ? `分组 · ${item.group}`
+    ? `分组 · ${connectionGroupLabel(item.group)}`
     : connection ? formatConnectionTarget(connection) : "原连接已不存在";
 
   async function copyId() {

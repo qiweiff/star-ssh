@@ -93,6 +93,7 @@ export type SavedConnection = ConnectionPayload & {
   updatedAt: number;
   group: string;
   extraGroups?: { group: string; order: number }[];
+  defaultGroupOrder?: number;
   notes: string;
   order: number;
 };
@@ -112,7 +113,7 @@ export type RecentConnectionMeta = {
 };
 
 export type ConnectionGroup = {
-  name: string; // empty string = ungrouped
+  name: string; // empty string = built-in default group
   label: string;
   connections: SavedConnection[];
 };

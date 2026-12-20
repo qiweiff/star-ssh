@@ -15,7 +15,7 @@ import {
 } from "antd";
 import { FolderOpen } from "lucide-react";
 import type { ConnectionForm } from "../../types";
-import { normalizeGroupNames } from "../../utils/connections";
+import { connectionGroupLabel, connectionGroupOptions, normalizeGroupNames } from "../../utils/connections";
 
 type ConnectionFieldsProps = {
   authType: ConnectionForm["authType"];
@@ -30,14 +30,7 @@ export function ConnectionFields({ authType, groupNames, mcpGroups, onSelectPriv
   const selected: string[] = Form.useWatch("groups") ?? [];
   const shared = selected.filter((name) => mcpGroups.has(name));
   const [search, setSearch] = useState("");
-  const query = search.trim();
-  const available = new Set([...groupNames, ...selected]);
-  const options = [...available]
-    .filter((name) => name !== query && name.toLowerCase().includes(query.toLowerCase()))
-    .map((value) => ({ value, label: value, create: false }));
-  if (query) {
-    options.unshift({ value: query, label: query, create: !available.has(query) });
-  }
+  const options = connectionGroupOptions(groupNames, selected, search);
 
   return (
     <>
@@ -47,11 +40,12 @@ export function ConnectionFields({ authType, groupNames, mcpGroups, onSelectPriv
       <Form.Item
         name="groups"
         label="分组"
+        required
         normalize={normalizeGroupNames}
-        tooltip="可加入多个分组，各组共享同一条连接。清空后归入「未分组」。"
+        tooltip="每条连接至少属于一个分组。可同时选择默认分组和其他分组，清空后自动回到默认分组。"
         extra={shared.length > 0 && (
           <Typography.Text type="warning">
-            已授权的 AI 可通过「{shared.join("」、「")}」的分组 ID 访问此连接。
+            已授权的 AI 可通过「{shared.map(connectionGroupLabel).join("」、「")}」的分组 ID 访问此连接。
           </Typography.Text>
         )}
       >
@@ -60,9 +54,13 @@ export function ConnectionFields({ authType, groupNames, mcpGroups, onSelectPriv
           showSearch={{ searchValue: search, onSearch: setSearch, filterOption: false }}
           onOpenChange={(open) => { if (!open) setSearch(""); }}
           onChange={() => setSearch("")}
-          options={options}
-          optionRender={({ data }) => data.create ? `新建分组「${data.value}」` : data.label}
-          allowClear
+          options={options.map((item) => ({ ...item, title: "" }))}
+          optionRender={({ data }) => (
+            <Typography.Text ellipsis={{ tooltip: true }}>
+              {data.create ? `新建分组「${data.value}」` : data.label}
+            </Typography.Text>
+          )}
+          allowClear={selected.some(Boolean)}
           notFoundContent="输入组名后按回车创建"
           placeholder="可多选，输入新组名后按回车"
         />

@@ -14,7 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type { ConnectionGroup, SavedConnection } from "../../types";
-import { connectionGroupNames, formatConnectionTarget, formatTimestamp } from "../../utils/connections";
+import { connectionGroupLabel, connectionGroupNames, formatConnectionTarget, formatTimestamp } from "../../utils/connections";
 
 export type GroupDropTarget = {
   name: string;
@@ -255,7 +255,7 @@ function SavedConnectionRow({
                 <div className="saved-conn-name">
                   <Typography.Text strong ellipsis>{connection.name}</Typography.Text>
                   {groups.length > 1 && (
-                    <Tooltip title={groups.join("、")}>
+                    <Tooltip title={groups.map(connectionGroupLabel).join("、")}>
                       <Tag>{groups.length} 个分组</Tag>
                     </Tooltip>
                   )}
@@ -295,7 +295,7 @@ function SavedConnectionRow({
                 <Popconfirm
                   title="删除连接"
                   description={groups.length > 1
-                    ? `将从全部 ${groups.length} 个分组删除此连接。只想移出当前分组，请编辑连接并取消勾选「${groupName}」。`
+                    ? `将从全部 ${groups.length} 个分组删除此连接。只想移出当前分组，请编辑连接并取消勾选「${connectionGroupLabel(groupName)}」。`
                     : "确认删除这个连接配置？"}
                   okText="删除"
                   cancelText="取消"

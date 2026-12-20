@@ -162,6 +162,10 @@ fn sync_removes_only_deleted_group_memberships() {
         {"group":"b","order":3},{"group":"c","order":5}
     ], "future":true}),
     );
+    items.insert(
+        "connection:mixed".into(),
+        json!({"group":"c","order":3,"defaultGroupOrder":0}),
+    );
     state.base = items.clone();
     let mut delete = |items, group| {
         engine::merge(
@@ -179,6 +183,7 @@ fn sync_removes_only_deleted_group_memberships() {
     assert_eq!(after[key], json!({"group":"c","order":5,"future":true}));
     let after = delete(&after, "c");
     assert_eq!(after[key], json!({"group":"","order":5,"future":true}));
+    assert_eq!(after["connection:mixed"], json!({"group":"","order":0}));
 }
 
 #[test]
@@ -419,6 +424,7 @@ async fn two_devices_against_go_backend() {
         &fs::read(right.join("conn-fixture.json")).unwrap()
     ));
     let mut updated = received.clone();
+    updated.get_mut("connection:conn-fixture").unwrap()["defaultGroupOrder"] = json!(0);
     updated.get_mut(&format!("group:{group_id}")).unwrap()["name"] = json!("renamed");
     updated.get_mut(&format!("group:{project_id}")).unwrap()["name"] = json!("updated-project");
     local::install(
@@ -447,6 +453,7 @@ async fn two_devices_against_go_backend() {
         serde_json::from_slice(&connection_file::read(&right.join("conn-fixture.json")).unwrap())
             .unwrap();
     assert_eq!(renamed["group"], "renamed");
+    assert_eq!(renamed["defaultGroupOrder"], 0);
     assert_eq!(
         renamed["extraGroups"],
         json!([{"group":"updated-project","order":5}])

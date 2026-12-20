@@ -21,7 +21,7 @@ import {
 import type { SavedConnection } from "../types";
 import type { AiConnectionIdsController } from "../hooks/useAiConnectionIds";
 import { copyTextToClipboard } from "../utils/clipboard";
-import { formatConnectionTarget } from "../utils/connections";
+import { connectionGroupLabel, formatConnectionTarget } from "../utils/connections";
 import { ScopedModal as Modal } from "../utils/tabScopedModal";
 import { AiConnectionIdCard } from "./AiConnectionIdCard";
 import { PanelTabs } from "./PanelTabs";
@@ -220,7 +220,7 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
               placeholder={createScope === "group" ? "选择分组" : "选择服务器"}
               optionFilterProp="label"
               options={createScope === "group"
-                ? groupNames.map((group) => ({ value: group, label: group }))
+                ? groupNames.map((group) => ({ value: group, label: connectionGroupLabel(group) }))
                 : savedConnections.map((connection) => ({
                     value: connection.id,
                     label: `${connection.name} · ${formatConnectionTarget(connection)}`,

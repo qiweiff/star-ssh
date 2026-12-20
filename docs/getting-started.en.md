@@ -66,13 +66,13 @@ To try an upload, choose a test folder you can write to. Drag in a small `.txt` 
 
 ## Keep one connection in several groups
 
-For example, put a web server in both **Production** and **Web services**. In **分组** (Groups), select multiple groups or type a new name and press Enter. Each group has its own order. Editing the connection updates it everywhere.
+New connections start in **默认分组** (Default group). Under **分组** (Groups), select **Production** and **Web services**, then keep or deselect the default group. To create a group, type a name and press Enter. Each group has its own order. Editing the connection updates it everywhere.
 
 - **Add to another group.** Hold Ctrl and drag the handle beside a connection to another group. Dragging without Ctrl replaces only the group you dragged from.
-- **Remove from a group.** Edit the connection and deselect that group. Clear all selections to return it to **未分组** (Ungrouped). Deleting the connection removes it from every group.
-- **Sync across devices.** Update all devices first. Memberships and their positions sync with the connection. Versions up to v0.2.1 show one group and may discard other memberships when saving edits.
+- **Remove from a group.** Edit the connection and deselect that group. Every connection needs at least one group. Removing the last one returns the connection to **默认分组** (Default group). Deleting the connection removes it from every group.
+- **Sync across devices.** Memberships and their positions sync with the connection. Update all devices first. Version v0.2.2 hides the default group when a connection also belongs to other groups. Versions up to v0.2.1 show only one group. Saving edits in older versions may discard hidden memberships.
 
-JSON exports include all memberships. Check the group names before importing. Each [authorized MCP group ID](ssh-mcp.en.md) can access servers added to that group.
+JSON exports include all memberships. Check the group names before importing. Each [authorized MCP group ID](ssh-mcp.en.md) can access servers added to that group. The default group cannot have a group ID.
 
 ## Troubleshooting
 

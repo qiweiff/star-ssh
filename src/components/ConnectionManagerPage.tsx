@@ -13,7 +13,10 @@ import { useMouseDrag } from "../hooks/useMouseDrag";
 import type { ConfigSync } from "../hooks/useConfigSync";
 import type { AppUpdate } from "../hooks/useAppUpdate";
 import { SyncSettingsPanel } from "./SyncSettingsPanel";
-import { buildConnectionGroups, connectionGroupNames, formatConnectionTarget, initialConnectionFormValues } from "../utils/connections";
+import {
+  buildConnectionGroups, connectionGroupLabel, connectionGroupNames, DEFAULT_GROUP_LABEL,
+  formatConnectionTarget, initialConnectionFormValues,
+} from "../utils/connections";
 import { elementFromDropPoint, mouseDropTarget, reorderIds } from "../utils/dragDrop";
 import { ScopedModal, useScopedModal, WorkspaceContainerProvider } from "../utils/tabScopedModal";
 import styles from "./ConnectionManagerPage.module.css";
@@ -158,10 +161,10 @@ export function ConnectionManagerPage({
         try {
           const connection = await onImportConnection(path);
           const names = connectionGroupNames(connection);
-          setExpandedGroups((groups) => new Set([...groups, ...(names.length ? names : [""])]));
+          setExpandedGroups((groups) => new Set([...groups, ...names]));
           const shared = names.filter((name) => mcpGroups.has(name));
           if (shared.length) {
-            message.warning(`已导入「${connection.name}」，已授权的 AI 可通过「${shared.join("」、「")}」的分组 ID 访问此连接。`);
+            message.warning(`已导入「${connection.name}」，已授权的 AI 可通过「${shared.map(connectionGroupLabel).join("」、「")}」的分组 ID 访问此连接。`);
           } else {
             message.success(`已导入连接：${connection.name}`);
           }
@@ -265,14 +268,10 @@ export function ConnectionManagerPage({
           message.info("此连接已在目标分组中");
           return;
         }
-        if (!target.group && (names.length > 1 || target.keepSource)) {
-          message.info("请在编辑连接中清空所有分组，再移至未分组");
-          return;
-        }
         if (mcpGroups.has(target.group)) {
           const confirmed = await modal.confirm({
             getContainer: () => getModalLayer() ?? document.body,
-            title: `加入分组「${target.group}」？`,
+            title: `加入分组「${connectionGroupLabel(target.group)}」？`,
             content: `已授权的 AI 可通过该分组的 MCP 连接 ID 访问「${connection.name}」。`,
             okText: "加入分组", cancelText: "取消",
           });
@@ -329,7 +328,7 @@ export function ConnectionManagerPage({
     const name = newGroupName.trim();
     const originalName = groupDialog?.originalName;
     if (!groupDialog || groupSaving || !name || name === originalName) return;
-    if (groupNames.includes(name)) {
+    if (name === DEFAULT_GROUP_LABEL || groupNames.includes(name)) {
       setGroupError("该分组名称已存在");
       return;
     }
