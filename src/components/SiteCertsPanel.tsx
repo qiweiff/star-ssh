@@ -888,17 +888,14 @@ export function SiteCertsPanel({
     setWebsiteSettings("create");
   }
 
-  function openPublicCertModal(website?: SiteCertsWebsiteRecord) {
-    const domains = website
-      ? website.domains.join(", ")
-      : connection?.host || "";
-    const name = website?.name || defaultNameFromHost(domains);
+  function openPublicCertModal() {
+    const domains = connection?.host ?? "";
     publicCertForm.setFieldsValue({
-      name,
+      name: defaultNameFromHost(domains),
       domains,
       ca: "letsencrypt",
       cloudflareToken: "",
-      httpPort: website?.httpPort || 80,
+      httpPort: 80,
       autoRenewEnabled: true,
       renewBeforeDays: 30,
     });
