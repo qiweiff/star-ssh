@@ -81,7 +81,7 @@ use site_certs::{
         site_certs_ca_list, site_certs_trust_check, site_certs_trust_install,
     },
     certificates::{
-        site_certs_cert_auto_renew_save, site_certs_cert_delete_record,
+        site_certs_accounts, site_certs_cert_auto_renew_save, site_certs_cert_delete_record,
         site_certs_cert_delete_remote, site_certs_cert_external_save, site_certs_cert_issue,
         site_certs_cert_issue_public_direct, site_certs_cert_list, site_certs_cert_remote_status,
         site_certs_cloudflare_token_verify,
@@ -239,6 +239,7 @@ pub fn run() {
             site_certs_ca_import,
             site_certs_cert_issue,
             site_certs_cert_issue_public_direct,
+            site_certs_accounts,
             site_certs_issue_cancel,
             site_certs_cert_external_save,
             site_certs_cert_list,

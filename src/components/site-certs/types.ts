@@ -1,5 +1,5 @@
 import type { SiteCertKind } from "../../utils/siteCerts";
-import type { WebsiteBackendMode, WebsiteBackendProtocol, WebsiteNginxOptions } from "../../types";
+import type { CertificateSettings, WebsiteBackendMode, WebsiteBackendProtocol, WebsiteNginxOptions } from "../../types";
 
 export type NginxAction =
   | "start"
@@ -33,6 +33,12 @@ export type PublicCertFormValues = {
   name: string;
   domains: string;
   ca?: string;
+  keyType?: CertificateSettings["keyType"];
+  method?: CertificateSettings["method"];
+  acmeAccountId?: string;
+  dnsAccountId?: string;
+  directories?: string;
+  script?: string;
   cloudflareToken?: string;
   httpPort?: number;
   autoRenewEnabled?: boolean;

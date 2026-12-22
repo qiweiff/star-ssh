@@ -1,20 +1,20 @@
-import { App, Button, Form, Input, InputNumber, Select, Switch, Typography } from "antd";
+import { App, Button, Collapse, Form, Input, InputNumber, Segmented, Select, Space, Switch, Tag, Typography } from "antd";
 import type { FormInstance } from "antd";
 import { invoke } from "@tauri-apps/api/core";
 import { ScopedModal as Modal } from "../../utils/tabScopedModal";
-import { Check, Circle, Loader2, X } from "lucide-react";
+import { Check, Circle, FolderOutput, Globe, Info, KeyRound, ListChecks, Loader2, X } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useId, useRef, useState } from "react";
-import type { ConnectionPayload, SiteCertsCa, SiteCertsCertRecord, SiteCertsIssueStep } from "../../types";
+import styles from "./CertRequest.module.css";
+import { certDomains, dnsProviders, publicCertDefaults } from "./certRequest";
+import type { CertificateAccount, ConnectionPayload, ManualDnsChallenge, SiteCertsCa, SiteCertsCertRecord, SiteCertsIssueStep, SiteCertsWebsiteRecord } from "../../types";
 import { localCaOptions } from "./shared";
 import {
-  cloudflareCertMethod,
+  CLOUDFLARE_ORIGIN_CA,
   defaultNameFromHost,
   managedCertIssuer,
-  managedCertIssuerId,
   MANAGED_CERT_ISSUERS,
   sanitizeCertName,
-  splitCommaList,
   type CloudflareCertMethod,
 } from "../../utils/siteCerts";
 import { RemotePathInput } from "../RemotePathInput";
@@ -204,22 +204,25 @@ export function ExternalCertModal({
   );
 }
 
-type PublicCertFormProps = {
-  form: FormInstance<PublicCertFormValues>;
-  connection?: ConnectionPayload;
-  saving: boolean;
-  steps?: SiteCertsIssueStep[];
-  error?: string | null;
-  certRecords: SiteCertsCertRecord[];
-  renewal?: boolean;
-};
-
 type PublicCertActionsProps = {
+  form: FormInstance<PublicCertFormValues>;
+  manual: ManualDnsChallenge | null;
   saving: boolean;
   cancelling?: boolean;
   onSave: () => void;
   onCancel: () => void;
+  onBack: () => void;
   renewal?: boolean;
+};
+
+type PublicCertFormProps = Pick<PublicCertActionsProps, "form" | "saving" | "manual" | "renewal"> & {
+  connection?: ConnectionPayload;
+  steps?: SiteCertsIssueStep[];
+  error?: string | null;
+  certRecords: SiteCertsCertRecord[];
+  accounts: CertificateAccount[];
+  websites: SiteCertsWebsiteRecord[];
+  onManageAccounts: (kind: CertificateAccount["kind"]) => void;
 };
 
 type PublicCertModalProps = PublicCertFormProps & PublicCertActionsProps & {
@@ -227,67 +230,137 @@ type PublicCertModalProps = PublicCertFormProps & PublicCertActionsProps & {
   afterClose: () => void;
 };
 
-export function PublicCertModal({
-  open,
-  saving,
-  cancelling = false,
-  onSave,
-  onCancel,
-  afterClose,
-  ...formProps
-}: PublicCertModalProps) {
+export function PublicCertModal(props: PublicCertModalProps) {
   return (
     <Modal
       title="申请证书"
-      open={open}
+      open={props.open}
       width={760}
       className="site-certs-form-modal"
-      mask={{ closable: !saving }}
-      onCancel={onCancel}
-      afterClose={afterClose}
-      footer={<PublicCertActions {...{ saving, cancelling, onSave, onCancel }} />}
+      mask={{ closable: !props.saving }}
+      onCancel={props.onCancel}
+      afterClose={props.afterClose}
+      footer={<PublicCertActions {...props} />}
       destroyOnHidden
     >
-      <PublicCertForm {...formProps} saving={saving} />
+      <PublicCertForm {...props} />
     </Modal>
   );
 }
 
-export function PublicCertActions({ saving, cancelling, onSave, onCancel, renewal }: PublicCertActionsProps) {
+export function PublicCertActions({ form, manual, onBack, saving, cancelling, onSave, onCancel, renewal }: PublicCertActionsProps) {
+  const method = Form.useWatch("method", form);
+  const ca = Form.useWatch("ca", form);
+  const label = manual ? "验证并签发" : method === "manual" && ca !== CLOUDFLARE_ORIGIN_CA
+    ? "获取 TXT 记录" : renewal ? "续期" : "申请证书";
   return (
     <div className="site-certs-issue-footer">
+      {manual && !saving && <Button onClick={onBack}>返回修改</Button>}
       {(!renewal || saving) && (
         <Button onClick={onCancel} disabled={cancelling}>
           {saving ? (renewal ? "取消续期" : "取消申请") : "取消"}
         </Button>
       )}
       <Button type="primary" onClick={onSave} loading={saving} disabled={saving}>
-        {renewal ? (saving ? "续期中" : "续期") : (saving ? "申请中" : "申请证书")}
+        {saving ? "正在处理" : label}
       </Button>
     </div>
   );
 }
 
+function ManualDnsRecords({ manual }: { manual: ManualDnsChallenge }) {
+  const entries = new Map<string, string[]>();
+  for (const { name, value } of manual.records) {
+    entries.set(name, [...(entries.get(name) ?? []), value]);
+  }
+  return (
+    <div className={styles.accountPanel}>
+      <div className={styles.manualTitle}><Globe size={20} />添加 TXT 记录</div>
+      <Typography.Text type="secondary">
+        在域名服务商的 DNS 控制台添加以下记录。若控制台自动补全域名，只需填写主机记录的前缀。
+      </Typography.Text>
+      {Array.from(entries, ([name, values]) => (
+        <div className={styles.records} key={name}>
+          <div className={styles.row}>
+            <Typography.Text strong>主机记录</Typography.Text>
+            <Tag color="processing">TXT</Tag>
+          </div>
+          <Typography.Text copyable className={styles.code}>{name}</Typography.Text>
+          {values.map((value, index) => (
+            <div key={value} className={styles.recordValue}>
+              <Typography.Text type="secondary">记录值{values.length > 1 && ` ${index + 1}`}</Typography.Text>
+              <Typography.Text copyable className={styles.code}>{value}</Typography.Text>
+            </div>
+          ))}
+          {values.length > 1 && <Typography.Text type="warning">这些记录同名，请同时保留所有记录值。</Typography.Text>}
+        </div>
+      ))}
+      <div className={styles.hint}>
+        <Info size={15} />等待 DNS 生效后点击「验证并签发」。签发成功后可删除本次添加的 TXT 记录。
+      </div>
+    </div>
+  );
+}
+
+function DeploymentFields() {
+  const form = Form.useFormInstance<PublicCertFormValues>();
+  const directories = Form.useWatch("directories", form);
+  const script = Form.useWatch("script", form);
+  const count = directories?.split(/\r?\n/).filter((line) => line.trim()).length ?? 0;
+  const summary = [count > 0 && `${count} 个目录`, script?.trim() && "运行脚本"].filter(Boolean).join(" · ");
+  return (
+    <Collapse
+      className={styles.deployment}
+      expandIconPlacement="end"
+      items={[{
+        key: "deploy", forceRender: true,
+        label: <span className={styles.deployLabel}><FolderOutput size={15} />签发后部署</span>,
+        extra: <Typography.Text type="secondary">{summary || "可选"}</Typography.Text>,
+        children: (
+          <div className={styles.accountPanel}>
+            <Form.Item name="directories" label="推送到服务器目录" extra="每行一个已存在的绝对路径。每次签发或续期后，覆盖目录内的 fullchain.pem 和 privkey.pem。">
+              <Input.TextArea className={styles.code} autoSize={{ minRows: 2, maxRows: 5 }} placeholder="/etc/nginx/ssl/example.com" />
+            </Form.Item>
+            <Form.Item name="script" label="部署后执行脚本" extra="证书保存且所有推送成功后，在服务器上用 /bin/sh -eu 执行，限时 60 秒。可用 $STARSSH_CERT_PATH 和 $STARSSH_KEY_PATH 引用证书与私钥。请勿填写密钥。">
+              <Input.TextArea className={styles.code} autoSize={{ minRows: 2, maxRows: 8 }} placeholder="例如 systemctl reload nginx" />
+            </Form.Item>
+          </div>
+        ),
+      }]}
+    />
+  );
+}
+
 export function PublicCertForm({
-  form,
-  connection,
-  saving,
-  steps = [],
-  error,
-  certRecords,
-  renewal,
+  form, connection, saving, steps = [], error, certRecords, renewal, manual, accounts, websites, onManageAccounts,
 }: PublicCertFormProps) {
   const formId = useId();
   const nameEditedRef = useRef(false);
   const runningStep = steps.find((step) => step.status === "running");
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const selectedCA = managedCertIssuer(Form.useWatch("ca", form));
-  const method = cloudflareCertMethod(selectedCA.id);
+  const origin = selectedCA.id === CLOUDFLARE_ORIGIN_CA;
+  const validation = Form.useWatch("method", form) ?? "http";
+  const method = origin ? "origin" : validation;
+  const autoRenew = Form.useWatch("autoRenewEnabled", form);
   const currentName = Form.useWatch("name", form);
+  const dnsId = Form.useWatch("dnsAccountId", form);
+  const dns = accounts.filter((a) => a.kind === "dns");
+  const acme = accounts.filter((a) => a.kind === "acme" && a.provider === selectedCA.id);
   const hasSavedToken = !!currentName && certRecords.some((record) =>
     record.autoRenewEnabled && record.name === sanitizeCertName(currentName)
-      && managedCertIssuerId(record) === selectedCA.id,
+      && (origin ? record.certType === "cloudflareOrigin" : record.cloudflareDns),
   );
+  function selectWebsite(name: string) {
+    const website = websites.find((w) => w.name === name);
+    if (!website) return;
+    const domains = website.domains.join(", ");
+    form.setFieldValue("domains", domains);
+    if (!renewal) syncCertNameFromHost(form, domains, nameEditedRef.current);
+  }
+  function manage(kind: CertificateAccount["kind"]) {
+    return <Button type="link" size="small" onClick={(event) => { event.preventDefault(); onManageAccounts(kind); }}>管理账户</Button>;
+  }
   useEffect(() => {
     if (!saving || !runningStep) {
       setElapsedSeconds(0);
@@ -304,101 +377,146 @@ export function PublicCertForm({
 
   return (
     <>
+      {manual && <ManualDnsRecords manual={manual} />}
       <Form
         form={form}
         name={formId}
-        className="site-certs-website-form"
+        className={`site-certs-website-form ${styles.form}`}
+        style={manual ? { display: "none" } : undefined}
         layout="vertical"
         disabled={saving}
-        initialValues={{
-          name: defaultNameFromHost(connection?.host ?? ""),
-          domains: connection?.host ?? "",
-          ca: "letsencrypt",
-          httpPort: 80,
-          autoRenewEnabled: true,
-          renewBeforeDays: 30,
-        }}
+        initialValues={publicCertDefaults(connection?.host ?? "")}
         onValuesChange={(changed, values) => {
-          if (Object.prototype.hasOwnProperty.call(changed, "name")) {
-            nameEditedRef.current = true;
+          if ("name" in changed) nameEditedRef.current = true;
+          if (!renewal && "domains" in changed) {
+            syncCertNameFromHost(form, certDomains(values.domains)[0], nameEditedRef.current);
           }
-          if (!renewal && Object.prototype.hasOwnProperty.call(changed, "domains")) {
-            syncCertNameFromHost(form, values.domains, nameEditedRef.current);
+          if ("ca" in changed) {
+            form.setFieldsValue({
+              acmeAccountId: values.ca === "custom" ? undefined : "",
+              cloudflareToken: "",
+              ...(values.ca === CLOUDFLARE_ORIGIN_CA && { keyType: "EC256" }),
+            });
           }
-          if (Object.prototype.hasOwnProperty.call(changed, "ca")) {
-            form.setFieldValue("cloudflareToken", "");
-          }
+          if ("method" in changed || "dnsAccountId" in changed) form.setFieldValue("cloudflareToken", "");
         }}
       >
-        <Form.Item
-          name="name"
-          label="证书名称"
-          rules={[{ required: true, message: "请输入证书名称" }]}
-          extra={renewal ? undefined : "同一连接下重名会覆盖服务器记录和远端证书文件，提交时需要再次确认。"}
-        >
-          <Input placeholder="default" readOnly={renewal} />
-        </Form.Item>
-        <Form.Item
-          name="domains"
-          label="域名"
-          rules={[{ required: true, message: "请输入域名" }]}
-          extra={method
-            ? "多个域名用逗号分隔，可填写 *.example.com 等通配符。"
-            : "多个域名用逗号分隔。HTTP-01 仅支持非通配符域名。"}
-        >
-          <Input placeholder={connection?.host ?? "example.com"} />
-        </Form.Item>
-        <Form.Item
-          name="ca"
-          label="签发方式"
-          rules={[{ required: true, message: "请选择签发方式" }]}
-          extra={selectedCA.extra}
-        >
-          <Select
-            options={MANAGED_CERT_ISSUERS.map((item) => ({
-              value: item.id,
-              label: item.title,
-            }))}
-          />
-        </Form.Item>
-        {method ? (
-          <CloudflareTokenField
-            connection={connection}
-            getName={() => form.getFieldValue("name")}
-            getToken={() => form.getFieldValue("cloudflareToken")}
-            getDomains={() => splitCommaList(form.getFieldValue("domains"))}
-            method={method}
-            hasSavedToken={hasSavedToken}
-            detail={hasSavedToken
-              ? "留空会使用远端保存的 Token。"
-              : "开启自动续期时，Token 会保存到远端服务器。"}
-          />
-        ) : (
-          <Form.Item
-            name="httpPort"
-            label="HTTP-01 入口端口"
-            rules={[{ required: true, message: "请输入 HTTP-01 入口端口" }]}
-            extra="公网 80 需要能访问到这个 helper nginx HTTP 入口端口。"
-          >
-            <InputNumber min={1} max={65535} placeholder="80" />
+        <div className={styles.columns}>
+          <Form.Item name="name" label="证书名称" rules={[{ required: true, whitespace: true, message: "请输入证书名称" }]}>
+            <Input placeholder="example.com" maxLength={128} readOnly={renewal} />
           </Form.Item>
+          <Form.Item name="keyType" label="密钥算法" rules={[{ required: true }]}>
+            <Select disabled={saving || origin} options={[
+              { value: "EC256", label: "ECDSA P-256" },
+              { value: "EC384", label: "ECDSA P-384" },
+              ...[2048, 3072, 4096].map((size) => ({ value: `RSA${size}`, label: `RSA ${size}` })),
+            ]} />
+          </Form.Item>
+        </div>
+        <Form.Item label="域名" htmlFor={`${formId}_domains`} required>
+          <div className={styles.domain}>
+            <Form.Item name="domains" rules={[
+              { required: true, whitespace: true, message: "请输入域名" },
+              { validator: (_, value: string) => method === "http" && value?.includes("*")
+                ? Promise.reject(new Error("通配符域名请选择自动 DNS 或手动 DNS 验证")) : Promise.resolve() },
+            ]} dependencies={["method", "ca"]}>
+              <Input placeholder="example.com, *.example.com" />
+            </Form.Item>
+            <Select<string | null>
+              aria-label="从网站选择" placeholder="从网站选择" value={null}
+              onSelect={(name) => { if (name) selectWebsite(name); }}
+              notFoundContent="当前服务器暂无网站" suffixIcon={<Globe size={14} />}
+              popupMatchSelectWidth={300}
+              options={websites.map((w) => ({ value: w.name, label: `${w.name} · ${w.domains.join(", ")}` }))}
+            />
+          </div>
+        </Form.Item>
+        <div className={styles.columns}>
+          <Form.Item name="ca" label="证书颁发机构" rules={[{ required: true }]}>
+            <Select options={MANAGED_CERT_ISSUERS.map((item) => ({ value: item.id, label: item.title }))} />
+          </Form.Item>
+          {origin ? (
+            <Form.Item label="验证方式"><Input value="Cloudflare API" disabled /></Form.Item>
+          ) : (
+            <Form.Item
+              name="acmeAccountId" label={<>ACME 账户{manage("acme")}</>}
+              rules={[{ required: selectedCA.id === "custom", message: "请添加并选择自定义 ACME 账户" }]}
+            >
+              <Select placeholder="请选择自定义账户" notFoundContent="请先添加 ACME 账户" options={[
+                ...(selectedCA.id === "custom" ? [] : [{ value: "", label: "默认账户（自动注册）" }]),
+                ...acme.map((a) => ({ value: a.id, label: `${a.name} · ${a.email}` })),
+              ]} />
+            </Form.Item>
+          )}
+        </div>
+        <div className={styles.validation}>
+          {origin ? (
+            <Typography.Text type="secondary">{selectedCA.extra}</Typography.Text>
+          ) : (
+            <Form.Item name="method" label="验证方式" rules={[{ required: true }]}>
+              <Segmented block options={[
+                { value: "http", label: "HTTP 验证", icon: <Globe size={14} /> },
+                { value: "dns", label: "自动 DNS", icon: <KeyRound size={14} /> },
+                { value: "manual", label: "手动 DNS", icon: <ListChecks size={14} /> },
+              ]} />
+            </Form.Item>
+          )}
+          {method === "http" && (
+            <div className={styles.http}>
+              <Form.Item name="httpPort" label="HTTP 入口端口" rules={[{ required: true, message: "请输入端口" }]}>
+                <InputNumber min={1} max={65535} precision={0} />
+              </Form.Item>
+              <Typography.Text type="secondary">域名需指向当前服务器，公网 80 端口需能访问此入口。通配符域名请使用 DNS 验证。</Typography.Text>
+            </div>
+          )}
+          {method === "dns" && (
+            <Form.Item name="dnsAccountId" label={<>DNS 账户{manage("dns")}</>}
+              rules={[{ required: true, message: "请选择 DNS 账户" }]}
+              extra="自动添加并清理 TXT 记录，支持通配符域名，无需开放 80 端口。"
+            >
+              <Select placeholder="选择 DNS 服务商账户" options={[
+                ...dns.map((a) => ({ value: a.id, label: `${dnsProviders[a.provider]} · ${a.name}` })),
+                { value: "inline", label: "Cloudflare · 单独输入 API Token" },
+              ]} />
+            </Form.Item>
+          )}
+          {method === "manual" && (
+            <div className={styles.hint}>
+              <Info size={16} />
+              <span>无需提供 DNS 密钥。获取 TXT 记录后，在域名服务商处手动添加。每次续期都需要重新验证，无法自动续期。</span>
+            </div>
+          )}
+          {(method === "origin" || (method === "dns" && dnsId === "inline")) && (
+            <CloudflareTokenField
+              connection={connection}
+              getName={() => form.getFieldValue("name")}
+              getToken={() => form.getFieldValue("cloudflareToken")}
+              getDomains={() => certDomains(form.getFieldValue("domains") ?? "")}
+              method={method}
+              hasSavedToken={hasSavedToken}
+              detail={hasSavedToken ? "留空使用远端保存的 Token。" : "开启自动续期时，Token 会保存到远端。"}
+            />
+          )}
+        </div>
+        {method !== "manual" && (
+          <div className={styles.row}>
+            <Space size={10}>
+              <Form.Item name="autoRenewEnabled" valuePropName="checked" noStyle><Switch aria-label="自动续期" /></Form.Item>
+              <Typography.Text strong>自动续期</Typography.Text>
+              <Typography.Text type="secondary">由服务器的 root 定时任务每天检查</Typography.Text>
+            </Space>
+            {autoRenew && (
+              <Space size={8}>
+                提前
+                <Form.Item name="renewBeforeDays" noStyle rules={[{ required: true, message: "请填写天数" }]}>
+                  <InputNumber min={1} max={89} precision={0} aria-label="提前续期天数" />
+                </Form.Item>
+                天续期
+              </Space>
+            )}
+          </div>
         )}
-        <Form.Item
-          name="autoRenewEnabled"
-          label="自动续期"
-          valuePropName="checked"
-          extra="开启后会注册远端定时任务，由服务器上的 cron 每天检查是否需要续期。"
-        >
-          <Switch checkedChildren="开启" unCheckedChildren="关闭" />
-        </Form.Item>
-        <Form.Item
-          name="renewBeforeDays"
-          label="提前续期天数"
-          rules={[{ required: true, message: "请输入提前续期天数" }]}
-          extra="默认 30 天；定时任务每天检查一次。"
-        >
-          <InputNumber min={1} max={89} placeholder="30" />
-        </Form.Item>
+        <DeploymentFields />
       </Form>
       {issuing ? (
         <ol className="site-certs-issue-steps" aria-live="polite">

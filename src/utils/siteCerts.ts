@@ -1,4 +1,5 @@
 import type {
+  CertificateSettings,
   ConnectionPayload,
   SiteCertsCertRecord,
   SiteCertsCertRemoteStatus,
@@ -20,20 +21,13 @@ export const PUBLIC_CERT_ISSUE_STEPS: Array<Pick<SiteCertsIssueStep, "step" | "t
   { step: "wait-auth", title: "等待验证结果" },
   { step: "wait-order", title: "等待订单就绪" },
   { step: "finalize", title: "签发并下载证书" },
-  { step: "save", title: "保存并部署到远端" },
   { step: "auto-renew", title: "安装自动续期" },
+  { step: "save", title: "保存并部署到远端" },
   { step: "done", title: "申请完成" },
 ];
 
 export const CLOUDFLARE_ORIGIN_CA = "cloudflare-origin";
-export const CLOUDFLARE_DNS_CA = "letsencrypt-cloudflare";
 export type CloudflareCertMethod = "dns" | "origin";
-
-export function cloudflareCertMethod(ca: string): CloudflareCertMethod | undefined {
-  if (ca === CLOUDFLARE_DNS_CA) return "dns";
-  if (ca === CLOUDFLARE_ORIGIN_CA) return "origin";
-  return undefined;
-}
 
 const ORIGIN_CERT_ISSUE_STEPS = [
   { step: "starting", title: "开始申请" },
@@ -48,7 +42,7 @@ const ORIGIN_CERT_ISSUE_STEPS = [
 const DNS_CERT_ISSUE_STEPS = [
   { step: "starting", title: "开始申请" },
   { step: "lock", title: "等待证书操作锁" },
-  { step: "reach-acme", title: "连接 Let's Encrypt" },
+  { step: "reach-acme", title: "连接证书颁发机构" },
   { step: "register-account", title: "连接证书颁发机构" },
   { step: "create-order", title: "创建证书订单" },
   { step: "write-dns", title: "添加 DNS 验证记录" },
@@ -63,11 +57,11 @@ const DNS_CERT_ISSUE_STEPS = [
 ];
 
 export function createPublicCertIssueSteps(
-  ca?: string,
+  method: CertificateSettings["method"] = "http",
   autoRenew = true,
 ): SiteCertsIssueStep[] {
-  const steps = ca === CLOUDFLARE_DNS_CA ? DNS_CERT_ISSUE_STEPS
-    : ca === CLOUDFLARE_ORIGIN_CA ? ORIGIN_CERT_ISSUE_STEPS : PUBLIC_CERT_ISSUE_STEPS;
+  const steps = method === "dns" || method === "manual" ? DNS_CERT_ISSUE_STEPS
+    : method === "origin" ? ORIGIN_CERT_ISSUE_STEPS : PUBLIC_CERT_ISSUE_STEPS;
   return steps
     .filter((item) => autoRenew || item.step !== "auto-renew")
     .map((item) => ({ ...item, status: "pending" }));
@@ -146,6 +140,13 @@ export const PUBLIC_CERT_ACME_CAS: PublicCertAcmeCA[] = [
     needsEab: false,
     needsEmail: false,
   },
+  {
+    id: "custom",
+    title: "自定义 ACME",
+    extra: "通过 ACME 账户指定颁发机构的目录地址。",
+    needsEab: false,
+    needsEmail: true,
+  },
 ];
 
 const CLOUDFLARE_ORIGIN_ISSUER = {
@@ -154,14 +155,8 @@ const CLOUDFLARE_ORIGIN_ISSUER = {
   extra: "签发有效期为 365 天的源站证书，适用于 Cloudflare 橙云代理和 Full (strict)。浏览器直连源站时不会信任此证书。",
 };
 
-const CLOUDFLARE_DNS_ISSUER = {
-  id: CLOUDFLARE_DNS_CA,
-  title: "Let's Encrypt（Cloudflare DNS）",
-  extra: "签发浏览器信任的公网证书，适用于灰云直连，也支持通配符。申请和续期均通过 DNS 验证，无需开放公网 80 端口。",
-};
-
 export const MANAGED_CERT_ISSUERS = [
-  ...PUBLIC_CERT_ACME_CAS, CLOUDFLARE_DNS_ISSUER, CLOUDFLARE_ORIGIN_ISSUER,
+  ...PUBLIC_CERT_ACME_CAS, CLOUDFLARE_ORIGIN_ISSUER,
 ];
 
 export function managedCertIssuer(id?: string) {
@@ -170,8 +165,17 @@ export function managedCertIssuer(id?: string) {
 
 export function managedCertIssuerId(record: SiteCertsCertRecord) {
   if (record.certType === "cloudflareOrigin") return CLOUDFLARE_ORIGIN_CA;
-  if (record.cloudflareDns) return CLOUDFLARE_DNS_CA;
   return publicCertAcmeCA(record.acmeCa).id;
+}
+
+export function certificateMethod(record: SiteCertsCertRecord): CertificateSettings["method"] {
+  if (record.certType === "cloudflareOrigin") return "origin";
+  return record.settings?.method ?? (record.cloudflareDns ? "dns" : "http");
+}
+
+export function certVerificationLabel(record: SiteCertsCertRecord) {
+  if (!canRenewCert(record)) return "—";
+  return { origin: "Cloudflare API", http: "HTTP", dns: "自动 DNS", manual: "手动 DNS" }[certificateMethod(record)];
 }
 
 export function certRecordDomains(record: SiteCertsCertRecord) {

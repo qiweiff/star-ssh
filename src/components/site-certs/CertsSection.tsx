@@ -1,9 +1,10 @@
 import { Button, Space, Tag, Typography } from "antd";
-import { ShieldCheck } from "lucide-react";
+import { KeyRound, ShieldCheck } from "lucide-react";
 import { CertificateList, type CertificateListProps } from "./CertificateList";
 
 type CertsSectionProps = CertificateListProps & {
   hasLocalCa: boolean;
+  onManageAccounts: () => void;
   onOpenDirectPublicCert: () => void;
   onOpenSelfSignedCert: () => void;
   onOpenExternalCert: () => void;
@@ -11,6 +12,7 @@ type CertsSectionProps = CertificateListProps & {
 
 export function CertsSection({
   hasLocalCa,
+  onManageAccounts,
   onOpenDirectPublicCert,
   onOpenSelfSignedCert,
   onOpenExternalCert,
@@ -31,6 +33,7 @@ export function CertsSection({
           </Typography.Text>
         </div>
         <Space className="site-certs-card-header-actions" wrap>
+          <Button icon={<KeyRound size={14} />} onClick={onManageAccounts}>账户管理</Button>
           <Button type="primary" onClick={onOpenDirectPublicCert}>
             申请证书
           </Button>

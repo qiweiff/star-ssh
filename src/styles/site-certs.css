@@ -342,6 +342,16 @@
   white-space: nowrap;
 }
 
+.site-certs-deploy-preview {
+  max-height: 200px;
+  overflow: auto;
+  padding: 8px;
+  background: var(--app-panel-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--app-mono);
+}
+
 .site-certs-form-modal .ant-modal-body {
   max-height: calc(100vh - 220px);
   overflow-y: auto;

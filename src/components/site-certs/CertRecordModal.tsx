@@ -7,7 +7,8 @@ import {
   canRenewCert,
   certRecordDomains,
   certRecordIssuer,
-  cloudflareCertMethod,
+  certificateMethod,
+  certVerificationLabel,
   formatRecordExpiry,
   managedCertIssuerId,
 } from "../../utils/siteCerts";
@@ -114,10 +115,12 @@ export function CertRecordModal({
             {
               key: "autoRenew",
               label: "自动续期设置",
-              children: renewable ? (
+              children: renewable && certificateMethod(record) !== "manual" ? (
                 <AutoRenewForm
                   key={JSON.stringify([
                     managedCertIssuerId(record),
+                    certificateMethod(record),
+                    record.settings?.dnsAccountId,
                     record.autoRenewEnabled,
                     record.renewBeforeDays,
                     record.renewalHttpPort,
@@ -127,7 +130,7 @@ export function CertRecordModal({
                   saving={autoRenewSaving}
                   onSave={onSaveAutoRenew}
                 />
-              ) : <Typography.Text type="secondary">此签发方式不支持自动续期。</Typography.Text>,
+              ) : <Typography.Text type="secondary">{renewable ? "手动 DNS 需要在续期时重新添加 TXT 记录。如需自动续期，请切换到自动 DNS 或 HTTP 验证并重新签发。" : "此证书不支持自动续期。"}</Typography.Text>,
             },
             { key: "delete", label: "删除", children: deleteContent },
           ].map((tab) => ({ ...tab, disabled: (busy || checking) && tab.key !== activeTab }))}
@@ -149,7 +152,9 @@ function CertDetails({ record, status, checking, onCheck }: {
       <div className="site-certs-meta-grid">
         <SiteCertMeta label="证书名称" value={record.name} />
         <SiteCertMeta label="域名" value={certRecordDomains(record)} />
-        <SiteCertMeta label="签发方式" value={certRecordIssuer(record)} />
+        <SiteCertMeta label="证书颁发机构" value={certRecordIssuer(record)} />
+        <SiteCertMeta label="验证方式" value={certVerificationLabel(record)} />
+        {record.settings && <SiteCertMeta label="密钥算法" value={record.settings.keyType} />}
         <SiteCertMeta label="过期时间" value={formatRecordExpiry(record, status)} />
         <SiteCertMeta label="SSH 连接" value={`${record.connectionUsername}@${record.connectionHost}:${record.connectionPort}`} />
         <SiteCertMeta label="更新时间" value={new Date(record.updatedAt * 1000).toLocaleString()} />
@@ -172,6 +177,7 @@ function CertDetails({ record, status, checking, onCheck }: {
         >
           校验
         </Button>
+        {record.deployError && <Typography.Text type="warning">部署异常 {record.deployError}</Typography.Text>}
         {record.lastRenewError && <Typography.Text type="danger">续期失败 {record.lastRenewError}</Typography.Text>}
       </Space>
       <div className="site-certs-path-list">
@@ -236,7 +242,7 @@ function AutoRenewForm({
 }) {
   const [form] = Form.useForm<AutoRenewFormValues>();
   const enabled = Form.useWatch("enabled", form);
-  const method = cloudflareCertMethod(managedCertIssuerId(record));
+  const method = certificateMethod(record);
   return (
     <Form
       form={form}
@@ -262,7 +268,7 @@ function AutoRenewForm({
         <Form.Item name="renewBeforeDays" label="提前续期" rules={[{ required: true, message: "请输入提前续期天数" }]}>
           <InputNumber min={1} max={89} addonAfter="天" />
         </Form.Item>
-        {!method && (
+        {method === "http" && (
           <Form.Item
             name="httpPort"
             label="HTTP 验证端口"
@@ -273,7 +279,7 @@ function AutoRenewForm({
           </Form.Item>
         )}
       </div>
-      {method && enabled && (
+      {(method === "origin" || (method === "dns" && record.cloudflareDns)) && enabled && (
         <CloudflareTokenField
           connection={connection}
           getName={() => record.name}

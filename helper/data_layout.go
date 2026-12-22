@@ -32,7 +32,9 @@ func loadDataLayout() helperDataLayout {
 	return layout
 }
 
-func remoteDataDir() string {
+var remoteDataDir = configuredRemoteDataDir
+
+func configuredRemoteDataDir() string {
 	data, err := os.ReadFile(remotePointerFile)
 	if err != nil {
 		return defaultRemoteDataDir

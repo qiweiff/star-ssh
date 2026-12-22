@@ -203,7 +203,8 @@ func dnsRecordsPath(zoneID string) string {
 	return "/zones/" + url.PathEscape(zoneID) + "/dns_records"
 }
 
-func (dns *cloudflareDNSClient) cleanup(records []cloudflareChallengeRecord) {
+func (dns *cloudflareDNSClient) cleanup(records []cloudflareChallengeRecord) error {
+	var warning error
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	for _, record := range records {
@@ -213,9 +214,10 @@ func (dns *cloudflareDNSClient) cleanup(records []cloudflareChallengeRecord) {
 			err = dns.call(ctx, http.MethodDelete, path, nil, nil)
 		}
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "清理 Cloudflare TXT 记录 %s（ID %s）失败：%v\n", record.name, record.id, err)
+			warning = fmt.Errorf("清理 Cloudflare TXT 记录 %s 失败，请到 DNS 控制台核对", record.name)
 		}
 	}
+	return warning
 }
 
 func lookupChallengeTXT(ctx context.Context, name, server string) ([]string, error) {
@@ -334,61 +336,33 @@ type dns01ACMEClient interface {
 }
 
 func authorizeCloudflareDNSOrder(ctx context.Context, client dns01ACMEClient, order *acme.Order, dns *cloudflareDNSClient) error {
-	type pendingChallenge struct {
-		authz     *acme.Authorization
-		challenge *acme.Challenge
+	pending, err := dnsVerifications(ctx, client, order, nil)
+	if err != nil {
+		return err
 	}
-	var pending []pendingChallenge
+	return authorizeCloudflareChallenges(ctx, client, pending, dns, nil)
+}
+
+func authorizeCloudflareChallenges(ctx context.Context, client dns01ACMEClient, pending []dnsVerification, dns *cloudflareDNSClient, warning *string) (err error) {
+	if len(pending) == 0 {
+		return nil
+	}
 	var records []cloudflareChallengeRecord
-	defer func() { dns.cleanup(records) }()
-	for _, authzURL := range order.AuthzURLs {
-		authz, err := client.GetAuthorization(ctx, authzURL)
-		if err != nil {
-			return fmt.Errorf("读取 ACME 授权：%w", err)
-		}
-		if authz.Status == acme.StatusValid {
-			continue
-		}
-		challenge := acmeChallenge(authz, "dns-01")
-		if authz.Status != acme.StatusPending || challenge == nil {
-			return fmt.Errorf("%s 没有待完成的 DNS-01 验证：%s", authz.Identifier.Value, authz.Status)
-		}
-		value, err := client.DNS01ChallengeRecord(challenge.Token)
-		if err != nil {
-			return err
-		}
-		writeACMEProgress("write-dns", "添加 DNS 验证记录", "正在为 "+authz.Identifier.Value+" 添加临时 TXT 记录")
-		record, err := dns.publish(ctx, authz.Identifier.Value, value)
+	defer func() { reportDNSCleanup(dns.cleanup(records), &err, warning) }()
+	for _, item := range pending {
+		host := item.authz.Identifier.Value
+		writeACMEProgress("write-dns", "添加 DNS 验证记录", "正在为 "+host+" 添加临时 TXT 记录")
+		record, err := dns.publish(ctx, host, item.Value)
 		if err != nil {
 			return err
 		}
 		records = append(records, record)
-		pending = append(pending, pendingChallenge{authz, challenge})
-	}
-	if len(pending) == 0 {
-		return nil
 	}
 	writeACMEProgress("wait-dns", "等待 DNS 生效", "正在查询本次申请的 TXT 记录")
 	if err := dns.waitForTXT(ctx, records); err != nil {
 		return err
 	}
-	writeACMEProgress("submit-challenge", "提交验证请求", "正在通知 Let's Encrypt 检查 TXT 记录")
-	for _, item := range pending {
-		if _, err := client.Accept(ctx, item.challenge); err != nil {
-			return fmt.Errorf("提交 %s 的 DNS-01 验证：%w", item.authz.Identifier.Value, err)
-		}
-	}
-	writeACMEProgress("wait-auth", "等待验证结果", "Let's Encrypt 正在验证域名")
-	for _, item := range pending {
-		authz, err := client.WaitAuthorization(ctx, item.authz.URI)
-		if err != nil {
-			return fmt.Errorf("验证 %s 的 DNS TXT 记录：%w", item.authz.Identifier.Value, err)
-		}
-		if authz.Status != acme.StatusValid {
-			return fmt.Errorf("%s 的 DNS 验证状态为 %s", item.authz.Identifier.Value, authz.Status)
-		}
-	}
-	return nil
+	return confirmDNSVerifications(ctx, client, pending)
 }
 
 func issueCloudflareDNSCertificateFromFlags(args []string) (CertRecord, error) {
@@ -482,7 +456,7 @@ func issueCloudflareDNSCertificate(ctx context.Context, record CertRecord, token
 	record.UpdatedAt = uint64(time.Now().Unix())
 	record.LastRenewError = ""
 	writeACMEProgress("save", "保存并部署证书", "正在更新远端证书文件并重载运行中的 helper Nginx")
-	if err := deployCloudflareCertificate(mustNginxPaths(), record, certPEM, keyPEM, token); err != nil {
+	if err := deployManagedCertificate(mustNginxPaths(), record, certPEM, keyPEM, token); err != nil {
 		return CertRecord{}, err
 	}
 	writeACMEProgress("done", "申请完成", "Let's Encrypt 公网证书已签发并部署")
