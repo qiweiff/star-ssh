@@ -23,6 +23,19 @@ const settings = [
   },
 ] as const;
 
+const hostKeySettings = [
+  {
+    key: "autoConfirmSyncedHostKeys",
+    label: "自动确认与同步记录一致的指纹",
+    help: "手动或 AI 连接时，如果服务器指纹与同步记录一致且没有冲突，自动在本机信任。关闭后，新设备首次连接时需手动确认。指纹发生变化或来自明文导入时仍需核对。",
+  },
+  {
+    key: "autoConfirmNewAiHostKeys",
+    label: "AI 连接无指纹记录的服务器时自动确认",
+    help: "开启后，AI / MCP 会信任并保存首次收到的指纹，可能误信冒充的服务器。仅对没有指纹记录的主机和端口生效。手动首次连接这类服务器时仍需确认。",
+  },
+] as const;
+
 const updateSettings = [
   {
     key: "autoDownloadUpdates",
@@ -67,6 +80,8 @@ export function PreferencesPanel({ values, saving, onChange }: PreferencesPanelP
       <ThemePicker />
       <h2 className="preference-group-title">启动与通知</h2>
       {settings.map(renderSetting)}
+      <h2 className="preference-group-title">服务器指纹</h2>
+      {hostKeySettings.map(renderSetting)}
       <h2 className="preference-group-title">应用更新</h2>
       {updateSettings.map(renderSetting)}
     </SettingsPage>

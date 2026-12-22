@@ -6,6 +6,8 @@ import { appErrorMessage } from "../utils/errors";
 export type AppPreferences = {
   restoreWorkspaceOnStartup: boolean;
   notifyAiAuthentication: boolean;
+  autoConfirmSyncedHostKeys: boolean;
+  autoConfirmNewAiHostKeys: boolean;
   autoDownloadUpdates: boolean;
   notifyAppUpdates: boolean;
 };
@@ -13,6 +15,8 @@ export type AppPreferences = {
 const readErrorPreferences: AppPreferences = {
   restoreWorkspaceOnStartup: true,
   notifyAiAuthentication: true,
+  autoConfirmSyncedHostKeys: false,
+  autoConfirmNewAiHostKeys: false,
   autoDownloadUpdates: false,
   notifyAppUpdates: false,
 };
@@ -22,30 +26,37 @@ export function useAppPreferences() {
   const [values, setValues] = useState<AppPreferences>();
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  const revision = useRef(0);
 
   useEffect(() => {
-    let disposed = false;
-    void invoke<AppPreferences>("get_app_preferences")
-      .then((preferences) => {
-        if (!disposed) setValues(preferences);
-      })
-      .catch((error) => {
-        if (!disposed) {
-          setValues(readErrorPreferences);
+    async function reload() {
+      if (savingRef.current) return;
+      const request = ++revision.current;
+      try {
+        const preferences = await invoke<AppPreferences>("get_app_preferences");
+        if (request === revision.current) setValues(preferences);
+      } catch (error) {
+        if (request === revision.current) {
+          setValues((previous) => previous ?? readErrorPreferences);
           message.error(`无法读取偏好设置：${appErrorMessage(error)}`);
         }
-      });
-    return () => { disposed = true; };
+      }
+    }
+    void reload();
+    window.addEventListener("focus", reload);
+    return () => {
+      revision.current++;
+      window.removeEventListener("focus", reload);
+    };
   }, [message]);
 
   async function onChange(key: keyof AppPreferences, enabled: boolean) {
     if (!values || savingRef.current) return;
-    const next = { ...values, [key]: enabled };
+    revision.current++;
     savingRef.current = true;
     setSaving(true);
     try {
-      await invoke("save_app_preferences", { preferences: next });
-      setValues(next);
+      setValues(await invoke<AppPreferences>("save_app_preferences", { change: { [key]: enabled } }));
     } catch (error) {
       message.error(appErrorMessage(error));
     } finally {

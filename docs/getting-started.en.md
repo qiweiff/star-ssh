@@ -52,9 +52,11 @@ Replace the sample host `test.example.com` and username `demo` with your own. Le
 - **Try it once.** Click **仅连接** (Connect only). This won’t add the profile to your saved connections.
 - **Use it again.** Click **保存并连接** (Save and connect). If you selected a private key file, its contents are saved locally too. Use your own computer. [How StarSSH stores credentials](../SECURITY.md#本机数据)
 
-The first time you connect, compare **当前指纹** (Current fingerprint) with the **server’s SSH host fingerprint** from your provider or administrator. Your personal login key has its own separate fingerprint. Only click **信任此指纹并继续连接** (Trust and continue) if they match. If it differs or changes unexpectedly, cancel and find out why first.
+When you manually connect to a host with no recorded fingerprint, compare **当前指纹** (Current fingerprint) with the **server’s SSH host fingerprint** from your provider or administrator. Your personal login key has its own separate fingerprint. Only click **信任此指纹并继续连接** (Trust and continue) if they match. If it differs or changes unexpectedly, cancel and find out why first.
 
-On a new device, sign in to the same sync account and open **配置同步 → 核对服务器指纹**. Review pending fingerprints before trusting matching entries in bulk. Fingerprints imported from plaintext JSON need individual confirmation when connecting. Keep exported files private as they can include passwords, private keys and one-time password seeds.
+On a new device, sign in to the same account and let sync finish. By default, StarSSH trusts the fingerprint presented during connection if it matches the synced record and there are no conflicts. For manual review, turn off **自动确认与同步记录一致的指纹** under **偏好设置 → 服务器指纹**. You can also review and approve fingerprints in bulk under **配置同步 → 核对服务器指纹**.
+
+Fingerprints imported from plaintext JSON need individual confirmation when connecting. Keep exported files private as they can include passwords, private keys and one-time password seeds.
 
 ## 3. Check the connection
 
@@ -79,7 +81,7 @@ JSON exports include all memberships. Check the group names before importing. Ea
 | What you see | What to check |
 | --- | --- |
 | The connection times out | Check the address and SSH port. Does your network require a company VPN to reach the server? |
-| The same server works on another computer, but no fingerprint prompt appears here | Each device needs its own approval. Open **配置同步 → 核对服务器指纹** on this computer and trust only fingerprints you have verified. If the prompt is still missing, save your work, wait for transfers to finish, then close all StarSSH windows on this computer. Reopen one window and try again. |
+| No fingerprint prompt on a new computer | By default, StarSSH skips the prompt for a fingerprint already trusted locally or matching a conflict-free synced record. If the connection fails, check **配置同步 → 核对服务器指纹** for conflicts. |
 | Authentication fails | Check the server username and sign-in method. For key login, select the private key. The `.pub` file is the public key. |
 | The terminal works but no files appear | Click **加载文件管理器** (Load file manager) if shown. Check that SFTP is available and that you can read the directory. |
 | You can open a file but can’t save it | Check write access to the file and its directory. Try a test file in your own folder first. |

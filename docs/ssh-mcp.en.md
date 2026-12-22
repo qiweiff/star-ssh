@@ -16,6 +16,8 @@ Use a trusted client that supports local MCP tools. To read remote files, it als
   <img src="screenshots/ai-host.png" width="460" alt="The AI connection dialog with a single test server selected and a label for log analysis">
 </p>
 
+If there is no recorded fingerprint for the host and port, AI connections ask for confirmation by default. Under **偏好设置 → 服务器指纹**, you can enable **AI 连接无指纹记录的服务器时自动确认**. This trusts and saves the first fingerprint received, which could belong to an impersonator. Changed fingerprints still require confirmation. Connection ID permissions and one-time password requirements still apply.
+
 ## Use the same ID on another computer
 
 Sign in to the same sync account. Under **AI / MCP → 连接 ID**, find the ID marked **本机未授权** (Not authorized on this device). Turn on **允许本机使用**, check the target and click **授权本机**. Group IDs follow group renames. Configure the local MCP launch path on each computer.

@@ -267,10 +267,30 @@ it("blocks restart for active transfers or unsaved editors and handles an instal
   expect(AppUpdateDialog({ updater: render() })?.props.okText).toBe("重新检查");
 });
 
-it("keeps startup update checks off if the preferences request fails", async () => {
+it("saves the two host key preferences independently", async () => {
+  const initial = { autoConfirmSyncedHostKeys: true, autoConfirmNewAiHostKeys: false, notifyAiAuthentication: true };
+  const manual = { ...initial, autoConfirmSyncedHostKeys: false };
+  const aiOnly = { ...manual, autoConfirmNewAiHostKeys: true };
+  ipc.invoke.mockResolvedValueOnce(initial).mockResolvedValueOnce(manual).mockResolvedValueOnce(aiOnly);
+  const render = () => hookDriver.render(() => useAppPreferences());
+  await vi.waitFor(() => expect(render()?.values).toEqual(initial));
+  await render()!.onChange("autoConfirmSyncedHostKeys", false);
+  expect(ipc.invoke).toHaveBeenLastCalledWith("save_app_preferences", { change: { autoConfirmSyncedHostKeys: false } });
+  expect(render()?.values).toEqual(manual);
+  await render()!.onChange("autoConfirmNewAiHostKeys", true);
+  expect(ipc.invoke).toHaveBeenLastCalledWith("save_app_preferences", { change: { autoConfirmNewAiHostKeys: true } });
+  expect(render()?.values).toEqual(aiOnly);
+  ipc.invoke.mockResolvedValueOnce(manual);
+  window.dispatchEvent(new Event("focus"));
+  await vi.waitFor(() => expect(render()?.values).toEqual(manual));
+});
+
+it("keeps automatic trust and update checks off if the preferences request fails", async () => {
   ipc.invoke.mockRejectedValueOnce("preferences unavailable");
   const render = () => hookDriver.render(() => useAppPreferences());
-  await vi.waitFor(() => expect(render()?.values.autoDownloadUpdates).toBe(false));
+  await vi.waitFor(() => expect(render()?.values).toMatchObject({
+    autoDownloadUpdates: false, autoConfirmSyncedHostKeys: false, autoConfirmNewAiHostKeys: false,
+  }));
   expect(ipc.message.error).toHaveBeenCalledOnce();
 });
 

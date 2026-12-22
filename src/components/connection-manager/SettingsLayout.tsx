@@ -26,7 +26,7 @@ const sections = {
   preferences: {
     title: "偏好设置",
     icon: Settings,
-    description: "选择颜色主题，调整启动选项、自动更新和桌面通知。",
+    description: "选择颜色主题，设置启动选项、桌面通知、服务器指纹确认和应用更新。",
   },
   about: {
     title: "关于",
