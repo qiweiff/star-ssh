@@ -175,7 +175,7 @@ function SignedInSettings({ sync, s, working, perform }: {
           {report && (
             <List
               size="small"
-              header="仅信任你已在其他设备核验过的指纹。未确认的服务器会在连接时单独询问。"
+              header="仅信任你已在其他设备核验过的指纹。连接时是否自动确认匹配的同步指纹，可在「偏好设置 → 服务器指纹」中调整。"
               dataSource={report.rows}
               locale={{ emptyText: "暂无待确认的服务器指纹" }}
               renderItem={(row) => (

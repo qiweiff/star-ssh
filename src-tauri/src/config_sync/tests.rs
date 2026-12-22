@@ -355,6 +355,24 @@ async fn two_devices_against_go_backend() {
         pin
     );
     assert!(crate::host_keys::known_hosts(&right).unwrap().is_empty());
+    locked(&right, || {
+        assert!(host_keys::can_confirm_host_key(
+            &right,
+            "server.invalid",
+            22,
+            Some(pin),
+            false
+        )?);
+        assert!(!host_keys::can_confirm_host_key(
+            &right,
+            "server.invalid",
+            22,
+            None,
+            true
+        )?);
+        Ok(())
+    })
+    .unwrap();
     let report = host_keys::review(&right, &b.key, None).unwrap();
     assert_eq!(report["count"], 1);
     host_keys::review(&right, &b.key, Some(&report)).unwrap();

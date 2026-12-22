@@ -1,6 +1,6 @@
 use crate::file_replace::LocalDownload;
 use serde::{Deserialize, Serialize};
-use std::{fs, io, path::PathBuf, sync::Mutex};
+use std::{fs, io, path::PathBuf};
 use tauri::State;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -8,6 +8,8 @@ use tauri::State;
 pub(crate) struct AppPreferences {
     pub(crate) restore_workspace_on_startup: bool,
     pub(crate) notify_ai_authentication: bool,
+    pub(crate) auto_confirm_synced_host_keys: bool,
+    pub(crate) auto_confirm_new_ai_host_keys: bool,
     pub(crate) auto_download_updates: bool,
     pub(crate) notify_app_updates: bool,
 }
@@ -17,25 +19,44 @@ impl Default for AppPreferences {
         Self {
             restore_workspace_on_startup: true,
             notify_ai_authentication: true,
+            auto_confirm_synced_host_keys: true,
+            auto_confirm_new_ai_host_keys: false,
             auto_download_updates: true,
             notify_app_updates: true,
         }
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum PreferenceChange {
+    RestoreWorkspaceOnStartup(bool),
+    NotifyAiAuthentication(bool),
+    AutoConfirmSyncedHostKeys(bool),
+    AutoConfirmNewAiHostKeys(bool),
+    AutoDownloadUpdates(bool),
+    NotifyAppUpdates(bool),
+}
+
 pub(crate) struct PreferencesState {
     path: PathBuf,
-    values: Mutex<AppPreferences>,
 }
 
 impl PreferencesState {
-    pub(crate) fn load(path: PathBuf) -> Self {
+    pub(crate) fn new(path: PathBuf) -> Self {
+        Self { path }
+    }
+
+    // MCP may reach a different desktop instance from the one that changed
+    // the trust policy. Read the atomically replaced file for each decision.
+    pub(crate) fn get(&self) -> AppPreferences {
         // A read failure must not silently undo a user's opt-out.
         let offline = AppPreferences {
+            auto_confirm_synced_host_keys: false,
             auto_download_updates: false,
             ..AppPreferences::default()
         };
-        let values = match fs::read(&path) {
+        match fs::read(&self.path) {
             Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
                 eprintln!("Could not parse app preferences: {error}");
                 offline
@@ -45,41 +66,41 @@ impl PreferencesState {
                 eprintln!("Could not read app preferences: {error}");
                 offline
             }
-        };
-        Self {
-            path,
-            values: Mutex::new(values),
         }
     }
 
-    pub(crate) fn get(&self) -> AppPreferences {
-        *self
-            .values
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-    }
-
-    fn save(&self, preferences: AppPreferences) -> Result<(), String> {
-        let mut current = self.values.lock().map_err(|error| error.to_string())?;
-        self.write(preferences)
-            .map_err(|error| format!("无法保存偏好设置：{error}"))?;
-        *current = preferences;
-        Ok(())
-    }
-
-    fn write(&self, preferences: AppPreferences) -> io::Result<()> {
+    fn save(&self, change: PreferenceChange) -> io::Result<AppPreferences> {
+        use PreferenceChange::*;
         let dir = self
             .path
             .parent()
             .ok_or_else(|| io::Error::other("Missing preferences folder"))?;
         fs::create_dir_all(dir)?;
+        // Serialize read-modify-write across windows, preserving other switches.
+        let lock = fs::File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.path.with_extension("lock"))?;
+        lock.lock()?;
+        let mut preferences = self.get();
+        match change {
+            RestoreWorkspaceOnStartup(v) => preferences.restore_workspace_on_startup = v,
+            NotifyAiAuthentication(v) => preferences.notify_ai_authentication = v,
+            AutoConfirmSyncedHostKeys(v) => preferences.auto_confirm_synced_host_keys = v,
+            AutoConfirmNewAiHostKeys(v) => preferences.auto_confirm_new_ai_host_keys = v,
+            AutoDownloadUpdates(v) => preferences.auto_download_updates = v,
+            NotifyAppUpdates(v) => preferences.notify_app_updates = v,
+        }
         let mut staged = LocalDownload::new(&self.path)?;
         let file = staged
             .file
             .as_mut()
             .ok_or_else(|| io::Error::other("Missing temporary preferences file"))?;
         serde_json::to_writer_pretty(file, &preferences)?;
-        staged.commit()
+        staged.commit()?;
+        Ok(preferences)
     }
 }
 
@@ -91,9 +112,11 @@ pub(crate) fn get_app_preferences(state: State<'_, PreferencesState>) -> AppPref
 #[tauri::command]
 pub(crate) fn save_app_preferences(
     state: State<'_, PreferencesState>,
-    preferences: AppPreferences,
-) -> Result<(), String> {
-    state.save(preferences)
+    change: PreferenceChange,
+) -> Result<AppPreferences, String> {
+    state
+        .save(change)
+        .map_err(|error| format!("无法保存偏好设置：{error}"))
 }
 
 #[cfg(test)]
@@ -105,14 +128,17 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("_preferences.json");
         assert!(
-            PreferencesState::load(path.clone())
+            PreferencesState::new(path.clone())
                 .get()
                 .auto_download_updates
         );
         fs::write(&path, b"{").unwrap();
-        assert!(!PreferencesState::load(path).get().auto_download_updates);
+        let unreadable = PreferencesState::new(path).get();
+        assert!(!unreadable.auto_download_updates);
+        assert!(!unreadable.auto_confirm_synced_host_keys);
+        assert!(!unreadable.auto_confirm_new_ai_host_keys);
         assert!(
-            !PreferencesState::load(dir.path().to_owned())
+            !PreferencesState::new(dir.path().to_owned())
                 .get()
                 .auto_download_updates
         );
@@ -124,30 +150,35 @@ mod tests {
             serde_json::from_str(r#"{"autoDownloadUpdates": false}"#).unwrap();
         assert!(!prefs.auto_download_updates);
         assert!(prefs.notify_app_updates);
+        assert!(prefs.auto_confirm_synced_host_keys);
+        assert!(!prefs.auto_confirm_new_ai_host_keys);
     }
 
     #[test]
-    fn loads_defaults_and_persists_preferences() {
-        let dir =
-            std::env::temp_dir().join(format!("starssh-preferences-{}", uuid::Uuid::new_v4()));
-        let path = dir.join("_preferences.json");
-        let state = PreferencesState::load(path.clone());
-        assert_eq!(state.get(), AppPreferences::default());
-        let next = AppPreferences {
-            restore_workspace_on_startup: false,
-            notify_ai_authentication: false,
-            auto_download_updates: false,
-            notify_app_updates: false,
-        };
-        state.save(next).unwrap();
-        assert_eq!(state.get(), next);
-        assert_eq!(PreferencesState::load(path.clone()).get(), next);
-        state.save(AppPreferences::default()).unwrap();
-        assert_eq!(
-            PreferencesState::load(path.clone()).get(),
-            AppPreferences::default()
-        );
-        fs::remove_file(path).unwrap();
-        fs::remove_dir(dir).unwrap();
+    fn desktop_instances_share_current_preferences_without_overwriting_other_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("_preferences.json");
+        let desktop = PreferencesState::new(path.clone());
+        let bridge = PreferencesState::new(path.clone());
+        assert_eq!(desktop.get(), AppPreferences::default());
+        desktop
+            .save(serde_json::from_str(r#"{"autoConfirmNewAiHostKeys":true}"#).unwrap())
+            .unwrap();
+        assert!(bridge.get().auto_confirm_new_ai_host_keys);
+        desktop
+            .save(PreferenceChange::AutoConfirmNewAiHostKeys(false))
+            .unwrap();
+        desktop
+            .save(PreferenceChange::AutoConfirmSyncedHostKeys(false))
+            .unwrap();
+        assert!(!bridge.get().auto_confirm_new_ai_host_keys);
+        let updated = bridge
+            .save(PreferenceChange::NotifyAppUpdates(false))
+            .unwrap();
+        assert!(!updated.auto_confirm_new_ai_host_keys);
+        assert!(!updated.auto_confirm_synced_host_keys);
+        assert!(!updated.notify_app_updates);
+        assert_eq!(desktop.get(), updated);
+        assert_eq!(PreferencesState::new(path).get(), updated);
     }
 }

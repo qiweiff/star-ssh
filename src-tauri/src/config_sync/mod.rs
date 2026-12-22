@@ -13,6 +13,7 @@ use crate::{
 };
 use account::{Api, Session};
 use engine::SyncState;
+pub(crate) use host_keys::can_confirm_host_key;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{

@@ -10,9 +10,9 @@ use std::{
     sync::{Mutex, OnceLock},
     time::Duration,
 };
-use tauri::{AppHandle, Emitter};
 #[cfg(any(windows, target_os = "linux"))]
-use tauri::{Manager, UserAttentionType};
+use tauri::UserAttentionType;
+use tauri::{AppHandle, Emitter, Manager};
 #[cfg(any(windows, target_os = "linux"))]
 use tauri_plugin_notification::NotificationExt;
 use tokio::{
@@ -208,7 +208,9 @@ pub(crate) async fn request_responses(
 async fn request_from_app(request: KeyboardInteractiveRequest) -> Result<Vec<String>, String> {
     if request.host_key.is_some() {
         let (app, _) = DESKTOP.get().ok_or("StarSSH UI is unavailable")?;
-        let result = crate::host_keys::confirm_in_app(&ensure_data_dir(app)?, request).await?;
+        let preferences = app.state::<crate::preferences::PreferencesState>();
+        let result =
+            crate::host_keys::confirm_in_app(&ensure_data_dir(app)?, request, &preferences).await?;
         crate::config_sync::changed(app);
         return Ok(result);
     }
