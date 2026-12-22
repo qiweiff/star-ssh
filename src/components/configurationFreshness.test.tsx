@@ -33,7 +33,10 @@ vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({
   onDragDropEvent: async () => () => {}, onFocusChanged: async () => () => {},
 }) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
-vi.mock("../utils/workspaceActivity", () => ({ useWorkspaceActive: () => true }));
+vi.mock("../utils/workspaceActivity", () => ({
+  useWorkspaceActive: () => true,
+  useWorkspaceVisible: () => !document.hidden,
+}));
 vi.mock("../utils/tabScopedModal", () => ({
   ScopedModal: "modal", WorkspaceContainerProvider: "provider", useScopedModal: () => ({ confirm: ipc.confirm }),
 }));

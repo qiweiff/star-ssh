@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { App, Button, Dropdown, Input, Popover, Space, Switch, Tooltip, Typography } from "antd";
 import { Check, ChevronDown, ChevronRight, Ellipsis, Plus, RefreshCw, Search, SquarePen, TerminalSquare, X } from "lucide-react";
@@ -6,7 +6,7 @@ import { usePanelData } from "../hooks/usePanelData";
 import type { ConnectionPayload, TerminalTab, TmuxSessionInfo, TmuxSnapshot } from "../types";
 import { appErrorMessage } from "../utils/errors";
 import { connectionTarget } from "../utils/terminalSessions";
-import { useWorkspaceActive } from "../utils/workspaceActivity";
+import { useWorkspaceVisible } from "../utils/workspaceActivity";
 import { tmuxTerminals } from "../workspace/tmux";
 import { PanelData, PanelEmpty } from "./PanelData";
 import { TmuxDialog, type TmuxAction, type TmuxFields } from "./TmuxDialog";
@@ -18,14 +18,8 @@ type TmuxPanelProps = {
   onInstall: () => void;
 };
 
-function subscribeVisibility(notify: () => void) {
-  document.addEventListener("visibilitychange", notify);
-  return () => document.removeEventListener("visibilitychange", notify);
-}
-
 function useTmuxSessions(connection: ConnectionPayload, autoRefresh: boolean) {
-  const visible = useSyncExternalStore(subscribeVisibility, () => !document.hidden);
-  const active = useWorkspaceActive() && visible;
+  const active = useWorkspaceVisible();
   const read = useCallback(async () => {
     const snapshot = await invoke<TmuxSnapshot>("tmux_list", { request: { connection } });
     return { ...snapshot, updatedAt: Date.now() };

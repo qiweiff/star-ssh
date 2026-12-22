@@ -12,7 +12,8 @@ func diskInfoForMount(mountPoint string, device string, fileSystem string) DiskI
 
 	total := stat.Blocks * uint64(stat.Bsize)
 	available := stat.Bavail * uint64(stat.Bsize)
-	used := total - available
+	// Reserved blocks are free even though regular users cannot allocate them.
+	used := (stat.Blocks - min(stat.Blocks, stat.Bfree)) * uint64(stat.Bsize)
 	return DiskInfo{
 		MountPoint:     mountPoint,
 		Device:         device,
@@ -20,5 +21,7 @@ func diskInfoForMount(mountPoint string, device string, fileSystem string) DiskI
 		TotalBytes:     total,
 		AvailableBytes: available,
 		UsedBytes:      used,
+		Inodes:         stat.Files,
+		FreeInodes:     stat.Ffree,
 	}
 }

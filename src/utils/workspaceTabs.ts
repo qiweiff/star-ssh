@@ -3,9 +3,10 @@ export const dockPanelLabels = {
   hosts: "host管理器",
   environment: "环境变量",
   "ssh-management": "SSH 管理",
-  system: "系统",
+  "server-settings": "服务器设置",
   cron: "Cron",
   tmux: "Tmux",
+  overview: "概览",
   processes: "进程管理器",
   programs: "程序运行",
   docker: "Docker",
@@ -14,9 +15,9 @@ export const dockPanelLabels = {
 } as const;
 
 export type DockPanelKey = keyof typeof dockPanelLabels;
-export const WORKSPACE_SIDEBAR_TOOL_KEYS = ["processes", "programs", "port-forwards", "site-certs", "docker"] as const;
-export const SYSTEM_MANAGEMENT_PANEL_KEYS = ["cron", "hosts", "environment"] as const;
-export const WORKSPACE_SIDEBAR_SYSTEM_KEYS = ["ssh-management", "system", ...SYSTEM_MANAGEMENT_PANEL_KEYS] as const;
+export const WORKSPACE_SIDEBAR_TOOL_KEYS = ["overview", "processes", "programs", "port-forwards", "site-certs", "docker"] as const;
+export const SYSTEM_MANAGEMENT_PANEL_KEYS = ["server-settings", "cron", "hosts", "environment"] as const;
+export const WORKSPACE_SIDEBAR_SYSTEM_KEYS = ["ssh-management", ...SYSTEM_MANAGEMENT_PANEL_KEYS] as const;
 export type SidebarToolKey = (typeof WORKSPACE_SIDEBAR_TOOL_KEYS)[number];
 export type SidebarSystemKey = (typeof WORKSPACE_SIDEBAR_SYSTEM_KEYS)[number];
 type SidebarPanelKey = SidebarToolKey | SidebarSystemKey;

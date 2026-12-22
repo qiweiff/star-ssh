@@ -371,6 +371,8 @@ export type RemoteDiskInfo = {
   totalBytes: number;
   availableBytes: number;
   usedBytes: number;
+  inodes?: number;
+  freeInodes?: number;
 };
 
 export type RemoteProcessInfo = {

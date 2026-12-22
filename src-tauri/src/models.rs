@@ -252,7 +252,7 @@ pub(crate) struct InstallHelperRequest {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct SystemInfoRequest {
+pub(crate) struct OverviewRequest {
     pub(crate) connection: ConnectionConfig,
 }
 

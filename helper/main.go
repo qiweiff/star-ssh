@@ -84,6 +84,8 @@ type DiskInfo struct {
 	TotalBytes     uint64 `json:"totalBytes"`
 	AvailableBytes uint64 `json:"availableBytes"`
 	UsedBytes      uint64 `json:"usedBytes"`
+	Inodes         uint64 `json:"inodes,omitempty"`
+	FreeInodes     uint64 `json:"freeInodes,omitempty"`
 }
 
 func main() {
@@ -98,6 +100,12 @@ func main() {
 		handleSiteCerts(os.Args[2:])
 	case "system-info":
 		writeJSON(collectSystemInfo())
+	case "overview":
+		sample, err := collectOverview(len(os.Args) > 2 && os.Args[2] == "--details")
+		if err != nil {
+			fail(1, err.Error())
+		}
+		writeJSON(sample)
 	case "process-list":
 		writeJSON(collectProcessList())
 	case "programs":

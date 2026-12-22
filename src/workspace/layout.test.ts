@@ -32,7 +32,7 @@ describe("workspace layout", () => {
 
   it("opens management tabs in System and returns to the selected tab after visiting the workspace", () => {
     let layout = selectWorkspaceView(defaultLayout, "docker");
-    for (const systemPage of ["cron", "hosts", "environment"] as const) {
+    for (const systemPage of ["server-settings", "cron", "hosts", "environment"] as const) {
       layout = selectWorkspaceSystemPage(layout, systemPage);
       expect(layout.navigation).toEqual({ view: "system", opened: ["docker", "system"], previousPage: "docker", systemPage });
       expect(layout.docks).toBe(defaultLayout.docks);

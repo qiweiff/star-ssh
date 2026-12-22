@@ -1,7 +1,7 @@
 use crate::{
     models::{
-        EnvironmentListRequest, InstallHelperRequest, InstallHelperResult, ProcessKillRequest,
-        ProcessListRequest, RemoteEnvironmentVariable, SystemInfoRequest,
+        EnvironmentListRequest, InstallHelperRequest, InstallHelperResult, OverviewRequest,
+        ProcessKillRequest, ProcessListRequest, RemoteEnvironmentVariable,
     },
     pure_ssh::{
         connect_cached, exec_command, exec_command_cached, exec_command_streaming,
@@ -82,11 +82,17 @@ pub(crate) async fn install_star_ssh_helper(
 }
 
 #[tauri::command]
-pub(crate) async fn get_star_ssh_system_info(
-    request: SystemInfoRequest,
+pub(crate) async fn get_star_ssh_overview(
+    request: OverviewRequest,
+    details: bool,
 ) -> Result<serde_json::Value, String> {
     let params = SshConnectionParams::from(&request.connection);
-    run_helper_json_cached(&params, "system-info --json", HELPER_TIMEOUT).await
+    let arguments = if details {
+        "overview --details --json"
+    } else {
+        "overview --json"
+    };
+    run_helper_json_cached(&params, arguments, HELPER_TIMEOUT).await
 }
 
 #[tauri::command]
