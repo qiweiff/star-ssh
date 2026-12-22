@@ -4,13 +4,14 @@ import { CronPanel } from "../components/CronPanel";
 import { DockerPanel } from "../components/DockerPanel";
 import { EnvironmentManagerPanel } from "../components/EnvironmentManagerPanel";
 import { HostManagerPanel } from "../components/HostManagerPanel";
+import { OverviewPanel } from "../components/overview/OverviewPanel";
 import { PortForwardPanel } from "../components/PortForwardPanel";
 import { ProcessManagerPanel } from "../components/ProcessManagerPanel";
 import { ProgramsPanel } from "../components/ProgramsPanel";
 import { ScriptLibraryPanel } from "../components/ScriptLibraryPanel";
+import { ServerSettingsPanel } from "../components/ServerSettingsPanel";
 import { SiteCertsPanel } from "../components/SiteCertsPanel";
 import { SshManagementPanel } from "../components/SshManagementPanel";
-import { SystemInfoPanel } from "../components/SystemInfoPanel";
 import { TmuxPanel } from "../components/TmuxPanel";
 import type { PanelDataStatus } from "../hooks/usePanelData";
 import type {
@@ -102,6 +103,8 @@ export function WorkspaceDockPanel({
   if (ssh.status !== "ready") return sshNotice;
   const { connection, sessionId } = ssh;
   switch (panel) {
+    case "overview":
+      return helperReady ? <OverviewPanel key={sessionId} connection={connection} /> : helperNotice;
     case "hosts":
       return <HostManagerPanel connection={connection} />;
     case "environment":
@@ -112,8 +115,8 @@ export function WorkspaceDockPanel({
           onReloadEnvironment={() => sendActive(ENVIRONMENT_RELOAD_COMMAND)}
         />
       );
-    case "system":
-      return helperReady ? <SystemInfoPanel connection={connection} /> : helperNotice;
+    case "server-settings":
+      return helperReady ? <ServerSettingsPanel connection={connection} /> : helperNotice;
     case "ssh-management":
       return (
         <SshManagementPanel

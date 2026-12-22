@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { Button, ConfigProvider, Dropdown, Tabs } from "antd";
-import { Activity, ArrowLeft, ChevronDown, ChevronUp, Columns2, Container, MonitorCog, Network, SquarePlay, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Activity, ArrowLeft, ChevronDown, ChevronUp, Columns2, Container, LayoutDashboard, MonitorCog, Network, SquarePlay, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { PendingAuthenticationAction } from "../hooks/useSshAuthentication";
 import { warningButtonTheme } from "../theme/antd";
 import { WorkspaceActivity } from "../utils/workspaceActivity";
@@ -14,8 +14,10 @@ import {
 import type { WorkspaceNavigation, WorkspaceSidebarView } from "./layout";
 
 const sidebarViews = ["workspace", ...WORKSPACE_SIDEBAR_TOOL_KEYS, "system"] as const;
+const sidebarLabels = { workspace: "工作区", system: "系统", ...dockPanelLabels };
 const sidebarIcons = {
   workspace: Columns2,
+  overview: LayoutDashboard,
   processes: Activity,
   programs: SquarePlay,
   "port-forwards": Network,
@@ -35,10 +37,6 @@ type Props = {
   renderPanel: (key: DockPanelKey) => ReactNode;
 };
 
-function systemPageLabel(page: SidebarSystemKey) {
-  return page === "system" ? "系统信息" : dockPanelLabels[page];
-}
-
 export function WorkspaceSidebar({
   navigation,
   rootActive,
@@ -53,7 +51,7 @@ export function WorkspaceSidebar({
   const hoverTimer = useRef<number>(undefined);
   const { view, opened, systemPage } = navigation;
   const returnPage = view === "workspace" ? navigation.previousPage : undefined;
-  const pageLabel = view === "workspace" ? "工作区" : dockPanelLabels[view];
+  const pageLabel = sidebarLabels[view];
   const menuExpanded = rootActive && menuOpen;
   const MenuChevron = menuExpanded ? ChevronUp : ChevronDown;
 
@@ -100,7 +98,7 @@ export function WorkspaceSidebar({
                   const Icon = sidebarIcons[key];
                   return {
                     key,
-                    label: key === "workspace" ? "工作区" : dockPanelLabels[key],
+                    label: sidebarLabels[key],
                     icon: <Icon size={16} aria-hidden="true" />,
                     onClick: () => selectView(key),
                   };
@@ -131,7 +129,7 @@ export function WorkspaceSidebar({
               icon={<ArrowLeft size={15} aria-hidden="true" />}
               onClick={() => selectView(returnPage)}
             >
-              返回 {returnPage === "system" ? systemPageLabel(systemPage) : dockPanelLabels[returnPage]}
+              返回 {dockPanelLabels[returnPage === "system" ? systemPage : returnPage]}
             </Button>
           )}
         </nav>
@@ -162,7 +160,7 @@ export function WorkspaceSidebar({
                   activeKey={systemPage}
                   items={WORKSPACE_SIDEBAR_SYSTEM_KEYS.map((page) => ({
                     key: page,
-                    label: systemPageLabel(page),
+                    label: dockPanelLabels[page],
                     children: (
                       <WorkspaceActivity active={rootActive && view === key && systemPage === page}>
                         {renderPanel(page)}

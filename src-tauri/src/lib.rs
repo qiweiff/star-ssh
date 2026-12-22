@@ -51,7 +51,7 @@ use docker::{
     docker_volume_list, DockerStreamState,
 };
 use helper_transfer::{
-    get_star_ssh_process_list, get_star_ssh_system_info, install_star_ssh_helper,
+    get_star_ssh_overview, get_star_ssh_process_list, install_star_ssh_helper,
     kill_star_ssh_process, list_remote_environment,
 };
 use keyboard_interactive::{list_keyboard_interactive_requests, respond_keyboard_interactive};
@@ -192,7 +192,7 @@ pub fn run() {
             set_ssh_port_forward_enabled,
             delete_ssh_port_forward,
             install_star_ssh_helper,
-            get_star_ssh_system_info,
+            get_star_ssh_overview,
             get_star_ssh_process_list,
             programs::programs_action,
             kill_star_ssh_process,

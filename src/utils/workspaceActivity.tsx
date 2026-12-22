@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
 
 const ActivityContext = createContext(true);
 export function WorkspaceActivity({
@@ -17,6 +17,16 @@ export function WorkspaceActivity({
 }
 export function useWorkspaceActive() {
   return useContext(ActivityContext);
+}
+
+function subscribeVisibility(notify: () => void) {
+  document.addEventListener("visibilitychange", notify);
+  return () => document.removeEventListener("visibilitychange", notify);
+}
+
+export function useWorkspaceVisible() {
+  const visible = useSyncExternalStore(subscribeVisibility, () => !document.hidden);
+  return useWorkspaceActive() && visible;
 }
 
 export function isWorkspacePanelActive(options: {

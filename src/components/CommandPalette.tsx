@@ -57,7 +57,7 @@ export function CommandPalette({
     }] : []),
     ...panelCommandKeys.map((key) => ({
       label: `打开${dockPanelLabels[key]}`,
-      keywords: key,
+      keywords: key === "server-settings" ? "server-settings 远端数据目录" : key,
       run: () => openWorkspacePanel(key),
     })),
     ...(import.meta.env.DEV ? [{

@@ -84,7 +84,7 @@ star-ssh (桌面客户端)
 ### 2.1 实施约束
 
 - 首版远程服务器仅支持 Linux；非 Linux 远程服务器直接在 UI 中提示不支持。
-- 工具箱远程能力依赖 `star-ssh-helper`。如果当前连接未启用“传输 star-ssh-helper”，工具箱 UI 不自动执行远程操作，展示与系统信息面板一致的提示，引导用户在连接配置中启用 helper。
+- 工具箱远程能力依赖 `star-ssh-helper`。如果当前连接未启用“传输 star-ssh-helper”，工具箱 UI 不自动执行远程操作，展示与「服务器设置」面板一致的提示，引导用户在连接配置中启用 helper。
 - `ca.key` 不做额外本地口令保护；本地保护依赖 app data 文件权限，同步时使用客户端持有的账号数据密钥加密。
 - `ca.key`、`ca.crt` 与 `issued/` 证书签发记录需要加入同步快照，确保跨设备后 CA 与签发历史一致。
 
@@ -455,7 +455,7 @@ async fn toolbox_trust_check(
 **远程命令前置约束**:
 
 - 所有远程 toolbox 命令在执行前必须检查当前连接是否启用了 `installStarSshHelper`。
-- 未启用时不尝试远程执行，前端参考系统信息标签页展示“需要 star-ssh-helper”的提示，引导用户在连接配置中启用 helper。
+- 未启用时不尝试远程执行，前端参考「服务器设置」标签页展示“需要 star-ssh-helper”的提示，引导用户在连接配置中启用 helper。
 - 首版仅允许 Linux 远程服务器；非 Linux 直接返回不支持错误。
 
 **nginx 安装前置流程**:
@@ -569,7 +569,7 @@ type ToolboxPanelProps = {
 - `connection?.installStarSshHelper === true`
 - 远程平台为 Linux
 
-如果当前连接未启用 helper，ToolboxPanel 不展示远程操作表单，改为展示与系统信息标签页一致的提示，引导用户到连接管理中启用“传输 star-ssh-helper”。
+如果当前连接未启用 helper，ToolboxPanel 不展示远程操作表单，改为展示与「服务器设置」标签页一致的提示，引导用户到连接管理中启用“传输 star-ssh-helper”。
 
 ---
 

@@ -4,6 +4,7 @@ import {
   isWorkspaceAddKey,
   scriptTargetTerminalPaneId,
   WORKSPACE_SIDEBAR_SYSTEM_KEYS,
+  WORKSPACE_SIDEBAR_TOOL_KEYS,
   workspaceAddMenuItems,
   workspaceFullscreenAfterOpeningSide,
   workspaceFullscreenAtPosition,
@@ -25,8 +26,10 @@ describe("workspaceAddMenuItems", () => {
   });
 
   it("reserves the sidebar pages for the sidebar on both sides", () => {
-    expect(WORKSPACE_SIDEBAR_SYSTEM_KEYS).toEqual(["ssh-management", "system", "cron", "hosts", "environment"]);
-    const sidebarKeys = ["processes", "programs", "port-forwards", "site-certs", "docker", ...WORKSPACE_SIDEBAR_SYSTEM_KEYS];
+    expect(WORKSPACE_SIDEBAR_SYSTEM_KEYS).toEqual(["ssh-management", "server-settings", "cron", "hosts", "environment"]);
+    expect(isWorkspaceAddKey("system")).toBe(false);
+    expect(WORKSPACE_SIDEBAR_TOOL_KEYS[0]).toBe("overview");
+    const sidebarKeys: string[] = [...WORKSPACE_SIDEBAR_TOOL_KEYS, ...WORKSPACE_SIDEBAR_SYSTEM_KEYS];
     for (const side of ["left", "right"] as const) {
       const keys = workspaceAddMenuItems(side).flatMap((item) => "key" in item ? [item.key] : []);
       expect(keys).toContain("terminal");
