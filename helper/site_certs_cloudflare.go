@@ -369,11 +369,9 @@ func issueOriginCertificate(ctx context.Context, record CertRecord, token string
 	if err := ctx.Err(); err != nil {
 		return CertRecord{}, err
 	}
+	record.LastRenewError = ""
 	if installSchedule {
-		writeACMEProgress("auto-renew", "安装自动续期", "正在注册远端 cron 任务")
-		if err := installAutoRenewTask(); err != nil {
-			return CertRecord{}, fmt.Errorf("安装自动续期任务：%w", err)
-		}
+		configureManagedRenewal(&record, installAutoRenewTask)
 	}
 	expiresAt := uint64(cert.NotAfter.Unix())
 	now := uint64(time.Now().Unix())
@@ -381,12 +379,12 @@ func issueOriginCertificate(ctx context.Context, record CertRecord, token string
 	if record.IssuedAt == 0 {
 		record.IssuedAt = now
 	}
-	record.LastRenewError = ""
 	writeACMEProgress("save", "保存并部署证书", "正在替换远端证书文件并重载运行中的 helper Nginx")
-	if err := deployCloudflareCertificate(paths, record, certPEM, keyPEM, token); err != nil {
+	if err := deployManagedCertificate(paths, record, certPEM, keyPEM, token); err != nil {
 		return CertRecord{}, err
 	}
-	writeACMEProgress("done", "申请完成", "Cloudflare 源站证书已签发并部署")
+	finishCertificateDeployment(&record)
+	writeACMEProgress("done", "申请完成", "Cloudflare 源站证书已保存到远端")
 	return record, nil
 }
 
@@ -400,6 +398,9 @@ func validateIssuedDNSCertificate(certPEM, keyPEM string, domains []string, now 
 		return nil, errors.New("签发的证书不在有效期内")
 	}
 	for _, domain := range domains {
+		if ip := net.ParseIP(domain); ip != nil && slices.ContainsFunc(cert.IPAddresses, ip.Equal) {
+			continue
+		}
 		if !slices.ContainsFunc(cert.DNSNames, func(name string) bool { return strings.EqualFold(name, domain) }) {
 			return nil, fmt.Errorf("签发的证书缺少域名 %s", domain)
 		}
@@ -499,6 +500,7 @@ func saveCloudflareAutoRenewConfig(name, expectedCredentialFile string, args []s
 			return CertRecord{}, fmt.Errorf("安装自动续期任务：%w", err)
 		}
 	}
+	record.LastRenewError = ""
 	record.UpdatedAt = uint64(time.Now().Unix())
 	if err := publishCertificateFiles(record.CertDir, record, &token, nil, nil); err != nil {
 		return CertRecord{}, err
@@ -513,7 +515,7 @@ func validateOriginRenewal(record CertRecord) error {
 	return nil
 }
 
-func deployCloudflareCertificate(paths nginxPaths, record CertRecord, certPEM, keyPEM, token string) error {
+func deployManagedCertificate(paths nginxPaths, record CertRecord, certPEM, keyPEM, token string) error {
 	lock, err := lockNginxConfig(paths)
 	if err != nil {
 		return err
@@ -523,7 +525,7 @@ func deployCloudflareCertificate(paths nginxPaths, record CertRecord, certPEM, k
 		{name: "server.crt", content: []byte(certPEM)},
 		{name: "server.key", content: []byte(keyPEM)},
 	}
-	if record.CloudflareDNS {
+	if record.CertType == "public" {
 		files = append(files, certificateFile{name: "ca.crt", content: []byte(certPEM)})
 	}
 	return publishCertificateFiles(record.CertDir, record, &token, files, func() error {
@@ -560,6 +562,10 @@ func publishCertificateFiles(dir string, record CertRecord, token *string, files
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
+	return replaceCertificateFiles(dir, files, reload)
+}
+
+func replaceCertificateFiles(dir string, files []certificateFile, reload func() error) error {
 	stage, err := os.MkdirTemp(dir, ".cert-stage-")
 	if err != nil {
 		return err

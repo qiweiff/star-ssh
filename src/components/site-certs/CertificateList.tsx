@@ -1,8 +1,8 @@
-import { Button, Select } from "antd";
+import { Button, Select, Tag, Tooltip } from "antd";
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import type { SiteCertsCertRecord, SiteCertsCertRemoteStatus } from "../../types";
-import { certRecordDomains, certRecordIssuer, formatRecordExpiry } from "../../utils/siteCerts";
+import { certRecordDomains, certRecordIssuer, certVerificationLabel, formatRecordExpiry } from "../../utils/siteCerts";
 import type { CertFilter } from "./types";
 import { SiteCertList, SiteCertListText } from "./SiteCertList";
 
@@ -61,14 +61,25 @@ export function CertificateList({
           render: (_, record) => <SiteCertListText>{certRecordDomains(record)}</SiteCertListText>,
         },
         {
-          title: "签发方式",
+          title: "证书颁发机构",
           key: "issuer",
           render: (_, record) => certRecordIssuer(record),
         },
         {
+          title: "验证方式",
+          key: "method",
+          render: (_, record) => certVerificationLabel(record),
+        },
+        {
           title: "过期时间",
           key: "expiry",
-          render: (_, record) => formatRecordExpiry(record, certRemoteStatuses[record.id]),
+          render: (_, record) => (
+            <>
+              {formatRecordExpiry(record, certRemoteStatuses[record.id])}
+              {record.lastRenewError && <Tooltip title={record.lastRenewError}><Tag color="warning">续期异常</Tag></Tooltip>}
+              {record.deployError && <Tooltip title={record.deployError}><Tag color="warning">部署异常</Tag></Tooltip>}
+            </>
+          ),
         },
       ]}
       actionWidth={154}

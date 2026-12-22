@@ -1,0 +1,202 @@
+import { useState } from "react";
+import { App, Button, Empty, Form, Input, Popconfirm, Segmented, Select, Space, Spin, Tag, Typography } from "antd";
+import { Globe, KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
+import type { CertificateAccount, ConnectionPayload } from "../../types";
+import { publicCertAcmeCA, PUBLIC_CERT_ACME_CAS } from "../../utils/siteCerts";
+import { ScopedModal as Modal } from "../../utils/tabScopedModal";
+import { dnsProviders } from "./certRequest";
+import styles from "./CertRequest.module.css";
+
+type Kind = CertificateAccount["kind"];
+type AccountInput = Partial<CertificateAccount> & {
+  accessId?: string;
+  secret?: string;
+  eabKid?: string;
+  eabHmac?: string;
+};
+
+type Props = {
+  connection: ConnectionPayload;
+  accounts: CertificateAccount[];
+  initialKind: Kind;
+  ca?: string;
+  loading: boolean;
+  error?: string;
+  onRefresh: () => void;
+  onChange: (accounts: CertificateAccount[]) => void;
+  onSelect?: (account: CertificateAccount) => void;
+  onClose: () => void;
+};
+
+export function CertificateAccounts({
+  connection, accounts, initialKind, ca, loading, error, onRefresh, onChange, onSelect, onClose,
+}: Props) {
+  const { message } = App.useApp();
+  const [kind, setKind] = useState(initialKind);
+  const [editing, setEditing] = useState<CertificateAccount | "new" | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [form] = Form.useForm<AccountInput>();
+  const dns = kind === "dns";
+  const list = accounts.filter((item) => item.kind === kind);
+  const name = dns ? "DNS 账户" : "ACME 账户";
+  const existing = editing && editing !== "new" ? editing : undefined;
+  const Icon = dns ? Globe : KeyRound;
+
+  async function change(action: "save" | "delete", account: AccountInput) {
+    setSaving(true);
+    try {
+      const updated = await invoke<CertificateAccount[]>("site_certs_accounts", { connection, action, account });
+      onChange(updated);
+      setEditing(null);
+      message.success(action === "delete" ? "账户已删除" : "账户已保存到当前服务器");
+    } catch (cause) {
+      message.error(String(cause));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      open width={680}
+      title={editing ? (existing ? "编辑 " : "添加 ") + name : "证书账户管理"}
+      className="site-certs-form-modal"
+      onCancel={() => editing ? setEditing(null) : onClose()}
+      mask={{ closable: !saving }}
+      closable={!saving} keyboard={!saving}
+      footer={editing ? undefined : null}
+      onOk={() => form.submit()}
+      okText="保存账户" cancelText="返回" confirmLoading={saving}
+      cancelButtonProps={{ disabled: saving }}
+    >
+      {editing ? (
+        <Form
+          form={form} layout="vertical" disabled={saving} clearOnDestroy autoComplete="off"
+          className="site-certs-website-form"
+          initialValues={existing ?? { provider: dns ? "alidns" : ca || "letsencrypt" }}
+          onFinish={(input: AccountInput) => void change("save", { ...input, id: existing?.id, kind })}
+        >
+          <AccountFields dns={dns} editing={!!existing} />
+        </Form>
+      ) : (
+        <div className={styles.accountPanel}>
+          <div className={styles.row}>
+            <Segmented
+              value={kind} onChange={(value) => setKind(value as Kind)} disabled={saving}
+              options={[
+                { value: "dns", label: "DNS 账户", icon: <Globe size={14} /> },
+                { value: "acme", label: "ACME 账户", icon: <KeyRound size={14} /> },
+              ]}
+            />
+            <Button type="primary" icon={<Plus size={15} />} onClick={() => setEditing("new")} disabled={saving || loading || !!error}>
+              添加 {name}
+            </Button>
+          </div>
+          <Typography.Text type="secondary">
+            {dns ? "用于自动添加和清理域名验证所需的 TXT 记录。" : "用于向颁发机构申请和续期证书。自定义机构可配置目录地址和 EAB。"}
+          </Typography.Text>
+          <Spin spinning={loading || saving}>
+            {error ? (
+              <Space><Typography.Text type="danger">{error}</Typography.Text><Button onClick={onRefresh}>重试</Button></Space>
+            ) : list.length ? (
+              <div className={styles.accountList}>
+                {list.map((item) => (
+                  <div key={item.id} className={styles.account}>
+                    <div className="site-certs-card-icon"><Icon size={18} /></div>
+                    <div className={styles.accountInfo}>
+                      <Typography.Text strong ellipsis={{ tooltip: true }}>{item.name}</Typography.Text>
+                      <Typography.Text type="secondary" ellipsis={{ tooltip: true }}>
+                        {dns ? item.zone || "自动识别托管区域" : item.email}
+                      </Typography.Text>
+                    </div>
+                    <Tag>{dns ? dnsProviders[item.provider] : publicCertAcmeCA(item.provider).title}</Tag>
+                    {onSelect && kind === initialKind && (dns || ca === item.provider) && (
+                      <Button size="small" onClick={() => onSelect(item)}>选用</Button>
+                    )}
+                    <Button size="small" icon={<Pencil size={13} />} onClick={() => setEditing(item)}>编辑</Button>
+                    <Popconfirm
+                      title={`删除账户「${item.name}」？`}
+                      description="删除远端保存的账户和密钥，无法恢复。"
+                      okButtonProps={{ danger: true }} okText="删除" cancelText="取消"
+                      onConfirm={() => change("delete", { id: item.id })}
+                    >
+                      <Button danger size="small" icon={<Trash2 size={13} aria-hidden />} aria-label={`删除账户 ${item.name}`} />
+                    </Popconfirm>
+                  </div>
+                ))}
+              </div>
+            ) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={`当前服务器还没有 ${name}`} />}
+          </Spin>
+          <div className={styles.hint}>
+            <KeyRound size={15} />
+            <span>账户保存在当前服务器，供签发和自动续期使用。密钥保存后不再显示。</span>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function AccountFields({ dns, editing }: { dns: boolean; editing: boolean }) {
+  const form = Form.useFormInstance();
+  const provider = Form.useWatch("provider", form);
+  const cloudflare = provider === "cloudflare";
+  const placeholder = editing ? "留空保留原值" : undefined;
+  const credentials = provider === "tencentcloud" ? ["SecretId", "SecretKey"]
+    : provider === "huaweicloud" ? ["访问密钥 ID (AK)", "秘密访问密钥 (SK)"] : ["AccessKey ID", "AccessKey Secret"];
+  return (
+    <>
+      <div className={styles.columns}>
+        <Form.Item name="name" label="账户名称" rules={[{ required: true, whitespace: true, message: "请输入账户名称" }]}>
+          <Input maxLength={40} placeholder={dns ? "生产域名" : "网站证书"} />
+        </Form.Item>
+        <Form.Item name="provider" label={dns ? "DNS 服务商" : "证书颁发机构"} rules={[{ required: true }]}>
+          <Select
+            disabled={editing}
+            options={dns ? Object.entries(dnsProviders).map(([value, label]) => ({ value, label }))
+              : PUBLIC_CERT_ACME_CAS.map(({ id, title }) => ({ value: id, label: title }))}
+            onChange={() => form.resetFields(["accessId", "secret", "region", "zone", "eabKid", "eabHmac", "directoryUrl"])}
+          />
+        </Form.Item>
+      </div>
+      {dns ? (
+        <>
+          {!cloudflare && (
+            <Form.Item name="accessId" label={credentials[0]} rules={[{ required: !editing, whitespace: true, message: "请填写密钥 ID" }]}>
+              <Input autoComplete="off" placeholder={placeholder} />
+            </Form.Item>
+          )}
+          <Form.Item name="secret" label={cloudflare ? "API Token" : credentials[1]} rules={[{ required: !editing, whitespace: true, message: "请填写密钥" }]}>
+            <Input.Password autoComplete="new-password" placeholder={placeholder} />
+          </Form.Item>
+          {!cloudflare && <Form.Item name="zone" label="托管根域名" extra="可选。仅当无法自动识别托管区域时填写。">
+            <Input placeholder="example.com" />
+          </Form.Item>}
+          {provider === "huaweicloud" && <Form.Item name="region" label="区域 ID">
+            <Input placeholder="可选，如 cn-north-4" />
+          </Form.Item>}
+          <Typography.Text type="secondary">
+            请仅授予目标区域的查询及 TXT 记录管理权限。{cloudflare ? "需要 Zone Read 和 DNS Edit。" : ""}
+          </Typography.Text>
+        </>
+      ) : (
+        <>
+          <Form.Item name="email" label="联系邮箱" rules={[{ required: true, type: "email", message: "请输入有效邮箱" }]}>
+            <Input disabled={editing} placeholder="admin@example.com" />
+          </Form.Item>
+          {provider === "custom" && (
+            <Form.Item name="directoryUrl" label="ACME 目录地址" rules={[{ required: true, pattern: /^https:\/\//, message: "请输入 HTTPS 目录地址" }]}>
+              <Input disabled={editing} placeholder="https://ca.example.com/acme/directory" />
+            </Form.Item>
+          )}
+          <div className={styles.columns}>
+            <Form.Item name="eabKid" label="EAB KID"><Input autoComplete="off" placeholder={placeholder} /></Form.Item>
+            <Form.Item name="eabHmac" label="EAB HMAC"><Input.Password autoComplete="new-password" placeholder={placeholder} /></Form.Item>
+          </div>
+          <Typography.Text type="secondary">仅在颁发机构要求绑定外部账户时填写这两项。首次签发时注册 ACME 账户。</Typography.Text>
+        </>
+      )}
+    </>
+  );
+}

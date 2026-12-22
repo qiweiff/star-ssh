@@ -29,7 +29,11 @@ import {
   type WebsiteFormValues,
 } from "./SiteCertsSections";
 import type {
+  CertificateAccount,
+  CertificateSettings,
   ConnectionPayload,
+  ManagedCertResult,
+  ManualDnsChallenge,
   RemoteEditorAfterSave,
   RemoteFileEntry,
   SiteCertsCa,
@@ -45,17 +49,16 @@ import type {
 import {
   applyCertIssueProgress,
   canRenewCert,
-  cloudflareCertMethod,
   createPublicCertIssueSteps,
   sanitizeCertIssueError,
   defaultCertDir,
   defaultNameFromHost,
-  managedCertIssuer,
-  managedCertIssuerId,
   sanitizeCertName,
   sanitizeWebsiteName,
   splitCommaList,
 } from "../utils/siteCerts";
+import { CertificateAccounts } from "./site-certs/CertificateAccounts";
+import { managedIssueOptions, publicCertDefaults } from "./site-certs/certRequest";
 import { CertRecordModal, type AutoRenewFormValues } from "./site-certs/CertRecordModal";
 import { PanelTabs } from "./PanelTabs";
 import { withWebsiteUrl } from "../utils/siteWebsites";
@@ -96,6 +99,8 @@ export function SiteCertsPanel({
   const [websiteSettings, setWebsiteSettings] = useState<SiteCertsWebsiteRecord | "create" | null>(null);
   const [websiteSaveError, setWebsiteSaveError] = useState<string | null>(null);
   const editingWebsite = websiteSettings === "create" ? null : websiteSettings;
+  const [accountKind, setAccountKind] = useState<CertificateAccount["kind"] | null>(null);
+  const [manual, setManual] = useState<ManualDnsChallenge | null>(null);
   const [publicCertModalOpen, setPublicCertModalOpen] = useState(false);
   const [selfSignedCertModalOpen, setSelfSignedCertModalOpen] =
     useState(false);
@@ -145,6 +150,10 @@ export function SiteCertsPanel({
   const readCertificates = useCallback(() =>
     invoke<SiteCertsCertRecord[]>("site_certs_cert_list", { request: { connection } }),
   [connection]);
+  const readAccounts = useCallback(() =>
+    invoke<CertificateAccount[]>("site_certs_accounts", { connection, action: "list" }),
+  [connection]);
+  const accounts = usePanelData(connection, readAccounts, { auto: activeTool === "certs" });
   const readWebsites = useCallback(async () =>
     (await invoke<SiteCertsWebsiteRecord[]>("site_certs_website_list", { request: { connection } }))
       .map(withWebsiteUrl),
@@ -199,13 +208,15 @@ export function SiteCertsPanel({
 
   function refreshActiveTool() {
     if (activeTool === "websites") return Promise.all([loadWebsites(), loadStatus()]);
-    if (activeTool === "certs") return Promise.all([loadCertRecords(), loadWebsites()]);
+    if (activeTool === "certs") return Promise.all([loadCertRecords(), loadWebsites(), accounts.refresh()]);
     return toolState.refresh();
   }
 
   useEffect(() => {
     if (connection) return;
     setCertRemoteStatuses({});
+    setAccountKind(null);
+    setManual(null);
     setCertDialog(null);
     setWebsiteSettings(null);
     setPublicCertModalOpen(false);
@@ -452,60 +463,74 @@ export function SiteCertsPanel({
     }
   }
 
+  async function confirmDeployment(settings: CertificateSettings | null | undefined, autoRenew: boolean, onlyRenew = false) {
+    if (!settings || (!settings.directories?.length && !settings.script?.trim())) return true;
+    return modal.confirm({
+      title: "确认签发后的部署操作",
+      width: 560,
+      content: (
+        <div>
+          {onlyRenew ? "续期成功后" : "证书签发成功后"}将在 {connection?.host} 上执行以下操作。
+          {autoRenew && "服务器上的 root 定时任务会在每次自动续期后重复执行。"}
+          {!!settings.directories?.length && (
+            <>
+              <div>覆盖以下目录中的 fullchain.pem 和 privkey.pem</div>
+              <pre className="site-certs-deploy-preview">{settings.directories.join("\n")}</pre>
+            </>
+          )}
+          {settings.script?.trim() && (
+            <>
+              <div>以远端用户权限执行脚本</div>
+              <pre className="site-certs-deploy-preview">{settings.script}</pre>
+            </>
+          )}
+        </div>
+      ),
+      okText: onlyRenew ? "确认开启" : "确认部署",
+      cancelText: "返回修改",
+    });
+  }
+
   async function issueDirectPublicCertificate(renewal = false) {
     if (!connection || publicCertTaskIdRef.current) {
       return;
     }
     const values = await publicCertForm.validateFields().catch(() => null);
     if (!values) return;
-    const name = sanitizeCertName(values.name);
-    if (!(await confirmDuplicateCertName(name))) {
-      return;
-    }
-    const certDir = defaultCertDir(connection, name);
-    if (!validateCertPathAvailable(name, certDir)) {
-      return;
-    }
+    const options = managedIssueOptions(values, manual?.orderId);
+    const { name, settings } = options;
+    if (!manual && !(await confirmDuplicateCertName(name))) return;
+    if (!validateCertPathAvailable(name, defaultCertDir(connection, name))) return;
+    if (!manual && !(await confirmDeployment(settings, options.autoRenewEnabled))) return;
+    if (publicCertTaskIdRef.current) return;
     const taskId = crypto.randomUUID();
-    const ca = managedCertIssuer(values.ca).id;
-    const cloudflareMethod = cloudflareCertMethod(ca);
-    const autoRenew = values.autoRenewEnabled ?? true;
     publicCertTaskIdRef.current = taskId;
     setPublicCertIssueError(null);
     setPublicCertCancelling(false);
-    setPublicCertIssueSteps(createPublicCertIssueSteps(ca, autoRenew));
+    setPublicCertIssueSteps(createPublicCertIssueSteps(settings.method, options.autoRenewEnabled));
     setAction("issue-public-cert:direct");
     try {
-      const result = await invoke<SiteCertsCertIssueResult>(
+      const result = await invoke<ManagedCertResult>(
         "site_certs_cert_issue_public_direct",
-        {
-          request: {
-            connection,
-            name,
-            domains: splitCommaList(values.domains),
-            httpPort: cloudflareMethod ? 0 : values.httpPort ?? 0,
-            certDir,
-            staging: false,
-            autoRenewEnabled: autoRenew,
-            renewBeforeDays: values.renewBeforeDays ?? 30,
-            ca,
-            cloudflareToken: cloudflareMethod ? values.cloudflareToken?.trim() : undefined,
-            taskId,
-          },
-        },
+        { request: { connection, options, taskId } },
       );
-      if (publicCertTaskIdRef.current !== taskId) {
+      if (publicCertTaskIdRef.current !== taskId) return;
+      if (result.manual) {
+        setManual(result.manual);
+        setPublicCertIssueSteps([]);
         return;
       }
+      setManual(null);
       setPublicCertIssueSteps((current) =>
         applyCertIssueProgress(current, { step: "done", title: "申请完成" }, "done"),
       );
       clearCertRemoteStatus(result.id);
       await Promise.all([loadCertRecords(), loadStatus()]);
       if (!renewal) setPublicCertModalOpen(false);
-      message.success(renewal ? "证书已续期并部署到远端" : cloudflareMethod === "origin"
-        ? "Cloudflare 源站证书已申请并部署到远端"
-        : "公网证书已申请并部署到远端");
+      const cleanup = manual ? "，可删除本次添加的 TXT 记录" : "";
+      if (result.warning) message.warning(`证书已签发${cleanup}。${result.warning}`, 10);
+      else message.success((renewal ? "证书已续期" : "证书已签发") + cleanup);
+      if (renewal) setCertDialog(null);
     } catch (error) {
       if (publicCertTaskIdRef.current !== taskId) {
         return;
@@ -663,6 +688,7 @@ export function SiteCertsPanel({
 
   async function saveAutoRenew(record: SiteCertsCertRecord, values: AutoRenewFormValues) {
     if (!connection) return false;
+    if (values.enabled && !record.autoRenewEnabled && !(await confirmDeployment(record.settings, true, true))) return false;
     setAction(`auto-renew:${record.id}`);
     try {
       const updated = await invoke<SiteCertsCertRecord>("site_certs_cert_auto_renew_save", {
@@ -888,38 +914,24 @@ export function SiteCertsPanel({
     setWebsiteSettings("create");
   }
 
-  function openPublicCertModal() {
-    const domains = connection?.host ?? "";
-    publicCertForm.setFieldsValue({
-      name: defaultNameFromHost(domains),
-      domains,
-      ca: "letsencrypt",
-      cloudflareToken: "",
-      httpPort: 80,
-      autoRenewEnabled: true,
-      renewBeforeDays: 30,
-    });
+  function resetManual() {
+    setManual(null);
     setPublicCertIssueSteps([]);
     setPublicCertIssueError(null);
     setPublicCertCancelling(false);
+  }
+
+  function openPublicCertModal() {
+    publicCertForm.setFieldsValue(publicCertDefaults(connection?.host ?? ""));
+    resetManual();
     setPublicCertModalOpen(true);
   }
 
   function openCertRecordModal(record: SiteCertsCertRecord) {
     setCertDialog({ id: record.id, mode: "manage" });
     if (!canRenewCert(record)) return;
-    publicCertForm.setFieldsValue({
-      name: record.name,
-      domains: record.hosts.join(", "),
-      ca: managedCertIssuerId(record),
-      cloudflareToken: "",
-      httpPort: record.renewalHttpPort || 80,
-      autoRenewEnabled: record.autoRenewEnabled ?? true,
-      renewBeforeDays: record.renewBeforeDays || 30,
-    });
-    setPublicCertIssueSteps([]);
-    setPublicCertIssueError(null);
-    setPublicCertCancelling(false);
+    publicCertForm.setFieldsValue(publicCertDefaults("", record));
+    resetManual();
   }
 
   function openSelfSignedCertModal() {
@@ -1075,6 +1087,10 @@ export function SiteCertsPanel({
 
   const publicCertFormProps = {
     form: publicCertForm,
+    manual,
+    accounts: accounts.data ?? [],
+    websites,
+    onManageAccounts: setAccountKind,
     certRecords,
     connection,
     saving: action === "issue-public-cert:direct",
@@ -1082,6 +1098,9 @@ export function SiteCertsPanel({
     error: publicCertIssueError,
   };
   const publicCertActions = {
+    form: publicCertForm,
+    manual,
+    onBack: resetManual,
     saving: publicCertFormProps.saving,
     cancelling: publicCertCancelling,
     onSave: () => void issueDirectPublicCertificate(),
@@ -1202,12 +1221,13 @@ export function SiteCertsPanel({
                 certRecords={certRecords}
                 certRemoteStatuses={certRemoteStatuses}
                 action={action}
+                onManageAccounts={() => setAccountKind("dns")}
                 onOpenDirectPublicCert={openPublicCertModal}
                 onOpenSelfSignedCert={openSelfSignedCertModal}
                 onOpenExternalCert={openExternalCertModal}
                 onManageCert={openCertRecordModal}
                 onRefreshCerts={() =>
-                  void Promise.all([loadCertRecords(), loadWebsites()])
+                  void Promise.all([loadCertRecords(), loadWebsites(), accounts.refresh()])
                 }
                 onDeleteRecord={(record) => setCertDialog({ id: record.id, mode: "delete" })}
               />
@@ -1235,9 +1255,7 @@ export function SiteCertsPanel({
         open={publicCertModalOpen}
         afterClose={() => {
           publicCertForm.resetFields();
-          setPublicCertIssueSteps([]);
-          setPublicCertIssueError(null);
-          setPublicCertCancelling(false);
+          resetManual();
         }}
       />
       <SelfSignedCertModal
@@ -1271,7 +1289,7 @@ export function SiteCertsPanel({
             onSave: () => void issueDirectPublicCertificate(true),
             onCancel: () => void cancelPublicCertificateIssue(true),
           }}
-          onClose={() => setCertDialog(null)}
+          onClose={() => { setCertDialog(null); resetManual(); }}
           onCheck={() => void checkCertRemoteStatus(dialogCert)}
           onDelete={(files) => void deleteCertificate(dialogCert, files)}
           onSaveAutoRenew={(values) => saveAutoRenew(dialogCert, values)}
@@ -1280,6 +1298,23 @@ export function SiteCertsPanel({
             fillCertForm(dialogCert);
           }}
           onReissue={() => void reissueCertificate(dialogCert)}
+        />
+      )}
+      {accountKind && connection && (
+        <CertificateAccounts
+          connection={connection}
+          initialKind={accountKind}
+          ca={publicCertModalOpen || dialogCert ? publicCertForm.getFieldValue("ca") : undefined}
+          accounts={accounts.data ?? []}
+          loading={accounts.loading}
+          error={accounts.error}
+          onRefresh={accounts.refresh}
+          onChange={accounts.setData}
+          onSelect={publicCertModalOpen || dialogCert ? (account) => {
+            publicCertForm.setFieldValue(account.kind === "dns" ? "dnsAccountId" : "acmeAccountId", account.id);
+            setAccountKind(null);
+          } : undefined}
+          onClose={() => setAccountKind(null)}
         />
       )}
     </>

@@ -20,9 +20,6 @@ use tauri::{AppHandle, State};
 
 const ACME_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(600);
 
-const CLOUDFLARE_ORIGIN_CA: &str = "cloudflare-origin";
-const CLOUDFLARE_DNS_CA: &str = "letsencrypt-cloudflare";
-
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CertIssueRequest {
@@ -104,6 +101,10 @@ pub(crate) struct IssuedCertRecord {
     #[serde(default)]
     pub(crate) cloudflare_dns: bool,
     #[serde(default)]
+    pub(crate) settings: Option<CertificateSettings>,
+    #[serde(default)]
+    pub(crate) deploy_error: String,
+    #[serde(default)]
     pub(crate) last_renew_attempt_at: Option<u64>,
     #[serde(default)]
     pub(crate) last_renew_error: String,
@@ -143,6 +144,10 @@ struct RemoteIssuedCertRecord {
     acme_email: String,
     #[serde(default)]
     cloudflare_dns: bool,
+    #[serde(default)]
+    settings: Option<CertificateSettings>,
+    #[serde(default)]
+    deploy_error: String,
     #[serde(default)]
     last_renew_attempt_at: Option<u64>,
     #[serde(default)]
@@ -192,29 +197,65 @@ pub(crate) struct CertStatusResult {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DirectPublicCertIssueRequest {
-    pub(crate) connection: ConnectionConfig,
-    pub(crate) name: String,
-    pub(crate) domains: Vec<String>,
-    pub(crate) http_port: u16,
-    pub(crate) cert_dir: String,
+    connection: ConnectionConfig,
+    task_id: Option<String>,
+    options: ManagedIssue,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CertificateSettings {
+    method: String,
+    key_type: String,
+    acme_account_id: Option<String>,
+    dns_account_id: Option<String>,
     #[serde(default)]
-    pub(crate) staging: bool,
+    directories: Vec<String>,
     #[serde(default)]
-    pub(crate) auto_renew_enabled: bool,
-    #[serde(default)]
-    pub(crate) renew_before_days: u16,
-    #[serde(default)]
-    pub(crate) ca: String,
-    #[serde(default)]
-    pub(crate) email: String,
-    #[serde(default)]
-    pub(crate) eab_kid: String,
-    #[serde(default)]
-    pub(crate) eab_hmac: String,
-    #[serde(default)]
-    pub(crate) cloudflare_token: Option<String>,
-    #[serde(default)]
-    pub(crate) task_id: Option<String>,
+    script: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ManagedIssue {
+    name: String,
+    domains: Vec<String>,
+    ca: String,
+    http_port: u16,
+    auto_renew_enabled: bool,
+    renew_before_days: u16,
+    settings: CertificateSettings,
+    cloudflare_token: Option<String>,
+    order_id: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CertAccountSummary {
+    id: String,
+    kind: String,
+    provider: String,
+    name: String,
+    email: Option<String>,
+    directory_url: Option<String>,
+    zone: Option<String>,
+    region: Option<String>,
+}
+
+#[tauri::command]
+pub(crate) async fn site_certs_accounts(
+    connection: ConnectionConfig,
+    action: String,
+    account: Option<serde_json::Value>,
+) -> Result<Vec<CertAccountSummary>, String> {
+    let args = match action.as_str() {
+        "list" => "accounts --action list",
+        "save" => "accounts --action save",
+        "delete" => "accounts --action delete",
+        _ => return Err("无效的证书账户操作".into()),
+    };
+    let input = account.map(|value| value.to_string());
+    run_cert_remote_command_timeout(connection, args, HELPER_TIMEOUT, input.as_deref()).await
 }
 
 #[tauri::command]
@@ -289,6 +330,8 @@ pub(crate) async fn site_certs_cert_issue(
             acme_ca: String::new(),
             acme_email: String::new(),
             cloudflare_dns: false,
+            settings: None,
+            deploy_error: String::new(),
             last_renew_attempt_at: None,
             last_renew_error: String::new(),
         };
@@ -322,103 +365,24 @@ pub(crate) async fn site_certs_cert_issue_public_direct(
     app: AppHandle,
     state: State<'_, CertIssueState>,
     request: DirectPublicCertIssueRequest,
-) -> Result<CertIssueResult, String> {
-    let name = request.name.trim().to_string();
-    let hosts = request
-        .domains
-        .iter()
-        .map(|domain| domain.trim().to_string())
-        .filter(|domain| !domain.is_empty())
-        .collect::<Vec<_>>();
-    let cloudflare_origin = request.ca.trim().eq_ignore_ascii_case(CLOUDFLARE_ORIGIN_CA);
-    let cloudflare_dns = request.ca.trim().eq_ignore_ascii_case(CLOUDFLARE_DNS_CA);
-    let http_validation = !cloudflare_origin && !cloudflare_dns;
-    if name.is_empty() {
-        return Err("Certificate name is required".to_string());
-    }
-    if hosts.is_empty() {
-        return Err("At least one domain is required".to_string());
-    }
-    if http_validation && request.http_port == 0 {
-        return Err("HTTP entry port is required".to_string());
-    }
-    if request.cert_dir.trim().is_empty() {
-        return Err("Certificate directory is required".to_string());
-    }
-    if !request.cert_dir.trim().starts_with('/') {
-        return Err("Certificate directory must be an absolute remote path".to_string());
-    }
-    if http_validation && hosts.iter().any(|host| host.starts_with("*.")) {
-        return Err("通配符证书需要 DNS-01，请选择 Let's Encrypt（Cloudflare DNS）".to_string());
-    }
-
-    let renew_before_days = if request.renew_before_days == 0 {
-        30
-    } else {
-        request.renew_before_days
-    };
-    let command = if cloudflare_origin {
-        "issue-origin"
-    } else if cloudflare_dns {
-        "issue-dns"
-    } else {
-        "issue-public"
-    };
-    let mut arguments = format!(
-        "{command} --name {} --domains {} {} --renew-before-days {}",
-        shell_escape_arg(&name),
-        shell_escape_arg(&hosts.join(",")),
-        if request.auto_renew_enabled {
-            "--auto-renew"
-        } else {
-            ""
-        },
-        renew_before_days,
-    );
-    let token = request
-        .cloudflare_token
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
-    let stdin = if http_validation { None } else { token };
-    if stdin.is_some() {
-        arguments.push_str(" --cloudflare-token-stdin");
-    }
-    if !cloudflare_origin {
-        if http_validation {
-            arguments.push_str(&format!(" --http-port {}", request.http_port));
-        }
-        if request.staging {
-            arguments.push_str(" --staging");
-        }
-        for (flag, value) in [
-            ("--ca", &request.ca),
-            ("--email", &request.email),
-            ("--eab-kid", &request.eab_kid),
-            ("--eab-hmac", &request.eab_hmac),
-        ] {
-            if !value.trim().is_empty() && (http_validation || flag == "--email") {
-                arguments.push_str(&format!(" {flag} {}", shell_escape_arg(value.trim())));
-            }
-        }
-    }
-    let task_id = request.task_id.clone();
+) -> Result<serde_json::Value, String> {
+    // Transport credentials, directory paths and scripts only over SSH stdin.
+    // The connection object never goes into the helper payload.
+    let input = serde_json::to_string(&request.options).map_err(|err| err.to_string())?;
+    let task_id = request.task_id;
     let cancelled = state.register(task_id.as_deref());
     let result = run_cert_remote_command_progress(
         app,
-        request.connection.clone(),
-        &arguments,
-        stdin,
+        request.connection,
+        "issue-managed",
+        Some(&input),
         task_id.clone(),
         cancelled,
         ACME_TIMEOUT,
     )
     .await;
     state.finish(task_id.as_deref());
-    let record = result?;
-    Ok(remote_cert_record_to_issue_result(
-        remote_cert_record_to_issued(record, &request.connection),
-    ))
+    result
 }
 
 #[tauri::command]
@@ -696,26 +660,9 @@ fn remote_cert_record_to_issued(
         acme_ca: record.acme_ca,
         acme_email: record.acme_email,
         cloudflare_dns: record.cloudflare_dns,
+        settings: record.settings,
+        deploy_error: record.deploy_error,
         last_renew_attempt_at: record.last_renew_attempt_at,
         last_renew_error: record.last_renew_error,
-    }
-}
-
-fn remote_cert_record_to_issue_result(record: IssuedCertRecord) -> CertIssueResult {
-    CertIssueResult {
-        id: record.id,
-        name: record.name,
-        hosts: record.hosts,
-        connection_host: record.connection_host,
-        connection_port: record.connection_port,
-        connection_username: record.connection_username,
-        cert_dir: record.cert_dir,
-        key_path: record.key_path,
-        cert_path: record.cert_path,
-        ca_cert_path: record.ca_cert_path,
-        cert_type: record.cert_type,
-        expires_at: record.expires_at,
-        issued_at: record.issued_at,
-        updated_at: record.updated_at,
     }
 }

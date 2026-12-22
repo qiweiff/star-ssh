@@ -596,6 +596,37 @@ export type SiteCertsIssueStep = {
   status: SiteCertsIssueStepStatus;
 };
 
+export type CertificateAccount = {
+  id: string;
+  kind: "acme" | "dns";
+  provider: string;
+  name: string;
+  email?: string | null;
+  directoryUrl?: string | null;
+  zone?: string | null;
+  region?: string | null;
+};
+
+export type CertificateSettings = {
+  method: "http" | "dns" | "manual" | "origin";
+  keyType: "EC256" | "EC384" | "RSA2048" | "RSA3072" | "RSA4096";
+  acmeAccountId?: string | null;
+  dnsAccountId?: string | null;
+  directories?: string[];
+  script?: string;
+};
+
+export type ManualDnsChallenge = {
+  orderId: string;
+  records: { name: string; value: string }[];
+};
+
+export type ManagedCertResult = {
+  id: string;
+  manual?: ManualDnsChallenge;
+  warning?: string;
+};
+
 export type SiteCertsCertIssueResult = {
   id: string;
   name: string;
@@ -618,6 +649,8 @@ export type SiteCertsCertIssueResult = {
   acmeCa?: string;
   acmeEmail?: string;
   cloudflareDns?: boolean;
+  settings?: CertificateSettings | null;
+  deployError?: string;
   lastRenewAttemptAt?: number;
   lastRenewError?: string;
 };

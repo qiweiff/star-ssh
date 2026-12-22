@@ -50,26 +50,28 @@ type CertStatusResult struct {
 }
 
 type CertRecord struct {
-	ID                 string   `json:"id"`
-	Name               string   `json:"name"`
-	Hosts              []string `json:"hosts"`
-	CertDir            string   `json:"certDir"`
-	KeyPath            string   `json:"keyPath"`
-	CertPath           string   `json:"certPath"`
-	CaCertPath         string   `json:"caCertPath"`
-	CertType           string   `json:"certType"`
-	ExpiresAt          *uint64  `json:"expiresAt,omitempty"`
-	IssuedAt           uint64   `json:"issuedAt"`
-	UpdatedAt          uint64   `json:"updatedAt"`
-	AutoRenewEnabled   bool     `json:"autoRenewEnabled,omitempty"`
-	RenewBeforeDays    uint16   `json:"renewBeforeDays,omitempty"`
-	RenewalHTTPPort    uint16   `json:"renewalHttpPort,omitempty"`
-	ACMEStaging        bool     `json:"acmeStaging,omitempty"`
-	ACMECA             string   `json:"acmeCa,omitempty"`
-	ACMEEmail          string   `json:"acmeEmail,omitempty"`
-	CloudflareDNS      bool     `json:"cloudflareDns,omitempty"`
-	LastRenewAttemptAt *uint64  `json:"lastRenewAttemptAt,omitempty"`
-	LastRenewError     string   `json:"lastRenewError,omitempty"`
+	ID                 string               `json:"id"`
+	Name               string               `json:"name"`
+	Hosts              []string             `json:"hosts"`
+	CertDir            string               `json:"certDir"`
+	KeyPath            string               `json:"keyPath"`
+	CertPath           string               `json:"certPath"`
+	CaCertPath         string               `json:"caCertPath"`
+	CertType           string               `json:"certType"`
+	ExpiresAt          *uint64              `json:"expiresAt,omitempty"`
+	IssuedAt           uint64               `json:"issuedAt"`
+	UpdatedAt          uint64               `json:"updatedAt"`
+	AutoRenewEnabled   bool                 `json:"autoRenewEnabled,omitempty"`
+	RenewBeforeDays    uint16               `json:"renewBeforeDays,omitempty"`
+	RenewalHTTPPort    uint16               `json:"renewalHttpPort,omitempty"`
+	ACMEStaging        bool                 `json:"acmeStaging,omitempty"`
+	ACMECA             string               `json:"acmeCa,omitempty"`
+	ACMEEmail          string               `json:"acmeEmail,omitempty"`
+	CloudflareDNS      bool                 `json:"cloudflareDns,omitempty"`
+	Settings           *certificateSettings `json:"settings,omitempty"`
+	DeployError        string               `json:"deployError,omitempty"`
+	LastRenewAttemptAt *uint64              `json:"lastRenewAttemptAt,omitempty"`
+	LastRenewError     string               `json:"lastRenewError,omitempty"`
 }
 
 type CertListResult struct {
@@ -78,10 +80,30 @@ type CertListResult struct {
 
 func handleSiteCertsCert(args []string) {
 	if len(args) == 0 {
-		fail(2, "usage: star-ssh-helper site-certs cert <csr-gen|status|delete|list|record-save|external-save|external-delete|record-delete|issue-public|issue-dns|issue-origin|cloudflare-token-verify|renew|renew-due|auto-renew-save|auto-renew-install|challenge-config|challenge-set|challenge-clear>")
+		fail(2, "usage: star-ssh-helper site-certs cert <accounts|issue-managed|csr-gen|status|delete|list|record-save|external-save|external-delete|record-delete|issue-public|issue-dns|issue-origin|cloudflare-token-verify|renew|renew-due|auto-renew-save|auto-renew-install|challenge-config|challenge-set|challenge-clear>")
 	}
 
 	switch args[0] {
+	case "accounts":
+		var account certAccount
+		action := flagValue(args[1:], "--action")
+		if action == "list" {
+			result, err := listCertAccounts()
+			writeSiteCertsResult(result, err)
+			return
+		}
+		if err := readCertInput(&account); err != nil {
+			fail(2, err.Error())
+		}
+		result, err := changeCertAccount(action, account)
+		writeSiteCertsResult(result, err)
+	case "issue-managed":
+		var req managedCertRequest
+		if err := readCertInput(&req); err != nil {
+			fail(2, err.Error())
+		}
+		result, err := issueManagedCertificate(req)
+		writeSiteCertsResult(result, err)
 	case "list":
 		records, err := listCertRecords()
 		if err == nil {

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   applyCertIssueProgress,
-  CLOUDFLARE_DNS_CA,
   createPublicCertIssueSteps,
   publicCertAcmeCA,
   sanitizeCertIssueError,
@@ -50,7 +49,7 @@ describe("publicCertAcmeCA", () => {
 
 describe("applyCertIssueProgress", () => {
   it("tracks DNS verification and deploys after registering the renewal task", () => {
-    const steps = createPublicCertIssueSteps(CLOUDFLARE_DNS_CA);
+    const steps = createPublicCertIssueSteps("dns");
     const ids = steps.map((item) => item.step);
     expect(ids).toContain("wait-dns");
     expect(ids).not.toContain("prepare-nginx");

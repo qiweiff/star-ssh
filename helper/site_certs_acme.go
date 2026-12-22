@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -86,6 +87,7 @@ type PublicIssueOptions struct {
 }
 
 type acmeCA struct {
+	AccountID    string
 	ID           string
 	Title        string
 	DirectoryURL string
@@ -164,6 +166,9 @@ func caDirectoryURL(ca acmeCA, staging bool) string {
 }
 
 func acmeAccountFileName(ca acmeCA, staging bool) string {
+	if ca.AccountID != "" {
+		return "profile-" + ca.AccountID + ".json"
+	}
 	if staging {
 		return ca.ID + "-staging-account.json"
 	}
@@ -416,6 +421,9 @@ func renewPublicCertificate(name string, force bool) (CertRecord, error) {
 	if err != nil {
 		return CertRecord{}, err
 	}
+	if record.Settings != nil {
+		return renewManagedCertificate(record, force)
+	}
 	if record.CertType == cloudflareOriginCertType {
 		return renewOriginCertificate(name, force)
 	}
@@ -470,6 +478,12 @@ func writeHTTPRenewalStatus(record CertRecord) error {
 	return writeCertRecord(current)
 }
 
+// Cron writes this result to renew.log. Keep user scripts out of the log.
+func renewalSummary(record CertRecord) CertRecord {
+	record.Settings = nil
+	return record
+}
+
 func renewDuePublicCertificates() (RenewDueResult, error) {
 	records, err := listCertRecords()
 	if err != nil {
@@ -480,16 +494,16 @@ func renewDuePublicCertificates() (RenewDueResult, error) {
 		if (record.CertType != "public" && record.CertType != cloudflareOriginCertType) || !record.AutoRenewEnabled {
 			continue
 		}
-		result.Checked = append(result.Checked, record)
+		result.Checked = append(result.Checked, renewalSummary(record))
 		if !certRenewalDue(record, time.Now()) {
 			continue
 		}
 		renewed, err := renewPublicCertificate(record.Name, false)
 		if err != nil {
-			result.Failed = append(result.Failed, renewed)
+			result.Failed = append(result.Failed, renewalSummary(renewed))
 			continue
 		}
-		result.Renewed = append(result.Renewed, renewed)
+		result.Renewed = append(result.Renewed, renewalSummary(renewed))
 	}
 	return result, nil
 }
@@ -521,6 +535,9 @@ func saveAutoRenewConfig(args []string) (CertRecord, error) {
 	if record.CertType != "public" {
 		return record, fmt.Errorf("only public certificates support auto renew")
 	}
+	if record.Settings != nil && record.Settings.Method == "manual" && flagBool(args, "--enabled") {
+		return record, errors.New("手动 DNS 验证需要重新添加 TXT 记录，不能自动续期")
+	}
 	if flagBool(args, "--enabled") {
 		record.AutoRenewEnabled = true
 	}
@@ -534,19 +551,17 @@ func saveAutoRenewConfig(args []string) (CertRecord, error) {
 	}
 	if port, err := parseUint16Flag(args, "--http-port"); err != nil {
 		return CertRecord{}, err
-	} else if port > 0 {
+	} else if port > 0 && (record.Settings == nil || record.Settings.Method == "http") {
 		record.RenewalHTTPPort = port
-	}
-	record.UpdatedAt = uint64(time.Now().Unix())
-	if err := writeCertRecord(record); err != nil {
-		return CertRecord{}, err
 	}
 	if record.AutoRenewEnabled {
 		if err := installAutoRenewTask(); err != nil {
 			return record, err
 		}
 	}
-	return record, nil
+	record.LastRenewError = ""
+	record.UpdatedAt = uint64(time.Now().Unix())
+	return record, writeCertRecord(record)
 }
 
 func certRenewalDue(record CertRecord, now time.Time) bool {
@@ -585,7 +600,12 @@ func requestACMECertificate(ctx context.Context, name string, options PublicIssu
 	if err != nil {
 		return "", "", nil, err
 	}
+	return finalizeACMEOrder(ctx, client, order, options.Domains, ca.Title, "EC256")
+}
+
+func finalizeACMEOrder(ctx context.Context, client *acme.Client, order *acme.Order, domains []string, title, keyType string) (string, string, *uint64, error) {
 	writeACMEProgress("wait-order", "等待订单就绪", "正在等待 ACME 订单进入可签发状态")
+	var err error
 	order, err = client.WaitOrder(ctx, order.URI)
 	if err != nil {
 		return "", "", nil, fmt.Errorf("wait ACME order: %w", err)
@@ -593,11 +613,11 @@ func requestACMECertificate(ctx context.Context, name string, options PublicIssu
 	if order.Status != acme.StatusReady && order.Status != acme.StatusValid {
 		return "", "", nil, fmt.Errorf("unexpected ACME order status: %s", order.Status)
 	}
-	keyPEM, csrDER, err := createPublicCertCSR(options.Domains)
+	keyPEM, csrDER, err := createCertificateCSR(domains, keyType)
 	if err != nil {
 		return "", "", nil, err
 	}
-	writeACMEProgress("finalize", "签发并下载证书", "正在向 "+ca.Title+" 提交 CSR 并下载证书")
+	writeACMEProgress("finalize", "签发并下载证书", "正在向 "+title+" 提交 CSR 并下载证书")
 	derChain, _, err := client.CreateOrderCert(ctx, order.FinalizeURL, csrDER, true)
 	if err != nil {
 		return "", "", nil, fmt.Errorf("finalize ACME order: %w", err)
@@ -735,7 +755,9 @@ func acmeChallenge(authz *acme.Authorization, kind string) *acme.Challenge {
 	return nil
 }
 
-func acmeHTTPClient() *http.Client {
+var acmeHTTPClient = newACMEHTTPClient
+
+func newACMEHTTPClient() *http.Client {
 	dialer := &net.Dialer{
 		Timeout:   10 * time.Second,
 		KeepAlive: 30 * time.Second,
@@ -1017,7 +1039,7 @@ func writeACMEAccount(path string, account acmeAccountFile, key *ecdsa.PrivateKe
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0o600)
+	return writeAtomicFile(path, data, 0o600)
 }
 
 func acmeAccountPath(ca acmeCA, staging bool) string {
@@ -1025,11 +1047,27 @@ func acmeAccountPath(ca acmeCA, staging bool) string {
 }
 
 func createPublicCertCSR(domains []string) (string, []byte, error) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	return createCertificateCSR(domains, "EC256")
+}
+
+func createCertificateCSR(domains []string, keyType string) (string, []byte, error) {
+	var key crypto.Signer
+	var err error
+	switch keyType {
+	case "EC256":
+		key, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	case "EC384":
+		key, err = ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	case "RSA2048", "RSA3072", "RSA4096":
+		bits, _ := strconv.Atoi(keyType[3:])
+		key, err = rsa.GenerateKey(rand.Reader, bits)
+	default:
+		return "", nil, errors.New("不支持的证书密钥算法")
+	}
 	if err != nil {
 		return "", nil, fmt.Errorf("generate certificate key: %w", err)
 	}
-	keyDER, err := x509.MarshalECPrivateKey(key)
+	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
 	if err != nil {
 		return "", nil, fmt.Errorf("marshal certificate key: %w", err)
 	}
@@ -1051,7 +1089,7 @@ func createPublicCertCSR(domains []string) (string, []byte, error) {
 	if err != nil {
 		return "", nil, fmt.Errorf("create certificate CSR: %w", err)
 	}
-	keyPEM := string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}))
+	keyPEM := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}))
 	return keyPEM, csrDER, nil
 }
 
@@ -1138,7 +1176,7 @@ func installAutoRenewTask() error {
 		return err
 	}
 	if os.Geteuid() != 0 {
-		return fmt.Errorf("install auto renew task requires root user")
+		return fmt.Errorf("安装自动续期任务需要 root 权限")
 	}
 	content := fmt.Sprintf("SHELL=/bin/sh\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n17 3 * * * root %s site-certs cert renew-due >> %s 2>&1\n",
 		helperBinPath(),
