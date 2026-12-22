@@ -277,6 +277,7 @@ export function PublicCertForm({
   certRecords,
   renewal,
 }: PublicCertFormProps) {
+  const formId = useId();
   const nameEditedRef = useRef(false);
   const runningStep = steps.find((step) => step.status === "running");
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -305,6 +306,7 @@ export function PublicCertForm({
     <>
       <Form
         form={form}
+        name={formId}
         className="site-certs-website-form"
         layout="vertical"
         disabled={saving}

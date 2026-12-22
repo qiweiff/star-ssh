@@ -4,7 +4,7 @@ import { hookDriver } from "../test/hookDriver";
 import { SiteCertsPanel } from "./SiteCertsPanel";
 import { SiteCertsSidebar } from "./SiteCertsNavigation";
 import { PanelTabs } from "./PanelTabs";
-import { CaSection, CertsSection, SelfSignedCertModal, WebsiteSettingsPage, WebsitesSection } from "./SiteCertsSections";
+import { CaSection, CertsSection, PublicCertModal, SelfSignedCertModal, WebsiteSettingsPage, WebsitesSection } from "./SiteCertsSections";
 import type { ConnectionPayload, SiteCertsWebsiteRecord } from "../types";
 
 const ipc = vi.hoisted(() => ({
@@ -243,6 +243,26 @@ it("loads the local CA while the remote helper is blocked", async () => {
   const localCa = items.find((item) => item.key === "local");
   expect(findElement(localCa?.children, CaSection)?.selectedCa).toBe(ca);
   expect(items.find((item) => item.key === "trust")?.children).toBe(notice);
+});
+
+it("opens the public certificate form with the connection host when the button forwards a click", async () => {
+  const connection = { host: "web.example.test" } as ConnectionPayload;
+  ipc.invoke.mockImplementation(async (command: string) =>
+    command === "site_certs_nginx_status" ? { installed: false, running: false, ports: [] } : [],
+  );
+  const render = () => hookDriver.render(() => SiteCertsPanel({ connection }));
+  (findElement(render(), SiteCertsSidebar)!.onSelect as (tool: string) => void)("certs");
+  await vi.waitFor(() => expect(findElement(render(), SiteCertsSidebar)?.certCount).toBe(0));
+  expect(findElement(render(), PublicCertModal)?.open).toBe(false);
+
+  const onClick = findElement(render(), CertsSection)!.onOpenDirectPublicCert as (event: Event) => void;
+  onClick(new Event("click"));
+
+  expect(findElement(render(), PublicCertModal)?.open).toBe(true);
+  expect(ipc.form.setFieldsValue).toHaveBeenCalledWith(expect.objectContaining({
+    name: connection.host, domains: connection.host, ca: "letsencrypt", httpPort: 80,
+  }));
+  expect(ipc.form.validateFields).not.toHaveBeenCalled();
 });
 
 it("passes the selected CA to self-signed certificate issuance", async () => {
