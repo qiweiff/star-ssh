@@ -6,6 +6,12 @@ on:
       reuse:
         type: boolean
         default: false
+      candidate_version:
+        type: string
+        default: ''
+      candidate_sha256:
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -25,9 +31,15 @@ jobs:
         with:
           go-version: '1.26.x'
           cache: false
+      - name: Pin the verified candidate before compiling
+        if: inputs.candidate_version != ''
+        env:
+          VERSION: ${{ inputs.candidate_version }}
+          SHA256: ${{ inputs.candidate_sha256 }}
+        run: node scripts/nginx-update.mjs apply "$VERSION" "$SHA256"
       - name: Look up the signed build for this recipe
         id: reuse
-        if: inputs.reuse && vars.STAR_SSH_UPDATER_PUBKEY != ''
+        if: inputs.candidate_version == '' && inputs.reuse && vars.STAR_SSH_UPDATER_PUBKEY != ''
         env:
           GH_TOKEN: ${{ github.token }}
           STAR_SSH_UPDATER_PUBKEY: ${{ vars.STAR_SSH_UPDATER_PUBKEY }}
@@ -48,12 +60,22 @@ jobs:
       - if: steps.reuse.outputs.restored != 'true'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - run: npm run prepare:resources
+      - name: Smoke test both candidate binaries
+        if: inputs.candidate_version != ''
+        env:
+          VERSION: ${{ inputs.candidate_version }}
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            "src-tauri/resources/nginx-linux-$arch" -v 2>&1 | grep -Fx "nginx version: nginx/$VERSION"
+          done
       - name: Test helper with the bundled Nginx
         run: |
           export STAR_SSH_TEST_NGINX="$PWD/src-tauri/resources/nginx-linux-amd64"
           go -C helper test -mod=readonly -count=1 ./...
       # Both builders reuse the same two binaries and the recipe/hash manifest.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: inputs.candidate_version == ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nginx-resources
           path: |

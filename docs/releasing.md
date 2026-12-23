@@ -4,6 +4,7 @@
 | --- | --- |
 | 推送至 `main`、提交 Pull Request 或手动运行 [CI](../.github/workflows/ci.yml) | 类型检查、前端测试和构建、Go 测试、Rust 与集成测试 |
 | 手动运行 [Verify updater signing](../.github/workflows/verify-updater.yml) | 在 `main` 上签署固定测试文本并验签，不打包、不上传产物、不发布版本 |
+| 每日或手动运行 [Check for Nginx updates](../.github/workflows/nginx-update.yml) | 校验 Nginx 主线版源码，双架构构建及测试通过后创建草稿 PR |
 | 手动运行 [Release standalone Nginx](../.github/workflows/nginx.yml) | 默认只构建并测试，勾选 `publish` 后才会签名并发布独立版 Nginx |
 | 手动运行 [Release](../.github/workflows/release.yml) | 完整检查、桌面端打包、同步服务打包和两种架构的容器启动测试。临时产物保存 3 天，不推送镜像，不创建标签或 Release |
 | 推送符合规则的版本标签 | 发布两个安装包、同步服务压缩包、`compose.yaml`、`SHA256SUMS` 和对应的 GHCR 镜像。正式版还会发布含签名的 `latest.json` 并更新镜像的 `latest` 标签 |
@@ -31,7 +32,7 @@
 
 保存或更换配置后，在 **Actions → Verify updater signing → Run workflow** 选择 `main`。工作流使用 Tauri 签署固定的测试文本，再用 Minisign 和仓库公钥验证签名。若签名失败，检查私钥及密码。若验签失败，检查公钥是否与私钥配对。
 
-正式标签触发打包时，Windows 和 Ubuntu 只接收公钥。Ubuntu 容器使用同名构建参数。私钥和密码只提供给正式发布和手动验签工作流的签名步骤。正式发布前还会用相同的验签脚本核对两个安装包的签名和版本号，任一检查失败都会中止发布。请限制能推送版本标签和修改工作流的人员。
+正式标签触发打包时，Windows 和 Ubuntu 只接收公钥。Ubuntu 容器使用同名构建参数。私钥和密码只提供给桌面正式发布、手动验签和手动发布 Nginx 独立版的签名步骤。正式发布前还会用相同的验签脚本核对两个安装包的签名和版本号，任一检查失败都会中止发布。请限制能推送版本标签和修改工作流的人员。
 
 `scripts/sign-update.mjs` 使用锁定的 Tauri CLI 为每个平台最终文件签名，签名绑定应用版本。生成的 `latest.json` 包含两个安装包的下载地址和签名。客户端从 [最新正式版的清单](https://github.com/qiweiff/star-ssh/releases/latest/download/latest.json) 读取更新。首次支持该机制的正式版需要手动安装一次，后续仅接受版本号更高的正式版。预发布和手动运行 Release 生成的安装包不使用签名密钥，也不启用自动安装。
 
@@ -40,6 +41,15 @@
 首次发布前确认仓库允许 GitHub Actions 使用 `packages: write`。正式标签和预发布标签都会生成对应版本的 `ghcr.io/qiweiff/star-ssh-sync` 镜像。首次推送后，在 GitHub 的 Packages 中打开该镜像，进入 Package settings，将可见性设为 Public，再从未登录的 Docker 环境拉取并验证。公开仓库不会自动公开镜像。参见 [GitHub 的包可见性说明](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)。
 
 在 Linux 仓库根目录运行 `bash scripts/package-sync.sh` 可生成 `tmp/sync-release/`。需要 Go、Node.js、Cargo、GNU tar、gzip 和 Docker Compose。两个压缩包均含可执行文件、部署文档和许可声明。Release 附件使用同版本镜像，仓库里的 [Compose 模板](../backend/deploy/compose.yaml) 跟随最新正式版。容器构建直接解压对应的二进制包，并在临时数据目录中检查 `/health`。
+
+## 每日检查内置 Nginx
+
+[Check for Nginx updates](../.github/workflows/nginx-update.yml) 计划每天北京时间 03:17 运行，也可以在 Actions 里选择 `main` 手动运行。检查跟随 [nginx.org 主线版](https://nginx.org/en/download.html)。服务器上正在使用的 Nginx 不受影响。
+
+1. 发现更高版本时，下载源码及其签名，使用隔离的 GnuPG 目录和[固定的开发者公钥指纹](../scripts/nginx-update.mjs)验签，再计算 SHA-256。上游更换签名者时，先核对 [Nginx 开发者公钥](https://nginx.org/en/pgp_keys.html) 再调整指纹。
+2. 在只读任务中仅更新 `scripts/nginx/sources.txt` 的 Nginx 行，编译并运行 Linux amd64、arm64 两个程序，在 amd64 上运行带 Nginx 的 helper 测试。验签、构建或测试失败时不会创建分支。
+3. 测试通过后，独立任务用相同的提交、版本和摘要创建 `feature/nginx-<版本>` 分支并提交草稿 PR。同版本已有 PR 时跳过，包括主动关闭的 PR。构建过程中如 `main` 更新，下一次检查会从最新提交重新验证。
+4. 仓库的 **Settings → Actions → General → Workflow permissions** 保留默认只读权限，并勾选 **Allow GitHub Actions to create and approve pull requests**。工作流只创建草稿。按 [GitHub 的令牌规则](https://docs.github.com/en/actions/concepts/security/github_token)，如果 PR 上出现 **Approve and run workflows**，维护者需确认改动后放行 CI。三项检查通过后按贡献流程合并。下次正式打包会使用更新后的配方。
 
 ## 独立发布 Nginx
 

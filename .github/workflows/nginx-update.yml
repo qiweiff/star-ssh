@@ -1,0 +1,126 @@
+name: Check for Nginx updates
+
+on:
+  schedule:
+    - cron: '17 19 * * *' # 03:17 Asia/Shanghai
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nginx-daily-update
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main' && !github.event.repository.fork
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      current: ${{ steps.upstream.outputs.current }}
+      version: ${{ steps.upstream.outputs.version }}
+      sha256: ${{ steps.upstream.outputs.sha256 }}
+      branch: ${{ steps.branch.outputs.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Verify the mainline source archive and signature
+        id: upstream
+        run: node scripts/nginx-update.mjs check >> "$GITHUB_OUTPUT"
+      - name: Skip versions with an existing or closed pull request
+        if: steps.upstream.outputs.version != ''
+        id: branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.upstream.outputs.version }}
+        run: |
+          branch="feature/nginx-$VERSION"
+          count=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" -f state=all \
+            -f base=main -f "head=$GITHUB_REPOSITORY_OWNER:$branch" --jq 'length')
+          if [[ "$count" == 0 ]]; then
+            echo "name=$branch" >> "$GITHUB_OUTPUT"
+          else
+            echo "Nginx $VERSION already has a pull request."
+          fi
+
+  build:
+    needs: check
+    if: needs.check.outputs.branch != ''
+    uses: ./.github/workflows/nginx-resources.yml
+    with:
+      candidate_version: ${{ needs.check.outputs.version }}
+      candidate_sha256: ${{ needs.check.outputs.sha256 }}
+
+  propose:
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      CURRENT: ${{ needs.check.outputs.current }}
+      SHA256: ${{ needs.check.outputs.sha256 }}
+      BRANCH: ${{ needs.check.outputs.branch }}
+    steps:
+      # Never run third-party build output in this write-capable job.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Reproduce the tested one-file change
+        run: |
+          node scripts/nginx-update.mjs apply "$VERSION" "$SHA256"
+          git add -- scripts/nginx/sources.txt
+          git diff --cached --check
+          git diff --cached
+      - name: Open a draft against the tested base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          base=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [[ "$base" != "$GITHUB_SHA" ]]; then
+            echo "main changed while testing. Run again against the new base."
+            exit 1
+          fi
+          ref="refs/heads/$BRANCH"
+          head=$(git ls-remote origin "$ref" | cut -f1)
+          if [[ -n "$head" ]]; then
+            # A previous run may have pushed successfully before PR creation failed.
+            git fetch --no-tags origin "$ref"
+            test "$(git rev-parse FETCH_HEAD^)" = "$GITHUB_SHA"
+            test "$(git rev-parse FETCH_HEAD^{tree})" = "$(git write-tree)"
+          else
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m "更新内置 Nginx 至 $VERSION"
+            git push origin "HEAD:$ref"
+          fi
+          gh pr create --draft --head "$BRANCH" --base main \
+            --title "更新内置 Nginx 至 $VERSION" --body-file - <<EOF
+          ## 改动说明
+
+          将内置 Nginx 主线版从 $CURRENT 更新至 $VERSION，仅更新源码地址与 SHA-256。已安装的服务器不会自动换版。
+
+          - [上游变更](https://nginx.org/en/CHANGES) · [源码](https://nginx.org/download/nginx-$VERSION.tar.gz) · [签名](https://nginx.org/download/nginx-$VERSION.tar.gz.asc)
+          - SHA-256 $SHA256
+
+          ## 验证方式
+
+          已验证上游签名，编译并运行 Linux amd64 和 arm64 二进制，在 amd64 上运行带 Nginx 的 helper 测试。[构建记录]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
+
+          合并前请检查第三方声明及仓库 CI。如 GitHub 提示审批，请先允许运行 CI。
+          EOF
