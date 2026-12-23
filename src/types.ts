@@ -559,7 +559,18 @@ export type RemoteEnvironmentVariable = {
   value: string;
 };
 
+export type NginxSource = "bundled" | "stable" | "mainline" | "starssh";
+
+export type NginxChoice = {
+  source: NginxSource;
+  version: string;
+  id: string;
+};
+
 export type SiteCertsNginxStatus = {
+  source?: NginxSource;
+  target: { platform: string; repository: string };
+  bundledVersion?: string;
   installed: boolean;
   version?: string;
   rootPath?: string;

@@ -41,6 +41,7 @@ import type {
   SiteCertsCertRecord,
   SiteCertsCertRemoteStatus,
   SiteCertsNginxStatus,
+  NginxChoice,
   SiteCertsTrustResult,
   SiteCertsIssueProgressEvent,
   SiteCertsIssueStep,
@@ -57,6 +58,7 @@ import {
   sanitizeWebsiteName,
   splitCommaList,
 } from "../utils/siteCerts";
+import { NginxInstaller } from "./site-certs/NginxInstaller";
 import { CertificateAccounts } from "./site-certs/CertificateAccounts";
 import { managedIssueOptions, publicCertDefaults } from "./site-certs/certRequest";
 import { CertRecordModal, type AutoRenewFormValues } from "./site-certs/CertRecordModal";
@@ -92,6 +94,7 @@ export function SiteCertsPanel({
     Record<string, SiteCertsCertRemoteStatus>
   >({});
   const [action, setAction] = useState<string | null>(null);
+  const [installerOpen, setInstallerOpen] = useState(false);
   const [activeTool, setActiveTool] = useState<SiteCertsSection>("nginx");
   const [activeCaTab, setActiveCaTab] = useState("local");
   const [selectedCaId, setSelectedCaId] = useState<string>();
@@ -214,6 +217,7 @@ export function SiteCertsPanel({
 
   useEffect(() => {
     if (connection) return;
+    setInstallerOpen(false);
     setCertRemoteStatuses({});
     setAccountKind(null);
     setManual(null);
@@ -224,19 +228,16 @@ export function SiteCertsPanel({
     setExternalCertModalOpen(false);
   }, [connection]);
 
-  async function installNginx() {
-    if (!connection) {
-      return;
-    }
+  async function installNginx(choice: NginxChoice) {
+    if (!connection || !nginx.data) return;
     setAction("install");
     try {
       const result = await invoke<SiteCertsNginxStatus>("site_certs_nginx_install", {
-        request: { connection },
+        request: { connection, choice, target: nginx.data.target },
       });
       setStatus(result);
-      message.success("nginx 已安装到远端用户目录");
-    } catch (error) {
-      message.error(String(error));
+      setInstallerOpen(false);
+      message.success(`Nginx ${choice.version} 已安装${result.running ? "并启动" : ""}`);
     } finally {
       setAction(null);
     }
@@ -1241,13 +1242,23 @@ export function SiteCertsPanel({
                 installed={installed}
                 running={running}
                 action={action}
-                onInstall={() => void installNginx()}
+                onInstall={() => setInstallerOpen(true)}
                 onControl={(nextAction) => void controlNginx(nextAction)}
               />
             </PanelData>
           ))}
         </div>
       </div>
+
+      {installerOpen && status && connection && (
+        <NginxInstaller
+          key={JSON.stringify([connection.host, connection.port, connection.username, status.target])}
+          status={status}
+          busy={action === "install"}
+          onInstall={installNginx}
+          onClose={() => setInstallerOpen(false)}
+        />
+      )}
 
       <PublicCertModal
         {...publicCertFormProps}

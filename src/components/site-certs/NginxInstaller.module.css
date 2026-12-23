@@ -1,0 +1,87 @@
+.panel,
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--app-text-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.panel {
+  gap: 12px;
+}
+
+.line,
+.version {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.line {
+  justify-content: space-between;
+}
+
+.panel strong {
+  color: var(--app-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.panel :global(.ant-segmented-item-icon) svg {
+  vertical-align: -2px;
+}
+
+.card,
+.panel .list {
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius);
+  background: var(--app-panel-soft);
+}
+
+.card {
+  padding: 18px;
+  gap: 6px;
+}
+
+.loading {
+  padding: 32px;
+}
+
+.panel .list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: min(220px, 30vh);
+  overflow: auto;
+}
+
+.list .row {
+  padding: 10px 14px;
+  margin: 0;
+}
+
+.row + .row {
+  border-top: 1px solid var(--app-border-soft);
+}
+
+.list .row:hover,
+.list .row:global(.ant-radio-wrapper-checked) {
+  background: var(--app-accent-soft);
+}
+
+.row strong {
+  min-width: 62px;
+}
+
+.filename {
+  color: var(--app-text-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.error {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 130px;
+  overflow: auto;
+}

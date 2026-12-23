@@ -47,6 +47,9 @@ uuid = { version = "1", features = ["v4"] }
 rmcp = { version = "3.1.4", features = ["transport-io"] }
 schemars = "1.2.1"
 semver = "1"
+minisign-verify = "0.3.2"
+regex = "1"
+tar = { version = "0.4", default-features = false }
 
 [target.'cfg(any(windows, target_os = "linux"))'.dependencies]
 tauri-plugin-notification = "2"

@@ -949,7 +949,7 @@ func testNginxConfig(paths nginxPaths) error {
 }
 
 func testNginxConfigFile(binPath string, rootPath string, configPath string) error {
-	command := exec.Command(binPath, "-p", rootPath+"/", "-c", configPath, "-t")
+	command := exec.Command(binPath, "-e", "stderr", "-p", rootPath+"/", "-c", configPath, "-t")
 	output, err := command.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("nginx config test failed: %w: %s", err, strings.TrimSpace(string(output)))

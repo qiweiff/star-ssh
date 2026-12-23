@@ -93,7 +93,7 @@ npm ci
 npm run tauri dev
 ```
 
-首次启动会下载依赖并编译两种架构的 helper。日常开发无需 Docker。`npm run dev` 仅启动 Vite，完整界面依赖 Tauri 命令。直接使用 Cargo 时，可先运行 `npm run setup` 准备 helper。若要在开发版中向远端安装 Nginx，先运行 `npm run prepare:resources`，再重启桌面端。
+首次启动会下载依赖并编译两种架构的 helper。日常开发无需 Docker。`npm run dev` 仅启动 Vite，完整界面依赖 Tauri 命令。直接使用 Cargo 时，可先运行 `npm run setup` 准备 helper。开发版可以直接从 Nginx 官方源安装。若要测试离线内置版，先运行 `npm run prepare:resources`，再重启桌面端。
 
 ## 改动位置
 

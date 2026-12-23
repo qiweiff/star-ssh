@@ -32,6 +32,11 @@ http {
     default_type  application/octet-stream;
 
     access_log  logs/access.log;
+    client_body_temp_path client_body_temp;
+    proxy_temp_path proxy_temp;
+    fastcgi_temp_path fastcgi_temp;
+    uwsgi_temp_path uwsgi_temp;
+    scgi_temp_path scgi_temp;
     sendfile    on;
     keepalive_timeout  65;
 
@@ -40,18 +45,20 @@ http {
 `
 
 type NginxStatus struct {
-	Installed   bool     `json:"installed"`
-	Version     *string  `json:"version,omitempty"`
-	RootPath    string   `json:"rootPath,omitempty"`
-	BinPath     string   `json:"binPath,omitempty"`
-	ConfigPath  string   `json:"configPath,omitempty"`
-	Running     bool     `json:"running"`
-	PID         *int     `json:"pid,omitempty"`
-	Ports       []uint16 `json:"ports"`
-	Uptime      *string  `json:"uptime,omitempty"`
-	ErrorLog    *string  `json:"errorLog,omitempty"`
-	BootEnabled bool     `json:"bootEnabled"`
-	BootMethod  *string  `json:"bootMethod,omitempty"`
+	Target      nginxTarget `json:"target"`
+	Source      string      `json:"source,omitempty"`
+	Installed   bool        `json:"installed"`
+	Version     *string     `json:"version,omitempty"`
+	RootPath    string      `json:"rootPath,omitempty"`
+	BinPath     string      `json:"binPath,omitempty"`
+	ConfigPath  string      `json:"configPath,omitempty"`
+	Running     bool        `json:"running"`
+	PID         *int        `json:"pid,omitempty"`
+	Ports       []uint16    `json:"ports"`
+	Uptime      *string     `json:"uptime,omitempty"`
+	ErrorLog    *string     `json:"errorLog,omitempty"`
+	BootEnabled bool        `json:"bootEnabled"`
+	BootMethod  *string     `json:"bootMethod,omitempty"`
 }
 
 type nginxPaths struct {
@@ -77,7 +84,7 @@ func handleSiteCertsNginx(args []string) {
 		if nginxBin == "" {
 			fail(2, "missing --nginx-bin")
 		}
-		status, err := installSiteCertsNginx(nginxBin)
+		status, err := installSiteCertsNginx(nginxBin, flagValue(args, "--source"), flagValue(args, "--version"), flagValue(args, "--sha256"))
 		writeSiteCertsResult(status, err)
 	case "status":
 		status, err := siteCertsNginxStatus()
@@ -107,50 +114,6 @@ func handleSiteCertsNginx(args []string) {
 	default:
 		fail(2, "unknown site-certs nginx command: "+args[0])
 	}
-}
-
-func installSiteCertsNginx(sourceBin string) (NginxStatus, error) {
-	paths := mustNginxPaths()
-	lock, err := lockNginxConfig(paths)
-	if err != nil {
-		return NginxStatus{}, err
-	}
-	defer lock.Close()
-
-	if err := stopNginxForInstall(paths); err != nil {
-		return NginxStatus{}, err
-	}
-	if err := os.MkdirAll(paths.confD, 0o700); err != nil {
-		return NginxStatus{}, err
-	}
-	for _, dir := range []string{filepath.Dir(paths.bin), paths.logs, paths.run} {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return NginxStatus{}, err
-		}
-	}
-	if err := copyFile(sourceBin, paths.bin, 0o700); err != nil {
-		return NginxStatus{}, fmt.Errorf("install nginx binary: %w", err)
-	}
-	if sourceBin != paths.bin {
-		_ = os.Remove(sourceBin)
-	}
-	if err := syncNginxBaseConfig(paths); err != nil {
-		return NginxStatus{}, err
-	}
-	return siteCertsNginxStatus()
-}
-
-func stopNginxForInstall(paths nginxPaths) error {
-	if _, running := readRunningNginxPID(paths.pid); !running {
-		return nil
-	}
-	if err := stopManagedNginx(paths); err != nil {
-		return err
-	}
-	if _, err := os.Stat(paths.bin); err == nil {
-		_ = os.Rename(paths.bin, fmt.Sprintf("%s.old.%d", paths.bin, time.Now().UnixNano()))
-	}
-	return nil
 }
 
 func renderNginxConf() string {
@@ -270,6 +233,7 @@ func uninstallSiteCertsNginx() (NginxStatus, error) {
 func siteCertsNginxStatus() (NginxStatus, error) {
 	paths := mustNginxPaths()
 	status := NginxStatus{
+		Target:     currentNginxTarget(),
 		RootPath:   paths.root,
 		BinPath:    paths.bin,
 		ConfigPath: paths.conf,
@@ -286,7 +250,10 @@ func siteCertsNginxStatus() (NginxStatus, error) {
 		return status, err
 	}
 	status.Installed = true
-	if version := nginxVersion(paths.bin); version != "" {
+	if b, err := os.ReadFile(paths.bin + ".source"); err == nil {
+		status.Source = strings.TrimSpace(string(b))
+	}
+	if version, err := nginxVersion(paths.bin); err == nil && version != "" {
 		status.Version = &version
 	}
 	if pid, running := readRunningNginxPID(paths.pid); running {
@@ -442,7 +409,7 @@ func runNginx(paths nginxPaths) error {
 }
 
 func runNginxConfig(binPath string, rootPath string, configPath string) error {
-	command := exec.Command(binPath, "-p", rootPath+"/", "-c", configPath)
+	command := exec.Command(binPath, "-e", "stderr", "-p", rootPath+"/", "-c", configPath)
 	output, err := command.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("start nginx: %w: %s", err, strings.TrimSpace(string(output)))
@@ -458,7 +425,7 @@ func signalNginx(paths nginxPaths, signal string) error {
 }
 
 func signalNginxConfig(binPath string, rootPath string, configPath string, signal string) error {
-	command := exec.Command(binPath, "-p", rootPath+"/", "-c", configPath, "-s", signal)
+	command := exec.Command(binPath, "-e", "stderr", "-p", rootPath+"/", "-c", configPath, "-s", signal)
 	output, err := command.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("nginx -s %s: %w: %s", signal, err, strings.TrimSpace(string(output)))
@@ -485,13 +452,16 @@ func readRunningNginxPID(pidPath string) (int, bool) {
 	return pid, true
 }
 
-func nginxVersion(binPath string) string {
-	command := exec.Command(binPath, "-v")
-	output, err := command.CombinedOutput()
+func nginxVersion(binPath string) (string, error) {
+	output, err := exec.Command(binPath, "-v").CombinedOutput()
 	if err != nil {
-		return ""
+		detail, _, _ := strings.Cut(strings.TrimSpace(string(output)), "\n")
+		if detail != "" {
+			return "", fmt.Errorf("%w: %.500s", err, strings.ReplaceAll(detail, binPath, "nginx"))
+		}
+		return "", err
 	}
-	return strings.TrimSpace(strings.TrimPrefix(string(output), "nginx version:"))
+	return strings.TrimSpace(strings.TrimPrefix(string(output), "nginx version:")), nil
 }
 
 func collectNginxPorts(confD string) []uint16 {
@@ -544,26 +514,6 @@ func flagValue(args []string, name string) string {
 		}
 	}
 	return ""
-}
-
-func copyFile(source string, target string, mode os.FileMode) error {
-	input, err := os.Open(source)
-	if err != nil {
-		return err
-	}
-	defer input.Close()
-	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-		return err
-	}
-	output, err := os.OpenFile(target, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
-	if err != nil {
-		return err
-	}
-	defer output.Close()
-	if _, err := io.Copy(output, input); err != nil {
-		return err
-	}
-	return os.Chmod(target, mode)
 }
 
 func tailFile(path string, limit int64) string {

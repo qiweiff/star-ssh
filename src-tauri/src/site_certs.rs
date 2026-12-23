@@ -1,6 +1,7 @@
 pub(super) mod ca;
 pub(super) mod certificates;
 pub(super) mod nginx;
+pub(super) mod nginx_sources;
 pub(super) mod progress;
 pub(super) mod websites;
 

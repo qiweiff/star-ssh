@@ -91,6 +91,7 @@ use site_certs::{
         site_certs_nginx_upstream_delete, site_certs_nginx_upstream_list,
         site_certs_nginx_upstream_save,
     },
+    nginx_sources::site_certs_nginx_versions,
     progress::{site_certs_issue_cancel, CertIssueState},
     websites::{
         site_certs_website_backend_probe, site_certs_website_config_reset,
@@ -229,6 +230,7 @@ pub fn run() {
             docker_log_stream_stop,
             site_certs_nginx_status,
             site_certs_nginx_install,
+            site_certs_nginx_versions,
             site_certs_nginx_control,
             site_certs_nginx_upstream_list,
             site_certs_nginx_upstream_save,

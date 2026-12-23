@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -29,7 +30,23 @@ const cacheValid = cache?.recipe === recipe && targets.every((arch) => {
   return existsSync(output) && sha256(output) === cache.hashes?.[arch];
 });
 
-if (cacheValid) {
+// The recipe includes all pinned modules and the base image, not just nginx's version.
+const version = readFileSync(join(buildDir, "sources.txt"), "utf8")
+  .split("\n", 1)[0].trim().match(/\/nginx-(\d+\.\d+\.\d+)\.tar\.gz$/)?.[1];
+if (!version) throw new Error("Missing pinned nginx version");
+const tag = "nginx-v" + version + "-" + createHash("sha256").update(recipe).digest("hex").slice(0, 12);
+const releaseDir = join(root, "tmp", "nginx-release");
+const asset = (arch) => tag + "-linux-" + arch;
+
+if (process.argv[2] === "--tag") {
+  console.log(tag);
+} else if (process.argv[2] === "--stage") {
+  if (!cacheValid) throw new Error("Build the pinned nginx binaries before signing");
+  mkdirSync(releaseDir, { recursive: true });
+  for (const arch of targets) copyFileSync(resourcePath(arch), join(releaseDir, asset(arch)));
+} else if (process.argv[2] === "--restore") {
+  restoreRelease();
+} else if (cacheValid) {
   console.log("Bundled nginx binaries are already available");
 } else {
   buildNginx();
@@ -80,4 +97,26 @@ function buildNginx() {
   } finally {
     rmSync(staging, { recursive: true, force: true });
   }
+}
+
+// Called only on Linux with assets for this exact recipe. Verify both before using either.
+function restoreRelease() {
+  const files = targets.map((arch) => join(releaseDir, asset(arch)));
+  execFileSync("bash", [join(import.meta.dirname, "verify-update-signatures.sh"), "0.0.0", ...files], { stdio: "inherit" });
+  const hashes = {};
+  for (const arch of targets) {
+    const name = asset(arch);
+    const binary = join(releaseDir, name);
+    const comment = Buffer.from(readFileSync(binary + ".sig", "utf8"), "base64").toString("utf8").split(/\r?\n/)[2];
+    const elf = readFileSync(binary);
+    if (!comment?.split("\t").includes("file:" + name) || elf.length < 20 ||
+        elf.readUInt32BE(0) !== 0x7f454c46 || elf.readUInt16LE(18) !== (arch === "amd64" ? 62 : 183)) {
+      throw new Error("Unexpected signed nginx asset: " + name);
+    }
+    hashes[arch] = sha256(binary);
+  }
+  mkdirSync(resourceDir, { recursive: true });
+  mkdirSync(cacheDir, { recursive: true });
+  for (const arch of targets) copyFileSync(join(releaseDir, asset(arch)), resourcePath(arch));
+  writeFileSync(cachePath, JSON.stringify({ recipe, hashes }, null, 2) + "\n");
 }

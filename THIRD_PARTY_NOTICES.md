@@ -9,6 +9,10 @@ StarSSH 自有代码采用 [Apache-2.0](LICENSE)。第三方代码、图标和�
 - Linux helper 使用 Go 标准库、[golang.org/x/crypto](https://pkg.go.dev/golang.org/x/crypto) 和 [libdns](https://github.com/libdns) 的阿里云、腾讯云、华为云 DNS 组件，见 [helper/go.mod](helper/go.mod)。
 - 可选的同步后端单独构建，依赖见 [backend/go.mod](backend/go.mod) 和 [backend/go.sum](backend/go.sum)。Linux 压缩包和发布镜像的 `/app` 目录均附有 `LICENSE` 和 Go 组件声明 `dependencies.txt`。桌面安装包不包含该服务。
 
+## Nginx 官方软件包
+
+用户可选择从 [nginx.org](https://nginx.org/en/linux_packages.html) 下载适配服务器的官方包。helper 中的验签公钥来自 [nginx_signing.key](https://nginx.org/keys/nginx_signing.key) 和 [nginx_signing.rsa.pub](https://nginx.org/keys/nginx_signing.rsa.pub)。更新这些文件时请对照官方公布的指纹核验。
+
 ## 随附的 Nginx
 
 [构建配方](scripts/nginx/Dockerfile) 和 [源码清单](scripts/nginx/sources.txt) 记录了组件来源、版本和校验值。
