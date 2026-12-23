@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -207,12 +208,22 @@ http {
 }
 `, 0o600)
 	nginx := exec.Command(paths.bin, "-p", paths.root+"/", "-c", paths.conf)
+	nginx.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := nginx.Start(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_ = nginx.Process.Kill()
-		_ = nginx.Wait()
+		// Let the master reap its workers. Killing only the master leaves the
+		// bundled binary open on WSL and prevents Windows from replacing it.
+		_ = nginx.Process.Signal(syscall.SIGTERM)
+		deadline := time.AfterFunc(5*time.Second, func() {
+			_ = syscall.Kill(-nginx.Process.Pid, syscall.SIGKILL)
+		})
+		defer deadline.Stop()
+		if err := nginx.Wait(); err != nil {
+			_ = syscall.Kill(-nginx.Process.Pid, syscall.SIGKILL)
+			t.Errorf("stop test Nginx: %v", err)
+		}
 	})
 	waitForNginxTest(t, func() bool {
 		_, running := readRunningNginxPID(paths.pid)
