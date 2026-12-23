@@ -60,12 +60,17 @@ jobs:
       - if: steps.reuse.outputs.restored != 'true'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - run: npm run prepare:resources
-      - name: Smoke test both candidate binaries
-        if: inputs.candidate_version != ''
+      - name: Smoke test both built binaries
+        if: steps.reuse.outputs.restored != 'true'
         env:
           VERSION: ${{ inputs.candidate_version }}
         run: |
           set -euo pipefail
+          if [[ -z "$VERSION" ]]; then
+            tag=$(node scripts/prepare-nginx.mjs --tag)
+            VERSION=${tag#nginx-v}
+            VERSION=${VERSION%-*}
+          fi
           for arch in amd64 arm64; do
             "src-tauri/resources/nginx-linux-$arch" -v 2>&1 | grep -Fx "nginx version: nginx/$VERSION"
           done
@@ -73,9 +78,8 @@ jobs:
         run: |
           export STAR_SSH_TEST_NGINX="$PWD/src-tauri/resources/nginx-linux-amd64"
           go -C helper test -mod=readonly -count=1 ./...
-      # Both builders reuse the same two binaries and the recipe/hash manifest.
-      - if: inputs.candidate_version == ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      # Sign these exact tested binaries after the merge. Do not build them again.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nginx-resources
           path: |

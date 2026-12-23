@@ -64,6 +64,14 @@ function download(path, limit) {
   ], { maxBuffer: limit });
 }
 
+export function verifyNotice(license, notices) {
+  const normalize = text => text.replaceAll("\r\n", "\n").trim();
+  const bundled = normalize(notices).match(/\nnginx\n=====\n([\s\S]*?)\nnjs\n===\n/)?.[1];
+  if (!bundled || !normalize(license) || normalize(license) !== normalize(bundled)) {
+    throw new Error("Review the upstream Nginx license and update licenses/upstream.txt before publishing");
+  }
+}
+
 export function verifiedHash(version, fetchFile = download) {
   if (!versionPattern.test(version)) throw new Error("Invalid version");
   const dir = mkdtempSync(join(tmpdir(), "starssh-nginx-"));
@@ -88,6 +96,10 @@ export function verifiedHash(version, fetchFile = download) {
           /\[GNUPG:\] (?:EXPKEYSIG|EXPSIG|REVKEYSIG|BADSIG|ERRSIG) /.test(status)) {
         throw new Error("Unexpected or invalid Nginx release signer");
       }
+      // A notice change needs review outside the automatic single-line PR.
+      const license = execFileSync("tar", ["-xOf", "nginx.tar.gz", "nginx-" + version + "/LICENSE"],
+        { cwd: dir, encoding: "utf8", maxBuffer: 65536 });
+      verifyNotice(license, readFileSync(join(import.meta.dirname, "../licenses/upstream.txt"), "utf8"));
       return createHash("sha256").update(data).digest("hex");
     }
     throw new Error("No pinned Nginx release signer matched");
