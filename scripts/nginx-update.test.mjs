@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mainlineVersion, newer, pinnedVersion, updatedSources, verifiedHash } from "./nginx-update.mjs";
+import { mainlineVersion, newer, pinnedVersion, updatedSources, verifiedHash, verifyNotice } from "./nginx-update.mjs";
 
 const url = "https://nginx.org/download/nginx-";
 const hash = "7".repeat(64);
@@ -34,6 +34,15 @@ describe("Nginx daily source update", () => {
     for (const invalid of [original + "\n" + original, original.replace("nginx.org", "example.test"), rest]) {
       expect(() => updatedSources(invalid, "1.31.11", hash)).toThrow();
     }
+  });
+
+  it("stops for a changed or missing upstream Nginx notice", () => {
+    const notices = "Licenses\n\nnginx\n=====\n\nTerms\nLine 2\n\nnjs\n===\nOther";
+    expect(() => verifyNotice("Terms\r\nLine 2\r\n", notices)).not.toThrow();
+    for (const license of ["", "Terms", "Terms\nLine 3", "Other"]) {
+      expect(() => verifyNotice(license, notices)).toThrow("license");
+    }
+    expect(() => verifyNotice("Terms", "missing")).toThrow("license");
   });
 
   it("rejects malformed job outputs before any download or write", () => {

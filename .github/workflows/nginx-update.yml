@@ -51,6 +51,25 @@ jobs:
             echo "Nginx $VERSION already has a pull request."
           fi
 
+  # A manual check can verify App configuration without creating a dummy PR.
+  verify-app:
+    needs: check
+    if: github.event_name == 'workflow_dispatch' && needs.check.outputs.branch == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app
+        with:
+          client-id: ${{ vars.NGINX_APP_CLIENT_ID }}
+          private-key: ${{ secrets.NGINX_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+      - name: Confirm PR access without modifying the repository
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/pulls?per_page=1" --silent
+
   build:
     needs: check
     if: needs.check.outputs.branch != ''
@@ -65,55 +84,72 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
-      pull-requests: write
+    outputs:
+      number: ${{ steps.pr.outputs.number }}
+      head: ${{ steps.branch.outputs.head }}
+      tree: ${{ steps.branch.outputs.tree }}
+      app: ${{ steps.app.outputs.app-slug }}
     env:
       VERSION: ${{ needs.check.outputs.version }}
       CURRENT: ${{ needs.check.outputs.current }}
       SHA256: ${{ needs.check.outputs.sha256 }}
       BRANCH: ${{ needs.check.outputs.branch }}
     steps:
-      # Never run third-party build output in this write-capable job.
+      # Recreate the one-line change from the trusted base. Never check out the PR.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - name: Reproduce the tested one-file change
-        run: |
-          node scripts/nginx-update.mjs apply "$VERSION" "$SHA256"
-          git add -- scripts/nginx/sources.txt
-          git diff --cached --check
-          git diff --cached
-      - name: Open a draft against the tested base
+      - name: Create the tested branch
+        id: branch
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          node scripts/nginx-update.mjs apply "$VERSION" "$SHA256"
+          git add -- scripts/nginx/sources.txt
+          git diff --cached --check
+          git diff --cached
+          tree=$(git write-tree)
           gh auth setup-git
           base=$(git ls-remote origin refs/heads/main | cut -f1)
-          if [[ "$base" != "$GITHUB_SHA" ]]; then
-            echo "main changed while testing. Run again against the new base."
-            exit 1
-          fi
+          test "$base" = "$GITHUB_SHA"
           ref="refs/heads/$BRANCH"
           head=$(git ls-remote origin "$ref" | cut -f1)
           if [[ -n "$head" ]]; then
-            # A previous run may have pushed successfully before PR creation failed.
+            # Retry only an exact, single-commit proposal left before PR creation.
             git fetch --no-tags origin "$ref"
-            test "$(git rev-parse FETCH_HEAD^)" = "$GITHUB_SHA"
-            test "$(git rev-parse FETCH_HEAD^{tree})" = "$(git write-tree)"
+            test "$(git rev-parse FETCH_HEAD)" = "$head"
+            test "$(git show -s --format=%P FETCH_HEAD)" = "$GITHUB_SHA"
+            test "$(git rev-parse FETCH_HEAD^{tree})" = "$tree"
           else
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git commit -m "更新内置 Nginx 至 $VERSION"
+            head=$(git rev-parse HEAD)
             git push origin "HEAD:$ref"
           fi
-          gh pr create --draft --head "$BRANCH" --base main \
-            --title "更新内置 Nginx 至 $VERSION" --body-file - <<EOF
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+      # Only the PR creation needs an App identity to start normal pull_request CI.
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app
+        with:
+          client-id: ${{ vars.NGINX_APP_CLIENT_ID }}
+          private-key: ${{ secrets.NGINX_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+      - name: Open a draft against the tested base
+        id: pr
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          set -euo pipefail
+          body=$(cat <<EOF
           ## 改动说明
 
-          将内置 Nginx 主线版从 $CURRENT 更新至 $VERSION，仅更新源码地址与 SHA-256。已安装的服务器不会自动换版。
+          将 Nginx 主线版从 $CURRENT 更新至 $VERSION，仅更新源码地址与 SHA-256。已安装的服务器不会自动换版。
 
           - [上游变更](https://nginx.org/en/CHANGES) · [源码](https://nginx.org/download/nginx-$VERSION.tar.gz) · [签名](https://nginx.org/download/nginx-$VERSION.tar.gz.asc)
           - SHA-256 $SHA256
@@ -122,5 +158,60 @@ jobs:
 
           已验证上游签名，编译并运行 Linux amd64 和 arm64 二进制，在 amd64 上运行带 Nginx 的 helper 测试。[构建记录]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
 
-          合并前请检查第三方声明及仓库 CI。如 GitHub 提示审批，请先允许运行 CI。
+          三项 CI 通过且提交未变后，工作流会合并并签名发布 Nginx 独立版，不会发布 StarSSH 桌面版。
           EOF
+          )
+          number=$(gh api "repos/$GITHUB_REPOSITORY/pulls" --method POST -f base=main -f head="$BRANCH" \
+            -F draft=true -f title="更新内置 Nginx 至 $VERSION" -f body="$body" --jq '.number')
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "PR #$number"
+
+  merge:
+    needs: [check, propose]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+    outputs:
+      commit: ${{ steps.merge.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Wait for this PR's CI, verify the tested tree and squash merge
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.propose.outputs.number }}
+          PR_HEAD: ${{ needs.propose.outputs.head }}
+          PR_TREE: ${{ needs.propose.outputs.tree }}
+          APP_SLUG: ${{ needs.propose.outputs.app }}
+          BRANCH: ${{ needs.check.outputs.branch }}
+        run: node scripts/nginx-merge.mjs
+      - name: Remove the merged branch only if it is unchanged
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD: ${{ needs.propose.outputs.head }}
+          BRANCH: ${{ needs.check.outputs.branch }}
+        run: |
+          gh auth setup-git
+          ref="refs/heads/$BRANCH"
+          if git ls-remote --exit-code origin "$ref" > /dev/null; then
+            git push --force-with-lease="$ref:$PR_HEAD" origin ":$ref" || echo "::warning::Could not clean up $BRANCH"
+          fi
+
+  publish:
+    needs: [build, merge]
+    permissions:
+      contents: write
+    uses: ./.github/workflows/nginx-publish.yml
+    with:
+      commit: ${{ needs.merge.outputs.commit }}
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}

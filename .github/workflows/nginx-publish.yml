@@ -1,0 +1,87 @@
+name: Sign and publish standalone Nginx
+
+on:
+  workflow_call:
+    inputs:
+      commit:
+        type: string
+        required: true
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: true
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: standalone-nginx-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && !github.event.repository.fork
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      COMMIT: ${{ inputs.commit }}
+    steps:
+      - name: Require the exact post-merge main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$COMMIT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nginx-resources
+          path: ${{ runner.temp }}/nginx-tested
+      - name: Match the tested binaries to the checked-out recipe
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          tag=$(node scripts/prepare-nginx.mjs --tag)
+          existing=$(git ls-remote --refs origin "refs/tags/$tag")
+          test -z "$existing"
+          # Keep artifacts out of the signing workspace except these three data files.
+          input="$RUNNER_TEMP/nginx-tested"
+          for file in src-tauri/resources/nginx-linux-{amd64,arm64} tmp/nginx/resources.json; do
+            install -Dm644 "$input/$file" "$file"
+          done
+          node scripts/prepare-nginx.mjs --stage
+          npm ci --ignore-scripts --no-audit --no-fund
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends minisign
+      - name: Sign the standalone binaries
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [[ -n "$TAURI_SIGNING_PRIVATE_KEY" && -n "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]]
+          for file in tmp/nginx-release/*; do
+            node node_modules/@tauri-apps/cli/tauri.js signer sign --app-version 0.0.0 "$file" >/dev/null 2>&1
+          done
+      - name: Verify signed assets and their architectures
+        env:
+          STAR_SSH_UPDATER_PUBKEY: ${{ vars.STAR_SSH_UPDATER_PUBKEY }}
+        run: node scripts/prepare-nginx.mjs --restore
+      - name: Publish without changing the desktop release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(node scripts/prepare-nginx.mjs --tag)
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$COMMIT"
+          gh release create "$tag" --target "$COMMIT" --prerelease --latest=false \
+            --title "StarSSH Nginx ${tag#nginx-v}" \
+            --notes "StarSSH 独立版 Nginx，供证书/网站面板安装。包含 Linux amd64、arm64 及对应签名。" \
+            tmp/nginx-release/"$tag"-linux-* licenses/upstream.txt THIRD_PARTY_NOTICES.md
