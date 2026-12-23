@@ -16,12 +16,12 @@ StarSSH 装在你面前的电脑上。无需注册 StarSSH 账号，也不用先
 <details>
 <summary>怎样核对安装包？</summary>
 
-在下载页找到 `SHA256SUMS` 和安装包，把两个文件放到同一个文件夹。以下示例使用 v0.2.6，下载其他版本时请替换文件名。该版本的 Windows 安装包尚未使用 Authenticode 签名。
+在下载页找到 `SHA256SUMS` 和安装包，把两个文件放到同一个文件夹。以下示例使用 v0.2.7，下载其他版本时请替换文件名。该版本的 Windows 安装包尚未使用 Authenticode 签名。
 
 **Windows**　在该文件夹里打开 PowerShell，运行下面的命令。用记事本打开 `SHA256SUMS`，把显示的哈希值与同名安装包那一行对照，字母大小写可以忽略。
 
 ```powershell
-Get-FileHash .\star-ssh_0.2.6_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\star-ssh_0.2.7_x64-setup.exe -Algorithm SHA256
 ```
 
 **Ubuntu**　在该文件夹里打开终端，运行下面的命令。确认下载的 `.deb` 文件名后显示 `OK`。
