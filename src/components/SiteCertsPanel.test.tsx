@@ -1,10 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { isValidElement, type ReactNode } from "react";
 import { hookDriver } from "../test/hookDriver";
+import { NginxInstaller } from "./site-certs/NginxInstaller";
 import { SiteCertsPanel } from "./SiteCertsPanel";
 import { SiteCertsSidebar } from "./SiteCertsNavigation";
 import { PanelTabs } from "./PanelTabs";
-import { CaSection, CertsSection, PublicCertModal, SelfSignedCertModal, WebsiteSettingsPage, WebsitesSection } from "./SiteCertsSections";
+import { CaSection, CertsSection, NginxSection, PublicCertModal, SelfSignedCertModal, WebsiteSettingsPage, WebsitesSection } from "./SiteCertsSections";
 import type { ConnectionPayload, SiteCertsWebsiteRecord } from "../types";
 
 const ipc = vi.hoisted(() => ({
@@ -290,4 +291,32 @@ it("passes the selected CA to self-signed certificate issuance", async () => {
   await vi.waitFor(() => expect(ipc.invoke).toHaveBeenCalledWith("site_certs_cert_issue", {
     request: { connection, name: "example.test", hosts: ["example.test"], caId: "second" },
   }));
+});
+
+it("installs the chosen Nginx on the displayed target and keeps the dialog on failure", async () => {
+  const connection = { host: "web.example.test" } as ConnectionPayload;
+  const target = { platform: "linux-arm64", repository: "debian/trixie" };
+  const status = { installed: true, target, version: "nginx/1.30.0", running: true, ports: [80] };
+  const choice = { source: "mainline", version: "1.31.1", id: "nginx_1.31.1-1~trixie_arm64.deb" };
+  let fail = true;
+  ipc.invoke.mockImplementation(async (command: string) => {
+    if (command === "site_certs_nginx_status") return status;
+    if (command === "site_certs_nginx_install") {
+      if (fail) throw new Error("incompatible");
+      return { ...status, version: "nginx/1.31.1", source: "mainline" };
+    }
+    return [];
+  });
+  const render = () => hookDriver.render(() => SiteCertsPanel({ connection }));
+  await vi.waitFor(() => expect(findElement(render(), NginxSection)?.status).toEqual(status));
+  (findElement(render(), NginxSection)!.onInstall as () => void)();
+  expect(ipc.invoke).not.toHaveBeenCalledWith("site_certs_nginx_install", expect.anything());
+  const install = () => (findElement(render(), NginxInstaller)!.onInstall as (v: typeof choice) => Promise<void>)(choice);
+  await expect(install()).rejects.toThrow("incompatible");
+  expect(findElement(render(), NginxInstaller)).toMatchObject({ busy: false, status });
+  fail = false;
+  await install();
+  expect(ipc.invoke).toHaveBeenCalledWith("site_certs_nginx_install", { request: { connection, choice, target } });
+  expect(findElement(render(), NginxInstaller)).toBeUndefined();
+  expect(findElement(render(), NginxSection)?.status).toMatchObject({ version: "nginx/1.31.1", source: "mainline" });
 });

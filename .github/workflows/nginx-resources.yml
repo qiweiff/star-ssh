@@ -1,0 +1,64 @@
+name: Build Nginx resources
+
+on:
+  workflow_call:
+    inputs:
+      reuse:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  nginx:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - name: Look up the signed build for this recipe
+        id: reuse
+        if: inputs.reuse && vars.STAR_SSH_UPDATER_PUBKEY != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAR_SSH_UPDATER_PUBKEY: ${{ vars.STAR_SSH_UPDATER_PUBKEY }}
+        run: |
+          tag=$(node scripts/prepare-nginx.mjs --tag)
+          if gh release view "$tag" --json tagName >/dev/null; then
+            gh release download "$tag" --pattern "$tag-linux-*" --dir tmp/nginx-release
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends minisign
+            node scripts/prepare-nginx.mjs --restore
+            chmod +x src-tauri/resources/nginx-linux-*
+            echo "restored=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.reuse.outputs.restored != 'true'
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - if: steps.reuse.outputs.restored != 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - run: npm run prepare:resources
+      - name: Test helper with the bundled Nginx
+        run: |
+          export STAR_SSH_TEST_NGINX="$PWD/src-tauri/resources/nginx-linux-amd64"
+          go -C helper test -mod=readonly -count=1 ./...
+      # Both builders reuse the same two binaries and the recipe/hash manifest.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nginx-resources
+          path: |
+            src-tauri/resources/nginx-linux-amd64
+            src-tauri/resources/nginx-linux-arm64
+            tmp/nginx/resources.json
+          if-no-files-found: error
+          retention-days: 1

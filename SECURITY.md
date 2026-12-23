@@ -40,6 +40,8 @@
 1. 在连接设置的「高级功能」中启用后，桌面端会在连接成功时检查远端系统、架构和 helper 版本，按需经 SFTP 安装或更新 `/var/lib/star-ssh/star-ssh-helper`，并通过 SSH 运行。支持 Linux amd64 和 arm64。程序使用当前 SSH 用户身份运行。
 2. 安装路径需要可写、可执行。部分系统管理、证书信任、服务管理和低端口绑定操作需要额外权限。仅授予实际需要的访问权限，不要让不受信任的用户写入程序目录。Docker 套接字的访问权限也应严格限制。
 3. helper 默认数据目录为 `/var/lib/star-ssh`，可按提示选择其他目录。位置记录在 `/var/lib/star-ssh/_data_location.json`。Nginx 仅在选择安装时上传。证书、网站、程序和服务可能在 SSH 断开后继续使用这些文件。
+   - 选择「Nginx 官方源」才会由桌面端访问 [nginx.org 软件仓库](https://nginx.org/en/linux_packages.html)。请求路径包含目标发行版、版本和 CPU 架构。helper 使用随附的 [OpenPGP 公钥](helper/nginx-keys/nginx.asc) 或 [Alpine 公钥](helper/nginx-keys/nginx_signing.rsa.pub) 验签。Debian 和 Ubuntu 需要 gpgv 或 sqv 以及 dpkg-deb，RPM 系统需要 rpmkeys 和 rpm2archive，Alpine 需要 apk。仅提取 nginx 可执行文件，跳过包安装脚本，保留系统 Nginx 的服务和配置。缺少依赖时不会自动安装软件。
+   - 「StarSSH 独立版」从 GitHub 获取发布列表和签名文件。桌面端用随客户端发布的公钥验签，并核对已签名的构建名称和架构。缓存文件在复用前重新验签。内置版无需访问外网。
 4. 如仅需停止自动传输，在连接设置中关闭开关并断开旧会话即可。已有远端文件和运行中的服务会保留。
 5. 如需完整卸载，请在关闭开关前备份所选数据目录和证书，检查是否与其他连接共用。停用依赖 helper 的托管程序和开机启动项，按需要在网站面板卸载独立 Nginx。然后关闭各连接的传输选项，断开旧会话，再删除远端的 `star-ssh-helper` 可执行文件。清理数据前逐项核对 [helper/data-layout.json](helper/data-layout.json)，不要直接删除共享目录。
 

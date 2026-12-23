@@ -97,7 +97,7 @@ fn read_package(path: &Path) -> Option<Vec<u8>> {
     (bytes.len() as u64 <= MAX_PACKAGE).then_some(bytes)
 }
 
-fn cache_package(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn cache_package(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     fs::create_dir_all(
         path.parent()
             .ok_or_else(|| std::io::Error::other("Missing cache directory"))?,
@@ -111,7 +111,7 @@ fn cache_package(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     download.commit()
 }
 
-fn github_client() -> Result<Client, String> {
+pub(crate) fn github_client() -> Result<Client, String> {
     Client::builder()
         .user_agent("StarSSH")
         .https_only(true)

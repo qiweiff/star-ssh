@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { SiteCertsNginxStatus } from "../../types";
 import type { NginxAction } from "./types";
+import { nginxSourceLabels } from "./NginxInstaller";
 import { SiteCertMeta } from "./shared";
 import { copyTextToClipboard } from "../../utils/clipboard";
 
@@ -33,6 +34,8 @@ export function NginxSection({
   onInstall,
   onControl,
 }: NginxSectionProps) {
+  const version = status?.version?.replace(/^nginx\//, "");
+  const source = status?.source && nginxSourceLabels[status.source];
   const canStartService = installed && Boolean(status?.bootMethod);
   return (
     <section className="site-certs-card">
@@ -43,7 +46,7 @@ export function NginxSection({
         <div>
           <Typography.Title level={5}>nginx</Typography.Title>
           <Typography.Text type="secondary">
-            隔离安装在远端用户目录，不写入系统 nginx 路径。
+            由 StarSSH 独立管理，保留系统原有的 Nginx 配置和服务。
           </Typography.Text>
         </div>
         <Space size={6}>
@@ -59,7 +62,7 @@ export function NginxSection({
           label="安装目录"
           value={status?.rootPath || "-"}
         />
-        <SiteCertMeta label="版本" value={status?.version || "-"} />
+        <SiteCertMeta label="版本" value={[version, source].filter(Boolean).join(" · ") || "-"} />
         <SiteCertMeta
           label="PID"
           value={status?.pid ? String(status.pid) : "-"}
@@ -82,6 +85,7 @@ export function NginxSection({
           <Tooltip title="复制命令">
             <Button
               size="small"
+              aria-label="复制启动命令"
               icon={<Clipboard size={14} />}
               onClick={() => void copyTextToClipboard(nginxStartCommand)}
             />
@@ -97,10 +101,11 @@ export function NginxSection({
         <Button
           type="primary"
           icon={<Download size={15} />}
+          disabled={Boolean(action)}
           loading={action === "install"}
           onClick={onInstall}
         >
-          {installed ? "重新安装" : "安装"}
+          {installed ? "切换版本" : "安装 Nginx"}
         </Button>
         <Button
           icon={<Play size={15} />}

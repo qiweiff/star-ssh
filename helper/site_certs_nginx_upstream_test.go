@@ -115,7 +115,7 @@ func TestNginxUpstreamFailedReloadRestoresPreviousConfig(t *testing.T) {
 	if err != nil || retried.Current.Revision != initial.Current.Revision || !retried.ReloadRequested {
 		t.Fatalf("idempotent apply = %+v, %v", retried, err)
 	}
-	writeTestNginxFile(t, paths.bin, "#!/bin/sh\nif [ \"$5\" = '-s' ]; then exit 1; fi\n", 0o700)
+	writeTestNginxFile(t, paths.bin, "#!/bin/sh\ncase \" $* \" in *' -s '*) exit 1;; esac\n", 0o700)
 	options.servers = []string{"127.0.0.1:47005"}
 	if _, err := applyNginxUpstream(paths, options); err == nil {
 		t.Fatal("apply should report the failed reload")

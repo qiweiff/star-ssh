@@ -372,7 +372,18 @@ async fn inspect_remote_dir(
                 .read_dir(REMOTE_SITE_CERTS_DIR)
                 .await
                 .map_err(|error| format!("Could not list {REMOTE_SITE_CERTS_DIR}: {error}"))?;
-            if children.all(|child| child.path() == REMOTE_NGINX_UPLOAD_PATH) {
+            if children.all(|child| {
+                let path = child.path();
+                path == REMOTE_NGINX_UPLOAD_PATH
+                    || path
+                        .strip_prefix(REMOTE_NGINX_UPLOAD_PATH)
+                        .and_then(|tail| tail.strip_prefix('-'))
+                        .is_some_and(|id| {
+                            id.len() == 32
+                                && id.bytes().all(|b| b.is_ascii_hexdigit())
+                                && !child.metadata().is_dir()
+                        })
+            }) {
                 continue;
             }
         }
