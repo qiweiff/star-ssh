@@ -36,7 +36,7 @@
 - 菜单由 `src/workspace/SshWorkspace.tsx` 的 `renderSide` 渲染。点击走 `useWorkspacePanels.openItem`，面板归属和排序由 `src/workspace/layout.ts` 的 `placePanel` 更新。
 - 左侧主功能依次是文件管理器、脚本库和 Tmux。
 - 右侧主功能是终端。右侧菜单的脚本库保留在分隔线下方。
-- SSH 工作区左上角的悬浮页面菜单由 `src/workspace/WorkspaceSidebar.tsx` 渲染，支持点击或悬停打开。第一项「工作区」显示文件和终端分栏，后面依次是概览、进程管理器、程序运行、端口转发、证书/网站、Docker 和系统。「系统」下依次是 SSH 管理、服务器设置、Cron、host 管理器和环境变量五个标签页。
+- SSH 工作区左上角的悬浮页面菜单由 `src/workspace/WorkspaceSidebar.tsx` 渲染，支持点击或悬停打开。第一项「工作区」显示文件和终端分栏，后面依次是概览、进程管理器、程序运行、应用商店、端口转发、证书/网站、Docker 和系统。「系统」下依次是 SSH 管理、服务器设置、Cron、host 管理器和环境变量五个标签页。
 
 ## UI 名词对照表
 
@@ -60,6 +60,7 @@
 | 概览、服务器状态、实时监控 | 工作区概览页，显示负载、CPU、内存、磁盘和网络 | `src/components/overview/`、`src/styles/overview.css`、`src-tauri/src/helper_transfer.rs`、`helper/overview.go` | `OverviewPanel`、`get_star_ssh_overview` |
 | 进程管理器 | 远端进程管理面板 | `src/components/ProcessManagerPanel.tsx` | `ProcessManagerPanel`、`get_star_ssh_process_list` |
 | 程序运行 | 由 systemd 或 OpenRC 管理的远端程序及其日志 | `src/components/ProgramsPanel.tsx`、`src-tauri/src/programs.rs`、`helper/programs.go`、`helper/program_runner.go` | `ProgramsPanel`、`programs_action`、`programService` |
+| 应用商店 | 独立签名目录、Xray-core 原生安装、Nginx 管理入口 | `src/components/app-store/`、`src-tauri/src/app_store/`、`helper/app_store.go` | `AppStorePanel`、`app_store_action`、`storeCommand` |
 | Docker | Docker 面板 | `src/components/DockerPanel.tsx`、后端在 `src-tauri/src/docker.rs` | `DockerPanel`、`docker_container_list` |
 | 端口转发 | SSH 端口转发规则面板 | `src/components/PortForwardPanel.tsx`、规则管理在 `src-tauri/src/port_forward/rules.rs` | `PortForwardPanel`、`set_ssh_port_forward_enabled` |
 | Tmux | Tmux 会话面板 | `src/components/TmuxPanel.tsx`、后端在 `src-tauri/src/tmux.rs` | `TmuxPanel`、`tmux_list`、`tmux_session_create` |

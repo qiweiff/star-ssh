@@ -69,6 +69,8 @@ import { PanelData } from "./PanelData";
 import { useScopedModal } from "../utils/tabScopedModal";
 
 type SiteCertsPanelProps = {
+  nginxRequest?: { install: boolean };
+  onNginxRequestHandled?: () => void;
   connection?: ConnectionPayload;
   remoteUnavailable?: ReactNode;
   onOpenRemoteFile?: (
@@ -79,6 +81,8 @@ type SiteCertsPanelProps = {
 };
 
 export function SiteCertsPanel({
+  nginxRequest,
+  onNginxRequestHandled,
   connection,
   remoteUnavailable,
   onOpenRemoteFile,
@@ -179,6 +183,17 @@ export function SiteCertsPanel({
 
   const { refresh: loadCas } = ca;
   const { refresh: loadStatus, setData: setStatus } = nginx;
+  useEffect(() => {
+    if (!nginxRequest) return;
+    onNginxRequestHandled?.();
+    if (websiteSettings) {
+      message.warning("请先保存或退出当前网站设置，再打开 Nginx 管理。");
+      return;
+    }
+    setActiveTool("nginx");
+    setInstallerOpen(nginxRequest.install);
+    void loadStatus();
+  }, [nginxRequest, onNginxRequestHandled, loadStatus, message, websiteSettings]);
   const { refresh: loadCertRecords, setData: setCertRecords } = certs;
   const { refresh: loadWebsites, setData: setWebsites } = websiteList;
   const { setData: setTrustStatus } = trust;

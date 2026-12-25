@@ -11,6 +11,7 @@ func TestDataLayoutUsesDistinctTopLevelNames(t *testing.T) {
 	for _, name := range []string{
 		dataLayout.Persistent.ACME, dataLayout.Persistent.Certs,
 		dataLayout.Persistent.Nginx, dataLayout.Persistent.Websites, dataLayout.Persistent.Programs,
+		dataLayout.Persistent.Apps,
 		dataLayout.Runtime.NginxConfigLock, dataLayout.Runtime.CloudflareOriginLock,
 	} {
 		if name == "" || name == "." || name == ".." || filepath.Base(name) != name || seen[name] {

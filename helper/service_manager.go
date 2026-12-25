@@ -17,6 +17,7 @@ import (
 // A forking service supplies a PID file and stop/reload commands. A foreground
 // worker is supervised unless it is allowed to finish on its own.
 type managedService struct {
+	customUnit          string
 	name, description   string
 	start, stop, reload string
 	pidFile, after      string
@@ -344,6 +345,9 @@ func (m serviceManager) remove(s managedService) error {
 }
 
 func (s managedService) systemdUnit() string {
+	if s.customUnit != "" {
+		return s.customUnit
+	}
 	var unit strings.Builder
 	fmt.Fprintf(&unit, "[Unit]\nDescription=%s\nAfter=network-online.target", s.description)
 	if s.after != "" {

@@ -1,6 +1,7 @@
 import { App } from "antd";
 import type { ReactNode } from "react";
 import { CronPanel } from "../components/CronPanel";
+import { AppStorePanel } from "../components/app-store/AppStorePanel";
 import { DockerPanel } from "../components/DockerPanel";
 import { EnvironmentManagerPanel } from "../components/EnvironmentManagerPanel";
 import { HostManagerPanel } from "../components/HostManagerPanel";
@@ -33,6 +34,9 @@ import {
 
 type Props = {
   panel: DockPanelKey;
+  openNginx: (install: boolean) => void;
+  nginxRequest?: { install: boolean };
+  onNginxRequestHandled: () => void;
   side: DockSide;
   ssh: WorkspaceSsh;
   sshNotice: ReactNode;
@@ -53,6 +57,9 @@ type Props = {
 
 export function WorkspaceDockPanel({
   panel,
+  openNginx,
+  nginxRequest,
+  onNginxRequestHandled,
   side,
   ssh,
   sshNotice,
@@ -88,10 +95,20 @@ export function WorkspaceDockPanel({
       />
     );
   }
+  if (panel === "app-store") {
+    return <AppStorePanel
+      key={ssh.status === "ready" ? ssh.sessionId : "offline"}
+      connection={ssh.status === "ready" && helperReady ? ssh.connection : undefined}
+      notice={helperNotice}
+      openNginx={openNginx}
+    />;
+  }
   if (panel === "site-certs") {
     return (
       <div className="site-certs-workspace">
         <SiteCertsPanel
+          nginxRequest={nginxRequest}
+          onNginxRequestHandled={onNginxRequestHandled}
           connection={ssh.status === "ready" && helperReady ? ssh.connection : undefined}
           remoteUnavailable={helperNotice}
           onOpenRemoteFile={openFile}

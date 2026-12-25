@@ -1,4 +1,4 @@
-import { useCallback, useRef, type CSSProperties, type MouseEvent } from "react";
+import { useCallback, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { Button, Dropdown, Tabs, Tooltip } from "antd";
 import { Plus, RotateCw } from "lucide-react";
 import { FileWorkspaceTabs } from "../components/FileWorkspaceTabs";
@@ -84,6 +84,7 @@ export function SshWorkspace({
   menus,
 }: Props) {
   const panels = useWorkspacePanels(tab, terminals, layout, updateLayout);
+  const [nginxRequest, setNginxRequest] = useState<{ install: boolean }>();
   const transferActions = {
     onCreateTransferTasks: (tasks: FileTransferTaskDraft[]) => transfers.createTransferTasksForTab(tab.id, tasks),
     onUpdateTransferTask: (id: string, patch: Partial<FileTransferTask>) => transfers.updateTransferTaskForTab(tab.id, id, patch),
@@ -198,6 +199,12 @@ export function SshWorkspace({
       <WorkspaceDockPanel
         key={tab.target}
         panel={id}
+        nginxRequest={nginxRequest}
+        onNginxRequestHandled={() => setNginxRequest(undefined)}
+        openNginx={(install) => {
+          setNginxRequest({ install });
+          panels.update((state) => selectWorkspaceView(state, "site-certs"));
+        }}
         side={side}
         ssh={ssh}
         sshNotice={sshNotice}

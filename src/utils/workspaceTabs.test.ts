@@ -29,6 +29,7 @@ describe("workspaceAddMenuItems", () => {
     expect(WORKSPACE_SIDEBAR_SYSTEM_KEYS).toEqual(["ssh-management", "server-settings", "cron", "hosts", "environment"]);
     expect(isWorkspaceAddKey("system")).toBe(false);
     expect(WORKSPACE_SIDEBAR_TOOL_KEYS[0]).toBe("overview");
+    expect(WORKSPACE_SIDEBAR_TOOL_KEYS.indexOf("app-store")).toBe(WORKSPACE_SIDEBAR_TOOL_KEYS.indexOf("programs") + 1);
     const sidebarKeys: string[] = [...WORKSPACE_SIDEBAR_TOOL_KEYS, ...WORKSPACE_SIDEBAR_SYSTEM_KEYS];
     for (const side of ["left", "right"] as const) {
       const keys = workspaceAddMenuItems(side).flatMap((item) => "key" in item ? [item.key] : []);

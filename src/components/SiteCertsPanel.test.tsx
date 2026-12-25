@@ -51,6 +51,24 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
+it("opens the existing Nginx installer from the application store", async () => {
+  const connection: ConnectionPayload = {
+    host: "example.test", port: 22, username: "root", authType: "password", password: "",
+    privateKey: "", autoLoadFileManager: false, installStarSshHelper: true, enableX11Forwarding: false, x11Display: "",
+  };
+  ipc.invoke.mockImplementation(async (name) => name === "site_certs_nginx_status"
+    ? { installed: false, target: { platform: "linux-amd64", repository: "debian/bookworm" } }
+    : []);
+  const handled = vi.fn();
+  const render = () => hookDriver.render(() => SiteCertsPanel({
+    connection, nginxRequest: handled.mock.calls.length ? undefined : { install: true },
+    onNginxRequestHandled: handled,
+  }));
+  render();
+  await vi.waitFor(() => expect(findElement(render(), NginxInstaller)).toBeTruthy());
+  expect(handled).toHaveBeenCalledOnce();
+});
+
 it.each([[false, false], [true, false], [true, true]])("repairs certificates only when confirmed and retries with the proven revision (confirm=%s, edit=%s)", async (proceed, editing) => {
   const connection: ConnectionPayload = {
     host: "example.test", port: 22, username: "root", authType: "password", password: "",

@@ -24,7 +24,7 @@ const DATA_MARKER_FILE: &str = "_star_ssh.json";
 const POINTER_TEMP_PREFIX: &str = "_data_location.json.tmp.";
 const COPY_TEMP_PREFIX: &str = ".star-ssh-data-copy.";
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
-static DATA_DIR_UPDATES: Mutex<()> = Mutex::const_new(());
+pub(crate) static DATA_DIR_UPDATES: Mutex<()> = Mutex::const_new(());
 
 #[derive(Deserialize)]
 struct HelperDataLayout {
@@ -171,6 +171,20 @@ pub(crate) async fn set_remote_data_dir(
     let change = plan_data_dir_change(&sftp, path).await?;
     let source = change.source.as_str();
     let switching_data = source != path && change.action != TargetAction::Initialize;
+    // The isolated Xray service binds the active release at a specific absolute path.
+    if source != path {
+        let guard = exec_command(
+            &session,
+            "test ! -e /etc/systemd/system/star-ssh-xray.service",
+            COMMAND_TIMEOUT,
+        )
+        .await?;
+        if guard.exit_status != Some(0) {
+            return Err(
+                "Xray-core 使用当前数据目录。请先在应用商店卸载并保留配置，迁移后再安装。".into(),
+            );
+        }
+    }
     ensure_remote_path(&session, REMOTE_POINTER_DIR).await?;
 
     let nginx_running = if switching_data {
@@ -731,6 +745,7 @@ mod tests {
     #[test]
     fn classifies_foreign_files() {
         for name in [
+            "apps",
             "readme.txt",
             "_groups.json",
             "unrelated.lock",
