@@ -1,4 +1,5 @@
 mod ai_ssh;
+mod app_store;
 mod app_update;
 mod conditional_write;
 mod config_sync;
@@ -196,6 +197,8 @@ pub fn run() {
             get_star_ssh_overview,
             get_star_ssh_process_list,
             programs::programs_action,
+            app_store::app_store_catalog,
+            app_store::app_store_action,
             kill_star_ssh_process,
             list_remote_environment,
             docker_container_list,

@@ -110,6 +110,12 @@ func main() {
 		writeJSON(collectProcessList())
 	case "programs":
 		handlePrograms(os.Args[2:])
+	case "app-store":
+		result, err := storeCommand(os.Args[2:], os.Stdin)
+		if err != nil {
+			fail(1, err.Error())
+		}
+		writeJSON(result)
 	case "process-kill":
 		killProcessFromArgs(os.Args[2:])
 	case "version":

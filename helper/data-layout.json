@@ -4,7 +4,8 @@
     "certs": "certs",
     "nginx": "nginx",
     "websites": "websites",
-    "programs": "programs"
+    "programs": "programs",
+    "apps": "star-ssh-apps"
   },
   "runtime": {
     "nginxConfigLock": "nginx-config.lock",

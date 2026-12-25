@@ -9,13 +9,14 @@ export const dockPanelLabels = {
   overview: "概览",
   processes: "进程管理器",
   programs: "程序运行",
+  "app-store": "应用商店",
   docker: "Docker",
   "port-forwards": "端口转发",
   "site-certs": "证书/网站",
 } as const;
 
 export type DockPanelKey = keyof typeof dockPanelLabels;
-export const WORKSPACE_SIDEBAR_TOOL_KEYS = ["overview", "processes", "programs", "port-forwards", "site-certs", "docker"] as const;
+export const WORKSPACE_SIDEBAR_TOOL_KEYS = ["overview", "processes", "programs", "app-store", "port-forwards", "site-certs", "docker"] as const;
 export const SYSTEM_MANAGEMENT_PANEL_KEYS = ["server-settings", "cron", "hosts", "environment"] as const;
 export const WORKSPACE_SIDEBAR_SYSTEM_KEYS = ["ssh-management", ...SYSTEM_MANAGEMENT_PANEL_KEYS] as const;
 export type SidebarToolKey = (typeof WORKSPACE_SIDEBAR_TOOL_KEYS)[number];

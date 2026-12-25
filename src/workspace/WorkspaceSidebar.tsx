@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { Button, ConfigProvider, Dropdown, Tabs } from "antd";
-import { Activity, ArrowLeft, ChevronDown, ChevronUp, Columns2, Container, LayoutDashboard, MonitorCog, Network, SquarePlay, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Activity, ArrowLeft, ChevronDown, ChevronUp, Columns2, Container, LayoutDashboard, MonitorCog, Network, SquarePlay, ShieldAlert, ShieldCheck, Store } from "lucide-react";
 import type { PendingAuthenticationAction } from "../hooks/useSshAuthentication";
 import { warningButtonTheme } from "../theme/antd";
 import { WorkspaceActivity } from "../utils/workspaceActivity";
@@ -20,6 +20,7 @@ const sidebarIcons = {
   overview: LayoutDashboard,
   processes: Activity,
   programs: SquarePlay,
+  "app-store": Store,
   "port-forwards": Network,
   "site-certs": ShieldCheck,
   docker: Container,

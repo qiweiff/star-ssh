@@ -149,6 +149,10 @@ func programCommand(args []string, input io.Reader) (any, error) {
 // Init executes these records as root, including at boot. All components of
 // the resolved data path must protect entries against replacement by other users.
 func programDataDirectory(root string, create bool) (string, error) {
+	return managedDataDirectory(root, dataLayout.Persistent.Programs, create)
+}
+
+func managedDataDirectory(root, entry string, create bool) (string, error) {
 	root, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		return "", err
@@ -165,7 +169,7 @@ func programDataDirectory(root string, create bool) (string, error) {
 			break
 		}
 	}
-	dir := filepath.Join(root, dataLayout.Persistent.Programs)
+	dir := filepath.Join(root, entry)
 	return dir, privateProgramDirectory(dir, create)
 }
 

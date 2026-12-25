@@ -140,7 +140,7 @@ pub(crate) fn github_client() -> Result<Client, String> {
         .map_err(|_| "无法初始化更新检查。".into())
 }
 
-async fn read_response(
+pub(crate) async fn read_response(
     mut response: Response,
     limit: u64,
     mut progress: impl FnMut(u8),
