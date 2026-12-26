@@ -486,6 +486,15 @@ pub(crate) async fn write_remote_file(
     path: &str,
     data: &[u8],
 ) -> Result<(), String> {
+    write_remote_file_with_progress(sftp, path, data, |_| {}).await
+}
+
+pub(crate) async fn write_remote_file_with_progress(
+    sftp: &SftpSession,
+    path: &str,
+    data: &[u8],
+    mut on_write: impl FnMut(usize),
+) -> Result<(), String> {
     let mut file = sftp
         .open_with_flags(
             path.to_string(),
@@ -493,9 +502,14 @@ pub(crate) async fn write_remote_file(
         )
         .await
         .map_err(|error| format!("Could not open remote file for writing: {error}"))?;
-    file.write_all(data)
-        .await
-        .map_err(|error| format!("Could not write remote file: {error}"))?;
+    let mut sent = 0;
+    for chunk in data.chunks(256 * 1024) {
+        file.write_all(chunk)
+            .await
+            .map_err(|error| format!("Could not write remote file: {error}"))?;
+        sent += chunk.len();
+        on_write(sent);
+    }
     file.flush()
         .await
         .map_err(|error| format!("Could not flush remote file: {error}"))?;

@@ -16,6 +16,7 @@
 - 下次大版本升级时，按[分组与 MCP 兼容清理清单](docs/releasing.md#下次大版本升级)移除旧版兼容处理。
 - 自动补全规避规则：`docs/autocomplete-guidelines.md`
 - 第三方工作流接入 Nginx 切流：`docs/nginx-upstream-cli.md`
+- 应用商店安装流程和新应用接入见 `docs/app-store-install.md`
 
 ## 界面主题
 
@@ -61,7 +62,7 @@
 | 概览、服务器状态、实时监控 | 工作区概览页，显示负载、CPU、内存、磁盘和网络 | `src/components/overview/`、`src/styles/overview.css`、`src-tauri/src/helper_transfer.rs`、`helper/overview.go` | `OverviewPanel`、`get_star_ssh_overview` |
 | 进程管理器 | 远端进程管理面板 | `src/components/ProcessManagerPanel.tsx` | `ProcessManagerPanel`、`get_star_ssh_process_list` |
 | 程序运行 | 由 systemd 或 OpenRC 管理的远端程序及其日志 | `src/components/ProgramsPanel.tsx`、`src-tauri/src/programs.rs`、`helper/programs.go`、`helper/program_runner.go` | `ProgramsPanel`、`programs_action`、`programService` |
-| 应用商店 | 独立签名目录、Xray-core 原生安装、Nginx 管理入口 | `src/components/app-store/`、`src-tauri/src/app_store/`、`helper/app_store.go` | `AppStorePanel`、`app_store_action`、`storeCommand` |
+| 应用商店 | 签名目录、统一安装流程、Xray-core 和 Nginx 管理 | `src/components/app-store/`、`src-tauri/src/app_store/`、`helper/app_store.go` | `AppStorePanel`、`CatalogInstaller`、`app_store_install`、`app_store_action`、`storeCommand` |
 | Docker | Docker 面板 | `src/components/DockerPanel.tsx`、后端在 `src-tauri/src/docker.rs` | `DockerPanel`、`docker_container_list` |
 | 端口转发 | SSH 端口转发规则面板 | `src/components/PortForwardPanel.tsx`、规则管理在 `src-tauri/src/port_forward/rules.rs` | `PortForwardPanel`、`set_ssh_port_forward_enabled` |
 | Tmux | Tmux 会话面板 | `src/components/TmuxPanel.tsx`、后端在 `src-tauri/src/tmux.rs` | `TmuxPanel`、`tmux_list`、`tmux_session_create` |

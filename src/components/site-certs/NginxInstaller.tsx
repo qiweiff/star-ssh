@@ -3,7 +3,8 @@ import { Alert, Button, Radio, Segmented, Spin, Tag, Tooltip } from "antd";
 import { invoke } from "@tauri-apps/api/core";
 import { Box, Globe, Package, RefreshCw } from "lucide-react";
 import type { NginxChoice, NginxSource, SiteCertsNginxStatus } from "../../types";
-import { ScopedModal as Modal } from "../../utils/tabScopedModal";
+import { InstallDialog } from "../app-store/InstallDialog";
+import type { useAppInstaller } from "../InstallProgress";
 import styles from "./NginxInstaller.module.css";
 
 export const nginxSourceLabels: Record<NginxSource, string> = {
@@ -18,7 +19,7 @@ type Entry = { choice: NginxChoice; cached: boolean };
 type Catalog = { entries: Entry[]; warning?: string };
 type Props = {
   status: SiteCertsNginxStatus;
-  busy: boolean;
+  installer: ReturnType<typeof useAppInstaller>;
   onClose: () => void;
   onInstall: (choice: NginxChoice) => Promise<void>;
 };
@@ -35,7 +36,8 @@ function preferredEntry(entries: Entry[], current?: string) {
   return entries.find(({ choice }) => choice.version.localeCompare(current, "en", { numeric: true }) >= 0) ?? entries[0];
 }
 
-export function NginxInstaller({ status, busy, onClose, onInstall }: Props) {
+export function NginxInstaller({ status, installer, onClose, onInstall }: Props) {
+  const { busy } = installer;
   const { target, bundledVersion, installed, running } = status;
   const current = status.version?.replace(/^nginx\//, "");
   const [kind, setKind] = useState<Kind>(bundledVersion ? "bundled" : "official");
@@ -95,8 +97,10 @@ export function NginxInstaller({ status, busy, onClose, onInstall }: Props) {
   }
 
   return (
-    <Modal
+    <InstallDialog
       open
+      installer={installer}
+      version={choice?.version}
       title={installed ? "切换 Nginx 版本" : "安装 Nginx"}
       width={620}
       className="site-certs-form-modal"
@@ -104,11 +108,6 @@ export function NginxInstaller({ status, busy, onClose, onInstall }: Props) {
       onOk={install}
       okText={busy ? "正在安装…" : confirmText}
       okButtonProps={{ disabled: !choice }}
-      cancelButtonProps={{ disabled: busy }}
-      confirmLoading={busy}
-      mask={{ closable: !busy }}
-      closable={!busy}
-      keyboard={!busy}
     >
       <div className={styles.panel}>
         <div className={styles.line}>
@@ -176,6 +175,6 @@ export function NginxInstaller({ status, busy, onClose, onInstall }: Props) {
         )}
         {error && <Alert type="error" showIcon title={<div className={styles.error}>{error}</div>} />}
       </div>
-    </Modal>
+    </InstallDialog>
   );
 }

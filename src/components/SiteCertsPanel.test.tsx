@@ -18,7 +18,7 @@ vi.mock("react", async (original) => {
   const { react } = (await import("../test/hookDriver")).hookDriver;
   return { ...await original<typeof import("react")>(), ...react, useLayoutEffect: react.useEffect };
 });
-vi.mock("@tauri-apps/api/core", () => ({ invoke: ipc.invoke }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: ipc.invoke, Channel: class {} }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
 vi.mock("antd", () => ({ App: { useApp: () => ({ message: ipc.message }) }, Form: { useForm: () => [ipc.form] }, Input: "input", Typography: {} }));
 vi.mock("../utils/tabScopedModal", () => ({ useScopedModal: () => ({ confirm: ipc.confirm }) }));
@@ -341,7 +341,7 @@ it("installs the chosen Nginx on the displayed target and keeps the dialog on fa
   let fail = true;
   ipc.invoke.mockImplementation(async (command: string) => {
     if (command === "site_certs_nginx_status") return status;
-    if (command === "site_certs_nginx_install") {
+    if (command === "app_store_install") {
       if (fail) throw new Error("incompatible");
       return { ...status, version: "nginx/1.31.1", source: "mainline" };
     }
@@ -350,13 +350,17 @@ it("installs the chosen Nginx on the displayed target and keeps the dialog on fa
   const render = () => hookDriver.render(() => SiteCertsPanel({ connection }));
   await vi.waitFor(() => expect(findElement(render(), NginxSection)?.status).toEqual(status));
   (findElement(render(), NginxSection)!.onInstall as () => void)();
-  expect(ipc.invoke).not.toHaveBeenCalledWith("site_certs_nginx_install", expect.anything());
-  const install = () => (findElement(render(), NginxInstaller)!.onInstall as (v: typeof choice) => Promise<void>)(choice);
+  expect(ipc.invoke).not.toHaveBeenCalledWith("app_store_install", expect.anything());
+  const install = () => (findElement(render(), NginxInstaller)!.onInstall as (
+    v: typeof choice,
+  ) => Promise<void>)(choice);
   await expect(install()).rejects.toThrow("incompatible");
-  expect(findElement(render(), NginxInstaller)).toMatchObject({ busy: false, status });
+  expect(findElement(render(), NginxInstaller)).toMatchObject({ installer: { progress: undefined }, status });
   fail = false;
   await install();
-  expect(ipc.invoke).toHaveBeenCalledWith("site_certs_nginx_install", { request: { connection, choice, target } });
+  expect(ipc.invoke).toHaveBeenCalledWith("app_store_install", {
+    connection, request: { app: "nginx", choice, target }, progress: expect.anything(),
+  });
   expect(findElement(render(), NginxInstaller)).toBeUndefined();
   expect(findElement(render(), NginxSection)?.status).toMatchObject({ version: "nginx/1.31.1", source: "mainline" });
 });

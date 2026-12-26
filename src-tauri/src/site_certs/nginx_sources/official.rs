@@ -1,5 +1,6 @@
 use super::{
-    digest, download, sort_versions, Catalog, Choice, Entry, Source, Target, MAX_DOWNLOAD,
+    digest, download, sort_versions, Catalog, Choice, Entry, PackageSource, Source, Target,
+    MAX_DOWNLOAD,
 };
 use regex::Regex;
 use reqwest::{redirect::Policy, Client};
@@ -178,7 +179,7 @@ fn deb_payload(release: &[u8], index: &[u8], deb: &[u8]) -> Result<Vec<u8>, Stri
         .map_err(|_| "生成 Nginx 安装文件失败".into())
 }
 
-pub(super) async fn prepare(target: &Target, choice: &Choice) -> Result<Vec<u8>, String> {
+pub(super) async fn prepare(target: &Target, choice: &Choice) -> Result<PackageSource, String> {
     let client = client()?;
     let repo = repository(target, choice.source)?;
     // Re-resolve against the target's trusted origin. Never fetch a URL supplied by the renderer.
@@ -187,21 +188,29 @@ pub(super) async fn prepare(target: &Target, choice: &Choice) -> Result<Vec<u8>,
         .into_iter()
         .find(|p| p.choice == *choice)
         .ok_or("所选版本已下架或与此服务器不匹配，请刷新列表。")?;
-    let data = download(
-        &client,
-        &format!("{}/{}", repo.base, pkg.choice.id),
-        MAX_DOWNLOAD,
-    )
-    .await?;
+    let url = format!("{}/{}", repo.base, pkg.choice.id);
     if let Some(release) = repo.release {
-        if pkg.hash != Some(digest(&data)) {
-            return Err("Nginx 下载校验失败，请刷新列表后重试。".into());
-        }
         let signature = download(&client, &release, 256 * 1024).await?;
-        return deb_payload(&signature, &index, &data);
+        return Ok(PackageSource::Remote {
+            client,
+            url,
+            limit: MAX_DOWNLOAD,
+            check: Some(Box::new(move |data, step| {
+                if pkg.hash != Some(digest(&data)) {
+                    return Err("Nginx 下载校验失败，请刷新列表后重试。".into());
+                }
+                step("正在打包 Nginx 安装包和验签文件", None);
+                deb_payload(&signature, &index, &data)
+            })),
+        });
     }
     // RPM and APK carry their own signatures, which the helper checks before extraction.
-    Ok(data)
+    Ok(PackageSource::Remote {
+        client,
+        url,
+        limit: MAX_DOWNLOAD,
+        check: None,
+    })
 }
 
 #[cfg(test)]
