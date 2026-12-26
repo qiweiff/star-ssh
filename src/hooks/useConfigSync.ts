@@ -133,10 +133,12 @@ export function useConfigSync(onApplied: (profileChanged: boolean) => void) {
   }
 
   const action = useCallback(async <T>(name: string, params: Record<string, unknown> = {}) => {
+    // The connection list also reads local fingerprints when signed out.
+    if (name === "hostKeys") return execute<T>(name, params);
     if (name === "logout") scheduler.current?.enable(false);
     try {
       const result = await execute<T>(name, params);
-      if (name !== "history" && name !== "inspect" && name !== "hostKeys") {
+      if (name !== "history" && name !== "inspect") {
         await refresh();
         setError("");
       }

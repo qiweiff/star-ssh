@@ -311,7 +311,7 @@ it("shows fingerprint guidance in the terminal and workspace when the confirmati
   render();
   const pane = hook.tabs[0].terminalPanes[0];
   expect(pane.connectionError).toContain("无法打开服务器指纹确认窗口");
-  expect(pane.connectionError).toContain("配置同步 → 核对服务器指纹");
+  expect(pane.connectionError).toContain("连接管理 → 服务器指纹");
   expect(pane.output.snapshot()).toContain(pane.connectionError);
   expect(pane.output.snapshot()).not.toContain("请检查用户名");
 });

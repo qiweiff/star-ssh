@@ -70,8 +70,9 @@ export function SettingsSidebar({ current, onChange, newVersion }: {
   );
 }
 
-export function SettingsPage({ section, help, actions, bodyClassName, children }: {
+export function SettingsPage({ section, subtitle, help, actions, bodyClassName, children }: {
   section: ConnectionManagerSection;
+  subtitle?: ReactNode;
   help?: ReactNode;
   actions?: ReactNode;
   bodyClassName?: string;
@@ -104,7 +105,7 @@ export function SettingsPage({ section, help, actions, bodyClassName, children }
                 </Tooltip>
               )}
             </div>
-            <p>{description}</p>
+            <p>{subtitle ?? description}</p>
           </div>
         </div>
         {actions && <div className="settings-page-actions">{actions}</div>}

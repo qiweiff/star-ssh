@@ -1,4 +1,4 @@
-import { Button, Collapse, Dropdown, Popconfirm, Space, Tag, Tooltip, Typography } from "antd";
+import { Button, Collapse, Dropdown, Popconfirm, Space, Tooltip, Typography } from "antd";
 import {
   Bot,
   ChevronDown,
@@ -11,6 +11,8 @@ import {
   GripVertical,
   Pencil,
   Plug,
+  Server,
+  SquareTerminal,
   Trash2,
 } from "lucide-react";
 import type { ConnectionGroup, SavedConnection } from "../../types";
@@ -50,19 +52,13 @@ function DisclosureIcon({ expanded }: { expanded: boolean }) {
 
 type SavedGroupPanelProps = {
   group: ConnectionGroup;
+  renderConnection: (connection: SavedConnection, group: string) => React.ReactNode;
   expanded: boolean;
-  dragId?: string;
   dropTarget?: ConnectionDropTarget;
   groupDragName?: string;
   groupDropTarget?: GroupDropTarget;
   onToggle: () => void;
-  onConnect: (conn: SavedConnection) => void;
-  onEdit: (conn: SavedConnection) => void;
-  onManageMcp: (conn: SavedConnection) => void;
   onManageGroupMcp: (groupName: string) => void;
-  onDelete: (id: string) => void;
-  onExport: (id: string) => void;
-  onDragMouseDown: (e: React.MouseEvent<HTMLElement>, connId: string, groupName: string) => void;
   onGroupDragMouseDown: (e: React.MouseEvent<HTMLElement>, groupName: string) => void;
   onDeleteGroup: (groupName: string) => void;
   onRenameGroup: (groupName: string) => void;
@@ -71,19 +67,13 @@ type SavedGroupPanelProps = {
 
 export function SavedGroupPanel({
   group,
+  renderConnection,
   expanded,
-  dragId,
   dropTarget,
   groupDragName,
   groupDropTarget,
   onToggle,
-  onConnect,
-  onEdit,
-  onManageMcp,
   onManageGroupMcp,
-  onDelete,
-  onExport,
-  onDragMouseDown,
   onGroupDragMouseDown,
   onDeleteGroup,
   onRenameGroup,
@@ -175,21 +165,7 @@ export function SavedGroupPanel({
       </Dropdown>
       {expanded && (
         <div className="saved-group-items">
-          {group.connections.map((conn) => (
-            <SavedConnectionRow
-              key={conn.id}
-              connection={conn}
-              groupName={group.name}
-              dragId={dragId}
-              dropTarget={dropTarget?.group === group.name ? dropTarget : undefined}
-              onConnect={() => onConnect(conn)}
-              onEdit={() => onEdit(conn)}
-              onManageMcp={() => onManageMcp(conn)}
-              onDelete={() => onDelete(conn.id)}
-              onExport={() => onExport(conn.id)}
-              onDragMouseDown={onDragMouseDown}
-            />
-          ))}
+          {group.connections.map((conn) => renderConnection(conn, group.name))}
         </div>
       )}
     </div>
@@ -202,7 +178,8 @@ export function SavedGroupPanel({
 
 type SavedConnectionRowProps = {
   connection: SavedConnection;
-  groupName: string;
+  fingerprint: React.ReactNode;
+  groupName?: string;
   dragId?: string;
   dropTarget?: ConnectionDropTarget;
   onConnect: () => void;
@@ -213,8 +190,9 @@ type SavedConnectionRowProps = {
   onDragMouseDown: (e: React.MouseEvent<HTMLElement>, connId: string, groupName: string) => void;
 };
 
-function SavedConnectionRow({
+export function SavedConnectionRow({
   connection,
+  fingerprint,
   groupName,
   dragId,
   dropTarget,
@@ -226,6 +204,7 @@ function SavedConnectionRow({
   onDragMouseDown,
 }: SavedConnectionRowProps) {
   const groups = connectionGroupNames(connection);
+  const groupSummary = groups.map(connectionGroupLabel).join("、");
   const isDragging = dragId === connection.id;
   const isDropAbove = dropTarget?.anchorId === connection.id && dropTarget.above;
   const isDropBelow = dropTarget?.anchorId === connection.id && !dropTarget.above;
@@ -238,7 +217,7 @@ function SavedConnectionRow({
       <Collapse
         ghost
         className="saved-conn-collapse"
-        expandIcon={({ isActive }) => (
+        expandIcon={({ isActive }) => groupName !== undefined && (
           <span className="saved-conn-controls">
             <DragHandle
               hint="拖动排序或移至其他分组，按住 Ctrl 拖动可同时加入另一组"
@@ -250,62 +229,75 @@ function SavedConnectionRow({
         items={[
           {
             key: connection.id,
+            showArrow: groupName !== undefined,
             label: (
               <div className="saved-conn-summary">
                 <div className="saved-conn-name">
-                  <Typography.Text strong ellipsis>{connection.name}</Typography.Text>
-                  {groups.length > 1 && (
-                    <Tooltip title={groups.map(connectionGroupLabel).join("、")}>
-                      <Tag>{groups.length} 个分组</Tag>
-                    </Tooltip>
-                  )}
+                  <span className="saved-conn-icon"><Server size={16} /></span>
+                  <div className="saved-conn-identity">
+                    <Typography.Text strong ellipsis={{ tooltip: connection.name }}>{connection.name}</Typography.Text>
+                    {(groupName === undefined || groups.length > 1) && (
+                      <Typography.Text type="secondary" ellipsis={{ tooltip: groupSummary }}>{groupSummary}</Typography.Text>
+                    )}
+                  </div>
                 </div>
-                <Typography.Text type="secondary" ellipsis>
+                <Typography.Text className="saved-conn-address" ellipsis={{ tooltip: `${connection.host}:${connection.port}` }}>
+                  {connection.host}<span>:{connection.port}</span>
+                </Typography.Text>
+                <Typography.Text className="saved-conn-user" ellipsis={{ tooltip: connection.username }}>
+                  {connection.username}
+                </Typography.Text>
+                <Typography.Text className="saved-conn-target" type="secondary" ellipsis={{ tooltip: formatConnectionTarget(connection) }}>
                   {formatConnectionTarget(connection)}
                 </Typography.Text>
               </div>
             ),
             extra: (
-              <Space onClick={(e) => e.stopPropagation()}>
-                <Tooltip title="连接">
-                  <Button
-                    size="small"
-                    type="primary"
-                    aria-label="连接"
-                    icon={<Plug size={14} />}
-                    onClick={onConnect}
-                  />
-                </Tooltip>
-                <Tooltip title="MCP 连接 ID">
-                  <Button
-                    size="small"
-                    aria-label={`管理 ${connection.name} 的 MCP 连接 ID`}
-                    icon={<Bot size={14} />}
-                    onClick={onManageMcp}
-                  />
-                </Tooltip>
-                <Tooltip title="编辑">
-                  <Button
-                    size="small"
-                    aria-label="编辑"
-                    icon={<ClipboardPenLine size={14} />}
-                    onClick={onEdit}
-                  />
-                </Tooltip>
-                <Popconfirm
-                  title="删除连接"
-                  description={groups.length > 1
-                    ? `将从全部 ${groups.length} 个分组删除此连接。只想移出当前分组，请编辑连接并取消勾选「${connectionGroupLabel(groupName)}」。`
-                    : "确认删除这个连接配置？"}
-                  okText="删除"
-                  cancelText="取消"
-                  onConfirm={onDelete}
-                >
-                  <Tooltip title="删除">
-                    <Button size="small" danger aria-label="删除" icon={<Trash2 size={14} />} />
+              <div className="saved-conn-actions" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                <div>{fingerprint}</div>
+                <Space size={4}>
+                  <Tooltip title="连接">
+                    <Button
+                      size="small"
+                      type="link"
+                      aria-label="连接"
+                      icon={<SquareTerminal size={15} />}
+                      onClick={onConnect}
+                    ><span className="saved-connect-label">连接</span></Button>
                   </Tooltip>
-                </Popconfirm>
-              </Space>
+                  <Tooltip title="MCP 连接 ID">
+                    <Button
+                      size="small"
+                      type="text"
+                      aria-label={`管理 ${connection.name} 的 MCP 连接 ID`}
+                      icon={<Bot size={14} />}
+                      onClick={onManageMcp}
+                    />
+                  </Tooltip>
+                  <Tooltip title="编辑">
+                    <Button
+                      size="small"
+                      type="text"
+                      aria-label="编辑"
+                      icon={<ClipboardPenLine size={14} />}
+                      onClick={onEdit}
+                    />
+                  </Tooltip>
+                  <Popconfirm
+                    title="删除连接"
+                    description={groups.length > 1
+                      ? `将从全部 ${groups.length} 个分组删除此连接。只想移出一个分组，请编辑连接并取消勾选该分组。`
+                      : "确认删除这个连接配置？"}
+                    okText="删除"
+                    cancelText="取消"
+                    onConfirm={onDelete}
+                  >
+                    <Tooltip title="删除">
+                      <Button size="small" type="text" danger aria-label="删除" icon={<Trash2 size={14} />} />
+                    </Tooltip>
+                  </Popconfirm>
+                </Space>
+              </div>
             ),
             children: (
               <>

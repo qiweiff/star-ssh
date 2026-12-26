@@ -9,6 +9,7 @@ import { CronPanel } from "./CronPanel";
 import { ConnectionManagerPage } from "./ConnectionManagerPage";
 import { McpSettingsPanel } from "./McpSettingsPanel";
 import { McpGroupNotice } from "./McpGroupNotice";
+import { useConnectionFingerprints } from "./connection-manager/ConnectionFingerprints";
 import { SavedGroupPanel } from "./connection-manager/SavedConnectionGroup";
 import { AboutPanel } from "./connection-manager/AboutPanel";
 import { AppUpdateDialog } from "./AppUpdateDialog";
@@ -310,11 +311,52 @@ it("respects disabled startup checks, allows retry and distinguishes unpublished
   expect(ipc.openUrl).not.toHaveBeenCalled();
 });
 
+function openGroupManager(page: ReactNode) {
+  const header = element<{ actions: ReactNode }>(page, (p) => p.section === "connections" && "actions" in p);
+  click(header.actions, (p) => p.children === "分组管理");
+}
+
+it("keeps the selected host on unrelated uploads but rejects a new fingerprint and an account change", async () => {
+  const connections = [{ id: "one", host: "example.com", port: 22, name: "First" }] as Parameters<typeof useConnectionFingerprints>[2];
+  const row = { id: "one", name: "First", endpoint: "[example.com]:22", fingerprint: "key", eligible: true };
+  const status = { username: "demo", server: "local", revision: 1 };
+  const action = vi.fn(async () => ({ profile: "account", rows: [{ ...row }] }));
+  const sync = { status, action, changeNumber: 1 } as unknown as ConfigSync;
+  const render = () => hookDriver.render(() => useConnectionFingerprints(true, sync, connections));
+  const selection = () => find(render().dialog, (p) => "selection" in p);
+  await vi.waitFor(() => expect(render().pendingCount).toBe(1));
+  click(render().review(connections[0]), (p) => p.className === "fingerprint-button");
+  expect(selection()?.stale).toBe(false);
+  status.revision++;
+  await vi.waitFor(() => expect(selection()).toMatchObject({ loading: false, stale: false }));
+  expect(action).toHaveBeenCalledTimes(2);
+  row.fingerprint = "changed";
+  sync.changeNumber++;
+  await vi.waitFor(() => expect(selection()?.stale).toBe(true));
+  status.username = "other";
+  expect(selection()).toBeUndefined();
+});
+
+it("keeps the security dialog across section switches and closes it for a different sync account", () => {
+  ipc.invoke.mockImplementation(async (cmd) => cmd === "connection_group_catalog" ? { groups: [""], ids: {} } : []);
+  const sync = { status: { username: "demo", server: "local" }, action: vi.fn() };
+  const props = { active: true, activeSection: "sync", savedConnections: [], recentConnections: [], sync, form, updater: {} } as unknown as Parameters<typeof ConnectionManagerPage>[0];
+  const render = () => hookDriver.render(() => ConnectionManagerPage(props));
+  element<{ onOpenSecurity: () => void }>(render(), (p) => "onOpenSecurity" in p).onOpenSecurity();
+  const dialog = () => find(render(), (p) => p.sync === sync && "onClose" in p);
+  expect(dialog()).toBeDefined();
+  props.activeSection = "connections";
+  expect(dialog()).toBeDefined();
+  sync.status.username = "other";
+  expect(dialog()).toBeUndefined();
+});
+
 it("offers MCP for the empty default group without enabling rename", async () => {
   ipc.invoke.mockImplementation(async (cmd) => cmd === "connection_group_catalog"
     ? { groups: [""], ids: {} } : []);
-  const props = { active: true, activeSection: "connections", savedConnections: [], recentConnections: [], form, updater: {} } as unknown as Parameters<typeof ConnectionManagerPage>[0];
+  const props = { active: true, activeSection: "connections", savedConnections: [], recentConnections: [], sync: { action: vi.fn() }, form, updater: {} } as unknown as Parameters<typeof ConnectionManagerPage>[0];
   const render = () => hookDriver.render(() => ConnectionManagerPage(props));
+  openGroupManager(render());
   const panel = element<Parameters<typeof SavedGroupPanel>[0]>(render(), (p) => "onManageGroupMcp" in p);
   type Menu = { menu: { items: Array<{ key: string; disabled: boolean; onClick: () => void }> } };
   const { menu } = element<Menu>(SavedGroupPanel(panel), (p) => "menu" in p);
@@ -351,9 +393,9 @@ it("keeps an open MCP dialog on its group across a rename and closes it after de
   let refreshKey = 0;
   ipc.invoke.mockImplementation(async (cmd) => cmd === "connection_group_catalog"
     ? { groups: name ? [name] : [], ids: name ? { [name]: "same-id" } : {} } : []);
-  const props = { active: true, activeSection: "connections", savedConnections: [], recentConnections: [], form, updater: {} } as unknown as Parameters<typeof ConnectionManagerPage>[0];
+  const props = { active: true, activeSection: "connections", savedConnections: [], recentConnections: [], sync: { action: vi.fn() }, form, updater: {} } as unknown as Parameters<typeof ConnectionManagerPage>[0];
   const render = () => hookDriver.render(() => ConnectionManagerPage({ ...props, refreshKey }));
-  render();
+  openGroupManager(render());
   await vi.waitFor(() => expect(Boolean(find(render(), (p) => "onManageGroupMcp" in p))).toBe(true));
   element<{ onManageGroupMcp: (name: string) => void }>(render(), (p) => "onManageGroupMcp" in p).onManageGroupMcp(name);
   type Target = { target: { group: string } };
@@ -421,11 +463,11 @@ it("reloads expanded history and conflict details, and confirms the revision sho
   const action = vi.fn(async (name: string) => name === "history" ? [{ revision: state.revision, stamp: 1 }]
     : { version: marker, fields: [{ field: "name", current: marker, saved: "draft" }] });
   const render = () => hookDriver.render(() => {
-    const outer = SyncSettingsPanel({ sync: { status: state, action, changeNumber: changes } as unknown as ConfigSync });
+    const outer = SyncSettingsPanel({ sync: { status: state, action, changeNumber: changes } as unknown as ConfigSync, onOpenSecurity: vi.fn() });
     const signedIn = outer.type as (props: typeof outer.props) => ReactNode;
     return signedIn(outer.props);
   });
-  click(render(), (p) => p.children === "版本历史");
+  click(render(), (p) => p["aria-label"] === "版本历史");
   const list = element<{ renderItem: (conflict: typeof row) => ReactNode }>(render(), (p) => typeof p.header === "string" && p.header.startsWith("待处理冲突"));
   click(element<{actions: ReactNode}>(list.renderItem(row), (p) => "actions" in p).actions, (p) => p.children === "查看差异");
   const history = () => element<{ dataSource?: { revision: number }[] }>(render(), (p) => p.header === "最近五个版本").dataSource;

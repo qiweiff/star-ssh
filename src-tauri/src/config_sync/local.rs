@@ -38,7 +38,13 @@ pub(crate) fn read_optional<T: serde::de::DeserializeOwned + Default>(
         Err(e) => Err(e.to_string()),
     }
 }
-pub(super) fn read_items(dir: &Path, key: &str) -> Result<Items, String> {
+// The connection list needs the same projection as sync, without reading
+// scripts, MCP grants or CA material, or persisting any new group IDs.
+pub(super) fn connection_items(
+    dir: &Path,
+    group_key: Option<&hmac::Key>,
+    persist_ids: bool,
+) -> Result<(Items, BTreeMap<String, String>), String> {
     let mut items = Items::new();
     let groups = crate::saved_connections::read_custom_groups(&dir.join(GROUPS))?;
     let mut names: BTreeSet<_> = groups.iter().filter(|n| !n.is_empty()).cloned().collect();
@@ -65,10 +71,15 @@ pub(super) fn read_items(dir: &Path, key: &str) -> Result<Items, String> {
         }
         connections.push((c, doc));
     }
+    let Some(group_key) = group_key else {
+        for (c, doc) in connections {
+            items.insert(format!("connection:{}", c.id), doc);
+        }
+        return Ok((items, BTreeMap::new()));
+    };
     let previous: BTreeMap<String, String> = read_optional(&dir.join(GROUP_IDS))?;
     let reserved: BTreeSet<_> = previous.values().collect();
     let mut ids = BTreeMap::new();
-    let group_key = hmac::Key::new(hmac::HMAC_SHA256, &decode(key)?);
     let mut ordered = Vec::new();
     let mut ungrouped_index = 0;
     for g in groups {
@@ -82,7 +93,7 @@ pub(super) fn read_items(dir: &Path, key: &str) -> Result<Items, String> {
     for (order, name) in ordered.into_iter().enumerate() {
         let id = previous.get(&name).cloned().unwrap_or_else(|| {
             let derived =
-                hex::encode(hmac::sign(&group_key, format!("group/{name}").as_bytes()).as_ref());
+                hex::encode(hmac::sign(group_key, format!("group/{name}").as_bytes()).as_ref());
             // Reusing a renamed group's old name must not inherit its ID or MCP grants.
             if reserved.contains(&derived) {
                 uuid::Uuid::new_v4().simple().to_string()
@@ -100,7 +111,7 @@ pub(super) fn read_items(dir: &Path, key: &str) -> Result<Items, String> {
         }
         ids.insert(name, id);
     }
-    if ids != previous {
+    if persist_ids && ids != previous {
         write_private_file(
             &dir.join(GROUP_IDS),
             &serde_json::to_vec(&ids).map_err(|e| e.to_string())?,
@@ -112,6 +123,16 @@ pub(super) fn read_items(dir: &Path, key: &str) -> Result<Items, String> {
         c.groups.write_synced(&mut doc);
         items.insert(format!("connection:{}", c.id), doc);
     }
+    Ok((items, ids))
+}
+
+pub(super) fn group_key(key: &str) -> Result<hmac::Key, String> {
+    Ok(hmac::Key::new(hmac::HMAC_SHA256, &decode(key)?))
+}
+
+pub(super) fn read_items(dir: &Path, key: &str) -> Result<Items, String> {
+    let group_key = group_key(key)?;
+    let (mut items, ids) = connection_items(dir, Some(&group_key), true)?;
     super::mcp::collect(dir, &group_key, &ids, &mut items)?;
     for (file, kind) in [(SCRIPTS, "script"), (RECENT, "recent")] {
         let rows: Vec<Value> = read_optional(&dir.join(file))?;

@@ -54,9 +54,11 @@ Replace the sample host `test.example.com` and username `demo` with your own. Le
 
 When you manually connect to a host with no recorded fingerprint, compare **当前指纹** (Current fingerprint) with the **server’s SSH host fingerprint** from your provider or administrator. Your personal login key has its own separate fingerprint. Only click **信任此指纹并继续连接** (Trust and continue) if they match. If it differs or changes unexpectedly, cancel and find out why first.
 
-On a new device, sign in to the same account and let sync finish. By default, StarSSH trusts the fingerprint presented during connection if it matches the synced record and there are no conflicts. For manual review, turn off **自动确认与同步记录一致的指纹** under **偏好设置 → 服务器指纹**. You can also review and approve fingerprints in bulk under **配置同步 → 核对服务器指纹**.
+On a new device, sign in to the same account and let sync finish. By default, StarSSH trusts the fingerprint presented during connection if it matches the synced record and there are no conflicts. For manual review, turn off **自动确认与同步记录一致的指纹** under **偏好设置 → 服务器指纹**.
 
-Fingerprints imported from plaintext JSON need individual confirmation when connecting. Keep exported files private as they can include passwords, private keys and one-time password seeds.
+In **连接管理**, click the status in the **服务器指纹** column to compare local and synced fingerprints. Verify the fingerprint with the server console or administrator, check the box and select **在本机信任**. Connections to the same host and port share that local decision. Select **需核对** to filter the list. **批量核对** is available for multiple eligible servers. Verify imported or conflicting keys individually when connecting.
+
+Keep exported JSON files private. They can include plaintext passwords, private keys and one-time password seeds.
 
 ## 3. Check the connection
 
@@ -70,7 +72,7 @@ To try an upload, choose a test folder you can write to. Drag in a small `.txt` 
 
 New connections start in **默认分组** (Default group). Under **分组** (Groups), select **Production** and **Web services**, then keep or deselect the default group. To create a group, type a name and press Enter. Each group has its own order. Editing the connection updates it everywhere.
 
-- **Add to another group.** Hold Ctrl and drag the handle beside a connection to another group. Dragging without Ctrl replaces only the group you dragged from.
+- **Add to another group.** Open **分组管理** (Manage groups) in **连接管理**. Hold Ctrl and drag the handle beside a connection to another group. Dragging without Ctrl replaces only the group you dragged from.
 - **Remove from a group.** Edit the connection and deselect that group. Every connection needs at least one group. Removing the last one returns the connection to **默认分组** (Default group). Deleting the connection removes it from every group.
 - **Sync across devices.** Memberships and their positions sync with the connection. Update all devices first. Version v0.2.2 hides the default group when a connection also belongs to other groups. Versions up to v0.2.1 show only one group. Saving edits in older versions may discard hidden memberships.
 
@@ -81,7 +83,7 @@ JSON exports include all memberships. Check the group names before importing. Ea
 | What you see | What to check |
 | --- | --- |
 | The connection times out | Check the address and SSH port. Does your network require a company VPN to reach the server? |
-| No fingerprint prompt on a new computer | By default, StarSSH skips the prompt for a fingerprint already trusted locally or matching a conflict-free synced record. If the connection fails, check **配置同步 → 核对服务器指纹** for conflicts. |
+| No fingerprint prompt on a new computer | By default, StarSSH skips the prompt for a fingerprint already trusted locally or matching a conflict-free synced record. If the connection fails, check **连接管理 → 服务器指纹** for conflicts. |
 | Authentication fails | Check the server username and sign-in method. For key login, select the private key. The `.pub` file is the public key. |
 | The terminal works but no files appear | Click **加载文件管理器** (Load file manager) if shown. Check that SFTP is available and that you can read the directory. |
 | You can open a file but can’t save it | Check write access to the file and its directory. Try a test file in your own folder first. |

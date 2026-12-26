@@ -22,7 +22,7 @@ If there is no recorded fingerprint for the host and port, AI connections ask fo
 
 **Update all synced devices first.** Clients running v0.2.8 or earlier will stop syncing when they receive a default group ID. Upgrade those clients to resume syncing.
 
-In **连接管理** (Connections), right-click **默认分组** (Default group) and select **MCP 连接 ID → 生成 ID**. You can also go to **AI / MCP → 连接 ID → 生成 ID** and select **分组 → 默认分组**.
+In **连接管理 → 分组管理** (Connections → Manage groups), right-click **默认分组** (Default group) and select **MCP 连接 ID → 生成 ID**. You can also go to **AI / MCP → 连接 ID → 生成 ID** and select **分组 → 默认分组**.
 
 The AI can read the names and notes of group members and connect to them. New connections start in the default group. Removing the last group from a connection also returns it to the default group. To exclude a host, select another group first, then deselect **默认分组**.
 

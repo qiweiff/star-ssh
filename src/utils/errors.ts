@@ -17,7 +17,7 @@ export function parseAppError(error: unknown): AppErrorInfo {
       title: timedOut ? "服务器指纹确认超时" : "无法打开服务器指纹确认窗口",
       description: timedOut
         ? "请重新连接，在本机核对服务器指纹后再继续。"
-        : "请重新打开 StarSSH 后重试。已同步的指纹也可在「配置同步 → 核对服务器指纹」中逐一核对。",
+        : "请重新打开 StarSSH 后重试。也可在「连接管理 → 服务器指纹」中点击对应连接的状态进行核对。",
       details,
       retryable: true,
     };

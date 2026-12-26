@@ -235,17 +235,28 @@ pub(crate) async fn sync_action(
     let _engine = ENGINE.lock().await;
     let root = ensure_data_dir(&app)?;
     let _file = process_lock(&root)?;
+    if action == "hostKeys" {
+        let dir = configuration_dir(&root)?;
+        let session = read_sealed::<Session>(&dir, account::SESSION)?;
+        if let Some(s) = &session {
+            bound_dir(&root, s)?;
+        }
+        let rows = locked(&dir, || {
+            host_keys::review(&dir, session.as_ref().map(|s| s.key.as_str()))
+        })?;
+        return Ok(json!({"profile": session.as_ref().map(scope), "rows": rows}));
+    }
     let mut s = account::load(&root)?;
     let dir = bound_dir(&root, &s)?;
     let api = Api::new(&s.server)?;
     let notify = || applied(&app, false);
     match action.as_str() {
         "run" => engine::run(&root, &dir, &api, &mut s, &notify).await?,
-        "hostKeys" => return locked(&dir, || host_keys::review(&dir, &s.key, None)),
         "trustHostKeys" => {
-            locked(&dir, || {
-                host_keys::review(&dir, &s.key, Some(&params["report"]))
-            })?;
+            if params["profile"] != scope(&s) {
+                return Err("同步账号已切换，请重新核对服务器指纹".into());
+            }
+            locked(&dir, || host_keys::trust(&dir, &s.key, &params["rows"]))?;
             notify();
         }
         "history" => return Ok(api.authed(&root, &mut s, "history", json!({})).await?),
