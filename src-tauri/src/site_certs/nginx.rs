@@ -38,6 +38,9 @@ pub(crate) struct NginxStatus {
     pub(crate) pid: Option<i32>,
     #[serde(default, deserialize_with = "deserialize_optional_vec")]
     pub(crate) ports: Vec<u16>,
+    pub(crate) listener_warning: Option<String>,
+    #[serde(default)]
+    pub(crate) ports_unavailable: bool,
     pub(crate) uptime: Option<String>,
     pub(crate) error_log: Option<String>,
     #[serde(default)]

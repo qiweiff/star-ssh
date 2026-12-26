@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
@@ -107,7 +108,8 @@ func handleSiteCertsCert(args []string) {
 	case "list":
 		records, err := listCertRecords()
 		if err == nil {
-			reconcilePublicCertChallengeConfigs(records)
+			// A failed background repair must not hide the certificate list.
+			_ = reconcilePublicCertChallengeConfigs(records)
 		}
 		writeSiteCertsResult(CertListResult{Records: records}, err)
 	case "record-save":
@@ -684,7 +686,7 @@ func parseUint16Flag(args []string, name string) (uint16, error) {
 	return uint16(parsed), nil
 }
 
-func writeAcmeChallengeConfig(name string, domains []string, httpPort uint16, activate bool) (AcmeChallengeConfigResult, error) {
+func writeAcmeChallengeConfig(name string, domains []string, httpPort uint16, activate bool) (result AcmeChallengeConfigResult, err error) {
 	cleanName := sanitizeSiteCertsName(name)
 	if cleanName == "" {
 		return AcmeChallengeConfigResult{}, fmt.Errorf("invalid certificate name")
@@ -696,6 +698,11 @@ func writeAcmeChallengeConfig(name string, domains []string, httpPort uint16, ac
 	}
 	defer lock.Close()
 
+	if activate {
+		if err := checkHTTPChallengePort(paths, httpPort); err != nil {
+			return AcmeChallengeConfigResult{}, err
+		}
+	}
 	if err := ensureAcmeChallengeDir(); err != nil {
 		return AcmeChallengeConfigResult{}, fmt.Errorf("create challenge directory: %w", err)
 	}
@@ -705,38 +712,42 @@ func writeAcmeChallengeConfig(name string, domains []string, httpPort uint16, ac
 	if err := os.MkdirAll(paths.confD, 0o700); err != nil {
 		return AcmeChallengeConfigResult{}, fmt.Errorf("create nginx conf.d: %w", err)
 	}
-	result := AcmeChallengeConfigResult{
+	result = AcmeChallengeConfigResult{
 		Name:     cleanName,
 		Domains:  domains,
 		HTTPPort: httpPort,
 	}
-	attachedTo, _, err := attachAcmeChallengeToHTTPServers(domains, httpPort)
+	var changes websiteFileChanges
+	defer changes.finishACME(&err)
+	attachedTo, err := changes.attachAcmeChallengeToHTTPServers(domains, httpPort)
 	if err != nil {
 		return AcmeChallengeConfigResult{}, err
 	}
 	dedicatedPath := dedicatedAcmeConfigPath(cleanName)
+	var dedicated []byte
 	if attachedTo != "" {
-		if err := os.Remove(dedicatedPath); err != nil && !os.IsNotExist(err) {
-			return AcmeChallengeConfigResult{}, err
-		}
 		result.ConfigPath = attachedTo
 		result.AttachedTo = attachedTo
 	} else {
-		config := renderDedicatedAcmeServer(cleanName, domains, httpPort)
-		if err := os.WriteFile(dedicatedPath, []byte(config), 0o600); err != nil {
-			return AcmeChallengeConfigResult{}, fmt.Errorf("write challenge nginx config: %w", err)
-		}
+		dedicated = []byte(renderDedicatedAcmeServer(cleanName, domains, httpPort))
 		result.ConfigPath = dedicatedPath
 	}
-	if err := testNginxConfig(paths); err != nil {
+	if err := changes.replace(dedicatedPath, dedicated); err != nil {
+		return AcmeChallengeConfigResult{}, fmt.Errorf("write challenge nginx config: %w", err)
+	}
+	err = testNginxConfig(paths)
+	if err == nil && activate {
+		err = ensureNginxRunningOrReloaded(paths)
+	}
+	if err != nil {
 		return AcmeChallengeConfigResult{}, err
 	}
-	if activate {
-		if err := ensureNginxRunningOrReloaded(paths); err != nil {
-			return AcmeChallengeConfigResult{}, err
-		}
-	}
 	return result, nil
+}
+
+func checkHTTPChallengePort(paths nginxPaths, port uint16) error {
+	loopback := netip.AddrFrom4([4]byte{127, 0, 0, 1})
+	return checkNginxPorts(paths, []netip.AddrPort{netip.AddrPortFrom(loopback, port)})
 }
 
 func dedicatedAcmeConfigPath(name string) string {
@@ -790,17 +801,30 @@ server {
 `, name, httpPort, nginxServerNames(domains), acmeChallengeIncludeDirective())
 }
 
-func attachAcmeChallengeToHTTPServers(domains []string, httpPort uint16) (string, bool, error) {
+// Publish hashes only after the entire configuration was accepted. An
+// unsuccessful reload must leave both existing sites and ACME files intact.
+func (changes *websiteFileChanges) finishACME(result *error) {
+	if *result != nil {
+		*result = changes.rollback(*result)
+		return
+	}
+	for _, change := range *changes {
+		if !strings.HasPrefix(filepath.Base(change.path), "acme-") {
+			maybeRefreshWebsiteConfigHash(change.path, string(change.before), string(change.after))
+		}
+	}
+}
+
+func (changes *websiteFileChanges) attachAcmeChallengeToHTTPServers(domains []string, httpPort uint16) (string, error) {
 	paths := mustNginxPaths()
 	entries, err := os.ReadDir(paths.confD)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return "", false, nil
+			return "", nil
 		}
-		return "", false, err
+		return "", err
 	}
 	attachedTo := ""
-	changed := false
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".conf") || strings.HasPrefix(entry.Name(), "acme-") {
 			continue
@@ -808,7 +832,7 @@ func attachAcmeChallengeToHTTPServers(domains []string, httpPort uint16) (string
 		path := filepath.Join(paths.confD, entry.Name())
 		original, err := os.ReadFile(path)
 		if err != nil {
-			return "", false, err
+			return "", err
 		}
 		next, fileChanged, covers := ensureAcmeIncludeInHTTPConfig(string(original), domains, httpPort)
 		if !covers {
@@ -820,17 +844,11 @@ func attachAcmeChallengeToHTTPServers(domains []string, httpPort uint16) (string
 		if !fileChanged {
 			continue
 		}
-		if err := os.WriteFile(path, []byte(next), 0o600); err != nil {
-			return "", false, err
+		if err := changes.replace(path, []byte(next)); err != nil {
+			return "", err
 		}
-		if err := testNginxConfig(paths); err != nil {
-			_ = os.WriteFile(path, original, 0o600)
-			return "", false, err
-		}
-		maybeRefreshWebsiteConfigHash(path, string(original), next)
-		changed = true
 	}
-	return attachedTo, changed, nil
+	return attachedTo, nil
 }
 
 func maybeRefreshWebsiteConfigHash(configPath, previous, next string) {
@@ -1060,44 +1078,43 @@ func matchingBraceIndex(content string, open int) int {
 	return -1
 }
 
-func reconcilePublicCertChallengeConfigs(records []CertRecord) {
+func reconcilePublicCertChallengeConfigs(records []CertRecord) (err error) {
 	paths := mustNginxPaths()
 	lock, err := lockNginxConfig(paths)
 	if err != nil {
-		return
+		return err
 	}
 	defer lock.Close()
 
 	if err := writeAcmeChallengeSnippet(); err != nil {
-		return
+		return err
 	}
-	changed := false
+	var changes websiteFileChanges
+	defer changes.finishACME(&err)
 	for _, record := range records {
 		if record.CertType != "public" || record.CloudflareDNS || record.RenewalHTTPPort == 0 || len(record.Hosts) == 0 {
 			continue
 		}
-		attachedTo, injected, err := attachAcmeChallengeToHTTPServers(record.Hosts, record.RenewalHTTPPort)
-		if err != nil || attachedTo == "" {
-			continue
+		attachedTo, err := changes.attachAcmeChallengeToHTTPServers(record.Hosts, record.RenewalHTTPPort)
+		if err != nil {
+			return err
 		}
-		if err := os.Remove(dedicatedAcmeConfigPath(record.Name)); err == nil {
-			changed = true
-		} else if !os.IsNotExist(err) {
-			continue
-		}
-		if injected {
-			changed = true
+		if attachedTo != "" {
+			if err := changes.replace(dedicatedAcmeConfigPath(record.Name), nil); err != nil {
+				return err
+			}
 		}
 	}
-	if !changed {
-		return
+	if len(changes) == 0 {
+		return nil
 	}
 	if err := testNginxConfig(paths); err != nil {
-		return
+		return err
 	}
 	if _, running := readRunningNginxPID(paths.pid); running {
-		_ = signalNginx(paths, "reload")
+		return signalNginx(paths, "reload")
 	}
+	return nil
 }
 
 func writeAcmeChallenge(name string, token string, content string, encoded bool) (AcmeChallengeResult, error) {

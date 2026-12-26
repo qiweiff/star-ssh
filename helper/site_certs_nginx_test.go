@@ -4,9 +4,22 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
+
+// The shell fixtures exercise config rollback without a real master or
+// worker processes. Keep their scripted -s reload success/failure behavior.
+func mockRunningNginx(t *testing.T, paths nginxPaths) {
+	t.Helper()
+	writeTestNginxFile(t, paths.pid, strconv.Itoa(os.Getpid()), 0o600)
+	previous := reloadNginx
+	reloadNginx = func(paths nginxPaths) error {
+		return signalNginxConfig(paths.bin, paths.root, paths.conf, "reload")
+	}
+	t.Cleanup(func() { reloadNginx = previous })
+}
 
 func testServiceManager(t *testing.T, kind string) serviceManager {
 	t.Helper()

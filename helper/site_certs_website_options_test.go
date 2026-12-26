@@ -81,7 +81,8 @@ http {
     `+nginxSiteInclude+`
 }
 `, 0o600)
-	if err := writeValidatedNginxConfig(paths, filepath.Join(paths.confD, "example.conf"), config); err != nil {
+	writeTestNginxFile(t, filepath.Join(paths.confD, "example.conf"), config, 0600)
+	if err := testNginxConfig(paths); err != nil {
 		t.Fatal(err)
 	}
 	nginx := exec.Command(paths.bin, "-p", paths.root+"/", "-c", paths.conf)

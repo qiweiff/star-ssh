@@ -8,6 +8,7 @@ type SiteCertsSidebarProps = {
   activeTool: SiteCertsSection;
   canUseSiteCerts: boolean;
   hasNginxStatus: boolean;
+  hasListenerWarning: boolean;
   running: boolean;
   installed: boolean;
   certCount?: number;
@@ -19,6 +20,7 @@ export function SiteCertsSidebar({
   activeTool,
   canUseSiteCerts,
   hasNginxStatus,
+  hasListenerWarning,
   running,
   installed,
   certCount,
@@ -35,7 +37,7 @@ export function SiteCertsSidebar({
         section="nginx"
         activeTool={activeTool}
         label="nginx"
-        badge={nginxNavBadge(canUseSiteCerts, hasNginxStatus, running, installed)}
+        badge={hasListenerWarning ? "异常" : nginxNavBadge(canUseSiteCerts, hasNginxStatus, running, installed)}
         icon={<ServerCog size={16} />}
         onSelect={onSelect}
       />
@@ -158,7 +160,7 @@ function nginxNavBadge(
     return "运行";
   }
   if (installed) {
-    return "就绪";
+    return "已停";
   }
   return "未装";
 }

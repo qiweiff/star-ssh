@@ -579,6 +579,8 @@ export type SiteCertsNginxStatus = {
   running: boolean;
   pid?: number;
   ports: number[];
+  listenerWarning?: string | null;
+  portsUnavailable?: boolean;
   uptime?: string;
   errorLog?: string;
   bootEnabled?: boolean;

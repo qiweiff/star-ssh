@@ -311,6 +311,28 @@ it("passes the selected CA to self-signed certificate issuance", async () => {
   }));
 });
 
+it("shows the port owner after a failed reload and refreshes the live Nginx listeners", async () => {
+  const connection = { host: "web.example.test" } as ConnectionPayload;
+  const before = { installed: true, running: true, ports: [8080] };
+  const warning = "端口 80 已被 nginx（PID 4321）占用";
+  let failed = false;
+  ipc.invoke.mockImplementation(async (command: string) => {
+    if (command === "site_certs_nginx_status") return failed ? { ...before, listenerWarning: warning } : before;
+    if (command === "site_certs_nginx_control") {
+      failed = true;
+      throw warning;
+    }
+    return [];
+  });
+  const render = () => hookDriver.render(() => SiteCertsPanel({ connection }));
+  await vi.waitFor(() => expect(findElement(render(), NginxSection)?.status).toEqual(before));
+  (findElement(render(), NginxSection)!.onControl as (action: string) => void)("reload");
+  await vi.waitFor(() => expect(findElement(render(), NginxSection)?.status).toEqual({ ...before, listenerWarning: warning }));
+  expect(findElement(render(), SiteCertsSidebar)?.hasListenerWarning).toBe(true);
+  expect(ipc.message.error).toHaveBeenCalledWith(warning);
+  expect(ipc.message.success).not.toHaveBeenCalled();
+});
+
 it("installs the chosen Nginx on the displayed target and keeps the dialog on failure", async () => {
   const connection = { host: "web.example.test" } as ConnectionPayload;
   const target = { platform: "linux-arm64", repository: "debian/trixie" };

@@ -4,12 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"os/exec"
 	"os/user"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -45,20 +43,22 @@ http {
 `
 
 type NginxStatus struct {
-	Target      nginxTarget `json:"target"`
-	Source      string      `json:"source,omitempty"`
-	Installed   bool        `json:"installed"`
-	Version     *string     `json:"version,omitempty"`
-	RootPath    string      `json:"rootPath,omitempty"`
-	BinPath     string      `json:"binPath,omitempty"`
-	ConfigPath  string      `json:"configPath,omitempty"`
-	Running     bool        `json:"running"`
-	PID         *int        `json:"pid,omitempty"`
-	Ports       []uint16    `json:"ports"`
-	Uptime      *string     `json:"uptime,omitempty"`
-	ErrorLog    *string     `json:"errorLog,omitempty"`
-	BootEnabled bool        `json:"bootEnabled"`
-	BootMethod  *string     `json:"bootMethod,omitempty"`
+	Target           nginxTarget `json:"target"`
+	Source           string      `json:"source,omitempty"`
+	Installed        bool        `json:"installed"`
+	Version          *string     `json:"version,omitempty"`
+	RootPath         string      `json:"rootPath,omitempty"`
+	BinPath          string      `json:"binPath,omitempty"`
+	ConfigPath       string      `json:"configPath,omitempty"`
+	Running          bool        `json:"running"`
+	PID              *int        `json:"pid,omitempty"`
+	Ports            []uint16    `json:"ports"`
+	ListenerWarning  string      `json:"listenerWarning,omitempty"`
+	PortsUnavailable bool        `json:"portsUnavailable,omitempty"`
+	Uptime           *string     `json:"uptime,omitempty"`
+	ErrorLog         *string     `json:"errorLog,omitempty"`
+	BootEnabled      bool        `json:"bootEnabled"`
+	BootMethod       *string     `json:"bootMethod,omitempty"`
 }
 
 type nginxPaths struct {
@@ -164,7 +164,7 @@ func controlNginxLocked(paths nginxPaths, action string) (NginxStatus, error) {
 		err = stopManagedNginx(paths)
 	case "restart":
 		if err = testNginxConfig(paths); err == nil {
-			err = hostServices.restart(nginxService(paths))
+			err = startNginxService(paths, true)
 		}
 	case "reload":
 		err = signalNginx(paths, "reload")
@@ -237,7 +237,7 @@ func siteCertsNginxStatus() (NginxStatus, error) {
 		RootPath:   paths.root,
 		BinPath:    paths.bin,
 		ConfigPath: paths.conf,
-		Ports:      collectNginxPorts(paths.confD),
+		Ports:      []uint16{},
 	}
 	if hostServices.kind != "" {
 		status.BootMethod = &hostServices.kind
@@ -256,9 +256,25 @@ func siteCertsNginxStatus() (NginxStatus, error) {
 	if version, err := nginxVersion(paths.bin); err == nil && version != "" {
 		status.Version = &version
 	}
-	if pid, running := readRunningNginxPID(paths.pid); running {
+	pid, running := readRunningNginxPID(paths.pid)
+	if running && !isNginxExecutable(paths, pid) {
+		status.ListenerWarning = fmt.Sprintf("无法确认 PID %d 属于 StarSSH 的 Nginx，请检查 PID 文件。", pid)
+	} else if running {
 		status.Running = true
 		status.PID = &pid
+	}
+	if status.ListenerWarning == "" {
+		wanted := configuredNginxListeners(paths.confD)
+		if running || len(wanted) > 0 {
+			if listeners, err := readNginxListeners(pid); err != nil {
+				status.PortsUnavailable = true
+			} else {
+				status.Ports = listeners.ports()
+				if err := listeners.conflict(wanted); err != nil {
+					status.ListenerWarning = err.Error()
+				}
+			}
+		}
 	}
 	if errorLog := tailFile(paths.logs+"/error.log", 4096); errorLog != "" {
 		status.ErrorLog = &errorLog
@@ -296,6 +312,9 @@ func setNginxBoot(enabled bool) (NginxStatus, error) {
 func nginxProcessCommand(paths nginxPaths, action string) error {
 	switch action {
 	case "start":
+		if err := checkNginxPorts(paths, configuredNginxListeners(paths.confD)); err != nil {
+			return err
+		}
 		if pid, running := readRunningNginxPID(paths.pid); running && isNginxExecutable(paths, pid) {
 			// An independently launched master must release its listening sockets
 			// before init can launch and track its own process.
@@ -329,7 +348,25 @@ func ensureNginxRunningOrReloaded(paths nginxPaths) error {
 	if _, running := readRunningNginxPID(paths.pid); running {
 		return signalNginx(paths, "reload")
 	}
-	return hostServices.start(nginxService(paths))
+	return startNginxService(paths, false)
+}
+
+func startNginxService(paths nginxPaths, restart bool) error {
+	// Check before asking init to stop a working instance. The service
+	// manager may only report a generic failure if another process races us.
+	wanted := configuredNginxListeners(paths.confD)
+	if err := checkNginxPorts(paths, wanted); err != nil {
+		return err
+	}
+	start := hostServices.start
+	if restart {
+		start = hostServices.restart
+	}
+	logStart := nginxLogSize(paths)
+	if err := start(nginxService(paths)); err != nil {
+		return nginxFailure(paths, wanted, logStart, err)
+	}
+	return nil
 }
 
 func stopManagedNginx(paths nginxPaths) error {
@@ -418,10 +455,81 @@ func runNginxConfig(binPath string, rootPath string, configPath string) error {
 }
 
 func signalNginx(paths nginxPaths, signal string) error {
-	if _, running := readRunningNginxPID(paths.pid); !running && signal != "reload" {
+	if signal == "reload" {
+		return reloadNginx(paths)
+	}
+	if _, running := readRunningNginxPID(paths.pid); !running {
 		return nil
 	}
 	return signalNginxConfig(paths.bin, paths.root, paths.conf, signal)
+}
+
+var reloadNginx = reloadManagedNginx
+
+func reloadManagedNginx(paths nginxPaths) error {
+	pid, running := readRunningNginxPID(paths.pid)
+	if !running || !isNginxExecutable(paths, pid) {
+		return errors.New("未检测到 StarSSH 的 Nginx 主进程，请先启动 Nginx")
+	}
+	wanted := configuredNginxListeners(paths.confD)
+	if err := checkNginxPorts(paths, wanted); err != nil {
+		return err
+	}
+	// nginx -s only acknowledges delivery of SIGHUP. On a bind failure the
+	// master keeps its previous workers and configuration indefinitely.
+	before, err := nginxChildren(pid)
+	if err != nil {
+		return fmt.Errorf("无法读取 Nginx 工作进程：%w", err)
+	}
+	logStart := nginxLogSize(paths)
+	if err := signalNginxConfig(paths.bin, paths.root, paths.conf, "reload"); err != nil {
+		return err
+	}
+	for deadline := time.Now().Add(4 * time.Second); time.Now().Before(deadline); {
+		time.Sleep(50 * time.Millisecond)
+		if current, live := readRunningNginxPID(paths.pid); !live || current != pid {
+			return errors.New("Nginx 主进程在重载时退出，请检查错误日志")
+		}
+		children, err := nginxChildren(pid)
+		if err != nil {
+			return fmt.Errorf("无法确认 Nginx 重载结果：%w", err)
+		}
+		for child := range children {
+			if !before[child] {
+				return verifyNginxListeners(pid, wanted)
+			}
+		}
+	}
+	return nginxFailure(paths, wanted, logStart, errors.New("Nginx 重载超时，未检测到新的工作进程，请检查 Nginx 错误日志"))
+}
+
+func nginxChildren(pid int) (map[int]bool, error) {
+	children := map[int]bool{}
+	add := func(name string) {
+		if child, err := strconv.Atoi(name); err == nil {
+			if stat, ok := readProcStat(child); ok && stat.ppid == pid && stat.state != "Z" {
+				children[child] = true
+			}
+		}
+	}
+	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/task/%d/children", pid, pid))
+	if os.IsNotExist(err) {
+		// Some Linux kernels are built without CONFIG_PROC_CHILDREN.
+		entries, err := os.ReadDir("/proc")
+		if err != nil {
+			return nil, err
+		}
+		for _, entry := range entries {
+			add(entry.Name())
+		}
+	} else if err != nil {
+		return nil, err
+	} else {
+		for _, name := range strings.Fields(string(data)) {
+			add(name)
+		}
+	}
+	return children, nil
 }
 
 func signalNginxConfig(binPath string, rootPath string, configPath string, signal string) error {
@@ -462,49 +570,6 @@ func nginxVersion(binPath string) (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(strings.TrimPrefix(string(output), "nginx version:")), nil
-}
-
-func collectNginxPorts(confD string) []uint16 {
-	entries, err := os.ReadDir(confD)
-	if err != nil {
-		return []uint16{}
-	}
-	seen := map[uint16]struct{}{}
-	ports := []uint16{}
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".conf") {
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join(confD, entry.Name()))
-		if err != nil {
-			continue
-		}
-		for _, line := range strings.Split(string(data), "\n") {
-			line = strings.TrimSpace(line)
-			if !strings.HasPrefix(line, "listen ") {
-				continue
-			}
-			fields := strings.Fields(strings.TrimSuffix(strings.TrimPrefix(line, "listen "), ";"))
-			if len(fields) == 0 {
-				continue
-			}
-			hostPort := strings.Trim(fields[0], "[]")
-			if _, portValue, err := net.SplitHostPort(hostPort); err == nil {
-				hostPort = portValue
-			}
-			hostPort = strings.TrimPrefix(hostPort, ":")
-			port, err := strconv.ParseUint(hostPort, 10, 16)
-			if err != nil {
-				continue
-			}
-			if _, ok := seen[uint16(port)]; !ok {
-				seen[uint16(port)] = struct{}{}
-				ports = append(ports, uint16(port))
-			}
-		}
-	}
-	slices.Sort(ports)
-	return ports
 }
 
 func flagValue(args []string, name string) string {

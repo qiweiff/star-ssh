@@ -141,6 +141,9 @@ func swapManagedNginx(paths nginxPaths, staged, source string, running bool, res
 	// An instance launched by hand must stay independent even on a systemd host.
 	managed := false
 	if running {
+		if err := checkNginxPorts(paths, configuredNginxListeners(paths.confD)); err != nil {
+			return restore(err)
+		}
 		state, err := hostServices.state(nginxService(paths))
 		if err != nil {
 			return restore(err)
@@ -174,7 +177,7 @@ func swapManagedNginx(paths nginxPaths, staged, source string, running bool, res
 		}
 		var err error
 		if managed {
-			err = hostServices.start(nginxService(paths))
+			err = startNginxService(paths, false)
 		} else {
 			err = runNginx(paths)
 		}

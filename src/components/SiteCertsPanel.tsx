@@ -276,6 +276,7 @@ export function SiteCertsPanel({
         message.success(formatActionSuccess(nextAction));
       } catch (error) {
         message.error(String(error));
+        void loadStatus();
       } finally {
         setAction(null);
       }
@@ -572,6 +573,7 @@ export function SiteCertsPanel({
         });
         setPublicCertIssueError(text);
         message.error(text);
+        if (settings.method === "http") void loadStatus();
       }
     } finally {
       if (publicCertTaskIdRef.current === taskId) {
@@ -1152,6 +1154,7 @@ export function SiteCertsPanel({
           activeTool={activeTool}
           canUseSiteCerts={canUseSiteCerts}
           hasNginxStatus={Boolean(status)}
+          hasListenerWarning={Boolean(status?.listenerWarning)}
           running={running}
           installed={installed}
           certCount={certs.data?.length}

@@ -42,7 +42,7 @@ func TestSaveWebsiteRestoresFilesWhenNginxFails(t *testing.T) {
 				writeTestNginxFile(t, configPath, "# previous site", 0o640)
 			}
 			if test.running {
-				writeTestNginxFile(t, paths.pid, fmt.Sprint(os.Getpid()), 0o600)
+				mockRunningNginx(t, paths)
 			}
 			t.Setenv("STAR_SSH_TEST_FAIL_PHASE", test.failPhase)
 			t.Setenv("STAR_SSH_TEST_ACME_PATH", acmePath)
@@ -120,7 +120,7 @@ func TestDeleteWebsiteKeepsTheRecordWhenReloadFails(t *testing.T) {
 			writeTestNginxFile(t, site, "ssl_certificate /missing/old.crt;", 0o640)
 			writeTestNginxFile(t, metadata, `{"name":"nas.example.test_15137","domains":["nas.example.test"],"type":"static","staticRoot":"/var/www","httpEnabled":true,"httpPort":8080}`, 0o600)
 			writeTestNginxFile(t, other, "# another website", 0o600)
-			writeTestNginxFile(t, paths.pid, fmt.Sprint(os.Getpid()), 0o600)
+			mockRunningNginx(t, paths)
 			t.Setenv("STAR_SSH_TEST_DELETED_SITE", site)
 			t.Setenv("STAR_SSH_TEST_RELOAD_OK", fmt.Sprint(reloadOK))
 			writeTestNginxFile(t, paths.bin, `#!/bin/sh
