@@ -398,6 +398,36 @@ func TestManagedManualIssuance(t *testing.T) {
 	if orderCount.Load() != 2 || accountCount.Load() != 1 {
 		t.Fatal("renewal did not reuse the custom account")
 	}
+
+	t.Run("ESA renewal with expired authorization", func(t *testing.T) {
+		api := mockESADNS(t, "example.org", "_acme-challenge.example.org")
+		profiles, err := changeCertAccount("save", testESAAccount(api.zone))
+		if err != nil {
+			t.Fatal(err)
+		}
+		current, err := readCertRecord("demo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, profile := range profiles {
+			if profile.Provider == "esa" {
+				current.Settings.DNSAccountID = profile.ID
+			}
+		}
+		current.Settings.Directories, current.Settings.Script = nil, ""
+		if err := writeCertRecord(current); err != nil {
+			t.Fatal(err)
+		}
+		validated.Store(false)
+		renewal, err := renewDuePublicCertificates()
+		if err != nil || len(renewal.Renewed) != 1 || !validated.Load() || len(api.added) != 1 || !slices.Equal(api.removed, []string{"101"}) {
+			t.Fatalf("ESA renewal failed: %v, %v, %+v", renewal.Failed, err, api)
+		}
+		updated, err := readCertRecord("demo")
+		if err != nil || !updated.AutoRenewEnabled || updated.Settings.DNSAccountID != current.Settings.DNSAccountID {
+			t.Fatal("lost DNS profile during renewal", err)
+		}
+	})
 }
 
 func TestManagedRenewalFailures(t *testing.T) {

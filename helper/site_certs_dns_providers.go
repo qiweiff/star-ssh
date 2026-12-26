@@ -41,29 +41,51 @@ func dnsChallengeZone(ctx context.Context, host, configured string) (string, err
 	return "", fmt.Errorf("未找到 %s 的 DNS 托管区域，请在账户中指定根域名", host)
 }
 
+// Only use action names from the client, never from a provider response.
+type dnsPermissionError struct{ action string }
+
+func (e *dnsPermissionError) Error() string {
+	return "DNS 服务商拒绝访问，请检查密钥、服务器时间和 " + e.action + " 权限"
+}
+
 // Providers can include request URLs, signatures or keys in errors. Do not
 // forward their response bodies to the desktop or the renewal log.
 func publishDNSVerifications(ctx context.Context, a certAccount, items []dnsVerification) ([]cloudflareChallengeRecord, func() error, error) {
 	var provider *alidns.Provider
+	var esa *esaDNSClient
 	var huawei *huaweicloud.Client
 	var undo []func(context.Context) error
 	cleanup := func() error {
 		var failed bool
+		var denied *dnsPermissionError
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		for i := len(undo) - 1; i >= 0; i-- {
 			if err := undo[i](ctx); err != nil {
 				failed = true
+				if denied == nil {
+					errors.As(err, &denied)
+				}
 			}
 		}
 		if failed {
-			return errors.New("部分 TXT 记录未能清理，请登录 DNS 控制台核对")
+			message := "部分 TXT 记录未能清理，请登录 DNS 控制台核对"
+			if denied != nil {
+				return fmt.Errorf("%s。%w", message, denied)
+			}
+			return errors.New(message)
 		}
 		return nil
 	}
 	switch a.Provider {
 	case "alidns":
 		provider = &alidns.Provider{CredentialInfo: alidns.CredentialInfo{AccessKeyID: a.AccessID, AccessKeySecret: a.Secret}}
+	case "esa":
+		endpoint, err := esaEndpoint(a.Region)
+		if err != nil {
+			return nil, cleanup, err
+		}
+		esa = &esaDNSClient{endpoint: endpoint, account: a, sites: make(map[string]int64)}
 	case "tencentcloud":
 		// DNSPod uses the record ID returned on creation, see publishDNSPodTXT.
 	case "huaweicloud":
@@ -108,6 +130,14 @@ func publishDNSVerifications(ctx context.Context, a certAccount, items []dnsVeri
 			continue
 		}
 		for _, value := range values {
+			if esa != nil {
+				remove, err := esa.publishTXT(ctx, zone, name, value)
+				if err != nil {
+					return nil, cleanup, err
+				}
+				undo = append(undo, remove)
+				continue
+			}
 			txt := libdns.TXT{Name: libdns.RelativeName(name+".", zone), Text: value, TTL: 10 * time.Minute}
 			if a.Provider == "tencentcloud" {
 				remove, err := publishDNSPodTXT(ctx, a, zone, txt)

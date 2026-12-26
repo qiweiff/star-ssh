@@ -130,9 +130,14 @@ func (a *certAccount) validate() error {
 				return err
 			}
 			a.Secret = token
-		case "alidns", "tencentcloud", "huaweicloud":
-			if a.AccessID == "" {
+		case "alidns", "esa", "tencentcloud", "huaweicloud":
+			if strings.TrimSpace(a.AccessID) == "" {
 				return errors.New("请填写访问密钥 ID")
+			}
+			if a.Provider == "esa" {
+				if _, err := esaEndpoint(a.Region); err != nil {
+					return err
+				}
 			}
 		default:
 			return errors.New("不支持的 DNS 服务商")

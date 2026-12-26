@@ -55,6 +55,7 @@
 
 .validation,
 .records,
+.permissions,
 .accountList {
   border: 1px solid var(--app-border-soft);
   border-radius: var(--app-radius);
@@ -173,9 +174,69 @@
   font-size: 12px;
 }
 
+.permissions {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  color: var(--app-text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.permissions .deployLabel {
+  color: var(--app-text);
+  font-size: 14px;
+}
+
+.permissions .deployLabel > span {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.permissions dl {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+}
+
+.permissions dl > div {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 6px;
+}
+
+.permissions dd,
+.permissions details > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+}
+
+.permissions code {
+  padding: 1px 6px;
+  border-radius: var(--app-radius);
+  background: var(--app-panel);
+  color: var(--app-text);
+  font-family: var(--app-mono);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.permissions summary {
+  cursor: pointer;
+  color: var(--app-accent);
+}
+
+.permissions details[open] summary {
+  margin-bottom: 6px;
+}
+
 @media (max-width: 640px) {
   .columns,
   .domain,
+  .permissions dl > div,
   .http {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;

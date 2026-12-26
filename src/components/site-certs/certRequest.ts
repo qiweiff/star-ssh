@@ -4,13 +4,6 @@ import {
 } from "../../utils/siteCerts";
 import type { PublicCertFormValues } from "./types";
 
-export const dnsProviders: Record<string, string> = {
-  alidns: "阿里云 DNS",
-  tencentcloud: "腾讯云 DNSPod",
-  huaweicloud: "华为云 DNS",
-  cloudflare: "Cloudflare",
-};
-
 export function publicCertDefaults(host: string, record?: SiteCertsCertRecord): PublicCertFormValues {
   const settings = record?.settings;
   const method = record ? certificateMethod(record) : "http";

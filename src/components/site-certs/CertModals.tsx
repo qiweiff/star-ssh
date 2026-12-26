@@ -6,7 +6,8 @@ import { Check, Circle, FolderOutput, Globe, Info, KeyRound, ListChecks, Loader2
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useId, useRef, useState } from "react";
 import styles from "./CertRequest.module.css";
-import { certDomains, dnsProviders, publicCertDefaults } from "./certRequest";
+import { certDomains, publicCertDefaults } from "./certRequest";
+import { dnsProviders } from "./dnsProviders";
 import type { CertificateAccount, ConnectionPayload, ManualDnsChallenge, SiteCertsCa, SiteCertsCertRecord, SiteCertsIssueStep, SiteCertsWebsiteRecord } from "../../types";
 import { localCaOptions } from "./shared";
 import {
@@ -277,7 +278,8 @@ function ManualDnsRecords({ manual }: { manual: ManualDnsChallenge }) {
     <div className={styles.accountPanel}>
       <div className={styles.manualTitle}><Globe size={20} />添加 TXT 记录</div>
       <Typography.Text type="secondary">
-        在域名服务商的 DNS 控制台添加以下记录。若控制台自动补全域名，只需填写主机记录的前缀。
+        若 DNS 控制台自动补全域名，主机记录只需填写前缀。<br />
+        例如，右侧已显示 <code>.example.com</code> 时，<code>_acme-challenge.www.example.com</code> 只填 <code>_acme-challenge.www</code>。
       </Typography.Text>
       {Array.from(entries, ([name, values]) => (
         <div className={styles.records} key={name}>
@@ -475,7 +477,7 @@ export function PublicCertForm({
               extra="自动添加并清理 TXT 记录，支持通配符域名，无需开放 80 端口。"
             >
               <Select placeholder="选择 DNS 服务商账户" options={[
-                ...dns.map((a) => ({ value: a.id, label: `${dnsProviders[a.provider]} · ${a.name}` })),
+                ...dns.map((a) => ({ value: a.id, label: `${dnsProviders[a.provider]?.label ?? a.provider} · ${a.name}` })),
                 { value: "inline", label: "Cloudflare · 单独输入 API Token" },
               ]} />
             </Form.Item>

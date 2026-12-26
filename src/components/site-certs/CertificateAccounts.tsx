@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { App, Button, Empty, Form, Input, Popconfirm, Segmented, Select, Space, Spin, Tag, Typography } from "antd";
-import { Globe, KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
+import { Copy, Globe, KeyRound, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import type { CertificateAccount, ConnectionPayload } from "../../types";
 import { publicCertAcmeCA, PUBLIC_CERT_ACME_CAS } from "../../utils/siteCerts";
 import { ScopedModal as Modal } from "../../utils/tabScopedModal";
-import { dnsProviders } from "./certRequest";
+import { copyTextToClipboard } from "../../utils/clipboard";
+import { dnsPermissionText, dnsProviders } from "./dnsProviders";
 import styles from "./CertRequest.module.css";
 
 type Kind = CertificateAccount["kind"];
@@ -110,7 +111,7 @@ export function CertificateAccounts({
                         {dns ? item.zone || "自动识别托管区域" : item.email}
                       </Typography.Text>
                     </div>
-                    <Tag>{dns ? dnsProviders[item.provider] : publicCertAcmeCA(item.provider).title}</Tag>
+                    <Tag>{dns ? dnsProviders[item.provider]?.label ?? item.provider : publicCertAcmeCA(item.provider).title}</Tag>
                     {onSelect && kind === initialKind && (dns || ca === item.provider) && (
                       <Button size="small" onClick={() => onSelect(item)}>选用</Button>
                     )}
@@ -138,10 +139,53 @@ export function CertificateAccounts({
   );
 }
 
+function DnsPermissions({ provider }: { provider: string }) {
+  const { message } = App.useApp();
+  const guide = dnsProviders[provider];
+  if (!guide) return null;
+
+  async function copy() {
+    try {
+      await copyTextToClipboard(dnsPermissionText(guide));
+      message.success("已复制权限清单");
+    } catch {
+      message.error("复制失败，请手动复制权限名称");
+    }
+  }
+
+  return (
+    <section className={styles.permissions} aria-label="所需权限">
+      <div className={styles.row}>
+        <div className={styles.deployLabel}>
+          <ShieldCheck size={16} />所需权限
+          <Typography.Text type="secondary">{guide.policy}</Typography.Text>
+        </div>
+        <Button type="link" size="small" icon={<Copy size={14} />} onClick={copy}>复制清单</Button>
+      </div>
+      <dl>
+        {guide.permissions.map(({ scope, actions }) => (
+          <div key={scope}>
+            <dt>{scope}</dt>
+            <dd>{actions.map((action) => <code key={action}>{action}</code>)}</dd>
+          </div>
+        ))}
+      </dl>
+      {guide.dependencies && (
+        <details>
+          <summary>{guide.dependencies.scope}</summary>
+          <div>{guide.dependencies.actions.map((action) => <code key={action}>{action}</code>)}</div>
+        </details>
+      )}
+      <span>{guide.note}</span>
+    </section>
+  );
+}
+
 function AccountFields({ dns, editing }: { dns: boolean; editing: boolean }) {
   const form = Form.useFormInstance();
   const provider = Form.useWatch("provider", form);
   const cloudflare = provider === "cloudflare";
+  const regional = provider === "esa" || provider === "huaweicloud";
   const placeholder = editing ? "留空保留原值" : undefined;
   const credentials = provider === "tencentcloud" ? ["SecretId", "SecretKey"]
     : provider === "huaweicloud" ? ["访问密钥 ID (AK)", "秘密访问密钥 (SK)"] : ["AccessKey ID", "AccessKey Secret"];
@@ -154,31 +198,46 @@ function AccountFields({ dns, editing }: { dns: boolean; editing: boolean }) {
         <Form.Item name="provider" label={dns ? "DNS 服务商" : "证书颁发机构"} rules={[{ required: true }]}>
           <Select
             disabled={editing}
-            options={dns ? Object.entries(dnsProviders).map(([value, label]) => ({ value, label }))
+            options={dns ? Object.entries(dnsProviders).map(([value, { label }]) => ({ value, label }))
               : PUBLIC_CERT_ACME_CAS.map(({ id, title }) => ({ value: id, label: title }))}
-            onChange={() => form.resetFields(["accessId", "secret", "region", "zone", "eabKid", "eabHmac", "directoryUrl"])}
+            onChange={(value) => {
+              form.resetFields(["accessId", "secret", "region", "zone", "eabKid", "eabHmac", "directoryUrl"]);
+              if (value === "esa") form.setFieldValue("region", "cn-hangzhou");
+            }}
           />
         </Form.Item>
       </div>
       {dns ? (
         <>
-          {!cloudflare && (
-            <Form.Item name="accessId" label={credentials[0]} rules={[{ required: !editing, whitespace: true, message: "请填写密钥 ID" }]}>
-              <Input autoComplete="off" placeholder={placeholder} />
+          <DnsPermissions provider={provider} />
+          <div className={cloudflare ? undefined : styles.columns}>
+            {!cloudflare && (
+              <Form.Item name="accessId" label={credentials[0]} rules={[{ required: !editing, whitespace: true, message: "请填写密钥 ID" }]}>
+                <Input autoComplete="off" placeholder={placeholder} />
+              </Form.Item>
+            )}
+            <Form.Item name="secret" label={cloudflare ? "API Token" : credentials[1]} rules={[{ required: !editing, whitespace: true, message: "请填写密钥" }]}>
+              <Input.Password autoComplete="new-password" placeholder={placeholder} />
             </Form.Item>
+          </div>
+          {!cloudflare && (
+            <div className={regional ? styles.columns : undefined}>
+              <Form.Item name="zone" label="托管根域名" extra="可选。仅当无法自动识别托管区域时填写。">
+                <Input placeholder="example.com" />
+              </Form.Item>
+              {provider === "esa" && (
+                <Form.Item name="region" label="ESA 接入点">
+                  <Select placeholder="默认使用杭州" options={[
+                    { value: "cn-hangzhou", label: "杭州（cn-hangzhou）" },
+                    { value: "ap-southeast-1", label: "新加坡（ap-southeast-1）" },
+                  ]} />
+                </Form.Item>
+              )}
+              {provider === "huaweicloud" && <Form.Item name="region" label="区域 ID">
+                <Input placeholder="可选，如 cn-north-4" />
+              </Form.Item>}
+            </div>
           )}
-          <Form.Item name="secret" label={cloudflare ? "API Token" : credentials[1]} rules={[{ required: !editing, whitespace: true, message: "请填写密钥" }]}>
-            <Input.Password autoComplete="new-password" placeholder={placeholder} />
-          </Form.Item>
-          {!cloudflare && <Form.Item name="zone" label="托管根域名" extra="可选。仅当无法自动识别托管区域时填写。">
-            <Input placeholder="example.com" />
-          </Form.Item>}
-          {provider === "huaweicloud" && <Form.Item name="region" label="区域 ID">
-            <Input placeholder="可选，如 cn-north-4" />
-          </Form.Item>}
-          <Typography.Text type="secondary">
-            请仅授予目标区域的查询及 TXT 记录管理权限。{cloudflare ? "需要 Zone Read 和 DNS Edit。" : ""}
-          </Typography.Text>
         </>
       ) : (
         <>
