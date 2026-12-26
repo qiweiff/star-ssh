@@ -20,11 +20,32 @@
 
 ## 下次大版本升级
 
-在下一次大版本升级时清理分组与 MCP 的旧版兼容处理。
+清单以 v0.2.9 为基线。先确定最低支持版本和升级顺序，备份各设备的配置、同步服务数据和远端证书。用副本验证迁移、重复执行和失败恢复，再删除相应的兼容代码。未迁移的设备、历史版本或外部脚本仍可能写回旧格式。
 
-1. 统一默认分组和多分组的存储与同步表示。迁移现有连接、组内排序和授权后，删除为旧版单分组客户端保留的字段转换、透传和回退逻辑，检查 `connection_groups.rs` 和 `config_sync/`。
-2. 迁移旧的同名自定义分组后，删除「默认分组（自定义）」的临时区分逻辑。保留原有成员和授权边界，不能把自定义分组的 ID 转授给默认分组。
-3. 移除 `McpGroupNotice.tsx` 和中英文指南中针对 v0.2.8 及更早版本的升级提示，保留授权范围说明。回归验证跨设备同步、新设备手动授权、本机停用、全局撤销和移出分组后的访问限制。
+### 连接、分组和 MCP
+
+- [ ] **统一连接的分组格式。** 在 [connection_groups.rs](../src-tauri/src/connection_groups.rs)、[同步读写](../src-tauri/src/config_sync/local.rs) 和 [前端分组](../src/utils/connections.ts) 中统一表示所有分组及其独立排序。迁移首组的 `group` 和 `order`、本机的 `extraGroups`、同步的 `extraGroupIds`，以及 v0.2.3 为兼容 v0.2.2 新增的 `defaultGroupOrder`。验证单组、多组、同时加入默认组和自定义组的 JSON 导入导出与拖拽排序。
+- [ ] **清理旧客户端回写。** v0.2.0 和 v0.2.1 可能只改首组，把其余同步 ID 原样写到本机。先用 `_sync_group_ids.json` 还原，无法解析的 ID 不按名称猜测。再删除 [read_connection_document](../src-tauri/src/saved_connections.rs) 中的还原分支、`restore_local_extras` 和 `StoredGroups` 对重复首组、残留默认组位置的特殊处理。导入时仍要拒绝无法解析的分组引用。
+- [ ] **迁移分组列表顺序。** [read_custom_groups](../src-tauri/src/saved_connections.rs) 会修复 `_groups.json` 中缺失或重复的空字符串。迁移时保留第一个默认组位置，缺失时置顶，并还原同步记录的 `beforeUngrouped`。新格式只保留一个默认组，区分新建空配置与损坏文件，每条连接仍至少属于一个组。
+- [ ] **区分同名授权。** 保留内置目标 `builtin:default` 和自定义目标 `group:<id>` 的身份。迁移名为「默认分组」的自定义组及其授权，确认导入和同步不会重新引入歧义，再移除 [connectionGroupLabel](../src/utils/connections.ts) 与 [group_label](../src-tauri/src/ai_ssh.rs) 的「默认分组（自定义）」分支。不得合并成员或转授 ID。
+- [ ] **更新两个生成入口的提示。** 在 [McpGroupNotice.tsx](../src/components/McpGroupNotice.tsx) 移除 v0.2.8 及更早版本的升级警告，保留当前及以后加入分组的服务器都在授权范围内的说明。同步更新 [MCP 中文](ssh-mcp.md) / [英文](ssh-mcp.en.md) 和 [入门中文](getting-started.md) / [英文](getting-started.en.md) 中关于旧版分组的提示。
+
+### 同步协议和历史数据
+
+- [ ] **退役 v0.1.x 专用提示。** [服务端](../backend/internal/syncv3/server.go) 的 `POST /v2/*path` 只返回 HTTP 426。移除这条路由时，同步调整 [路由测试](../backend/internal/syncv3/changes_test.go)、[客户端](../src-tauri/src/config_sync/account.rs) 对 404 和 426 显示的 v0.2.0 提示和后端 [中文](../backend/README.md) / [英文](../backend/README_EN.md) 升级说明。保留地址错误和协议不匹配的诊断。若新旧格式不能互读，应先隔离旧客户端的写入，仅删除 v2 提示无法阻止旧版通过 v3 同步。
+- [ ] **验证所有写回路径。** 检查 [同步引擎](../src-tauri/src/config_sync/engine.rs) 的基线、待提交批次、冲突、历史恢复和本机未完成的写入。扩展 [双设备测试](../src-tauri/src/config_sync/tests.rs)，覆盖离线重连、分组改名和删除、组内排序、新设备手动授权、本机停用及全局撤销。移出分组后该组 ID 不能继续访问这台服务器，恢复历史不能重新启用已撤销的 [MCP 授权](../src-tauri/src/config_sync/mcp.rs)。
+
+### 远端证书和 helper
+
+- [ ] **迁移缺少 `settings` 的旧证书。** v0.2.6 引入统一签发流程。对旧公网证书和 Cloudflare 源站证书，核对原颁发机构、测试环境、账户、HTTP 端口、DNS 凭据和续期计划。检查 `resolveACMECA` 支持的旧别名、LiteSSL 和 Buypass 记录，无法等价迁移时提示重新配置，不能静默改用其他 CA。自签和外部证书无需补齐这些设置。
+- [ ] **合并旧续期分支。** 验证 HTTP、Cloudflare DNS 和源站证书能通过 `renew`、定时任务 `renew-due` 正常续期后，移除 [site_certs_acme.go](../helper/site_certs_acme.go) 中 `renewPublicCertificate` 的旧分流和 `saveAutoRenewConfig` 针对无 `settings` 记录的 HTTP 端口回填。同步清理[验证方式推断](../src/utils/siteCerts.ts)和[表单回填](../src/components/site-certs/certRequest.ts)中的旧记录处理。[新版签发](../helper/site_certs_managed.go) 仍用 `cloudflareDns` 标记直接填写 Token 的方式，保留该能力和共享的签发代码。
+- [ ] **核实脚本后退役旧命令。** [桌面端](../src-tauri/src/site_certs/certificates.rs) 已改用 `issue-managed`。检查 [helper](../helper/site_certs_cert.go) 的 `issue-public`、`issue-dns`、`issue-origin`，以及 `record-save` 写出无 `settings` 的公网或 Cloudflare 源站证书记录的路径。迁移外部调用后清理旧参数、[旧命令专用的失败处理](../src-tauri/src/site_certs/progress.rs) 和对应测试。保留自签证书使用的 `record-save`。变更 helper 行为时更新 `helper/schema-version.txt` 并重建双架构资源。
+
+### 容易误删的现用逻辑
+
+- **存储与同步。** HTTP 已使用 `/v3`，但 `data/v2/sync.sqlite`、`v2_master_key`、`_sync_v2_*` 和含 `v2` 的密钥派生标识仍在用。沿用原数据库、密钥和 [数据挂载](../backend/docker-compose.yml)，不要按版本字样批量改名或删除。
+- **本机配置与 SSH。** 保留[偏好设置](../src-tauri/src/preferences.rs)缺字段时的默认值和已关闭的选项、[工作区存储](../src/utils/appStorage.ts)的 `star-ssh:v1:` 前缀、[已知主机指纹](../src-tauri/src/config_sync/host_keys.rs)的核对及导入后待确认状态。[SSH 后台服务](../src-tauri/src/ssh_service.rs) 的 v3 端点隔离旧进程，[验证窗口](../src-tauri/src/keyboard_interactive.rs) 的 v2 文件仍供独立 MCP 进程定位桌面端。
+- **远端环境。** [helper 版本检查](../src-tauri/src/helper_transfer.rs) 负责更新旧协议、拦截较新协议，安装流程仍调用 `system-info`。旧版安装的 [Nginx](../helper/site_certs_nginx.go) 可能没有 `.source`，不能据此判为未安装。保留第三方工具和系统差异处理，例如 [Docker 事件缺字段](../helper/site_certs_docker.go) 和 [SFTP 文件替换](../src-tauri/src/file_replace.rs)。
 
 ## 首次配置应用内更新
 

@@ -13,7 +13,7 @@
 
 ## 项目说明索引
 
-- 下次大版本升级时，按[分组与 MCP 兼容清理清单](docs/releasing.md#下次大版本升级)移除旧版兼容处理。
+- 下次大版本升级时，按[旧版兼容清理清单](docs/releasing.md#下次大版本升级)逐项迁移、清理和验证。新增的临时兼容处理也记在这份清单里。
 - 自动补全规避规则：`docs/autocomplete-guidelines.md`
 - 第三方工作流接入 Nginx 切流：`docs/nginx-upstream-cli.md`
 
