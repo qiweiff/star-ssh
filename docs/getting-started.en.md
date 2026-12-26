@@ -34,6 +34,8 @@ If the check fails, stop and download the matching files from the release page a
 
 </details>
 
+**Update interrupted?** StarSSH retries a stalled or disconnected download up to three times. Once you're back online, you can also select **关于 → 检查更新** (About → Check for updates). Even after reopening StarSSH, the download resumes from the last saved byte if the installer is unchanged and the server supports it. After verifying the signature, StarSSH asks you to confirm installation and restart.
+
 ## 2. Enter your server details
 
 Open **连接管理** (Connections) and click **新建连接** (New connection) at the top right. Give it a **名称** (Name) you’ll recognize, such as “Test server”. You can leave **分组** (Group) and **备注** (Notes) empty.

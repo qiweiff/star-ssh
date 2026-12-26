@@ -7,7 +7,12 @@ import type { AppPreferences } from "./useAppPreferences";
 type CheckResult =
   | { status: "manual" | "unpublished" | "current" }
   | { status: "available" | "ready"; version: string };
-type DownloadProgress = { version: string; percent: number };
+type DownloadProgress = {
+  version: string;
+  percent: number;
+  resumed: boolean;
+  retry: { reason: string; attempt: number; limit: number; seconds: number } | null;
+};
 export type UpdateState =
   | CheckResult
   | { status: "idle" | "checking" }

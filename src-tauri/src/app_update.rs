@@ -1,5 +1,8 @@
+mod download;
+
 use crate::file_replace::LocalDownload;
-use reqwest::{redirect::Policy, Client, Response, StatusCode};
+pub(crate) use download::read_response;
+use reqwest::{redirect::Policy, Client};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -35,7 +38,8 @@ pub(crate) enum CheckResult {
 #[derive(Clone, Serialize)]
 pub(crate) struct DownloadProgress {
     version: String,
-    percent: u8,
+    #[serde(flatten)]
+    progress: download::Progress,
 }
 
 fn package_suffix(bundle: Option<BundleType>) -> Option<&'static str> {
@@ -140,43 +144,6 @@ pub(crate) fn github_client() -> Result<Client, String> {
         .map_err(|_| "无法初始化更新检查。".into())
 }
 
-pub(crate) async fn read_response(
-    mut response: Response,
-    limit: u64,
-    mut progress: impl FnMut(u8),
-) -> Result<Vec<u8>, String> {
-    if response.status() != StatusCode::OK {
-        return Err(format!(
-            "GitHub 返回 HTTP {}，请稍后重试。",
-            response.status().as_u16()
-        ));
-    }
-    let total = response.content_length().filter(|n| *n > 0);
-    if total.is_some_and(|size| size > limit) {
-        return Err("更新文件过大，已停止下载。".into());
-    }
-    let mut bytes = Vec::new();
-    let mut last = 0;
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|_| "更新下载中断，请重试。")?
-    {
-        if bytes.len() as u64 + chunk.len() as u64 > limit {
-            return Err("更新文件过大，已停止下载。".into());
-        }
-        bytes.extend_from_slice(&chunk);
-        if let Some(size) = total {
-            let percent = (bytes.len() as u64 * 100 / size).min(99) as u8;
-            if percent > last {
-                progress(percent);
-                last = percent;
-            }
-        }
-    }
-    Ok(bytes)
-}
-
 type ManifestResult = Result<Option<serde_json::Value>, String>;
 
 // Only memoize the daily lookup. Restoring a downloaded installer still requires
@@ -193,16 +160,10 @@ fn cached_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
 }
 
 async fn fetch_manifest(client: &Client) -> ManifestResult {
-    let response = client
-        .get(MANIFEST)
-        .timeout(Duration::from_secs(15))
-        .send()
-        .await
-        .map_err(|_| "无法连接 GitHub，请检查网络后重试。")?;
-    if response.status() == StatusCode::NOT_FOUND {
+    let Some(bytes) = download::manifest(client, MANIFEST).await? else {
         return Ok(None);
-    }
-    serde_json::from_slice(&read_response(response, MAX_MANIFEST, |_| {}).await?)
+    };
+    serde_json::from_slice(&bytes)
         .map(Some)
         .map_err(|_| "无法读取更新清单，请稍后重试。".into())
 }
@@ -304,9 +265,12 @@ async fn prepare_update(
     } else {
         lookup.await?
     };
+    // Separate StarSSH processes can share the same cache directory.
+    let _lock = signing.map(|_| download::lock(&path)).transpose()?;
     let Some(manifest) = manifest else {
         *pending = None;
         if signing.is_some() {
+            download::clear(&path);
             let _ = fs::remove_file(verified_path);
         }
         return Ok(CheckResult::Unpublished);
@@ -318,6 +282,7 @@ async fn prepare_update(
     else {
         if signing.is_some() {
             *pending = None;
+            download::clear(&path);
             let _ = fs::remove_file(&path);
             let _ = fs::remove_file(verified_path);
         }
@@ -335,10 +300,10 @@ async fn prepare_update(
         suffix,
     )?;
 
-    let report = |percent| {
+    let report = |event| {
         let _ = progress.send(DownloadProgress {
             version: version.clone(),
-            percent,
+            progress: event,
         });
     };
     // Keep disk I/O and signature verification off the SSH runtime's async workers.
@@ -350,27 +315,24 @@ async fn prepare_update(
     .await
     .map_err(|_| "无法验证缓存的安装包。")?;
     if !cached {
-        report(0);
-        let response = client
-            .get(update.download_url.clone())
-            .timeout(Duration::from_secs(15 * 60))
-            .send()
-            .await
-            .map_err(|_| "无法下载安装包，请检查网络后重试。")?;
-        let bytes = read_response(response, MAX_PACKAGE, report).await?;
-        report(100);
+        let part = download::installer(&client, &update, &path, &report).await?;
+        report(download::Progress::verifying());
         tauri::async_runtime::spawn_blocking({
+            let path = path.clone();
             let update = update.clone();
             move || {
-                update
-                    .verify(&bytes)
-                    .map_err(|_| "安装包签名或版本验证失败，已停止更新。")?;
+                let bytes = read_package(&part).ok_or("无法读取下载的安装包，请重试。")?;
+                if update.verify(&bytes).is_err() {
+                    download::clear(&path);
+                    return Err("安装包签名或版本验证失败，已清除本次下载。");
+                }
                 cache_package(&path, &bytes).map_err(|_| "无法保存更新，请检查磁盘空间和写入权限。")
             }
         })
         .await
         .map_err(|_| "无法验证下载的安装包。")??;
     }
+    download::clear(&path);
     if let Ok(bytes) = serde_json::to_vec(&manifest) {
         let _ = cache_package(&verified_path, &bytes);
     }
