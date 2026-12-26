@@ -397,10 +397,7 @@ fn write_custom_groups(path: &Path, groups: &[String]) -> Result<(), String> {
         .map_err(|error| format!("Could not write groups: {error}"))
 }
 
-pub(crate) fn ensure_named_connection_group(data_dir: &Path, group: &str) -> Result<(), String> {
-    if group.is_empty() {
-        return Err("请选择一个已命名的分组".into());
-    }
+pub(crate) fn ensure_connection_group(data_dir: &Path, group: &str) -> Result<(), String> {
     let path = data_dir.join(GROUPS_FILE);
     let mut groups = read_custom_groups(&path)?;
     if !groups.iter().any(|name| name == group) {
@@ -1183,7 +1180,8 @@ mod tests {
             let id = create_group_id(&dir, name.into(), String::new()).unwrap();
             ssh_target_id(id.id, Some("shared")).unwrap()
         };
-        let (a, b) = (access("A"), access("B"));
+        let (a, b, default) = (access("A"), access("B"), access(""));
+        assert!(validate_connection_id(&dir, &default).is_err());
         assert!(validate_connection_id(&dir, &b).is_err());
         assert_eq!(drag("A", "B", true, Some("b")).unwrap().len(), 3);
         assert_eq!(members("A"), ["a", "shared"]);
@@ -1199,11 +1197,13 @@ mod tests {
         assert_eq!(members("A"), ["shared", "a"]);
         assert_eq!(members("B"), ["b", "shared"]);
         assert!(drag("B", "", true, None).is_err());
-        assert!(create_group_id(&dir, "".into(), String::new()).is_err());
+        assert!(validate_connection_id(&dir, &default).is_ok());
         drag("", "C", false, None).unwrap();
         assert!(members("").is_empty());
+        assert!(validate_connection_id(&dir, &default).is_err());
         drag("C", "", false, None).unwrap();
         assert_eq!(members(""), ["shared"]);
+        assert!(validate_connection_id(&dir, &default).is_ok());
         assert!(drag("C", "A", true, None).is_err());
         assert!(delete_custom_group_in(&dir, "B").is_err());
         rename_connection_group_in(&dir, "B", "DB").unwrap();

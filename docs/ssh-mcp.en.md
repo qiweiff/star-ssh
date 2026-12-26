@@ -18,6 +18,14 @@ Use a trusted client that supports local MCP tools. To read remote files, it als
 
 If there is no recorded fingerprint for the host and port, AI connections ask for confirmation by default. Under **偏好设置 → 服务器指纹**, you can enable **AI 连接无指纹记录的服务器时自动确认**. This trusts and saves the first fingerprint received, which could belong to an impersonator. Changed fingerprints still require confirmation. Connection ID permissions and one-time password requirements still apply.
 
+## Create an ID for the default group
+
+**Update all synced devices first.** Clients running v0.2.8 or earlier will stop syncing when they receive a default group ID. Upgrade those clients to resume syncing.
+
+In **连接管理** (Connections), right-click **默认分组** (Default group) and select **MCP 连接 ID → 生成 ID**. You can also go to **AI / MCP → 连接 ID → 生成 ID** and select **分组 → 默认分组**.
+
+The AI can read the names and notes of group members and connect to them. New connections start in the default group. Removing the last group from a connection also returns it to the default group. To exclude a host, select another group first, then deselect **默认分组**.
+
 ## Use the same ID on another computer
 
 Sign in to the same sync account. Under **AI / MCP → 连接 ID**, find the ID marked **本机未授权** (Not authorized on this device). Turn on **允许本机使用**, check the target and click **授权本机**. Group IDs follow group renames. Configure the local MCP launch path on each computer.

@@ -24,6 +24,7 @@ import { copyTextToClipboard } from "../utils/clipboard";
 import { connectionGroupLabel, formatConnectionTarget } from "../utils/connections";
 import { ScopedModal as Modal } from "../utils/tabScopedModal";
 import { AiConnectionIdCard } from "./AiConnectionIdCard";
+import { McpGroupNotice } from "./McpGroupNotice";
 import { PanelTabs } from "./PanelTabs";
 import { SettingsPage } from "./connection-manager/SettingsLayout";
 
@@ -52,6 +53,9 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
     [savedConnections],
   );
   const enabledIdCount = connectionIds.filter((item) => item.enabled).length;
+  const hasTarget = createTarget !== undefined && (createScope === "group"
+    ? groupNames.includes(createTarget)
+    : savedConnectionMap.has(createTarget));
   const mcpConfigForCopy = mcpConfig ? `${wslMcpComment}\n${mcpConfig}` : "";
 
   useEffect(() => {
@@ -77,7 +81,7 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
   }, [active, message]);
 
   async function createId() {
-    if (!createTarget) return;
+    if (!hasTarget) return;
     const created = createScope === "group"
       ? await controller.createGroup(createTarget, createLabel)
       : await controller.create(createTarget, createLabel);
@@ -193,7 +197,7 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
         okText="生成"
         cancelText="取消"
         confirmLoading={creating}
-        okButtonProps={{ disabled: !createTarget || controller.loading || Boolean(controller.error) }}
+        okButtonProps={{ disabled: !hasTarget || controller.loading || Boolean(controller.error) }}
         onOk={() => void createId()}
         onCancel={() => setCreateOpen(false)}
       >
@@ -228,11 +232,7 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
               onChange={setCreateTarget}
             />
           </label>
-          {createScope === "group" && (
-            <Typography.Text type="secondary">
-              AI 可读取组内服务器的名称和备注，并连接当前组内的服务器。
-            </Typography.Text>
-          )}
+          {createScope === "group" && <McpGroupNotice group={createTarget} />}
           <label>
             <span>显示名称</span>
             <Input

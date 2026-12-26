@@ -74,7 +74,7 @@ New connections start in **默认分组** (Default group). Under **分组** (Gro
 - **Remove from a group.** Edit the connection and deselect that group. Every connection needs at least one group. Removing the last one returns the connection to **默认分组** (Default group). Deleting the connection removes it from every group.
 - **Sync across devices.** Memberships and their positions sync with the connection. Update all devices first. Version v0.2.2 hides the default group when a connection also belongs to other groups. Versions up to v0.2.1 show only one group. Saving edits in older versions may discard hidden memberships.
 
-JSON exports include all memberships. Check the group names before importing. Each [authorized MCP group ID](ssh-mcp.en.md) can access servers added to that group. The default group cannot have a group ID.
+JSON exports include all memberships. Check the group names before importing. Each [authorized MCP group ID](ssh-mcp.en.md#access-and-revocation) can access servers added to that group. You can also create an ID for the default group. Update all synced devices first.
 
 ## Troubleshooting
 

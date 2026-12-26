@@ -512,6 +512,7 @@ async fn check_shared_transport() {
         "username": "tester", "authType": "password", "password": "password", "privateKey": "",
         "autoLoadFileManager": false, "installStarSshHelper": false, "enableX11Forwarding": true,
         "x11Display": format!("127.0.0.1:{display_number}"), "group": "team", "order": 0,
+        "defaultGroupOrder": 0,
         "notes": "mock notes", "createdAt": 0, "updatedAt": 0
     });
     let saved: SavedConnection = serde_json::from_value(saved_json.clone()).unwrap();
@@ -699,6 +700,30 @@ async fn check_shared_transport() {
             .unwrap();
     assert_eq!(denied.exit_status, Some(1));
     assert!(denied.stdout.contains("not in this AI connection group"));
+
+    // The second membership grants access independently, even on a reused transport.
+    let default = create_group_id(&data_dir, String::new(), String::new()).unwrap();
+    let target = ssh_target_id(default.id, Some(&member.server_id)).unwrap();
+    let status = mcp.status(&data_dir, target.clone(), true).await.unwrap();
+    let default_ai = connect_to_gateway(&data_dir, &status.gateway.unwrap()).await;
+    assert_exec(&default_ai, "default group command").await;
+    saved_json
+        .as_object_mut()
+        .unwrap()
+        .remove("defaultGroupOrder");
+    crate::connection_file::write(
+        &data_dir.join("server.json"),
+        &serde_json::to_vec(&saved_json).unwrap(),
+    )
+    .unwrap();
+    assert!(mcp.status(&data_dir, target, false).await.is_err());
+    let denied =
+        crate::pure_ssh::exec_command(&default_ai, "must be rejected", Duration::from_secs(5))
+            .await
+            .unwrap();
+    assert_eq!(denied.exit_status, Some(1));
+    assert!(denied.stdout.contains("not in this AI connection group"));
+    crate::pure_ssh::disconnect(&default_ai).await;
 
     // The same endpoint and password under a different saved ID have their own transport.
     saved_json["id"] = "other".into();

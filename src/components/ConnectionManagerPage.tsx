@@ -115,7 +115,7 @@ export function ConnectionManagerPage({
   const [importDropFeedback, setImportDropFeedback] = useState<"ready" | "unsupported" | null>(null);
   const connectionIds = useAiConnectionIds(active, refreshKey);
   const mcpGroups = useMemo(
-    () => new Set(connectionIds.items.flatMap((item) => item.group ? [item.group] : [])),
+    () => new Set(connectionIds.items.flatMap((item) => item.group === undefined ? [] : [item.group])),
     [connectionIds.items],
   );
   const [mcpConnectionId, setMcpConnectionId] = useState<string | null>(null);
@@ -228,7 +228,7 @@ export function ConnectionManagerPage({
     [savedConnections, customGroups],
   );
   const groupNames = useMemo(
-    () => allGroups.map((group) => group.name).filter(Boolean),
+    () => allGroups.map((group) => group.name),
     [allGroups],
   );
   const groups = useMemo(() => {

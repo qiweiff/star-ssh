@@ -100,20 +100,24 @@ it("requires confirmation to delete, keeps failed deletions visible and permits 
   expect(controller.items).toEqual([]);
 });
 
-it("only grants access to a synced group on explicit local approval", async () => {
-  const group = { ...existing, id: "starssh-group-112233445566", connectionId: "", group: "测试组", enabled: false };
+it.each([
+  ["测试组", "测试组"],
+  ["", "默认分组"],
+  ["默认分组", "默认分组（自定义）"],
+])("only grants local access to the synced group %j after approval", async (name, label) => {
+  const group = { ...existing, id: "starssh-group-112233445566", connectionId: "", group: name, enabled: false };
   ipc.invoke.mockResolvedValueOnce([group]);
   render();
   await settle();
   controller.confirmEnable(group);
   expect(ipc.invoke).toHaveBeenCalledTimes(1);
   const confirm = ipc.ui.modal.confirm.mock.calls[0][0];
-  expect(confirm.content).toContain("测试组");
+  expect(confirm.content).toContain(`「${label}」`);
   ipc.invoke.mockResolvedValueOnce({ ...group, enabled: true });
   await confirm.onOk();
   render();
   expect(ipc.invoke).toHaveBeenLastCalledWith("set_ai_connection_id_enabled", {
-    id: group.id, enabled: true, expected: { group: "测试组" },
+    id: group.id, enabled: true, expected: { group: name },
   });
   expect(controller.items[0].enabled).toBe(true);
 });

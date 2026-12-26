@@ -115,7 +115,7 @@ export function SavedGroupPanel({
               key: "mcp",
               label: "MCP 连接 ID",
               icon: <Bot size={14} />,
-              disabled: !isNamedGroup || saving,
+              disabled: saving,
               onClick: () => onManageGroupMcp(group.name),
             },
             {

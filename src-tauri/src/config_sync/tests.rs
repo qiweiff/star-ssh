@@ -324,6 +324,7 @@ async fn two_devices_against_go_backend() {
     let single =
         create_connection_id(&left, "conn-fixture".into(), "private-id-label".into()).unwrap();
     let group = create_group_id(&left, "team".into(), String::new()).unwrap();
+    let default = create_group_id(&left, String::new(), "default-access".into()).unwrap();
     let pin = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     crate::host_keys::write_trusted(
         &left,
@@ -382,6 +383,19 @@ async fn two_devices_against_go_backend() {
     assert_eq!(trusted["[server.invalid]:22"], pin);
     assert!(validate_connection_id(&right, &single.id).is_err());
     assert!(list_group_servers(&right, &group.id).is_err());
+    assert!(list_group_servers(&right, &default.id).is_err());
+    assert!(set_connection_id_enabled(
+        &right,
+        &default.id,
+        true,
+        Some(json!({"group":"默认分组"}))
+    )
+    .is_err());
+    set_connection_id_enabled(&right, &default.id, true, Some(json!({"group":""}))).unwrap();
+    assert!(list_group_servers(&right, &default.id)
+        .unwrap()
+        .servers
+        .is_empty());
     assert!(set_connection_id_enabled(&right, &single.id, true, None).is_err());
     set_connection_id_enabled(
         &right,
@@ -401,7 +415,7 @@ async fn two_devices_against_go_backend() {
     set_connection_id_enabled(&right, &single.id, false, None).unwrap();
     assert!(validate_connection_id(&left, &single.id).is_ok());
     assert_eq!(received, local::read_items(&right, &b.key).unwrap());
-    assert_eq!(received.keys().filter(|k| k.starts_with("mcp:")).count(), 2);
+    assert_eq!(received.keys().filter(|k| k.starts_with("mcp:")).count(), 3);
     for (key, value) in received.iter().filter(|(k, _)| k.starts_with("mcp:")) {
         assert!(!key.contains("starssh-"));
         assert!(value.get("enabled").is_none());
@@ -480,6 +494,12 @@ async fn two_devices_against_go_backend() {
         list_group_servers(&right, &group.id).unwrap().group,
         "renamed"
     );
+    let members = list_group_servers(&right, &default.id).unwrap().servers;
+    assert_eq!(members.len(), 1);
+    assert_eq!(members[0].server_id, "conn-fixture");
+    set_connection_id_enabled(&right, &default.id, false, None).unwrap();
+    assert!(list_group_servers(&right, &default.id).is_err());
+    assert!(list_group_servers(&left, &default.id).is_ok());
     assert!(validate_connection_id(&right, &single.id).is_err());
     assert_eq!(
         local::read_items(&right, &b.key).unwrap()["connection:conn-fixture"]["group"],
@@ -490,6 +510,7 @@ async fn two_devices_against_go_backend() {
         .unwrap()
         .contains_key("script:one"));
     delete_connection_id(&left, &group.id).unwrap();
+    delete_connection_id(&left, &default.id).unwrap();
     delete_connection_id(&left, &single.id).unwrap();
     engine::restore(&left, &left, &api, &mut a, 1, &|| {})
         .await
