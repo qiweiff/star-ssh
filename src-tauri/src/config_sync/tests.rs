@@ -98,29 +98,138 @@ fn bulk_trust_skips_imports_conflicts_and_stale_summaries() {
         let mut state = SyncState::default();
         state.base = local::read_items(&dir, &key).unwrap();
         save_sealed(&dir, STATE, &state).unwrap();
-        host_keys::review(&dir, &key, None).unwrap()
+        host_keys::review(&dir, Some(&key)).unwrap()
     };
     doc["hostKeyFingerprint"] = json!(pin);
     doc["hostKeyUnverified"] = json!(true);
-    assert_eq!(sync(&doc)["count"], 0);
+    let imported = sync(&doc);
+    assert_eq!(imported[0]["eligible"], false);
+    assert!(host_keys::trust(&dir, &key, &json!(imported)).is_err());
     doc.as_object_mut().unwrap().remove("hostKeyUnverified");
     let report = sync(&doc);
-    assert_eq!(report["count"], 1);
+    assert_eq!(report[0]["eligible"], true);
     doc["hostKeyFingerprint"] = json!(other);
-    assert_eq!(sync(&doc)["count"], 1);
-    assert!(host_keys::review(&dir, &key, Some(&report)).is_err());
+    assert_eq!(sync(&doc)[0]["eligible"], true);
+    assert!(host_keys::trust(&dir, &key, &json!(report)).is_err());
     assert!(crate::host_keys::known_hosts(&dir).unwrap().is_empty());
     crate::host_keys::write_trusted(&dir, &[("[server.invalid]:22".into(), pin.into())].into())
         .unwrap();
     let conflicted = sync(&doc);
-    assert_eq!(conflicted["count"], 0);
-    assert_eq!(conflicted["rows"][0]["conflict"], true);
-    assert!(host_keys::review(&dir, &key, Some(&conflicted)).is_err());
+    assert_eq!(conflicted[0]["eligible"], false);
+    assert_eq!(conflicted[0]["conflict"], true);
+    assert!(host_keys::trust(&dir, &key, &json!(conflicted)).is_err());
     assert_eq!(
         crate::host_keys::known_hosts(&dir).unwrap()["[server.invalid]:22"],
         pin
     );
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn fingerprint_review_only_trusts_the_selected_endpoints_and_rechecks_the_whole_selection() {
+    let fixture = Fixture {
+        dir: std::env::temp_dir().join(format!("starssh-review-{}", uuid::Uuid::new_v4())),
+        child: None,
+    };
+    let dir = &fixture.dir;
+    fs::create_dir_all(dir).unwrap();
+    seed_connections_and_cas(dir);
+    let key = crypto::encode(&[5; 32]);
+    let first = dir.join("conn-fixture.json");
+    let mut doc: Value = serde_json::from_slice(&connection_file::read(&first).unwrap()).unwrap();
+    let pin = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    assert!(host_keys::review(dir, None).unwrap()[0]["fingerprint"].is_null());
+    doc["hostKeyFingerprint"] = json!(pin);
+    connection_file::write(&first, &serde_json::to_vec(&doc).unwrap()).unwrap();
+    doc["id"] = json!("conn-alt");
+    doc["port"] = json!(2222);
+    connection_file::write(
+        &dir.join("conn-alt.json"),
+        &serde_json::to_vec(&doc).unwrap(),
+    )
+    .unwrap();
+    let mut state = SyncState::default();
+    state.base = local::read_items(dir, &key).unwrap();
+    save_sealed(dir, STATE, &state).unwrap();
+    let rows = host_keys::review(dir, Some(&key)).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|row| row["eligible"] == true));
+    assert!(host_keys::review(dir, None)
+        .unwrap()
+        .iter()
+        .all(|row| row["eligible"] == false));
+    let mut forged = rows.clone();
+    forged[1]["endpoint"] = json!("[other.invalid]:22");
+    assert!(host_keys::trust(dir, &key, &json!(forged)).is_err());
+    assert!(host_keys::trust(dir, &key, &json!([])).is_err());
+    assert!(crate::host_keys::known_hosts(dir).unwrap().is_empty());
+    let selected = rows.iter().find(|r| r["id"] == "conn-alt").unwrap();
+    host_keys::trust(dir, &key, &json!([selected])).unwrap();
+    let known = crate::host_keys::known_hosts(dir).unwrap();
+    assert_eq!(known.len(), 1);
+    assert_eq!(known["[server.invalid]:2222"], pin);
+    assert!(host_keys::trust(dir, &key, &json!(rows)).is_err());
+    let rows = host_keys::review(dir, Some(&key)).unwrap();
+    assert_eq!(rows.iter().filter(|r| r["eligible"] == true).count(), 1);
+    assert!(host_keys::review(dir, None)
+        .unwrap()
+        .iter()
+        .any(|r| r["local"] == pin));
+}
+
+#[test]
+fn fingerprint_review_checks_aliases_missing_from_the_current_connection_list() {
+    let fixture = Fixture {
+        dir: std::env::temp_dir().join(format!("starssh-alias-{}", uuid::Uuid::new_v4())),
+        child: None,
+    };
+    let dir = &fixture.dir;
+    fs::create_dir_all(dir).unwrap();
+    seed_connections_and_cas(dir);
+    let key = crypto::encode(&[5; 32]);
+    let path = dir.join("conn-fixture.json");
+    let mut doc: Value = serde_json::from_slice(&connection_file::read(&path).unwrap()).unwrap();
+    doc["hostKeyFingerprint"] = json!("SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+    connection_file::write(&path, &serde_json::to_vec(&doc).unwrap()).unwrap();
+    let mut state = SyncState::default();
+    state.base = local::read_items(dir, &key).unwrap();
+    save_sealed(dir, STATE, &state).unwrap();
+    let rows = host_keys::review(dir, Some(&key)).unwrap();
+    assert_eq!(rows[0]["eligible"], true);
+    let mut alias = doc.clone();
+    alias["id"] = json!("deleted");
+    alias["host"] = json!("SERVER.INVALID");
+    alias["hostKeyFingerprint"] = json!("SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA");
+    state.conflicts.insert(
+        "conflict".into(),
+        engine::Conflict {
+            item: "connection:deleted".into(),
+            value: alias.clone(),
+        },
+    );
+    save_sealed(dir, STATE, &state).unwrap();
+    assert_eq!(
+        host_keys::review(dir, Some(&key)).unwrap()[0]["conflict"],
+        true
+    );
+    assert!(host_keys::trust(dir, &key, &json!(rows)).is_err());
+    state.conflicts.clear();
+    state
+        .base
+        .insert("connection:deleted".into(), alias.clone());
+    save_sealed(dir, STATE, &state).unwrap();
+    assert!(host_keys::trust(dir, &key, &json!(rows)).is_err());
+    state.base.remove("connection:deleted");
+    save_sealed(dir, STATE, &state).unwrap();
+    alias["hostKeyFingerprint"] = doc["hostKeyFingerprint"].clone();
+    alias["hostKeyUnverified"] = json!(true);
+    connection_file::write(
+        &dir.join("deleted.json"),
+        &serde_json::to_vec(&alias).unwrap(),
+    )
+    .unwrap();
+    assert!(host_keys::trust(dir, &key, &json!(rows)).is_err());
+    assert!(crate::host_keys::known_hosts(dir).unwrap().is_empty());
 }
 
 #[test]
@@ -374,10 +483,11 @@ async fn two_devices_against_go_backend() {
         Ok(())
     })
     .unwrap();
-    let report = host_keys::review(&right, &b.key, None).unwrap();
-    assert_eq!(report["count"], 1);
-    host_keys::review(&right, &b.key, Some(&report)).unwrap();
-    assert!(host_keys::review(&right, &b.key, Some(&report)).is_err());
+    let report = host_keys::review(&right, Some(&b.key)).unwrap();
+    assert_eq!(report.len(), 1);
+    assert_eq!(report[0]["eligible"], true);
+    host_keys::trust(&right, &b.key, &json!(report)).unwrap();
+    assert!(host_keys::trust(&right, &b.key, &json!(report)).is_err());
     let trusted = crate::host_keys::known_hosts(&right).unwrap();
     assert_eq!(trusted.len(), 1);
     assert_eq!(trusted["[server.invalid]:22"], pin);

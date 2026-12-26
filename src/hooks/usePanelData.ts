@@ -20,14 +20,14 @@ type Snapshot<T> = {
 export function usePanelData<T>(
   scope: object | string | undefined,
   load: () => Promise<T>,
-  { pollMs, auto = true, refreshKey }: { pollMs?: number; auto?: boolean; refreshKey?: number } = {},
+  { pollMs, auto = true, refreshKey }: { pollMs?: number; auto?: boolean; refreshKey?: string | number } = {},
 ) {
   const active = useWorkspaceActive();
   const lifetime = useMemo(
     () => ({
       mounted: false,
       started: false,
-      refreshKey: undefined as number | undefined,
+      refreshKey: undefined as string | number | undefined,
       request: undefined as object | undefined,
     }),
     [scope],
