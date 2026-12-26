@@ -18,7 +18,12 @@ function updateNotice(update: UpdateState) {
     case "unpublished": return "GitHub 上暂未发布正式版更新清单。";
     case "current": return "当前已是最新版本。";
     case "available": return `发现正式版 v${update.version}。此构建不支持自动安装。`;
-    case "downloading": return update.percent === 100 ? "正在验证安装包签名…" : `正在下载 StarSSH v${update.version}…`;
+    case "downloading": {
+      const { retry, resumed, percent, version } = update;
+      if (retry) return `${retry.reason}，${retry.seconds} 秒后自动重试（${retry.attempt}/${retry.limit}）`;
+      if (percent === 100) return "正在验证安装包签名…";
+      return `正在${resumed ? "续传" : "下载"} StarSSH v${version}…`;
+    }
     case "ready": return `v${update.version} 已下载并通过签名验证，可以安装了。`;
     case "installing": return `正在安装 v${update.version}，安装完成后将自动重启。`;
     case "error": return update.message;
@@ -28,7 +33,10 @@ function updateNotice(update: UpdateState) {
 function checkLabel(update: UpdateState) {
   switch (update.status) {
     case "checking": return "检查中…";
-    case "downloading": return update.percent === 100 ? "验证中…" : "下载中…";
+    case "downloading":
+      if (update.retry) return "重试中…";
+      if (update.percent === 100) return "验证中…";
+      return update.resumed ? "续传中…" : "下载中…";
     case "installing": return "安装中…";
     default: return "检查更新";
   }
@@ -86,7 +94,7 @@ export function AboutPanel({ updater }: { updater: AppUpdate }) {
           showIcon
           title={updateNotice(update)}
           description={update.status === "downloading" && update.percent > 0 && update.percent < 100
-            ? <Progress percent={update.percent} status="active" size="small" /> : undefined}
+            ? <Progress percent={update.percent} status={update.retry ? "normal" : "active"} size="small" /> : undefined}
         />
       </div>
     </SettingsPage>

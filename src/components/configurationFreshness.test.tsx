@@ -238,7 +238,18 @@ it("downloads once at startup, shows progress and waits for confirmation even af
   expect([command, automatic]).toEqual(["check_app_update", true]);
   progress.onmessage({ version: "0.10.0", percent: 73 });
   expect(render().updater.state).toMatchObject({ status: "downloading", percent: 73 });
+  progress.onmessage({ version: "0.10.0", percent: 76, resumed: false,
+    retry: { reason: "下载超时", attempt: 1, limit: 3, seconds: 1 } });
+  const retry = render();
+  expect(find(retry.about, (p) => p.title === "下载超时，1 秒后自动重试（1/3）")).toBeDefined();
+  expect(retry.updater.state).toMatchObject({ status: "downloading", percent: 76 });
+  expect(retry.dialog).toBeNull();
+  await retry.updater.check();
+  expect(ipc.invoke).toHaveBeenCalledOnce();
+  progress.onmessage({ version: "0.10.0", percent: 80, resumed: true, retry: null });
+  expect(find(render().about, (p) => p.title === "正在续传 StarSSH v0.10.0…")).toBeDefined();
   progress.onmessage({ version: "0.10.0", percent: 100 });
+  expect(find(render().about, (p) => p.title === "正在验证安装包签名…")).toBeDefined();
   expect(render().dialog).toBeNull();
   finish({ status: "ready", version: "0.10.0" });
   await vi.waitFor(() => expect(render().dialog?.props.cancelText).toBe("稍后"));

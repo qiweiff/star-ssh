@@ -133,7 +133,7 @@ async fn fetch_catalog() -> Result<Vec<u8>, String> {
         .send()
         .await
         .map_err(|_| "无法连接 GitHub，请检查本机网络")?;
-    read_response(response, MAX_CATALOG, |_| {}).await
+    read_response(response, MAX_CATALOG).await
 }
 
 fn accept(dir: &Path, previous: &Catalog, bytes: &[u8]) -> Result<Catalog, String> {
