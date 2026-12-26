@@ -16,12 +16,12 @@ Open the [latest stable release](https://github.com/qiweiff/star-ssh/releases/la
 <details>
 <summary>How do I check my download?</summary>
 
-Save the installer and `SHA256SUMS` in the same folder. The example uses v0.2.12. Substitute your downloaded filename if the version differs. The Windows installer for v0.2.12 has no Authenticode signature.
+Save the installer and `SHA256SUMS` in the same folder. The example uses v0.2.13. Substitute your downloaded filename if the version differs. The Windows installer for v0.2.13 has no Authenticode signature.
 
 **Windows** — Open PowerShell in that folder and run the following command. Open `SHA256SUMS` in Notepad and compare the hash with the line for your installer. Letter case doesn’t matter.
 
 ```powershell
-Get-FileHash .\star-ssh_0.2.12_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\star-ssh_0.2.13_x64-setup.exe -Algorithm SHA256
 ```
 
 **Ubuntu** — Run the following command in the download folder. Check that your `.deb` filename appears with `OK`.
