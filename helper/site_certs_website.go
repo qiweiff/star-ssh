@@ -310,38 +310,17 @@ func saveWebsiteAndReload(paths nginxPaths, record WebsiteRecord, content, docke
 	if err != nil {
 		return err
 	}
-	var changed []websiteFileChange
+	var changed websiteFileChanges
 	serviceAttempted := false
 	defer func() {
 		if result == nil {
 			return
 		}
-		for i := len(changed) - 1; i >= 0; i-- {
-			change := changed[i]
-			if err := change.write(change.before); err != nil {
-				result = errors.Join(result, fmt.Errorf("恢复 %s 失败：%w", change.path, err))
-			}
-		}
+		result = changed.rollback(result)
 		if serviceAttempted {
 			result = errors.Join(result, stopUnusedDockerWebsiteService(paths))
 		}
 	}()
-	replaceFile := func(path string, data []byte) error {
-		change, err := readWebsiteFile(path)
-		if errors.Is(err, os.ErrNotExist) {
-			if data == nil {
-				return nil
-			}
-			change = websiteFileChange{path: path, mode: 0o600}
-		} else if err != nil {
-			return fmt.Errorf("无法备份 %s：%w", path, err)
-		}
-		if err := change.write(data); err != nil {
-			return fmt.Errorf("无法更新 %s：%w", path, err)
-		}
-		changed = append(changed, change)
-		return nil
-	}
 
 	usesDocker := record.usesDockerBackend()
 	backendFile := dockerWebsiteAddressFile(paths.dockerRuntime, record.Name)
@@ -349,20 +328,20 @@ func saveWebsiteAndReload(paths nginxPaths, record WebsiteRecord, content, docke
 		if err := os.MkdirAll(filepath.Dir(backendFile), 0o700); err != nil {
 			return err
 		}
-		if err := replaceFile(backendFile, dockerWebsiteServer(dockerAddress)); err != nil {
+		if err := changed.replace(backendFile, dockerWebsiteServer(dockerAddress)); err != nil {
 			return err
 		}
 	} else if wasDocker {
-		if err := replaceFile(backendFile, nil); err != nil {
+		if err := changed.replace(backendFile, nil); err != nil {
 			return err
 		}
 	}
-	if err := replaceFile(record.ConfigPath, []byte(content)); err != nil {
+	if err := changed.replace(record.ConfigPath, []byte(content)); err != nil {
 		return err
 	}
 	if record.HTTPEnabled {
 		acmePath := filepath.Join(paths.confD, "acme-"+record.Name+".conf")
-		if err := replaceFile(acmePath, nil); err != nil {
+		if err := changed.replace(acmePath, nil); err != nil {
 			return err
 		}
 	}
@@ -370,7 +349,7 @@ func saveWebsiteAndReload(paths nginxPaths, record WebsiteRecord, content, docke
 		return err
 	}
 	recordPath := filepath.Join(filepath.Dir(paths.root), dataLayout.Persistent.Websites, record.Name+".json")
-	if err := replaceFile(recordPath, recordData); err != nil {
+	if err := changed.replace(recordPath, recordData); err != nil {
 		return err
 	}
 	if usesDocker {
@@ -579,7 +558,7 @@ func resetWebsiteConfig(name, expected string) (WebsiteConfigResult, error) {
 	return writeWebsiteConfig(record, renderWebsiteConfig(record))
 }
 
-func writeWebsiteConfig(record WebsiteRecord, content string) (WebsiteConfigResult, error) {
+func writeWebsiteConfig(record WebsiteRecord, content string) (result WebsiteConfigResult, err error) {
 	paths := mustNginxPaths()
 	if err := ensureWebsiteDirs(); err != nil {
 		return WebsiteConfigResult{}, err
@@ -588,14 +567,31 @@ func writeWebsiteConfig(record WebsiteRecord, content string) (WebsiteConfigResu
 		return WebsiteConfigResult{}, err
 	}
 
-	if err := writeValidatedNginxConfig(paths, record.ConfigPath, content); err != nil {
+	var changes websiteFileChanges
+	defer func() {
+		if err != nil {
+			err = changes.rollback(err)
+		}
+	}()
+	if err := changes.replace(record.ConfigPath, []byte(content)); err != nil {
 		return WebsiteConfigResult{}, err
 	}
-	_ = os.Remove(dedicatedAcmeConfigPath(record.Name))
+	if record.HTTPEnabled {
+		if err := changes.replace(dedicatedAcmeConfigPath(record.Name), nil); err != nil {
+			return WebsiteConfigResult{}, err
+		}
+	}
+	if err := testNginxConfig(paths); err != nil {
+		return WebsiteConfigResult{}, err
+	}
 
 	record.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	record.ConfigHash = configHash(content)
-	if err := writeWebsiteRecord(record); err != nil {
+	data, err := encodeWebsiteRecord(record)
+	if err != nil {
+		return WebsiteConfigResult{}, err
+	}
+	if err := changes.replace(websiteRecordPath(record.Name), data); err != nil {
 		return WebsiteConfigResult{}, err
 	}
 	if _, running := readRunningNginxPID(paths.pid); running {
@@ -603,33 +599,13 @@ func writeWebsiteConfig(record WebsiteRecord, content string) (WebsiteConfigResu
 			return WebsiteConfigResult{}, err
 		}
 	}
-	updated, err := readWebsiteRecord(record.Name)
-	if err != nil {
-		return WebsiteConfigResult{}, err
-	}
 	return WebsiteConfigResult{
-		Revision:   updated.Revision,
+		Revision:   configHash(string(data)),
 		Name:       record.Name,
 		ConfigPath: record.ConfigPath,
 		Content:    content,
 		UpdatedAt:  record.UpdatedAt,
 	}, nil
-}
-
-func writeValidatedNginxConfig(paths nginxPaths, configPath string, content string) error {
-	previousConfig, previousConfigErr := os.ReadFile(configPath)
-	if err := os.WriteFile(configPath, []byte(content), 0o600); err != nil {
-		return fmt.Errorf("write nginx site config: %w", err)
-	}
-	if err := testNginxConfig(paths); err != nil {
-		if previousConfigErr == nil {
-			_ = os.WriteFile(configPath, previousConfig, 0o600)
-		} else {
-			_ = os.Remove(configPath)
-		}
-		return err
-	}
-	return nil
 }
 
 func ensureWebsiteDirs() error {
@@ -777,6 +753,36 @@ type websiteFileChange struct {
 	path          string
 	mode          os.FileMode
 	before, after []byte
+}
+
+type websiteFileChanges []websiteFileChange
+
+func (changes *websiteFileChanges) replace(path string, data []byte) error {
+	change, err := readWebsiteFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		if data == nil {
+			return nil
+		}
+		change = websiteFileChange{path: path, mode: 0o600}
+	} else if err != nil {
+		return fmt.Errorf("无法备份 %s：%w", path, err)
+	}
+	if err := change.write(data); err != nil {
+		return fmt.Errorf("无法更新 %s：%w", path, err)
+	}
+	change.after = data
+	*changes = append(*changes, change)
+	return nil
+}
+
+func (changes websiteFileChanges) rollback(cause error) error {
+	for i := len(changes) - 1; i >= 0; i-- {
+		change := changes[i]
+		if err := change.write(change.before); err != nil {
+			cause = errors.Join(cause, fmt.Errorf("恢复 %s 失败：%w", change.path, err))
+		}
+	}
+	return cause
 }
 
 func readWebsiteFile(path string) (websiteFileChange, error) {

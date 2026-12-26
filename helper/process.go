@@ -238,19 +238,9 @@ func readSymlink(path string) string {
 }
 
 func readProcessFDInfo(pid int, socketPorts map[string][]ProcessPortInfo) (uint64, []ProcessPortInfo) {
-	entries, err := os.ReadDir(fmt.Sprintf("/proc/%d/fd", pid))
-	if err != nil {
-		return 0, nil
-	}
-
 	seen := map[string]struct{}{}
 	ports := []ProcessPortInfo{}
-	for _, entry := range entries {
-		target := readSymlink(fmt.Sprintf("/proc/%d/fd/%s", pid, entry.Name()))
-		inode, ok := socketInode(target)
-		if !ok {
-			continue
-		}
+	count, _ := visitProcessSockets(pid, func(inode string) bool {
 		for _, port := range socketPorts[inode] {
 			key := fmt.Sprintf("%s/%s/%d", port.Protocol, port.Address, port.Port)
 			if _, exists := seen[key]; exists {
@@ -259,7 +249,8 @@ func readProcessFDInfo(pid int, socketPorts map[string][]ProcessPortInfo) (uint6
 			seen[key] = struct{}{}
 			ports = append(ports, port)
 		}
-	}
+		return false
+	})
 
 	sort.Slice(ports, func(i, j int) bool {
 		if ports[i].Port != ports[j].Port {
@@ -270,7 +261,27 @@ func readProcessFDInfo(pid int, socketPorts map[string][]ProcessPortInfo) (uint6
 		}
 		return ports[i].Address < ports[j].Address
 	})
-	return uint64(len(entries)), ports
+	return count, ports
+}
+
+// Stop as soon as the requested socket is found. A process may close a
+// descriptor between ReadDir and Readlink, even if the process stays alive.
+func visitProcessSockets(pid int, visit func(string) bool) (uint64, error) {
+	dir := fmt.Sprintf("/proc/%d/fd", pid)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0, err
+	}
+	for _, entry := range entries {
+		target, err := os.Readlink(dir + "/" + entry.Name())
+		if err != nil && !os.IsNotExist(err) {
+			return uint64(len(entries)), err
+		}
+		if inode, ok := socketInode(target); ok && visit(inode) {
+			break
+		}
+	}
+	return uint64(len(entries)), nil
 }
 
 func socketInode(target string) (string, bool) {
@@ -290,10 +301,10 @@ func collectSocketPorts() map[string][]ProcessPortInfo {
 	return ports
 }
 
-func readSocketPortFile(ports map[string][]ProcessPortInfo, path string, protocol string, ipv6 bool) {
+func readSocketPortFile(ports map[string][]ProcessPortInfo, path string, protocol string, ipv6 bool) error {
 	file, err := os.Open(path)
 	if err != nil {
-		return
+		return err
 	}
 	defer file.Close()
 
@@ -320,6 +331,7 @@ func readSocketPortFile(ports map[string][]ProcessPortInfo, path string, protoco
 			Port:     port,
 		})
 	}
+	return scanner.Err()
 }
 
 func parseSocketAddress(value string, ipv6 bool) (string, uint16, bool) {

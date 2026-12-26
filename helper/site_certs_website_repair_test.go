@@ -68,7 +68,7 @@ func TestRepairWebsiteCertificatePreservesSiteRulesAndRollsBackOnReloadFailure(t
 			}
 			statePath := filepath.Join(stateDir, name+".json")
 			writeTestNginxFile(t, statePath, string(metadata), 0o600)
-			writeTestNginxFile(t, paths.pid, fmt.Sprint(os.Getpid()), 0o600)
+			mockRunningNginx(t, paths)
 			writeTestNginxFile(t, paths.conf, "events {}\nhttp { access_log off; include conf.d/*.conf; }", 0o600)
 			t.Setenv("STAR_SSH_TEST_REPAIR_RELOAD_OK", fmt.Sprint(test.reloadOK))
 			writeTestNginxFile(t, paths.bin, `#!/bin/sh

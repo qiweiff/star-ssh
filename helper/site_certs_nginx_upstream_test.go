@@ -103,7 +103,7 @@ func TestNginxUpstreamListAndDeleteWeightedGroup(t *testing.T) {
 
 func TestNginxUpstreamFailedReloadRestoresPreviousConfig(t *testing.T) {
 	paths := makeTestNginxPaths(t)
-	writeTestNginxFile(t, paths.pid, strconv.Itoa(os.Getpid()), 0o600)
+	mockRunningNginx(t, paths)
 	writeTestNginxFile(t, paths.conf, "http { "+nginxSiteInclude+" }", 0o600)
 	writeTestNginxFile(t, paths.bin, "#!/bin/sh\nexit 0\n", 0o700)
 
@@ -242,7 +242,8 @@ http {
 	listenAddr := listener.Addr().String()
 	listener.Close()
 	site := fmt.Sprintf("upstream existing { server %s; }\nserver { listen %s; location / { proxy_buffering off; proxy_pass http://gateway; } }\n", blueAddr, listenAddr)
-	if err := writeValidatedNginxConfig(paths, filepath.Join(paths.confD, "test-site.conf"), site); err != nil {
+	writeTestNginxFile(t, filepath.Join(paths.confD, "test-site.conf"), site, 0600)
+	if err := testNginxConfig(paths); err != nil {
 		t.Fatal(err)
 	}
 	if err := signalNginx(paths, "reload"); err != nil {

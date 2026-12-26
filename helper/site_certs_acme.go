@@ -1115,16 +1115,19 @@ func certNotAfterFromPEM(certPEM string) *uint64 {
 }
 
 func verifyLocalHTTP01Challenge(host string, httpPort uint16, token string, expected string) error {
+	if err := checkHTTPChallengePort(mustNginxPaths(), httpPort); err != nil {
+		return err
+	}
 	url := fmt.Sprintf("http://127.0.0.1:%d/.well-known/acme-challenge/%s", httpPort, token)
 	status, body, err := requestHTTP01Challenge(url, host)
 	if err != nil {
-		return fmt.Errorf("helper nginx local ACME preflight failed on %s with Host %s: %w", url, host, err)
+		return fmt.Errorf("无法连接本机 Nginx 验证入口 127.0.0.1:%d（%s）：%w", httpPort, host, err)
 	}
 	if status != http.StatusOK {
-		return fmt.Errorf("helper nginx local ACME preflight returned %d from %s with Host %s. The challenge file was written, but helper nginx did not serve it; check duplicate server_name/listen config for the HTTP verification port", status, url, host)
+		return fmt.Errorf("本机 HTTP 验证失败（%s，端口 %d），返回 HTTP %d。请检查该域名的 server_name、listen 和验证目录配置。", host, httpPort, status)
 	}
 	if strings.TrimSpace(body) != expected {
-		return fmt.Errorf("helper nginx local ACME preflight content mismatch on %s with Host %s", url, host)
+		return fmt.Errorf("本机 HTTP 验证失败（%s，端口 %d），返回的验证文件内容不匹配", host, httpPort)
 	}
 	return nil
 }

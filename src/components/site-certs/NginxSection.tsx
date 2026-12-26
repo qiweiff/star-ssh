@@ -1,4 +1,4 @@
-import { Button, Space, Tag, Tooltip, Typography } from "antd";
+import { Alert, Button, Space, Tag, Tooltip, Typography } from "antd";
 import {
   Clipboard,
   Download,
@@ -68,13 +68,17 @@ export function NginxSection({
           value={status?.pid ? String(status.pid) : "-"}
         />
         <SiteCertMeta
-          label="监听端口"
-          value={status?.ports.length ? status.ports.join(", ") : "-"}
+          label="实际监听端口"
+          value={nginxPortsLabel(status)}
         />
         <SiteCertMeta label="二进制" value={status?.binPath || "-"} />
         <SiteCertMeta label="配置" value={status?.configPath || "-"} />
         <SiteCertMeta label="开机启动" value={nginxBootLabel(status)} />
       </div>
+
+      {status?.listenerWarning && (
+        <Alert type="warning" showIcon title={status.listenerWarning} />
+      )}
 
       {canStartService ? (
         <div className="site-certs-command">
@@ -94,7 +98,10 @@ export function NginxSection({
       ) : null}
 
       {status?.errorLog ? (
-        <pre className="site-certs-log">{status.errorLog}</pre>
+        <div>
+          <Typography.Text type="secondary">最近的错误日志</Typography.Text>
+          <pre className="site-certs-log">{status.errorLog}</pre>
+        </div>
       ) : null}
 
       <Space wrap>
@@ -164,6 +171,13 @@ export function NginxSection({
       </Space>
     </section>
   );
+}
+
+function nginxPortsLabel(status: SiteCertsNginxStatus | null) {
+  if (!status?.installed) return "-";
+  if (!status.running) return "未运行";
+  if (status.portsUnavailable) return "暂时无法读取";
+  return status.ports.join(", ") || "无";
 }
 
 function nginxStatusLabel(
