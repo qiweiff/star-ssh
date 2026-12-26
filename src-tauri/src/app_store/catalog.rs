@@ -1,3 +1,4 @@
+use super::package::{read_cache, PackageSource};
 use crate::app_update::{cache_package, github_client, read_response};
 use base64::{
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
@@ -6,8 +7,7 @@ use base64::{
 use ring::signature;
 use semver::Version;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
-use std::{fs, io::Read, path::Path, time::Duration};
+use std::{path::Path, time::Duration};
 use tokio::sync::Mutex;
 
 const KEY: &str = "agGVXI8EXsh57h05z_1mrEnZBY18iwIpocw9k5XThqM";
@@ -16,7 +16,8 @@ const ENDPOINT: &str =
 const SEED: &[u8] = include_bytes!("seed.json");
 const INVALID: &str = "应用目录格式或签名无效";
 const MAX_CATALOG: u64 = 65536;
-const MAX_PACKAGE: u64 = 64 * 1024 * 1024;
+// Keep the signed schema and adapter allowlist explicit, including entry order.
+const APPS: &[(&str, &str)] = &[("nginx", "site-certs"), ("xray", "xray-core")];
 static UPDATES: Mutex<()> = Mutex::const_new(());
 
 #[derive(Deserialize)]
@@ -74,22 +75,30 @@ fn verify(bytes: &[u8]) -> Result<Catalog, String> {
     .verify(&raw, &sig)
     .map_err(|_| INVALID)?;
     let doc: Catalog = serde_json::from_slice(&raw).map_err(|_| INVALID)?;
-    let [nginx, xray] = doc.apps.as_slice() else {
+    if doc.schema != 1 || doc.revision == 0 || doc.apps.len() != APPS.len() {
         return Err(INVALID.into());
-    };
-    if doc.schema != 1
-        || doc.revision == 0
-        || nginx.id != "nginx"
-        || nginx.adapter != "site-certs"
-        || !nginx.releases.is_empty()
-        || xray.id != "xray"
-        || xray.adapter != "xray-core"
-        || !(1..=6).contains(&xray.releases.len())
-    {
+    }
+    for (app, &(id, adapter)) in doc.apps.iter().zip(APPS) {
+        if app.id != id || app.adapter != adapter {
+            return Err(INVALID.into());
+        }
+        if adapter == "site-certs" {
+            if !app.releases.is_empty() {
+                return Err(INVALID.into());
+            }
+        } else {
+            validate_releases(&app.releases)?;
+        }
+    }
+    Ok(doc)
+}
+
+fn validate_releases(releases: &[Release]) -> Result<(), String> {
+    if !(1..=6).contains(&releases.len()) {
         return Err(INVALID.into());
     }
     let mut previous = None;
-    for release in &xray.releases {
+    for release in releases {
         let v = Version::parse(&release.version).map_err(|_| INVALID)?;
         if !v.build.is_empty()
             || !v.pre.is_empty()
@@ -106,39 +115,25 @@ fn verify(bytes: &[u8]) -> Result<Catalog, String> {
         }
         previous = Some(v);
     }
-    Ok(doc)
-}
-
-fn read_limited(path: &Path, limit: u64) -> Option<Vec<u8>> {
-    let mut data = vec![];
-    fs::File::open(path)
-        .ok()?
-        .take(limit + 1)
-        .read_to_end(&mut data)
-        .ok()?;
-    (data.len() as u64 <= limit).then_some(data)
+    Ok(())
 }
 
 pub(super) fn local(dir: &Path) -> Result<Catalog, String> {
     let seed = verify(SEED)?;
-    let cached = read_limited(&dir.join("catalog.json"), MAX_CATALOG).and_then(|b| verify(&b).ok());
+    let cached = read_cache(&dir.join("catalog.json"), MAX_CATALOG).and_then(|b| verify(&b).ok());
     Ok(cached
         .filter(|c| c.revision > seed.revision)
         .unwrap_or(seed))
 }
 
-async fn fetch(url: &str, limit: u64) -> Result<Vec<u8>, String> {
+async fn fetch_catalog() -> Result<Vec<u8>, String> {
     let response = github_client()?
-        .get(url)
-        .timeout(Duration::from_secs(if limit == MAX_CATALOG {
-            20
-        } else {
-            180
-        }))
+        .get(ENDPOINT)
+        .timeout(Duration::from_secs(20))
         .send()
         .await
         .map_err(|_| "无法连接 GitHub，请检查本机网络")?;
-    read_response(response, limit, |_| {}).await
+    read_response(response, MAX_CATALOG, |_| {}).await
 }
 
 fn accept(dir: &Path, previous: &Catalog, bytes: &[u8]) -> Result<Catalog, String> {
@@ -157,7 +152,7 @@ fn accept(dir: &Path, previous: &Catalog, bytes: &[u8]) -> Result<Catalog, Strin
 
 pub(super) async fn listing(dir: &Path, refresh: bool) -> Result<Listing, String> {
     let bytes = if refresh {
-        Some(fetch(ENDPOINT, MAX_CATALOG).await)
+        Some(fetch_catalog().await)
     } else {
         None
     };
@@ -173,53 +168,50 @@ pub(super) async fn listing(dir: &Path, refresh: bool) -> Result<Listing, String
     Ok(Listing { catalog, warning })
 }
 
-pub(super) struct Package {
-    pub version: String,
-    pub digest: String,
-    pub data: Vec<u8>,
-}
-
 impl Catalog {
-    fn source(&self, version: &str, arch: &str) -> Result<(String, &str), String> {
-        let entry = self.apps[1]
+    fn source(&self, id: &str, version: &str, arch: &str) -> Result<(String, &str), String> {
+        let entry = self
+            .apps
+            .iter()
+            .find(|app| app.id == id)
+            .ok_or(INVALID)?
             .releases
             .iter()
             .find(|e| e.version == version)
             .ok_or("版本不在已验证的应用目录中，请刷新")?;
-        let (platform, hash) = match arch {
-            "amd64" => ("64", &entry.amd64),
-            "arm64" => ("arm64-v8a", &entry.arm64),
+        let hash = match arch {
+            "amd64" => &entry.amd64,
+            "arm64" => &entry.arm64,
             _ => return Err("不支持的服务器架构".into()),
         };
-        Ok((format!("https://github.com/XTLS/Xray-core/releases/download/v{version}/Xray-linux-{platform}.zip"),hash))
-    }
-
-    pub(super) async fn package(
-        &self,
-        dir: &Path,
-        version: &str,
-        arch: &str,
-    ) -> Result<Package, String> {
-        let (url, hash) = self.source(version, arch)?;
-        let path = dir.join(format!("{hash}.zip"));
-        let valid = |data: &[u8]| hex::encode(Sha256::digest(data)) == hash;
-        let data = match read_limited(&path, MAX_PACKAGE).filter(|data| valid(data)) {
-            Some(data) => data,
-            None => {
-                let bytes = fetch(&url, MAX_PACKAGE).await?;
-                if !valid(&bytes) {
-                    return Err("Xray 安装包摘要不符，已取消上传".into());
-                }
-                cache_package(&path, &bytes).map_err(|e| format!("无法缓存安装包: {e}"))?;
-                bytes
+        let url = match id {
+            "xray" => {
+                let platform = if arch == "amd64" { "64" } else { "arm64-v8a" };
+                format!("https://github.com/XTLS/Xray-core/releases/download/v{version}/Xray-linux-{platform}.zip")
             }
+            _ => return Err(INVALID.into()),
         };
-        Ok(Package {
-            version: version.into(),
-            digest: hash.into(),
-            data,
-        })
+        Ok((url, hash))
     }
+}
+
+pub(super) fn package(
+    dir: &Path,
+    id: &str,
+    revision: u64,
+    version: &str,
+    arch: &str,
+) -> Result<PackageSource, String> {
+    let doc = local(dir)?;
+    if doc.revision != revision {
+        return Err("应用目录已更新，请刷新后重试".into());
+    }
+    let (url, hash) = doc.source(id, version, arch)?;
+    Ok(PackageSource::Pinned {
+        url,
+        sha256: hash.into(),
+        cache: dir.join(format!("{hash}.zip")),
+    })
 }
 
 #[cfg(test)]
@@ -228,19 +220,28 @@ mod tests {
     #[test]
     fn signed_seed_and_pinned_sources() {
         let catalog = verify(SEED).unwrap();
-        let v = &catalog.apps[1].releases[0].version;
+        let v = &catalog
+            .apps
+            .iter()
+            .find(|app| app.id == "xray")
+            .unwrap()
+            .releases[0]
+            .version;
+        assert!(catalog.source("other", v, "amd64").is_err());
+        let cache = tempfile::tempdir().unwrap();
+        assert!(package(cache.path(), "xray", catalog.revision + 1, v, "amd64").is_err());
         assert!(catalog
-            .source(v, "arm64")
+            .source("xray", v, "arm64")
             .unwrap()
             .0
             .ends_with("Xray-linux-arm64-v8a.zip"));
         assert!(catalog
-            .source(v, "amd64")
+            .source("xray", v, "amd64")
             .unwrap()
             .0
             .ends_with("Xray-linux-64.zip"));
-        assert!(catalog.source(v, "other").is_err());
-        assert!(catalog.source("../other", "arm64").is_err());
+        assert!(catalog.source("xray", v, "other").is_err());
+        assert!(catalog.source("xray", "../other", "arm64").is_err());
         let mut doc: serde_json::Value = serde_json::from_slice(SEED).unwrap();
         doc["payload"] = STANDARD.encode(b"modified").into();
         assert!(verify(&serde_json::to_vec(&doc).unwrap()).is_err());

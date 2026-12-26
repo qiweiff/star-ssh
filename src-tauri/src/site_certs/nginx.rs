@@ -1,15 +1,6 @@
-use super::nginx_sources::{self, Choice, Target};
+use super::nginx_sources::{self, Target};
 use super::{run_site_certs_helper_json, run_site_certs_helper_parsed, SiteCertsConnectionRequest};
-use crate::{
-    helper_transfer::{
-        chmod_remote_file, ensure_remote_dir, install_helper_with_session, run_helper_json,
-        shell_escape_arg, write_remote_file, HELPER_TIMEOUT,
-    },
-    models::ConnectionConfig,
-    pure_ssh::{
-        connect_cached, invalidate_cached_session_if_closed, open_sftp, SshConnectionParams,
-    },
-};
+use crate::{helper_transfer::shell_escape_arg, models::ConnectionConfig};
 use serde::{Deserialize, Serialize};
 
 pub(crate) const REMOTE_SITE_CERTS_DIR: &str = "/var/lib/star-ssh/site-certs";
@@ -124,62 +115,6 @@ pub(crate) async fn site_certs_nginx_upstream_delete(
     .await
 }
 
-#[derive(Deserialize)]
-pub(crate) struct InstallRequest {
-    connection: ConnectionConfig,
-    choice: Choice,
-    target: Target,
-}
-
-#[tauri::command]
-pub(crate) async fn site_certs_nginx_install(
-    app: tauri::AppHandle,
-    request: InstallRequest,
-) -> Result<NginxStatus, String> {
-    let data = nginx_sources::prepare(&app, &request.target, &request.choice).await?;
-    let params = SshConnectionParams::from(&request.connection);
-    let session = connect_cached(&params).await?;
-    let result = async {
-        install_helper_with_session(&session).await?;
-        let status = run_nginx_command(&session, "status").await?;
-        if status.target != request.target {
-            return Err("服务器系统或架构已经改变，请刷新后重新选择。".into());
-        }
-        let sftp = open_sftp(&session).await?;
-        ensure_remote_dir(&sftp, REMOTE_SITE_CERTS_DIR).await;
-        let path = format!(
-            "{REMOTE_NGINX_UPLOAD_PATH}-{}",
-            uuid::Uuid::new_v4().simple()
-        );
-        let result = async {
-            write_remote_file(&sftp, &path, &data).await?;
-            chmod_remote_file(&sftp, &path, 0o600).await?;
-            run_nginx_command(
-                &session,
-                &format!(
-                    "install --nginx-bin {} --source {} --version {} --sha256 {}",
-                    shell_escape_arg(&path),
-                    request.choice.source.name(),
-                    shell_escape_arg(&request.choice.version),
-                    nginx_sources::digest(&data),
-                ),
-            )
-            .await
-        }
-        .await;
-        // The helper also removes the upload, including on validation failure.
-        if result.is_err() {
-            let _ = sftp.remove_file(path).await;
-        }
-        result
-    }
-    .await;
-    if result.is_err() {
-        invalidate_cached_session_if_closed(&params, &session).await;
-    }
-    result
-}
-
 #[tauri::command]
 pub(crate) async fn site_certs_nginx_control(
     request: NginxControlRequest,
@@ -256,21 +191,4 @@ pub(super) fn nginx_binary_for_platform(platform: &str) -> Result<&'static [u8],
         "linux-arm64" => include_bytes!("../../resources/nginx-linux-arm64").as_slice(),
         _ => return Err(format!("No bundled nginx for platform: {platform}")),
     })
-}
-
-async fn run_nginx_command(
-    session: &russh::client::Handle<crate::pure_ssh::SshClient>,
-    arguments: &str,
-) -> Result<NginxStatus, String> {
-    let value = run_helper_json(
-        session,
-        &format!("site-certs nginx {arguments} --json"),
-        if arguments.starts_with("install ") {
-            std::time::Duration::from_secs(120)
-        } else {
-            HELPER_TIMEOUT
-        },
-    )
-    .await?;
-    serde_json::from_value(value).map_err(|error| format!("Could not parse nginx status: {error}"))
 }

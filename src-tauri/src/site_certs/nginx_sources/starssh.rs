@@ -1,6 +1,6 @@
 use super::{
-    cache_package, download, read_cache, sort_versions, Catalog, Choice, Entry, Source, Target,
-    MAX_DOWNLOAD,
+    cache_package, download, read_cache, sort_versions, Catalog, Choice, Entry, PackageSource,
+    Source, Target, MAX_DOWNLOAD,
 };
 use crate::app_update::github_client;
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -135,24 +135,31 @@ pub(super) async fn prepare(
     dir: &Path,
     target: &Target,
     choice: &Choice,
-) -> Result<Vec<u8>, String> {
+) -> Result<PackageSource, String> {
     if parse_tag(&choice.id).as_ref() != Some(choice) {
         return Err("无效的 Nginx 独立版编号".into());
     }
     let key = public_key()?;
     let name = format!("{}-{}", choice.id, target.platform);
     if let Some(data) = cached(dir, &name, &key) {
-        return Ok(data);
+        return Ok(PackageSource::Ready(data));
     }
     let url = format!("{DOWNLOAD}/{}/{name}", choice.id);
     let client = github_client()?;
     let sig = download(&client, &format!("{url}.sig"), 4096).await?;
-    let data = download(&client, &url, MAX_DOWNLOAD).await?;
-    verify(&key, &name, &data, &sig)?;
-    // A full or read-only cache must not prevent installing verified bytes.
-    let _ = cache_package(&dir.join(&name), &data);
-    let _ = cache_package(&dir.join(format!("{name}.sig")), &sig);
-    Ok(data)
+    let dir = dir.to_owned();
+    Ok(PackageSource::Remote {
+        client,
+        url,
+        limit: MAX_DOWNLOAD,
+        check: Some(Box::new(move |data, _| {
+            verify(&key, &name, &data, &sig)?;
+            // A full or read-only cache must not prevent installing verified bytes.
+            let _ = cache_package(&dir.join(&name), &data);
+            let _ = cache_package(&dir.join(format!("{name}.sig")), &sig);
+            Ok(data)
+        })),
+    })
 }
 
 #[cfg(test)]

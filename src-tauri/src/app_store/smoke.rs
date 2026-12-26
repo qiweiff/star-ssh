@@ -1,18 +1,72 @@
-//! Optional loopback test. Requires an isolated, empty systemd Linux guest,
-//! a one-use client key and a pinned host key. Never use a saved connection.
+//! Opt-in download and loopback tests. CI runs with --include-ignored, so
+//! external downloads and real installations also require explicit opt-in.
 use super::*;
-use crate::helper_transfer::{ensure_remote_dir, install_helper_with_session};
-use crate::pure_ssh::exec_command;
-use crate::site_certs::{
-    nginx::{REMOTE_NGINX_UPLOAD_PATH, REMOTE_SITE_CERTS_DIR},
-    nginx_sources::bundled_version,
+use super::{
+    adapters::InstallRequest,
+    install::{deploy, prepare_package, InstallProgress},
+    package::PackageSource,
 };
+use crate::helper_transfer::install_helper_with_session;
+use crate::pure_ssh::exec_command;
+use crate::site_certs::nginx_sources::{bundled_version, Choice, Source};
 use russh::{
     client,
     keys::{decode_secret_key, PrivateKeyWithHashAlg},
 };
-use std::{env, fs, sync::Arc};
+use std::{env, fs, path::Path, sync::Arc};
 
+fn xray_releases(listing: &Value) -> &[Value] {
+    listing["apps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|app| app["id"] == "xray")
+        .unwrap()["releases"]
+        .as_array()
+        .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "downloads the signed catalog's pinned Xray package from GitHub without executing it"]
+async fn signed_package_cache() {
+    if env::var("STARSSH_STORE_TEST_DOWNLOAD").as_deref() != Ok("1") {
+        return;
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let doc = serde_json::to_value(catalog::local(dir).unwrap()).unwrap();
+    let version = xray_releases(&doc)[0]["version"].as_str().unwrap();
+    let source = || {
+        catalog::package(
+            dir,
+            "xray",
+            doc["revision"].as_u64().unwrap(),
+            version,
+            "amd64",
+        )
+        .unwrap()
+    };
+    let events = std::sync::Mutex::new(Vec::new());
+    let report = |event| events.lock().unwrap().push(event);
+    let package = prepare_package(source(), &report).await.unwrap();
+    {
+        let mut steps = events.lock().unwrap();
+        assert_eq!(
+            steps.first(),
+            Some(&InstallProgress::Downloading { percent: None })
+        );
+        assert!(steps.ends_with(&[InstallProgress::Verifying, InstallProgress::PreparingServer]));
+        steps.clear();
+    }
+    let cached = prepare_package(source(), &report).await.unwrap();
+    assert!(package == cached);
+    assert_eq!(
+        *events.lock().unwrap(),
+        [InstallProgress::Verifying, InstallProgress::PreparingServer]
+    );
+}
+
+// Requires a disposable systemd Linux guest, one-use client key and pinned host key.
 #[tokio::test]
 #[ignore = "requires an explicitly provisioned local disposable SSH server"]
 async fn signed_catalog_to_linux() {
@@ -45,20 +99,40 @@ async fn signed_catalog_to_linux() {
     let dir = temp.path();
     let listing = serde_json::to_value(catalog::listing(dir, true).await.unwrap()).unwrap();
     assert!(listing["warning"].is_null(), "{listing}");
-    let releases = listing["apps"][1]["releases"].as_array().unwrap();
+    let releases = xray_releases(&listing);
     assert!(releases.len() >= 2);
     install_helper_with_session(&session).await.unwrap();
-    let state = execute(&session, dir, Action::Status).await.unwrap();
+    let events = std::sync::Mutex::new(Vec::new());
+    let report = |event| events.lock().unwrap().push(event);
+    let run = |action| execute(&session, action);
+    let state = run(Action::Status).await.unwrap();
     assert!(state["blocked"].is_null(), "{state}");
     let arch = state["arch"].as_str().unwrap().to_string();
-    let install = |index: usize, expected: &str| Action::Install {
-        expected: expected.into(),
-        version: releases[index]["version"].as_str().unwrap().into(),
-        revision: listing["revision"].as_u64().unwrap(),
-        arch: arch.clone(),
+    let install = |index: usize, expected: &str| {
+        let version = releases[index]["version"].as_str().unwrap();
+        let revision = listing["revision"].as_u64().unwrap();
+        let source = catalog::package(dir, "xray", revision, version, &arch).unwrap();
+        let request = InstallRequest::Xray {
+            expected: expected.into(),
+            version: version.into(),
+            revision,
+            arch: arch.clone(),
+        };
+        let session = &session;
+        let report = &report;
+        async move {
+            let data = prepare_package(source, report).await?;
+            deploy(session, dir, request, &data, report).await
+        }
     };
-    let run = |action| execute(&session, dir, action);
-    run(install(1, "@stopped")).await.unwrap();
+    install(1, "@stopped").await.unwrap();
+    {
+        let steps = events.lock().unwrap();
+        assert!(steps.contains(&InstallProgress::Downloading { percent: None }));
+        assert!(steps.contains(&InstallProgress::Verifying));
+        assert!(steps.contains(&InstallProgress::Uploading { percent: 99 }));
+        assert_eq!(steps.last(), Some(&InstallProgress::Installing));
+    }
     assert!(run(Action::Start).await.is_err());
     let config = r#"{"inbounds":[],"outbounds":[{"protocol":"freedom"}]}"#;
     run(Action::Config {
@@ -75,8 +149,8 @@ async fn signed_catalog_to_linux() {
     run(Action::Start).await.unwrap();
     run(Action::Enable).await.unwrap();
     let old = releases[1]["version"].as_str().unwrap();
-    assert!(run(install(0, &format!("{old}@stopped"))).await.is_err());
-    run(install(0, &format!("{old}@running"))).await.unwrap();
+    assert!(install(0, &format!("{old}@stopped")).await.is_err());
+    install(0, &format!("{old}@running")).await.unwrap();
     let status = run(Action::Status).await.unwrap();
     assert_eq!(status["version"], releases[0]["version"]);
     assert_eq!(status["state"], "running");
@@ -89,7 +163,12 @@ async fn signed_catalog_to_linux() {
     run(Action::Stop).await.unwrap();
     run(Action::Uninstall).await.unwrap();
     assert_eq!(run(Action::Status).await.unwrap()["configured"], true);
-    run(install(0, "@stopped")).await.unwrap();
+    events.lock().unwrap().clear();
+    install(0, "@stopped").await.unwrap();
+    assert_eq!(
+        events.lock().unwrap().first(),
+        Some(&InstallProgress::Verifying)
+    );
     assert_eq!(run(Action::Read).await.unwrap()["text"], config);
     run(Action::Uninstall).await.unwrap();
     eprintln!("Signed catalog, SFTP, Xray install, config validation, start, live upgrade, logs, boot, stop, uninstall and reinstall passed");
@@ -98,22 +177,32 @@ async fn signed_catalog_to_linux() {
         let handle = &session;
         async move { run_helper_json(handle, &args, TIMEOUT).await.unwrap() }
     };
-    assert_eq!(nginx("status").await["installed"], false);
-    let name = format!(
-        "{REMOTE_NGINX_UPLOAD_PATH}-{}",
-        uuid::Uuid::new_v4().simple()
-    );
+    let before = nginx("status").await;
+    assert_eq!(before["installed"], false);
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("resources/nginx-linux-{arch}"));
-    let data = fs::read(file).unwrap();
-    let sftp = open_sftp(&session).await.unwrap();
-    ensure_remote_dir(&sftp, REMOTE_SITE_CERTS_DIR).await;
-    write_remote_file(&sftp, &name, &data).await.unwrap();
-    let digest = hex::encode(ring::digest::digest(&ring::digest::SHA256, &data));
-    let v = bundled_version().expect("test needs bundled Nginx");
-    let status = nginx(&format!(
-        "install --nginx-bin {name} --source bundled --version {v} --sha256 {digest}"
-    ))
-    .await;
+    let request = InstallRequest::Nginx {
+        target: serde_json::from_value(before["target"].clone()).unwrap(),
+        choice: Choice {
+            source: Source::Bundled,
+            version: bundled_version().expect("test needs bundled Nginx"),
+            id: String::new(),
+        },
+    };
+    events.lock().unwrap().clear();
+    let data = prepare_package(PackageSource::Ready(fs::read(file).unwrap()), &report)
+        .await
+        .unwrap();
+    let status = deploy(&session, dir, request, &data, &report)
+        .await
+        .unwrap();
+    assert_eq!(
+        events.lock().unwrap().first(),
+        Some(&InstallProgress::PreparingServer)
+    );
+    assert_eq!(
+        events.lock().unwrap().last(),
+        Some(&InstallProgress::Installing)
+    );
     assert_eq!(status["installed"], true);
     assert_eq!(nginx("start").await["running"], true);
     assert_eq!(nginx("status").await["running"], true);

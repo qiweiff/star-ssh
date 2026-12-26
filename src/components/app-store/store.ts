@@ -1,8 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { ConnectionPayload } from "../../types";
 
+export type CatalogAppId = "xray";
+
 export type StoreApp = {
-  id: "xray" | "nginx";
+  id: CatalogAppId | "nginx";
   name: string;
   description: string;
   releases: { version: string }[];
@@ -14,21 +16,23 @@ export type Catalog = {
   warning?: string;
 };
 
-export type XrayStatus = {
+export type NativeStatus = {
   arch: string;
   dir: string;
   version: string;
-  configured: boolean;
-  external: boolean;
   blocked?: string;
   state: "running" | "stopped" | "starting" | "stopping" | "failed";
+};
+
+export type XrayStatus = NativeStatus & {
+  configured: boolean;
+  external: boolean;
   boot: boolean;
 };
 
 export type StoreAction =
   | { type: "status" | "read" | "logs" | "start" | "stop" | "enable" | "disable" | "uninstall" }
-  | { type: "config"; text: string }
-  | { type: "install"; arch: string; version: string; revision: number; expected: string };
+  | { type: "config"; text: string };
 
 export function storeAction<T = void>(connection: ConnectionPayload, action: StoreAction) {
   return invoke<T>("app_store_action", { connection, action });

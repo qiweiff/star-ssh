@@ -1,17 +1,11 @@
 mod official;
 mod starssh;
 
+use crate::app_store::package::{digest, metadata as download, read_cache, PackageSource};
 use crate::app_update::cache_package;
-use reqwest::{Client, StatusCode};
 use semver::Version;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
-use std::{
-    fs,
-    io::Read,
-    path::{Path, PathBuf},
-    time::Duration,
-};
+use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
 const MAX_DOWNLOAD: u64 = 32 * 1024 * 1024;
@@ -97,56 +91,6 @@ fn cache_dir(app: &AppHandle, target: &Target) -> Result<PathBuf, String> {
         .join(target.arch()?))
 }
 
-pub(super) fn digest(bytes: &[u8]) -> String {
-    hex::encode(Sha256::digest(bytes))
-}
-
-fn read_cache(path: &Path, limit: u64) -> Option<Vec<u8>> {
-    let file = fs::File::open(path).ok()?;
-    if !file.metadata().ok()?.is_file() {
-        return None;
-    }
-    let mut data = Vec::new();
-    file.take(limit + 1).read_to_end(&mut data).ok()?;
-    (data.len() as u64 <= limit).then_some(data)
-}
-
-async fn download(client: &Client, url: &str, limit: u64) -> Result<Vec<u8>, String> {
-    let host = if url.starts_with("https://nginx.org/") {
-        "nginx.org"
-    } else {
-        "GitHub"
-    };
-    let mut response = client
-        .get(url)
-        .timeout(Duration::from_secs(if limit < MAX_DOWNLOAD {
-            30
-        } else {
-            180
-        }))
-        .send()
-        .await
-        .map_err(|_| format!("无法连接 {host}，请检查本机网络或选择内置版。"))?;
-    if response.status() != StatusCode::OK {
-        return Err(format!("{host} 返回 HTTP {}。", response.status().as_u16()));
-    }
-    let mut data = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|_| format!("{host} 下载中断，请重试。"))?
-    {
-        if (data.len() + chunk.len()) as u64 > limit {
-            return Err("Nginx 下载内容过大".into());
-        }
-        data.extend_from_slice(&chunk);
-    }
-    if data.is_empty() {
-        return Err(format!("{host} 返回空文件"));
-    }
-    Ok(data)
-}
-
 #[tauri::command]
 pub(crate) async fn site_certs_nginx_versions(
     app: AppHandle,
@@ -161,18 +105,20 @@ pub(crate) async fn site_certs_nginx_versions(
     }
 }
 
-pub(super) async fn prepare(
+pub(crate) async fn prepare(
     app: &AppHandle,
     target: &Target,
     choice: &Choice,
-) -> Result<Vec<u8>, String> {
+) -> Result<PackageSource, String> {
     target.arch()?;
     match choice.source {
         Source::Bundled => {
             if bundled_version().as_deref() != Some(&choice.version) {
                 return Err("本机内置版本不匹配，请重新打开安装窗口。".into());
             }
-            Ok(super::nginx::nginx_binary_for_platform(&target.platform)?.to_vec())
+            Ok(PackageSource::Ready(
+                super::nginx::nginx_binary_for_platform(&target.platform)?.to_vec(),
+            ))
         }
         Source::Starssh => starssh::prepare(&cache_dir(app, target)?, target, choice).await,
         Source::Stable | Source::Mainline => official::prepare(target, choice).await,

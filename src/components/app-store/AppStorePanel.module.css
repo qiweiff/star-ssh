@@ -56,6 +56,9 @@
   padding: 18px;
   background: var(--app-panel-soft);
 }
+.item[hidden] {
+  display: none;
+}
 .icon {
   display: grid;
   place-items: center;
@@ -78,6 +81,9 @@
 }
 .dialog {
   padding-block: 12px;
+}
+.dialogProgress {
+  padding-block: 8px;
 }
 .code,
 .log {

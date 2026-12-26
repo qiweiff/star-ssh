@@ -59,6 +59,7 @@ import {
   splitCommaList,
 } from "../utils/siteCerts";
 import { NginxInstaller } from "./site-certs/NginxInstaller";
+import { useAppInstaller } from "./InstallProgress";
 import { CertificateAccounts } from "./site-certs/CertificateAccounts";
 import { managedIssueOptions, publicCertDefaults } from "./site-certs/certRequest";
 import { CertRecordModal, type AutoRenewFormValues } from "./site-certs/CertRecordModal";
@@ -167,6 +168,7 @@ export function SiteCertsPanel({
   [connection]);
   const ca = usePanelData("local-ca", readCa);
   const nginx = usePanelData(connection, readNginx);
+  const installer = useAppInstaller();
   const certs = usePanelData(connection, readCertificates);
   const websiteList = usePanelData(connection, readWebsites);
   const cas = ca.data ?? [];
@@ -247,8 +249,8 @@ export function SiteCertsPanel({
     if (!connection || !nginx.data) return;
     setAction("install");
     try {
-      const result = await invoke<SiteCertsNginxStatus>("site_certs_nginx_install", {
-        request: { connection, choice, target: nginx.data.target },
+      const result = await installer.install<SiteCertsNginxStatus>(connection, {
+        app: "nginx", choice, target: nginx.data.target,
       });
       setStatus(result);
       setInstallerOpen(false);
@@ -1272,7 +1274,7 @@ export function SiteCertsPanel({
         <NginxInstaller
           key={JSON.stringify([connection.host, connection.port, connection.username, status.target])}
           status={status}
-          busy={action === "install"}
+          installer={installer}
           onInstall={installNginx}
           onClose={() => setInstallerOpen(false)}
         />

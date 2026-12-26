@@ -1,0 +1,61 @@
+.progress {
+  flex: 1 1 auto;
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  width: 100%;
+  line-height: 1.4;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-text);
+}
+
+.caption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.percent {
+  color: var(--app-accent);
+  font-weight: 600;
+}
+
+.version {
+  color: var(--app-text-muted);
+  white-space: nowrap;
+}
+
+.track {
+  height: 5px;
+  overflow: hidden;
+  background: var(--app-border-soft);
+  border-radius: 4px;
+}
+
+.fill,
+.indeterminate {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--app-accent);
+}
+
+.indeterminate {
+  width: 35%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fill {
+    transition: width 140ms linear;
+  }
+
+  .indeterminate {
+    animation: install-sweep 1.35s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes install-sweep {
+  to { transform: translateX(186%); }
+}
