@@ -101,7 +101,7 @@ export type SavedConnection = ConnectionPayload & {
 export type AiConnectionIdRecord = {
   id: string;
   connectionId: string;
-  group?: string;
+  group?: string; // missing = single server, "" = built-in default group
   label: string;
   enabled: boolean;
   createdAt: number;

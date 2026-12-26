@@ -16,8 +16,10 @@ export function AiConnectionIdCard({
 }) {
   const { message } = AntApp.useApp();
   const busy = controller.busyIds.has(item.id);
-  const target = item.group
-    ? `分组 · ${connectionGroupLabel(item.group)}`
+  const { group } = item;
+  const isGroup = group !== undefined;
+  const target = isGroup
+    ? `分组 · ${connectionGroupLabel(group)}`
     : connection ? formatConnectionTarget(connection) : "原连接已不存在";
 
   async function copyId() {
@@ -32,7 +34,7 @@ export function AiConnectionIdCard({
   return (
     <article className={`mcp-id-card${item.enabled ? "" : " is-disabled"}`}>
       <div className="mcp-id-card-main">
-        <div className="mcp-id-icon">{item.group ? <Folder size={17} /> : <Server size={17} />}</div>
+        <div className="mcp-id-icon">{isGroup ? <Folder size={17} /> : <Server size={17} />}</div>
         <div className="mcp-id-copy">
           <div className="mcp-id-title-row">
             <Typography.Text strong ellipsis>{item.label}</Typography.Text>
@@ -55,7 +57,7 @@ export function AiConnectionIdCard({
       <div className="mcp-id-actions">
         <span>允许本机使用</span>
         <Switch size="small" checked={item.enabled} loading={busy}
-          disabled={controller.loading || Boolean(controller.error) || (!item.enabled && !item.group && !connection)}
+          disabled={controller.loading || Boolean(controller.error) || (!item.enabled && !isGroup && !connection)}
           aria-label={`允许本机使用 ${item.id}`}
           onChange={(enabled) => enabled ? controller.confirmEnable(item, connection) : void controller.setEnabled(item, false)} />
         <Tooltip title="从所有设备删除 ID">

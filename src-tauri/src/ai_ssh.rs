@@ -4,9 +4,7 @@ use crate::{
     models::{ConnectionConfig, SavedConnection},
     paths::{ensure_data_dir, sanitize_file_segment},
     pure_ssh::SshConnectionParams,
-    saved_connections::{
-        ensure_named_connection_group, list_group_connections, read_connection_file,
-    },
+    saved_connections::{ensure_connection_group, list_group_connections, read_connection_file},
 };
 use rmcp::schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -28,6 +26,7 @@ static CONNECTION_ID_UPDATES: Mutex<()> = Mutex::new(());
 pub(crate) struct AiConnectionIdRecord {
     pub(crate) id: String,
     pub(crate) connection_id: String,
+    // None selects one saved connection. Some("") selects the built-in default group.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) group: Option<String>,
     pub(crate) label: String,
@@ -101,10 +100,7 @@ pub(crate) fn list_connection_ids(data_dir: &Path) -> Result<Vec<AiConnectionIdR
     let mut seen = std::collections::HashSet::new();
     for record in &records {
         validate_alias(&record.id, record.group.is_some())?;
-        if !seen.insert(&record.id)
-            || record.group.is_some() != record.connection_id.is_empty()
-            || record.group.as_ref().is_some_and(String::is_empty)
-        {
+        if !seen.insert(&record.id) || record.group.is_some() != record.connection_id.is_empty() {
             return Err("AI 连接 ID 重复或目标无效".into());
         }
     }
@@ -123,6 +119,14 @@ pub(crate) fn create_connection_id(
     create_id(data_dir, connection_id, None, &label, connection.name)
 }
 
+fn group_label(group: &str) -> &str {
+    match group {
+        "" => "默认分组",
+        "默认分组" => "默认分组（自定义）",
+        name => name,
+    }
+}
+
 pub(crate) fn create_group_id(
     data_dir: &Path,
     group: String,
@@ -130,8 +134,9 @@ pub(crate) fn create_group_id(
 ) -> Result<AiConnectionIdRecord, String> {
     let _lock = lock_connection_id_updates()?;
     let _files = crate::config_sync::lock_profile_writes(data_dir)?;
-    ensure_named_connection_group(data_dir, &group)?;
-    create_id(data_dir, String::new(), Some(group.clone()), &label, group)
+    ensure_connection_group(data_dir, &group)?;
+    let default_label = group_label(&group).to_owned();
+    create_id(data_dir, String::new(), Some(group), &label, default_label)
 }
 
 pub(crate) fn lock_connection_id_updates() -> Result<MutexGuard<'static, ()>, String> {
@@ -252,7 +257,10 @@ pub(crate) fn list_group_servers(data_dir: &Path, id: &str) -> Result<AiGroupSer
             notes: connection.notes,
         })
         .collect();
-    Ok(AiGroupServers { group, servers })
+    Ok(AiGroupServers {
+        group: group_label(&group).to_owned(),
+        servers,
+    })
 }
 
 pub(crate) fn ssh_target_id(id: String, server_id: Option<&str>) -> Result<String, String> {
@@ -546,6 +554,59 @@ mod tests {
         assert_eq!(access.id, second.id);
         assert_eq!(access.connection_id, "conn-test");
         let _ = fs::remove_dir_all(data_dir);
+    }
+
+    #[test]
+    fn default_group_grant_tracks_members_without_matching_a_named_group() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+        let default = create_group_id(data, String::new(), String::new()).unwrap();
+        assert_eq!(default.label, "默认分组");
+        assert_eq!(default.group.as_deref(), Some(""));
+        assert!(default.id.starts_with("starssh-group-"));
+        let list = || list_group_servers(data, &default.id).unwrap();
+        assert_eq!(list().group, "默认分组");
+        assert!(list().servers.is_empty());
+
+        write_test_connection(data, "only-default");
+        write_test_connection(data, "shared");
+        let path = data.join("shared.json");
+        let mut shared = read_connection_file(data, "shared").unwrap().unwrap();
+        shared.groups.move_from("", "默认分组", true).unwrap();
+        shared.groups.set_order("", 1);
+        write_test_connection_file(&path, &shared);
+        let named = create_group_id(data, "默认分组".into(), String::new()).unwrap();
+        assert_eq!(named.label, "默认分组（自定义）");
+        assert_eq!(
+            list()
+                .servers
+                .into_iter()
+                .map(|s| s.server_id)
+                .collect::<Vec<_>>(),
+            ["only-default", "shared"]
+        );
+        let target = ssh_target_id(default.id.clone(), Some("shared")).unwrap();
+        assert!(ai_connection_params(data, &target).is_ok());
+        assert!(validate_connection_id(data, &default.id).is_err());
+        assert!(validate_connection_id(
+            data,
+            &ssh_target_id(named.id.clone(), Some("only-default")).unwrap()
+        )
+        .is_err());
+
+        shared.groups = crate::connection_groups::ConnectionGroups::selected(
+            vec!["默认分组".into()],
+            Some(&shared.groups),
+            1,
+        );
+        write_test_connection_file(&path, &shared);
+        assert_eq!(list().servers.len(), 1);
+        assert!(ai_connection_params(data, &target).is_err());
+        assert!(validate_connection_id(
+            data,
+            &ssh_target_id(named.id.clone(), Some("shared")).unwrap()
+        )
+        .is_ok());
     }
 
     #[test]

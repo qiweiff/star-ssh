@@ -87,10 +87,10 @@ export function useAiConnectionIds(active: boolean, refreshKey = 0) {
   }
 
   function confirmEnable(item: AiConnectionIdRecord, connection?: SavedConnection) {
-    if (!item.group && !connection) return;
+    if (item.group === undefined && !connection) return;
     modal.confirm({
       title: "允许 AI 在本机使用此 ID？",
-      content: item.group
+      content: item.group !== undefined
         ? `AI 可查看分组「${connectionGroupLabel(item.group)}」中服务器的名称和备注，并连接组内当前及后续加入的服务器。`
         : `AI 可通过本机访问 ${formatConnectionTarget(connection!)}，执行命令和读写文件。`,
       okText: "授权本机",
@@ -105,7 +105,7 @@ export function useAiConnectionIds(active: boolean, refreshKey = 0) {
         const updated = await invoke<AiConnectionIdRecord>("set_ai_connection_id_enabled", {
           id: item.id,
           enabled,
-          expected: enabled ? (item.group ? { group: item.group } : {
+          expected: enabled ? (item.group !== undefined ? { group: item.group } : {
             connectionId: item.connectionId, host: connection?.host, port: connection?.port, username: connection?.username,
           }) : undefined,
         });

@@ -7,6 +7,9 @@ import type { TmuxAction } from "./TmuxDialog";
 import { HostManagerPanel } from "./HostManagerPanel";
 import { CronPanel } from "./CronPanel";
 import { ConnectionManagerPage } from "./ConnectionManagerPage";
+import { McpSettingsPanel } from "./McpSettingsPanel";
+import { McpGroupNotice } from "./McpGroupNotice";
+import { SavedGroupPanel } from "./connection-manager/SavedConnectionGroup";
 import { AboutPanel } from "./connection-manager/AboutPanel";
 import { AppUpdateDialog } from "./AppUpdateDialog";
 import { useAppUpdate } from "../hooks/useAppUpdate";
@@ -305,6 +308,42 @@ it("respects disabled startup checks, allows retry and distinguishes unpublished
   click(render(), (p) => p.children === "检查更新");
   await vi.waitFor(() => expect(find(render(), (p) => String(p.title).includes("暂未发布正式版"))).toBeDefined());
   expect(ipc.openUrl).not.toHaveBeenCalled();
+});
+
+it("offers MCP for the empty default group without enabling rename", async () => {
+  ipc.invoke.mockImplementation(async (cmd) => cmd === "connection_group_catalog"
+    ? { groups: [""], ids: {} } : []);
+  const props = { active: true, activeSection: "connections", savedConnections: [], recentConnections: [], form, updater: {} } as unknown as Parameters<typeof ConnectionManagerPage>[0];
+  const render = () => hookDriver.render(() => ConnectionManagerPage(props));
+  const panel = element<Parameters<typeof SavedGroupPanel>[0]>(render(), (p) => "onManageGroupMcp" in p);
+  type Menu = { menu: { items: Array<{ key: string; disabled: boolean; onClick: () => void }> } };
+  const { menu } = element<Menu>(SavedGroupPanel(panel), (p) => "menu" in p);
+  expect(menu.items.find((item) => item.key === "rename")?.disabled).toBe(true);
+  const mcp = menu.items.find((item) => item.key === "mcp")!;
+  expect(mcp.disabled).toBeFalsy();
+  mcp.onClick();
+  await vi.waitFor(() => expect(find(render(), (p) => "controller" in p)?.target).toEqual({ group: "" }));
+});
+
+it("distinguishes an unselected MCP target from the default group and warns before creation", () => {
+  const createGroup = vi.fn();
+  const controller = { items: [], createGroup } as unknown as Parameters<typeof McpSettingsPanel>[0]["connectionIds"];
+  const render = () => hookDriver.render(() => McpSettingsPanel({
+    active: false, savedConnections: [], groupNames: [""], connectionIds: controller,
+  }));
+  const tabs = element<{ items: { children: ReactNode }[] }>(render(), (p) => Array.isArray(p.items));
+  click(tabs.items[1].children, (p) => p.children === "生成 ID");
+  type Dialog = { okButtonProps: { disabled: boolean }; onOk: () => void };
+  const dialog = () => element<Dialog>(render(), (p) => p.title === "生成 AI 连接 ID");
+  expect(dialog().okButtonProps.disabled).toBe(true);
+  const select = element<{ onChange: (target: string) => void; options: unknown[] }>(render(), (p) => p.placeholder === "选择分组");
+  expect(select.options).toEqual([{ value: "", label: "默认分组" }]);
+  select.onChange("");
+  const notice = element<Parameters<typeof McpGroupNotice>[0]>(render(), (p) => p.group === "");
+  expect(find(McpGroupNotice(notice), (p) => p.type === "warning")?.title).toContain("升级所有同步设备");
+  expect(dialog().okButtonProps.disabled).toBe(false);
+  dialog().onOk();
+  expect(createGroup).toHaveBeenCalledWith("", "");
 });
 
 it("keeps an open MCP dialog on its group across a rename and closes it after deletion", async () => {
