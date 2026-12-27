@@ -3,6 +3,7 @@ import { App as AntApp, ConfigProvider, Modal, Tabs, Tooltip, type TabsProps } f
 import zhCN from "antd/locale/zh_CN";
 import { CommandPalette } from "./components/CommandPalette";
 import { ConnectionManagerPage } from "./components/ConnectionManagerPage";
+import { KeyLibraryProvider } from "./components/ssh-keys/KeyLibraryContext";
 import { AppUpdateDialog } from "./components/AppUpdateDialog";
 import { GeneratedTitleTooltip } from "./components/GeneratedTitleTooltip";
 import { PanelLoading } from "./components/PanelData";
@@ -88,6 +89,15 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
   activeTabId.current = terminalTabs.activeTabId;
   const transfers = useFileTransfers(activeTabId);
   const menus = useTabMenus();
+  function openKeyLibrary() {
+    connections.pageProps.onSectionChange("keys");
+    showConfiguration();
+  }
+  function openServerKeys(tabId: string) {
+    workspace.updateLayout(tabId, (state) => selectWorkspaceSystemPage(state, "ssh-management"));
+    terminalTabs.setActiveTabId(tabId);
+    leaveConfiguration();
+  }
   function persistWorkspace() {
     terminalTabs.persistWorkspace();
     workspace.persistWorkspaceLayout();
@@ -232,6 +242,7 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
       <WindowFrame {...frame} />
       <CommandPalette
         openConnectionManager={connections.openConnectionManager}
+        openKeyLibrary={openKeyLibrary}
         openSyncSettings={connections.openSyncSettings}
         openScriptManager={connections.openScriptManager}
         openPreferences={() => {
@@ -260,60 +271,62 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
       {modalContextHolder}
       <AppUpdateDialog updater={updater} />
       {authentication.dialog && <KeyboardInteractiveModal key={authentication.dialog.request.requestId} {...authentication.dialog} />}
-      <Tabs
-        className="workspace-tab-group terminal-tabs"
-        type="editable-card"
-        activeKey={configurationActive ? CONFIGURATION_TAB : terminalTabs.activeTabId}
-        onChange={(key) => {
-          if (key === CONFIGURATION_TAB) {
-            showConfiguration();
-          } else {
-            leaveConfiguration();
-            terminalTabs.setActiveTabId(key);
-          }
-        }}
-        onWheelCapture={handleTabsHorizontalWheel}
-        onFocus={(event) => {
-          if (event.target.matches('[role="tab"]')) revealTerminalTab(event.target);
-        }}
-        onKeyDown={(event) => {
-          if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && event.target instanceof Element
-            && event.target.closest(ROOT_TAB_SELECTOR)) {
-            event.preventDefault();
-          }
-        }}
-        onContextMenuCapture={handleRootTabsContextMenu}
-        onMouseDownCapture={handleRootTabMouseDown}
-        tabBarExtraContent={{
-          left: <img className="connection-icon" src="/star-ssh.svg" alt="" width={28} height={28} draggable={false} />,
-        }}
-        onEdit={(key, action) => {
-          if (action === "add") connections.openNewConnectionPage();
-          else if (typeof key === "string" && key !== CONFIGURATION_TAB) closeTerminalTabs([key]);
-        }}
-        items={[
-          {
-            key: CONFIGURATION_TAB,
-            closable: false,
-            forceRender: true,
-            label: (
-              <Tooltip
-                title={updater.newVersion ? `发现新版本 v${updater.newVersion}，在「关于」中查看` : "配置中心"}
-                placement="bottom"
-              >
-                <span className="configuration-tab">
-                  StarSSH
-                  {updater.newVersion && (
-                    <span className="configuration-update-dot" role="img" aria-label={`有新版本 v${updater.newVersion}`} />
-                  )}
-                </span>
-              </Tooltip>
-            ),
-            children: <ConnectionManagerPage {...connections.pageProps} updater={updater} />,
-          },
-          ...rootItems,
-        ]}
-      />
+      <KeyLibraryProvider tabs={terminalTabs.tabs} openLibrary={openKeyLibrary} openServer={openServerKeys}>
+        <Tabs
+          className="workspace-tab-group terminal-tabs"
+          type="editable-card"
+          activeKey={configurationActive ? CONFIGURATION_TAB : terminalTabs.activeTabId}
+          onChange={(key) => {
+            if (key === CONFIGURATION_TAB) {
+              showConfiguration();
+            } else {
+              leaveConfiguration();
+              terminalTabs.setActiveTabId(key);
+            }
+          }}
+          onWheelCapture={handleTabsHorizontalWheel}
+          onFocus={(event) => {
+            if (event.target.matches('[role="tab"]')) revealTerminalTab(event.target);
+          }}
+          onKeyDown={(event) => {
+            if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && event.target instanceof Element
+              && event.target.closest(ROOT_TAB_SELECTOR)) {
+              event.preventDefault();
+            }
+          }}
+          onContextMenuCapture={handleRootTabsContextMenu}
+          onMouseDownCapture={handleRootTabMouseDown}
+          tabBarExtraContent={{
+            left: <img className="connection-icon" src="/star-ssh.svg" alt="" width={28} height={28} draggable={false} />,
+          }}
+          onEdit={(key, action) => {
+            if (action === "add") connections.openNewConnectionPage();
+            else if (typeof key === "string" && key !== CONFIGURATION_TAB) closeTerminalTabs([key]);
+          }}
+          items={[
+            {
+              key: CONFIGURATION_TAB,
+              closable: false,
+              forceRender: true,
+              label: (
+                <Tooltip
+                  title={updater.newVersion ? `发现新版本 v${updater.newVersion}，在「关于」中查看` : "配置中心"}
+                  placement="bottom"
+                >
+                  <span className="configuration-tab">
+                    StarSSH
+                    {updater.newVersion && (
+                      <span className="configuration-update-dot" role="img" aria-label={`有新版本 v${updater.newVersion}`} />
+                    )}
+                  </span>
+                </Tooltip>
+              ),
+              children: <ConnectionManagerPage {...connections.pageProps} updater={updater} />,
+            },
+            ...rootItems,
+          ]}
+        />
+      </KeyLibraryProvider>
     </main>
   );
 }

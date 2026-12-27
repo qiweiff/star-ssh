@@ -7,6 +7,7 @@ const panelCommandKeys = [...Object.keys(dockPanelLabels).filter(isTabDockPanelK
 
 type Props = {
   openConnectionManager: () => void;
+  openKeyLibrary: () => void;
   openSyncSettings: () => void;
   openScriptManager: () => void;
   openPreferences: () => void;
@@ -16,6 +17,7 @@ type Props = {
 
 export function CommandPalette({
   openConnectionManager,
+  openKeyLibrary,
   openSyncSettings,
   openScriptManager,
   openPreferences,
@@ -47,6 +49,7 @@ export function CommandPalette({
 
   const commandActions = [
     { label: "打开连接管理", keywords: "ssh server host", run: openConnectionManager },
+    { label: "打开密钥库", keywords: "ssh key public private 公钥 私钥", run: openKeyLibrary },
     { label: "打开同步设置", keywords: "sync backup", run: openSyncSettings },
     { label: "管理脚本库", keywords: "script command", run: openScriptManager },
     { label: "切换颜色主题", keywords: "theme color appearance 外观 配色 偏好", run: openPreferences },

@@ -210,13 +210,18 @@ export function useConnectionManager(
 
   async function submitConnection(action: ConnectionSubmission) {
     if (submittingConnection.current) return;
+    const revision = editorRevision.current;
     const expected = editingConnectionId ? draftBase.current : undefined;
     submittingConnection.current = true;
     setSaving(true);
     try {
       const values = await validateConnectionForm();
       if (!values) return;
-      const payload = toConnectionPayload(values);
+      const libraryKey = values.authType === "privateKey" && values.privateKeySource === "library" && values.libraryKeyId
+        ? await invoke<string>("ssh_management_connection_key", { id: values.libraryKeyId })
+        : undefined;
+      if (revision !== editorRevision.current) return;
+      const payload = toConnectionPayload(values, libraryKey);
       if (action === "connect") {
         hideConnectionEditor();
         // Keep the edited credentials, but check the saved host's pin when the endpoint is unchanged.
@@ -315,11 +320,20 @@ export function useConnectionManager(
     rememberConnectionDraft();
     const key = saved ? `saved:${saved.id}` : target ? `target:${target}` : "new";
     const draft = connectionDrafts.current.get(key);
+    const savedFields = saved && toConnectionForm(saved);
+    const fields = draft?.values ?? savedFields ?? values;
+    // A synced edit or a retained draft can point the same ID at another account.
+    // Never put a verified key or its passphrase into that editor.
+    if (overrides && [savedFields, fields].some((candidate) => candidate && (
+      candidate.host !== values?.host || candidate.port !== values?.port || candidate.sshUser !== values?.sshUser
+    ))) {
+      message.info("连接或草稿的主机、端口或账号已变化。请核对目标后手动选择密钥。");
+      return;
+    }
     draftBase.current = draft?.base ?? saved;
     activeDraftKey.current = key;
     editorRevision.current += 1;
     form.resetFields();
-    const fields = draft?.values ?? (saved ? toConnectionForm(saved) : values);
     if (fields || overrides) form.setFieldsValue({ ...fields, ...overrides });
     setEditingConnectionId(saved?.id ?? null);
     setEditorOpen(true);
@@ -365,7 +379,7 @@ export function useConnectionManager(
 
   function editWorkspaceConnection(
     connection: ConnectionPayload,
-    key?: { content: string; passphrase: string },
+    key?: { id: string; passphrase: string },
   ) {
     if (submittingConnection.current) return;
     const read = openConnectionManager();
@@ -375,8 +389,10 @@ export function useConnectionManager(
       overrides: key ? {
         authType: "privateKey",
         sshSecret: "",
-        privateKeySource: "file",
-        privateKeyFile: { content: key.content },
+        privateKeySource: "library",
+        libraryKeyId: key.id,
+        privateKeyFile: undefined,
+        pastedPrivateKey: "",
         privateKeyPassphrase: key.passphrase,
       } : undefined,
     };

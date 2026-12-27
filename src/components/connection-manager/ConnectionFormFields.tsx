@@ -15,6 +15,8 @@ import {
 } from "antd";
 import { FolderOpen } from "lucide-react";
 import type { ConnectionForm } from "../../types";
+import { useKeyLibrary } from "../ssh-keys/KeyLibraryContext";
+import { shortFingerprint } from "../ssh-keys/keys";
 import { connectionGroupLabel, connectionGroupOptions, normalizeGroupNames } from "../../utils/connections";
 
 type ConnectionFieldsProps = {
@@ -25,6 +27,7 @@ type ConnectionFieldsProps = {
 };
 
 export function ConnectionFields({ authType, groupNames, mcpGroups, onSelectPrivateKey }: ConnectionFieldsProps) {
+  const form = Form.useFormInstance<ConnectionForm>();
   const privateKeySource = Form.useWatch("privateKeySource");
   const sshTotpEnabled = Form.useWatch("sshTotpEnabled");
   const selected: string[] = Form.useWatch("groups") ?? [];
@@ -124,15 +127,19 @@ export function ConnectionFields({ authType, groupNames, mcpGroups, onSelectPriv
         <>
           <Form.Item name="privateKeySource" label="私钥来源">
             <Radio.Group
+              onChange={() => form.setFieldValue("privateKeyPassphrase", "")}
               options={[
                 { label: "选择文件", value: "file" },
                 { label: "粘贴内容", value: "paste" },
+                { label: "密钥库", value: "library" },
               ]}
               optionType="button"
               buttonStyle="solid"
             />
           </Form.Item>
-          {privateKeySource === "paste" ? (
+          {privateKeySource === "library" ? (
+            <LibraryKeyField />
+          ) : privateKeySource === "paste" ? (
             <Form.Item
               key="paste"
               name="pastedPrivateKey"
@@ -212,6 +219,29 @@ export function ConnectionFields({ authType, groupNames, mcpGroups, onSelectPriv
         </>
       )}
     </>
+  );
+}
+
+function LibraryKeyField() {
+  const { local } = useKeyLibrary(true);
+  const form = Form.useFormInstance<ConnectionForm>();
+  const keys = local.data?.keys ?? [];
+  return (
+    <Form.Item
+      name="libraryKeyId"
+      label="本机密钥"
+      extra="保存连接会复制私钥。启用配置同步后，副本会随连接同步。"
+      rules={[{ required: true, validator: async (_, id: string) => {
+        if (!id) throw new Error("请选择本机密钥");
+        if (local.error || !keys.some((key) => key.id === id)) throw new Error("无法读取所选密钥，请重新选择");
+      } }]}
+    >
+      <Select
+        loading={local.loading} placeholder="选择本机密钥" notFoundContent={local.error || "请先在密钥库生成密钥对"}
+        options={keys.map((key) => ({ value: key.id, label: `${key.name} · ${shortFingerprint(key.fingerprint)}` }))}
+        onChange={() => form.setFieldValue("privateKeyPassphrase", "")}
+      />
+    </Form.Item>
   );
 }
 

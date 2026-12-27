@@ -1,32 +1,122 @@
 .panel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  container-type: inline-size;
   height: 100%;
   min-height: 0;
-  min-width: 0;
   overflow: auto;
-  padding: 12px;
+  padding: 0 14px 16px;
+}
+
+.heading,
+.tools,
+.summary > div,
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  padding: 16px 0 18px;
+  border-bottom: 1px solid var(--app-border-soft);
+  margin-bottom: 8px;
+}
+
+.summary {
   min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.summary h2 {
+  font-size: 18px;
+  line-height: 25px;
+  font-weight: 600;
+  margin: 0 0 3px;
+}
+
+.summary > div {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--app-text-muted);
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
+
+.summary > div span + span {
+  padding-left: 12px;
+  border-left: 1px solid var(--app-border);
+}
+
+.section {
+  border-bottom: 1px solid var(--app-border-soft);
+}
+
+.sectionHeader {
+  width: 100%;
+  padding: 15px 9px;
+  border: none;
+  background: transparent;
+  color: var(--app-text-muted);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.sectionHeader:hover {
+  background: var(--app-hover);
+}
+
+.sectionHeader span {
+  flex: 1;
+  color: var(--app-text);
+}
+
+.sectionHeader[aria-expanded="true"] span {
+  font-weight: 600;
+}
+
+.sectionHeader[aria-expanded="true"] svg:last-child {
+  transform: rotate(90deg);
+}
+
+.sectionBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 0 8px 16px 29px;
+}
+
+@container (max-width: 650px) {
+  .heading {
+    flex-wrap: wrap;
+  }
+
+  .summary {
+    flex-basis: 210px;
+  }
+
+  .sectionBody {
+    padding-inline: 0;
+  }
+}
+
+@container (max-width: 465px) {
+  .summary > div {
+    display: grid;
+  }
+
+  .summary > div span + span {
+    border: none;
+    padding: 0;
+  }
 }
 
 .content,
 .fields {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 12px;
-}
-
-.card {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
 }
 
 .policy {
@@ -57,10 +147,6 @@
   padding: 10px;
   border: 1px solid var(--app-border-soft);
   border-radius: var(--app-radius);
-}
-
-.row > .heading {
-  width: 100%;
 }
 
 .breakable {

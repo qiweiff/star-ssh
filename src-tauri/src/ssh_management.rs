@@ -38,6 +38,7 @@ const COMMAND_TIMEOUT: Duration = Duration::from_secs(20);
 const VERIFY_TIMEOUT: Duration = Duration::from_secs(15);
 const CURRENT_MATCH_CONFLICT: u32 = 43;
 
+mod key_library;
 #[cfg(windows)]
 mod private_file_windows;
 
@@ -123,52 +124,27 @@ pub(crate) struct KeySelection {
     passphrase: String,
 }
 
-fn key_dir(app: &AppHandle, connection: &ConnectionConfig) -> Result<PathBuf, String> {
-    let target = serde_json::to_vec(&(&connection.host, connection.port, &connection.username))
-        .map_err(|error| error.to_string())?;
-    Ok(ensure_data_dir(app)?
-        .join("ssh-login-keys")
-        .join(sha256(&target)))
+fn key_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(ensure_data_dir(app)?.join("ssh-login-keys"))
 }
 
-fn key_path(app: &AppHandle, connection: &ConnectionConfig, id: Uuid) -> Result<PathBuf, String> {
-    Ok(key_dir(app, connection)?.join(format!("{id}.json")))
-}
-
-fn read_key(path: &Path) -> Result<KeyRecord, String> {
-    let bytes = fs::read(path).map_err(|error| format!("读取本地 SSH 密钥失败：{error}"))?;
-    serde_json::from_slice(&bytes).map_err(|error| format!("本地 SSH 密钥记录无效：{error}"))
+fn local_key(app: &AppHandle, id: Uuid) -> Result<KeyRecord, String> {
+    key_library::read(&key_dir(app)?, id)
 }
 
 #[tauri::command]
-pub(crate) fn ssh_management_local_keys(
+pub(crate) async fn ssh_management_local_keys(
     app: AppHandle,
-    connection: ConnectionConfig,
-) -> Result<Vec<LocalKey>, String> {
-    let entries = match fs::read_dir(key_dir(&app, &connection)?) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(format!("读取本地 SSH 密钥列表失败：{error}")),
-    };
-    let mut keys = Vec::new();
-    for entry in entries {
-        let entry = entry.map_err(|error| error.to_string())?;
-        let path = entry.path();
-        if path
-            .extension()
-            .is_some_and(|extension| extension == "json")
-        {
-            keys.push(read_key(&path)?.info);
-        }
-    }
-    keys.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
-    Ok(keys)
+) -> Result<key_library::KeyLibrary, String> {
+    let dir = key_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || key_library::list(&dir))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
 pub(crate) async fn ssh_management_generate_key(
     app: AppHandle,
-    connection: ConnectionConfig,
     name: String,
     passphrase: String,
 ) -> Result<LocalKey, String> {
@@ -216,7 +192,7 @@ pub(crate) async fn ssh_management_generate_key(
                 .to_string(),
             public_key,
         };
-        let dir = key_dir(&app, &connection)?;
+        let dir = key_dir(&app)?;
         fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
         let data = serde_json::to_vec(&record).map_err(|error| error.to_string())?;
         let temp = dir.join(format!("{id}.tmp"));
@@ -236,12 +212,11 @@ pub(crate) async fn ssh_management_generate_key(
 #[tauri::command]
 pub(crate) fn ssh_management_export_key(
     app: AppHandle,
-    connection: ConnectionConfig,
     id: Uuid,
     path: PathBuf,
     public: bool,
 ) -> Result<(), String> {
-    let record = read_key(&key_path(&app, &connection, id)?)?;
+    let record = local_key(&app, id)?;
     let content = if public {
         format!("{}\n", record.public_key)
     } else {
@@ -281,20 +256,17 @@ fn write_new_key_file(path: &Path, content: &[u8], private: bool) -> io::Result<
 #[tauri::command]
 pub(crate) fn ssh_management_delete_key(
     app: AppHandle,
-    connection: ConnectionConfig,
     id: Uuid,
 ) -> Result<(), String> {
-    fs::remove_file(key_path(&app, &connection, id)?)
-        .map_err(|error| format!("删除本地 SSH 密钥失败：{error}"))
+    key_library::delete(&key_dir(&app)?, id)
 }
 
 #[tauri::command]
 pub(crate) fn ssh_management_connection_key(
     app: AppHandle,
-    connection: ConnectionConfig,
     id: Uuid,
 ) -> Result<String, String> {
-    Ok(read_key(&key_path(&app, &connection, id)?)?.private_key)
+    Ok(local_key(&app, id)?.private_key)
 }
 
 fn shell_script(script: &str) -> String {
@@ -505,7 +477,7 @@ pub(crate) async fn ssh_management_install_key(
     id: Uuid,
     repair: Option<bool>,
 ) -> Result<(), String> {
-    let local = read_key(&key_path(&app, &connection, id)?)?;
+    let local = local_key(&app, id)?;
     let (_, files) = key_files(&connection).await?;
     if let Some(file) = files
         .iter()
@@ -553,7 +525,7 @@ fn selected_connection(
     key: Option<KeySelection>,
 ) -> Result<ConnectionConfig, String> {
     if let Some(key) = key {
-        let record = read_key(&key_path(app, &connection, key.id)?)?;
+        let record = local_key(app, key.id)?;
         connection.auth_type = "privateKey".to_string();
         connection.password.clear();
         connection.private_key = record.private_key;

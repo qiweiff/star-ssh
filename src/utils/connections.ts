@@ -84,10 +84,13 @@ export const initialConnectionFormValues: ConnectionForm = {
   notes: "",
 };
 
-export function toConnectionPayload(values: ConnectionForm): ConnectionPayload {
-  const privateKey = values.privateKeySource === "paste"
-    ? values.pastedPrivateKey.trim()
-    : values.privateKeyFile?.content ?? "";
+export function toConnectionPayload(values: ConnectionForm, libraryKey?: string): ConnectionPayload {
+  const privateKey = values.privateKeySource === "library" ? libraryKey
+    : values.privateKeySource === "paste" ? values.pastedPrivateKey.trim()
+    : values.privateKeyFile?.content;
+  if (values.authType === "privateKey" && values.privateKeySource === "library" && !privateKey) {
+    throw new Error("无法读取所选密钥，请重新选择");
+  }
 
   return {
     name: values.name,
@@ -99,7 +102,7 @@ export function toConnectionPayload(values: ConnectionForm): ConnectionPayload {
     totpSecret: values.authType === "keyboardInteractive" && values.sshTotpEnabled
       ? values.sshTotpSeed?.trim() || undefined
       : undefined,
-    privateKey: values.authType === "privateKey" ? privateKey : "",
+    privateKey: values.authType === "privateKey" ? privateKey ?? "" : "",
     privateKeyPassphrase:
       values.authType === "privateKey" ? values.privateKeyPassphrase : undefined,
     autoLoadFileManager: values.autoLoadFileManager,
@@ -120,6 +123,7 @@ export function toConnectionForm(connection: ConnectionPayload & Partial<SavedCo
     sshTotpEnabled: Boolean(connection.totpSecret),
     sshTotpSeed: connection.totpSecret ?? "",
     privateKeySource: "file",
+    libraryKeyId: undefined,
     privateKeyFile: connection.privateKey ? { content: connection.privateKey } : undefined,
     pastedPrivateKey: "",
     privateKeyPassphrase: connection.privateKeyPassphrase,

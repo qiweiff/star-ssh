@@ -76,6 +76,64 @@ beforeEach(async () => {
 });
 afterEach(() => hookDriver.reset());
 
+it("keeps only the selected library ID in the draft and resolves it on explicit save", async () => {
+  manager.editWorkspaceConnection(initial, { id: "key-1", passphrase: "demo" });
+  await settle();
+  expect(values).toMatchObject({ authType: "privateKey", privateKeySource: "library", libraryKeyId: "key-1" });
+  expect(values.privateKeyFile).toBeUndefined();
+  expect(ipc.invoke).not.toHaveBeenCalledWith("ssh_management_connection_key", expect.anything());
+  ipc.invoke.mockResolvedValueOnce("fixture-key");
+  await manager.pageProps.onSaveOnly();
+  expect(ipc.invoke).toHaveBeenCalledWith("ssh_management_connection_key", { id: "key-1" });
+  expect(ipc.invoke).toHaveBeenCalledWith("save_connection", {
+    expected: initial,
+    request: expect.objectContaining({ authType: "privateKey", privateKey: "fixture-key", privateKeyPassphrase: "demo" }),
+  });
+});
+
+it("never falls back to a previous file when a library key is unavailable", async () => {
+  manager.pageProps.onNewConnection();
+  await settle();
+  form.setFieldsValue({ authType: "privateKey", privateKeySource: "library", libraryKeyId: "removed",
+    privateKeyFile: { content: "other-key" } });
+  ipc.invoke.mockRejectedValueOnce("missing");
+  await manager.pageProps.onSaveOnly();
+  expect(ipc.invoke).not.toHaveBeenCalledWith("save_connection", expect.anything());
+  expect(() => toConnectionPayload(values)).toThrow("重新选择");
+  form.setFieldsValue({ authType: "password" });
+  expect(toConnectionPayload(values)).toMatchObject({ privateKey: "", privateKeyPassphrase: undefined });
+});
+
+it.each([{ host: "another.example.org" }, { port: 2222 }, { sshUser: "admin" }])(
+  "preserves a retargeted draft instead of attaching a verified key to %j", async (changes) => {
+    manager.pageProps.onEditSaved(initial);
+    await settle();
+    form.setFieldsValue({ ...changes, notes: "unsaved" });
+    manager.pageProps.onCloseEditor();
+    await settle();
+    manager.editWorkspaceConnection(initial, { id: "key-1", passphrase: "demo" });
+    await settle();
+    expect(manager.pageProps.editorOpen).toBe(false);
+    manager.pageProps.onEditSaved(initial);
+    await settle();
+    expect(values).toMatchObject({ ...changes, notes: "unsaved" });
+    expect(values.libraryKeyId).toBeUndefined();
+    expect(values.privateKeyPassphrase).not.toBe("demo");
+  },
+);
+
+it("refuses a verified key if the synced target changed despite a matching local draft", async () => {
+  manager.pageProps.onEditSaved(initial);
+  await settle();
+  form.setFieldsValue({ notes: "unsaved" });
+  manager.pageProps.onCloseEditor();
+  stored = { ...initial, host: "other.example.org" };
+  manager.editWorkspaceConnection(initial, { id: "key-1", passphrase: "demo" });
+  await settle();
+  expect(manager.pageProps.editorOpen).toBe(false);
+  expect(values.libraryKeyId).toBeUndefined();
+});
+
 it("saves all selected groups once and keeps the original connection ID", async () => {
   stored = { ...initial, group: "A", extraGroups: [{ group: "B", order: 5 }] };
   manager.pageProps.onEditSaved(stored);

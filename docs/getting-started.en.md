@@ -62,6 +62,14 @@ In **连接管理**, click the status in the **服务器指纹** column to compa
 
 Keep exported JSON files private. They can include plaintext passwords, private keys and one-time password seeds.
 
+### Use one key on several servers
+
+1. Connect with existing credentials. Open **StarSSH → 密钥库** (Key library) to generate a key pair. Set a passphrase to protect the private key. Keys previously generated in SSH management appear here too.
+2. Click **授权到服务器** (Authorize on server). Check the account and fingerprint before confirming. StarSSH installs only the public key. Keep your session open and click **验证登录** (Verify login) to test a separate connection.
+3. Under **系统 → SSH 管理 → 公钥授权**, open the key’s menu and choose **用于此连接** (Use for this connection). You can also choose **私钥 → 密钥库** when editing a connection. The library stays on this device. Saving a connection creates a private key copy that syncs with the connection if sync is enabled.
+
+**仅远端** means the library has no matching private key. **未知** means StarSSH could not determine the authorization status. Deleting a local key leaves server access unchanged. To revoke access, open the target account’s SSH management page. StarSSH verifies an alternative login before removing the public key.
+
 ## 3. Check the connection
 
 Type `pwd` in the **终端** (Terminal) on the right and press Enter. On Linux, you’ll see your current directory, such as `/home/demo`. This just displays your location.
