@@ -33,6 +33,7 @@ use uuid::Uuid;
 const COMMON: &str = include_str!("ssh_management/remote.sh");
 const AUTHORIZED_KEYS: &str = include_str!("ssh_management/authorized_keys.sh");
 const LOGIN_RULES: &str = include_str!("ssh_management/login_rules.sh");
+const LOGIN_STATUS: &str = include_str!("ssh_management/login_status.sh");
 const PASSWORD_POLICY: &str = include_str!("ssh_management/password_policy.sh");
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(20);
 const VERIFY_TIMEOUT: Duration = Duration::from_secs(15);
@@ -91,9 +92,19 @@ struct KeyFile {
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct LoginPolicy {
+    login_uid: Option<u32>,
+    permit_root_login: Option<String>,
+    authentication_methods: Option<String>,
     password: Option<bool>,
     keyboard_interactive: Option<bool>,
     public_key: Option<bool>,
+    host_based: Option<bool>,
+    gssapi: Option<bool>,
+    use_pam: Option<bool>,
+    permit_empty_passwords: Option<bool>,
+    refuse_connection: bool,
+    startup_override: bool,
+    config_only: bool,
     editable: bool,
     managed: bool,
 }
@@ -296,8 +307,14 @@ exec $p {invocation}"#
 }
 
 fn policy_invocation(mode: &str) -> String {
-    let script = shell_script(&format!("{LOGIN_RULES}\n{PASSWORD_POLICY}"));
-    format!(r#"/bin/bash -c {script} star-ssh {mode} "$(id -un)" "$SSH_CONNECTION""#)
+    let functions = if mode == "status" {
+        LOGIN_STATUS
+    } else {
+        LOGIN_RULES
+    };
+    let script = shell_script(&format!("{functions}\n{PASSWORD_POLICY}"));
+    // Command substitutions run in the login shell, before sudo changes the uid.
+    format!(r#"/bin/bash -c {script} star-ssh {mode} "$(id -un)" "$SSH_CONNECTION" "$(id -u)""#)
 }
 
 async fn run_remote(
@@ -305,10 +322,16 @@ async fn run_remote(
     command: &str,
     input: Option<&str>,
 ) -> Result<String, String> {
+    checked_output(remote_output(connection, command, input).await?)
+}
+
+async fn remote_output(
+    connection: &ConnectionConfig,
+    command: &str,
+    input: Option<&str>,
+) -> Result<ExecOutput, String> {
     let session = connect_cached(&SshConnectionParams::from(connection)).await?;
-    let output =
-        exec_command_streaming(&session, command, input, COMMAND_TIMEOUT, || false, |_| {}).await?;
-    checked_output(output)
+    exec_command_streaming(&session, command, input, COMMAND_TIMEOUT, || false, |_| {}).await
 }
 
 fn checked_output(output: ExecOutput) -> Result<String, String> {
@@ -646,34 +669,45 @@ pub(crate) async fn ssh_management_revoke_key(
 pub(crate) async fn ssh_management_login_policy(
     connection: ConnectionConfig,
 ) -> Result<LoginPolicy, String> {
-    let output = match run_remote(&connection, &policy_command("status"), None).await {
-        Ok(output) => output,
-        Err(_) => {
-            run_remote(
-                &connection,
-                &remote_command("effective_config 2>/dev/null || true", &[]),
-                None,
-            )
-            .await?
-        }
+    // Some accounts can run only sshd -T via sudo. Fall back if the shell
+    // didn't start, but never hide an error reported by the policy reader.
+    let result = remote_output(&connection, &policy_command("status"), None).await?;
+    let output = if result.exit_status != Some(0) && !result.stdout.starts_with("loginuid ") {
+        run_remote(&connection, &policy_invocation("status"), None).await?
+    } else {
+        checked_output(result)?
     };
+    Ok(parse_login_policy(&output))
+}
+
+fn parse_login_policy(output: &str) -> LoginPolicy {
     let mut policy = LoginPolicy::default();
     for (name, value) in output.lines().filter_map(|line| line.split_once(' ')) {
-        let value = match value {
-            "yes" => true,
-            "no" => false,
-            _ => continue,
+        let enabled = match value {
+            "yes" => Some(true),
+            "no" => Some(false),
+            _ => None,
         };
         match name {
-            "passwordauthentication" => policy.password = Some(value),
-            "kbdinteractiveauthentication" => policy.keyboard_interactive = Some(value),
-            "pubkeyauthentication" => policy.public_key = Some(value),
-            "editable" => policy.editable = value,
-            "managed" => policy.managed = value,
+            "loginuid" => policy.login_uid = value.parse().ok(),
+            "permitrootlogin" => policy.permit_root_login = Some(value.to_owned()),
+            "authenticationmethods" => policy.authentication_methods = Some(value.to_owned()),
+            "passwordauthentication" => policy.password = enabled,
+            "kbdinteractiveauthentication" => policy.keyboard_interactive = enabled,
+            "pubkeyauthentication" => policy.public_key = enabled,
+            "hostbasedauthentication" => policy.host_based = enabled,
+            "gssapiauthentication" => policy.gssapi = enabled,
+            "usepam" => policy.use_pam = enabled,
+            "permitemptypasswords" => policy.permit_empty_passwords = enabled,
+            "refuseconnection" => policy.refuse_connection = enabled == Some(true),
+            "startupoverride" => policy.startup_override = enabled == Some(true),
+            "configonly" => policy.config_only = enabled == Some(true),
+            "editable" => policy.editable = enabled == Some(true),
+            "managed" => policy.managed = enabled == Some(true),
             _ => {}
         }
     }
-    Ok(policy)
+    policy
 }
 
 #[tauri::command]
@@ -863,6 +897,38 @@ async fn apply_login_policy(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn policy_keeps_login_identity_and_complete_method_lists() {
+        let command = policy_command("status");
+        assert!(command.ends_with(r#"star-ssh status "$(id -un)" "$SSH_CONNECTION" "$(id -u)""#));
+        let result = parse_login_policy(
+            "loginuid 1000\npermitrootlogin without-password\npasswordauthentication yes\n\
+             kbdinteractiveauthentication no\npubkeyauthentication yes\nstartupoverride yes\nusepam no\n\
+             authenticationmethods publickey,password publickey,keyboard-interactive:pam\n",
+        );
+        assert_eq!(result.login_uid, Some(1000));
+        assert_eq!(result.permit_root_login.as_deref(), Some("without-password"));
+        assert_eq!(result.password, Some(true));
+        assert_eq!(result.keyboard_interactive, Some(false));
+        assert_eq!(result.public_key, Some(true));
+        assert_eq!(result.use_pam, Some(false));
+        assert!(result.startup_override);
+        assert_eq!(
+            result.authentication_methods.as_deref(),
+            Some("publickey,password publickey,keyboard-interactive:pam")
+        );
+    }
+
+    #[test]
+    fn policy_does_not_assume_identity_or_permission_for_missing_values() {
+        let policy = parse_login_policy("loginuid unknown\npasswordauthentication invalid\n");
+        assert_eq!(policy.login_uid, None);
+        assert_eq!(policy.password, None);
+        assert_eq!(policy.public_key, None);
+        assert_eq!(policy.authentication_methods, None);
+        assert!(!policy.editable);
+    }
 
     #[test]
     fn recognizes_restricted_login_keys_and_preserves_certificate_authorities() {

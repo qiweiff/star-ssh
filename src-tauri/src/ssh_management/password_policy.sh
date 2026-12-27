@@ -38,9 +38,8 @@ if [ "$mode" = scan ]; then
 fi
 
 if [ "$mode" = status ]; then
-  expanded=$(sshd -T -C "$spec")
-  printf '%s\n' "$expanded" | awk '/^(passwordauthentication|kbdinteractiveauthentication|pubkeyauthentication) /'
-  if active_service >/dev/null 2>&1 && [ -f "$config" ] && [ ! -L "$config" ]; then
+  read_login_status "$4" "$spec"
+  if [ "$(id -u)" = 0 ] && active_service >/dev/null 2>&1 && [ -f "$config" ] && [ ! -L "$config" ]; then
     printf 'editable yes\n'
   fi
   if is_managed 2>/dev/null; then
