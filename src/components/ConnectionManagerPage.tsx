@@ -6,6 +6,7 @@ import { FileDown, Fingerprint, Folder, FolderTree, History, List, Plus, Search 
 import type { ConnectionForm, SavedConnection, ScriptLibraryItem } from "../types";
 import type { PanelDataStatus } from "../hooks/usePanelData";
 import { ScriptLibraryPanel } from "./ScriptLibraryPanel";
+import { KeyLibraryPanel } from "./ssh-keys/KeyLibraryPanel";
 import { McpSettingsPanel } from "./McpSettingsPanel";
 import { SavedConnectionMcpModal } from "./SavedConnectionMcpModal";
 import { useAiConnectionIds } from "../hooks/useAiConnectionIds";
@@ -516,6 +517,8 @@ export function ConnectionManagerPage({
               </section>
               {fingerprints.dialog}
             </SettingsPage>
+          ) : activeSection === "keys" ? (
+            <KeyLibraryPanel active={active} />
           ) : activeSection === "sync" ? (
             <SyncSettingsPanel sync={sync} onOpenSecurity={() => setSecurityFor(account)} />
           ) : activeSection === "mcp" ? (

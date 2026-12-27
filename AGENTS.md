@@ -13,7 +13,7 @@
 
 ## 项目说明索引
 
-- 下次大版本升级时，按[分组与 MCP 兼容清理清单](docs/releasing.md#下次大版本升级)移除旧版兼容处理。
+- 下次大版本升级时，按[兼容清理清单](docs/releasing.md#下次大版本升级)移除旧版兼容处理。
 - 自动补全规避规则：`docs/autocomplete-guidelines.md`
 - 第三方工作流接入 Nginx 切流：`docs/nginx-upstream-cli.md`
 - 应用商店安装流程和新应用接入见 `docs/app-store-install.md`
@@ -52,6 +52,7 @@
 | 左面板侧边栏 | 左侧工作区标签栏 / 左侧面板 TabBar | `src/workspace/SshWorkspace.tsx`，样式在 `src/styles/shell.css` | `file-workspace-tabs`、`renderSide("left")`、`useWorkspacePanels` |
 | 右面板侧边栏 | 右侧工作区标签栏 / 右侧面板 TabBar | `src/workspace/SshWorkspace.tsx`，样式在 `src/styles/shell.css` | `workspace-tabs`、`renderSide("right")`、`useWorkspacePanels` |
 | 配置中心 | 点击左上角的 StarSSH 标签打开的页面 | `src/App.tsx`、`src/components/ConnectionManagerPage.tsx`、表单在 `src/components/connection-manager/`，数据和操作在 `src/hooks/useConnectionManager.ts` | `ConnectionManagerPage`、`connection-manager`、`openConnectionManager` |
+| 密钥库、SSH 管理 | 配置中心管理本机 SSH 密钥对，系统下按服务器和登录账号管理公钥授权 | `src/components/ssh-keys/`、`src/components/SshManagementPanel.tsx`、`src-tauri/src/ssh_management.rs`、`src-tauri/src/ssh_management/` | `KeyLibraryPanel`、`ServerGrants`、`ssh_management_local_keys`、`ssh_management_authorized_keys` |
 | 配置同步 | 自动双向同步、账号和双重验证 | `src/components/SyncSettingsPanel.tsx`、`src/hooks/useConfigSync.ts`、`src-tauri/src/config_sync/`、`backend/internal/syncv3/` | `SyncSettingsPanel`、`SyncScheduler`、`sync_action` |
 | 脚本库 | 脚本库面板 / 脚本库管理 | `src/components/ScriptLibraryPanel.tsx`、菜单定义在 `src/utils/workspaceTabs.ts`、数据命令在 `src-tauri/src/saved_connections.rs` | `ScriptLibraryPanel`、`list_script_library`、`save_script_library`、`_scripts.json` |
 | 终端 | xterm 终端面板 / SSH 会话 Pane | `src/components/TerminalPanel.tsx`、状态逻辑在 `src/hooks/useTerminalTabs.ts`、后端命令在 `src-tauri/src/session.rs` | `TerminalPanel`、`useTerminalTabs`、`ssh_write`、`terminalPanes` |

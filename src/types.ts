@@ -49,7 +49,8 @@ export type ConnectionForm = {
   sshSecret: string;
   sshTotpEnabled?: boolean;
   sshTotpSeed?: string;
-  privateKeySource: "file" | "paste";
+  privateKeySource: "file" | "paste" | "library";
+  libraryKeyId?: string;
   privateKeyFile?: { path?: string; content: string };
   pastedPrivateKey: string;
   privateKeyPassphrase?: string;

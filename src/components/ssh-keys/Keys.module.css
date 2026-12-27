@@ -1,0 +1,229 @@
+.library,
+.grants {
+  container-type: inline-size;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.columns,
+.localRow,
+.grant {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--app-border-soft);
+}
+
+.columns,
+.localRow {
+  grid-template-columns: minmax(0, 1fr) minmax(185px, 1.1fr) minmax(94px, .6fr) 146px;
+  padding: 10px 16px;
+}
+
+.columns {
+  color: var(--app-text-muted);
+  background: var(--app-panel-soft);
+  border-radius: var(--app-radius) var(--app-radius) 0 0;
+  font-weight: 600;
+}
+
+.columns > :last-child {
+  text-align: center;
+}
+
+.localRow {
+  min-height: 64px;
+}
+
+.grant {
+  grid-template-columns: minmax(0, 1fr) minmax(185px, 1fr) minmax(100px, .75fr) 128px;
+  min-height: 50px;
+  padding: 9px 8px;
+}
+
+.grant:last-child {
+  border-bottom: 0;
+}
+
+.localRow:hover,
+.grant:hover,
+.target:hover {
+  background: var(--app-hover);
+}
+
+.identity,
+.lock,
+.actions,
+.status,
+.target,
+.target :global(.ant-tag),
+.status :global(.ant-tag) {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.lock,
+.actions {
+  gap: 6px;
+}
+
+.target :global(.ant-tag),
+.status :global(.ant-tag) {
+  margin: 0;
+  line-height: 22px;
+  gap: 4px;
+  flex: none;
+}
+
+.identity {
+  gap: 10px;
+}
+
+.keyIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: calc(var(--app-radius) * 1.5);
+  color: var(--app-accent);
+  background: var(--app-accent-soft);
+}
+
+.label {
+  display: grid;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.label > span:last-child,
+.onlyRemote {
+  color: var(--app-text-muted);
+  font-size: 12px;
+}
+
+.onlyRemote {
+  flex: none;
+}
+
+.fingerprint,
+.details .fullFingerprint {
+  font: 12px/1.6 var(--app-mono);
+  color: var(--app-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.lock {
+  color: var(--app-text-muted);
+  font-size: 13px;
+}
+
+.actions {
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+
+.fields,
+.fields label,
+.menu,
+.file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.fields {
+  gap: 12px;
+  padding-top: 8px;
+}
+
+.fields label {
+  gap: 5px;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px 20px;
+  margin: 0;
+}
+
+.details dt {
+  color: var(--app-text-muted);
+}
+
+.details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.details .fullFingerprint {
+  display: flex;
+  align-items: center;
+}
+
+.menu,
+.file {
+  padding-top: 10px;
+  gap: 6px;
+  border-top: 1px solid var(--app-border-soft);
+}
+
+.menu button,
+.file button {
+  justify-content: flex-start;
+}
+
+.target {
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius);
+  background: var(--app-panel);
+  color: var(--app-text);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+@container (max-width: 660px) {
+  .columns {
+    display: none;
+  }
+
+  .localRow,
+  .grant {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 6px;
+    padding-inline: 0;
+  }
+
+  .localRow > :nth-child(2),
+  .grant > .fingerprint {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .keyIcon,
+  .localRow .label > span:last-child {
+    display: none;
+  }
+}
+
+@container (max-width: 440px) {
+  .localRow,
+  .grant {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .actions {
+    grid-row: 3;
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}

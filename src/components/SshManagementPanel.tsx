@@ -1,23 +1,18 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { save } from "@tauri-apps/plugin-dialog";
-import { Alert, App, Button, Input, Modal, Select, Space, Tag, Tooltip, Typography } from "antd";
-import { RefreshCw } from "lucide-react";
+import { Alert, App, Button, Input, Select, Space, Tag, Tooltip, Typography } from "antd";
+import { ChevronRight, FileSearch, History, KeyRound, LockKeyhole, RefreshCw, ScanLine, ShieldCheck } from "lucide-react";
 import { usePanelData } from "../hooks/usePanelData";
 import type { ConnectionPayload } from "../types";
-import { PanelData, PanelEmpty } from "./PanelData";
-import { PanelTabs } from "./PanelTabs";
+import { ScopedModal } from "../utils/tabScopedModal";
+import { useWorkspaceActive } from "../utils/workspaceActivity";
+import { PanelData, PanelDataError, PanelEmpty, PanelLoading } from "./PanelData";
+import { useKeyLibrary } from "./ssh-keys/KeyLibraryContext";
+import { KeyDetails, KeyWarning } from "./ssh-keys/KeyParts";
+import { GrantDetails, GrantDialog, ServerGrants, grantAction, type GrantAction } from "./ssh-keys/ServerGrants";
+import { grantRows, shortFingerprint, type AuthorizedKeys, type LocalKey } from "./ssh-keys/keys";
 import styles from "./SshManagementPanel.module.css";
 
-type LocalKey = { id: string; name: string; fingerprint: string; encrypted: boolean };
-type AuthorizedKey = {
-  path: string;
-  fingerprint: string;
-  algorithm: string;
-  comment: string;
-  permissionIssue: { path: string; repairable: boolean } | null;
-};
-type AuthorizedKeys = { usingDefaultPaths: boolean; installPath: string | null; keys: AuthorizedKey[] };
 type LoginPolicy = {
   password: boolean | null;
   keyboardInteractive: boolean | null;
@@ -36,16 +31,14 @@ type LoginRule = {
 type PasswordPolicyResult = { status: "applied" } | { status: "currentMatchConflict"; details: string };
 type PolicyError = { details: string; canQuickClose?: boolean };
 
-type KeyDialog =
-  | { kind: "policy"; disable: boolean }
-  | { kind: "verify"; local: LocalKey }
-  | { kind: "configure"; local: LocalKey }
-  | { kind: "revoke"; remote: AuthorizedKey };
+type KeyDialog = Extract<GrantAction, { kind: "verify" | "configure" | "revoke" }> | { kind: "policy"; disable: boolean };
+type Dialog = KeyDialog | GrantAction;
 
 type SshManagementPanelProps = {
+  sessionId: string;
   connection: ConnectionPayload;
   onChangePassword: () => void;
-  onConfigureKey: (privateKey: string, passphrase: string) => void;
+  onConfigureKey: (id: string, passphrase: string) => void;
   onEditConnection: () => void;
 };
 
@@ -55,26 +48,88 @@ function PolicyValue({ enabled }: { enabled: boolean | null }) {
   </Tag>;
 }
 
+function policyHeading(policy?: LoginPolicy) {
+  if (policy?.publicKey && policy.password === false && policy.keyboardInteractive === false) return "仅允许密钥登录";
+  if (policy?.publicKey && policy.password) return "已开启密码和密钥登录";
+  if (policy?.password && policy.publicKey === false) return "已开启密码登录";
+  if (policy?.publicKey) return "已开启密钥登录";
+  return "SSH 登录管理";
+}
+
+function Section({ icon, title, expanded, onToggle, children }: {
+  icon: ReactNode;
+  title: string;
+  expanded: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section className={styles.section}>
+      <button type="button" className={styles.sectionHeader} aria-expanded={expanded} onClick={onToggle}>
+        {icon}<span>{title}</span><ChevronRight size={16} />
+      </button>
+      {expanded && <div className={styles.sectionBody}>{children}</div>}
+    </section>
+  );
+}
+
 export function SshManagementPanel({
-  connection, onChangePassword, onConfigureKey, onEditConnection,
+  sessionId, connection, onChangePassword, onConfigureKey, onEditConnection,
 }: SshManagementPanelProps) {
-  const { message, modal } = App.useApp();
+  const { message } = App.useApp();
+  const active = useWorkspaceActive();
+  const { local, request, handled, openLibrary } = useKeyLibrary(active);
+  const [expanded, setExpanded] = useState("grants");
   const [scanOpen, setScanOpen] = useState(false);
   const [policyError, setPolicyError] = useState<PolicyError>();
   const [keyError, setKeyError] = useState<string>();
-  const [generating, setGenerating] = useState(false);
-  const [dialog, setDialog] = useState<KeyDialog>();
+  const [dialog, setDialog] = useState<Dialog>();
   const [busy, setBusy] = useState(false);
+  const [verified, setVerified] = useState(new Set<string>());
   const loadPolicy = useCallback(() => invoke<LoginPolicy>("ssh_management_login_policy", { connection }), [connection]);
   const loadRules = useCallback(() => invoke<LoginRule[]>("ssh_management_scan_login_rules", { connection }), [connection]);
-  const loadLocal = useCallback(() => invoke<LocalKey[]>("ssh_management_local_keys", { connection }), [connection]);
   const loadAuthorized = useCallback(() => invoke<AuthorizedKeys>("ssh_management_authorized_keys", { connection }), [connection]);
-  const policy = usePanelData(connection, loadPolicy);
+  // A write can finish after the user has left this tab and opened it again.
+  // Invalidate the current read even when the original request scope is gone.
+  const [policyVersion, invalidatePolicy] = useReducer((n: number) => n + 1, 0);
+  const [grantVersion, invalidateGrants] = useReducer((n: number) => n + 1, 0);
+  const policy = usePanelData(active ? connection : undefined, loadPolicy, { refreshKey: policyVersion });
   const rules = usePanelData(connection, loadRules, { auto: false });
-  const local = usePanelData(connection, loadLocal);
-  const remote = usePanelData(connection, loadAuthorized);
-  const localKeys = local.data ?? [];
-  const remoteKeys = remote.data?.keys ?? [];
+  const remote = usePanelData(active ? connection : undefined, loadAuthorized, { refreshKey: grantVersion });
+  const localKeys = local.data?.keys ?? [];
+  const authorized = remote.error ? undefined : remote.data;
+  const rows = useMemo(() => grantRows(local.error ? [] : local.data?.keys ?? [], authorized), [local.error, local.data, authorized]);
+  const count = useMemo(() => new Set(authorized?.keys.map((key) => key.fingerprint)).size, [authorized]);
+  const loading = remote.loading || local.loading;
+  const editablePolicy = policy.data?.editable && !policy.error;
+  const managed = !!policy.data?.managed;
+
+  useEffect(() => {
+    if (!active) setVerified(new Set());
+  }, [active]);
+
+  useEffect(() => {
+    if (!active || request?.sessionId !== sessionId || loading) return;
+    handled(request);
+    setExpanded("grants");
+    const row = rows.find(({ local }) => local?.id === request.key.id && local.fingerprint === request.key.fingerprint);
+    if (busy || dialog || scanOpen) {
+      message.info("请先完成当前操作，再选择要授权的密钥");
+    } else if (!row || local.error) {
+      message.warning("无法读取所选密钥，请刷新密钥库");
+    } else if (!remote.error) {
+      openKeyAction(grantAction(row));
+    }
+  }, [active, request, sessionId, loading, handled, rows, busy, dialog, scanOpen, message, local.error, remote.error]);
+
+  function section(id: string) {
+    return { expanded: expanded === id, onToggle: () => setExpanded(expanded === id ? "" : id) };
+  }
+
+  function refresh() {
+    setVerified(new Set());
+    void Promise.all([policy.refresh(), local.refresh(), remote.refresh()]);
+  }
 
   async function run(action: () => Promise<void | boolean>, onError = (error: string) => { message.error(error); }) {
     setBusy(true);
@@ -88,36 +143,17 @@ export function SshManagementPanel({
     }
   }
 
-  async function generate(name: string, passphrase: string) {
+  async function install(local: LocalKey, repair: boolean) {
+    setKeyError(undefined);
     if (await run(async () => {
-      await invoke("ssh_management_generate_key", { connection, name, passphrase });
-      await local.refresh();
-      message.success("已生成 SSH 密钥对");
-    })) setGenerating(false);
+      await invoke("ssh_management_install_key", { connection, id: local.id, repair });
+      invalidateGrants();
+    }, setKeyError)) {
+      setDialog({ kind: "installed", local });
+    }
   }
 
-  function exportKey(item: LocalKey, publicKey: boolean) {
-    void run(async () => {
-      const name = item.name.replace(/[^a-z\d_-]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 42);
-      const path = await save({
-        title: publicKey ? "导出 SSH 公钥" : "导出 SSH 私钥",
-        defaultPath: `id_ed25519${name ? `_${name}` : ""}${publicKey ? ".pub" : ""}`,
-      });
-      if (!path) return;
-      await invoke("ssh_management_export_key", { connection, id: item.id, path, public: publicKey });
-      message.success(publicKey ? "已导出公钥" : "已导出私钥");
-    });
-  }
-
-  function install(item: LocalKey, repair = false) {
-    void run(async () => {
-      await invoke("ssh_management_install_key", { connection, id: item.id, repair });
-      await remote.refresh();
-      message.success(repair ? "已收紧公钥路径权限，可以验证登录" : "已写入公钥，可以验证登录");
-    });
-  }
-
-  function openKeyAction(action: KeyDialog) {
+  function openKeyAction(action: Dialog) {
     setKeyError(undefined);
     setDialog(action);
   }
@@ -127,27 +163,11 @@ export function SshManagementPanel({
     void rules.refresh();
   }
 
-  function deleteLocal(item: LocalKey) {
-    modal.confirm({
-      title: `删除本地密钥「${item.name}」？`,
-      content: "请先保存需要的私钥副本。可在远端授权列表中另行撤销这把公钥。",
-      okText: "删除",
-      okButtonProps: { danger: true },
-      onOk: async () => {
-        const deleted = await run(async () => {
-          await invoke("ssh_management_delete_key", { connection, id: item.id });
-          await local.refresh();
-          message.success("已删除本地密钥对");
-        });
-        if (!deleted) return Promise.reject();
-      },
-    });
-  }
-
-  async function completeKeyAction(kind: "verify" | "configure", id: string, passphrase: string) {
+  function completeKeyAction(kind: "verify" | "configure", id: string, passphrase: string) {
+    const item = localKeys.find((key) => key.id === id);
+    if (item) setVerified((previous) => new Set(previous).add(item.fingerprint));
     if (kind === "configure") {
-      const privateKey = await invoke<string>("ssh_management_connection_key", { connection, id });
-      onConfigureKey(privateKey, passphrase);
+      onConfigureKey(id, passphrase);
     } else {
       message.success("密钥已通过独立 SSH 登录验证");
     }
@@ -157,9 +177,9 @@ export function SshManagementPanel({
     if (await run(async () => {
       try {
         await invoke("ssh_management_enable_public_key", { connection, key: { id, passphrase } });
-        await completeKeyAction(kind, id, passphrase);
+        completeKeyAction(kind, id, passphrase);
       } finally {
-        await policy.refresh();
+        invalidatePolicy();
       }
     }, setKeyError)) setDialog(undefined);
   }
@@ -171,14 +191,19 @@ export function SshManagementPanel({
     const onError = action.kind === "policy" ? (details: string) => setPolicyError({ details })
       : action.kind === "verify" || action.kind === "configure" ? (details: string) => {
         setKeyError(details);
-        void policy.refresh();
-      } : undefined;
+        setVerified((previous) => {
+          const next = new Set(previous);
+          next.delete(action.local.fingerprint);
+          return next;
+        });
+        invalidatePolicy();
+      } : setKeyError;
     if (await run(async () => {
       switch (action.kind) {
         case "verify":
         case "configure":
           await invoke("ssh_management_verify_key", { connection, key });
-          await completeKeyAction(action.kind, id, passphrase);
+          completeKeyAction(action.kind, id, passphrase);
           break;
         case "policy":
           try {
@@ -191,170 +216,98 @@ export function SshManagementPanel({
             }
             message.success(action.disable ? "已关闭 SSH 密码登录" : "已恢复原 SSH 登录配置");
           } finally {
-            await policy.refresh();
+            invalidatePolicy();
           }
           break;
         case "revoke":
           await invoke("ssh_management_revoke_key", {
             connection, key, path: action.remote.path, fingerprint: action.remote.fingerprint,
           });
-          await remote.refresh();
-          message.success("已撤销远端公钥授权");
+          setVerified(new Set());
+          invalidateGrants();
+          message.success("已从所选文件撤销公钥授权");
           break;
       }
     }, onError)) setDialog(undefined);
   }
 
-  const loginSettings = (
-    <div className={styles.content}>
-      <div className={styles.card}>
-        <Typography.Text strong>远端账号密码</Typography.Text>
-        <Typography.Text type="secondary">在终端按系统提示修改 {connection.username} 的密码。</Typography.Text>
+  return (
+    <section className={styles.panel}>
+      <header className={styles.heading}>
+        <span className="settings-page-icon"><ShieldCheck size={22} /></span>
+        <div className={styles.summary}>
+          <h2>{policyHeading(policy.error ? undefined : policy.data)}</h2>
+          <div>
+            <span>{connection.username}@{connection.host}:{connection.port}</span>
+            <span>{remote.loading ? "正在读取授权" : authorized?.installPath ? `已授权 ${count} 把公钥` : "授权状态未知"}</span>
+          </div>
+        </div>
+        <div className={styles.tools}>
+          <Tooltip title="刷新登录规则和公钥授权">
+            <Button aria-label="刷新授权状态" icon={<RefreshCw size={15} />} loading={policy.loading || loading}
+              disabled={busy} onClick={refresh} />
+          </Tooltip>
+          <Button type="primary" icon={<KeyRound size={16} />} disabled={busy} onClick={openLibrary}>密钥库</Button>
+        </div>
+      </header>
+      <Section {...section("grants")} title="公钥授权" icon={<KeyRound size={16} />}>
+        <KeyWarning unreadable={local.data?.unreadable} />
+        {local.error && <PanelDataError title="读取本机密钥库失败" error={local.error} loaded={false} onRetry={refresh} />}
+        {remote.error && <PanelDataError title="无法读取远端公钥，授权状态未知" error={remote.error} loaded={false} onRetry={refresh} />}
+        {authorized?.usingDefaultPaths && (
+          <Typography.Text type="secondary">仅检查了标准公钥文件，实际登录权限请通过「验证登录」确认。</Typography.Text>
+        )}
+        {authorized && !authorized.installPath && (
+          <Typography.Text type="secondary">当前账号的主目录中没有可管理的公钥文件。</Typography.Text>
+        )}
+        {loading && !rows.length ? <PanelLoading label="正在读取公钥" /> : rows.length ? (
+          <ServerGrants rows={rows} disabled={busy || loading} incomplete={!!local.error || !!local.data?.unreadable}
+            verified={verified} onAction={openKeyAction} />
+        ) : !local.error && !remote.error && (
+          <PanelEmpty action={<Button onClick={openLibrary}>打开密钥库</Button>}>暂无公钥，请先在密钥库生成密钥对。</PanelEmpty>
+        )}
+      </Section>
+      <Section {...section("rules")} title={expanded === "rules" ? "收起登录规则" : "查看登录规则"} icon={<FileSearch size={16} />}>
+        <PanelData state={policy}>
+          {policy.data && (
+            <dl className={styles.policy}>
+              <dt>密码认证</dt><dd><PolicyValue enabled={policy.data.password} /></dd>
+              <dt>键盘交互认证</dt><dd><PolicyValue enabled={policy.data.keyboardInteractive} /></dd>
+              <dt>公钥认证</dt><dd><PolicyValue enabled={policy.data.publicKey} /></dd>
+            </dl>
+          )}
+        </PanelData>
+        <Space wrap>
+          <Button size="small" icon={<ScanLine size={14} />} onClick={scanLoginRules}>扫描规则来源</Button>
+          {policy.data && !policy.data.editable && (
+            <Typography.Text type="secondary">修改策略需要可重载的 systemd OpenSSH 服务，以及 root 或免密 sudo 权限。</Typography.Text>
+          )}
+        </Space>
+      </Section>
+      <Section {...section("password")} title="修改系统密码" icon={<LockKeyhole size={16} />}>
+        <Typography.Text type="secondary">在终端按系统提示修改 {connection.username} 的密码，不会更改 SSH 登录策略。</Typography.Text>
         <Space wrap>
           <Button size="small" disabled={busy} onClick={onChangePassword}>修改密码</Button>
           {connection.authType !== "privateKey" && (
             <Button type="link" size="small" onClick={onEditConnection}>更新已保存的凭据</Button>
           )}
         </Space>
-      </div>
-      <PanelData state={policy}>
-        {policy.data && (
-          <div className={styles.card}>
-            <Typography.Text strong>SSH 登录策略</Typography.Text>
-            <dl className={styles.policy}>
-              <dt>密码认证</dt><dd><PolicyValue enabled={policy.data.password} /></dd>
-              <dt>键盘交互认证</dt><dd><PolicyValue enabled={policy.data.keyboardInteractive} /></dd>
-              <dt>公钥认证</dt><dd><PolicyValue enabled={policy.data.publicKey} /></dd>
-            </dl>
-            <Space wrap>
-              <Button size="small" onClick={scanLoginRules}>
-                扫描登录规则
-              </Button>
-              {policy.data.editable && (
-                <Button
-                  size="small"
-                  danger={!policy.data.managed}
-                  disabled={busy || !!policy.error}
-                  onClick={() => {
-                    setPolicyError(undefined);
-                    setDialog({ kind: "policy", disable: !policy.data?.managed });
-                  }}
-                >
-                  {policy.data.managed ? "恢复原登录配置" : "关闭密码登录"}
-                </Button>
-              )}
-            </Space>
-            {!policy.data.editable && (
-              <Typography.Text type="secondary">
-                修改策略需要可重载的 systemd OpenSSH 服务，以及 root 或免密 sudo 权限。
-              </Typography.Text>
-            )}
-          </div>
-        )}
-      </PanelData>
-    </div>
-  );
-
-  const credentials = (
-    <div className={styles.content}>
-      <div className={styles.card}>
-        <div className={styles.heading}>
-          <Typography.Text strong>本地密钥对</Typography.Text>
-          <Button size="small" type="primary" disabled={busy} onClick={() => setGenerating(true)}>生成密钥对</Button>
-        </div>
-        <PanelData state={local} empty={localKeys.length ? undefined : "尚未生成 SSH 密钥"}>
-          <ul className={styles.rows}>
-            {localKeys.map((item) => {
-              const matches = remoteKeys.filter((key) => key.fingerprint === item.fingerprint);
-              const installed = matches.length > 0;
-              const hasPermissionIssue = installed && matches.every((key) => key.permissionIssue);
-              const canRepair = hasPermissionIssue && matches.some((key) => key.permissionIssue?.repairable);
-              return (
-                <li key={item.id} className={styles.row}>
-                  <div className={styles.heading}>
-                    <Typography.Text strong>{item.name}</Typography.Text>
-                    {installed && <Tag color={hasPermissionIssue ? "warning" : undefined}>
-                      {hasPermissionIssue ? "需检查权限" : "已写入公钥文件"}
-                    </Tag>}
-                  </div>
-                  <Typography.Text className={styles.breakable} type="secondary">
-                    Ed25519 · {item.fingerprint}
-                  </Typography.Text>
-                  <Space size={[4, 6]} wrap>
-                    {!installed && (
-                      <Button size="small" disabled={busy || !remote.data?.installPath || !!remote.error} onClick={() => install(item)}>
-                        安装公钥
-                      </Button>
-                    )}
-                    {canRepair && (
-                      <Button size="small" disabled={busy || !!remote.error} onClick={() => install(item, true)}>修复公钥权限</Button>
-                    )}
-                    <Button size="small" disabled={busy} onClick={() => openKeyAction({ kind: "verify", local: item })}>验证登录</Button>
-                    <Button size="small" disabled={busy} onClick={() => openKeyAction({ kind: "configure", local: item })}>用于此连接</Button>
-                    <Button size="small" disabled={busy} onClick={() => exportKey(item, true)}>下载公钥</Button>
-                    <Button size="small" disabled={busy} onClick={() => exportKey(item, false)}>下载私钥</Button>
-                    <Button size="small" type="text" danger disabled={busy} onClick={() => deleteLocal(item)}>删除本地密钥</Button>
-                  </Space>
-                </li>
-              );
-            })}
-          </ul>
-        </PanelData>
-      </div>
-      <div className={styles.card}>
-        <Typography.Text strong>远端公钥文件</Typography.Text>
-        {remote.data?.usingDefaultPaths && (
-          <Typography.Text type="secondary">当前只能读取标准公钥文件。安装后请验证登录。</Typography.Text>
-        )}
-        {remote.data && !remote.data.installPath && (
-          <Typography.Text type="secondary">远端配置未提供可在当前账号主目录中管理的公钥文件。</Typography.Text>
-        )}
-        <PanelData state={remote}>
-          {remoteKeys.length === 0 ? <PanelEmpty>暂无公钥记录</PanelEmpty> : (
-            <ul className={styles.rows}>
-              {remoteKeys.map((key) => (
-                <li key={`${key.path}:${key.fingerprint}`} className={styles.row}>
-                  <Typography.Text strong>{key.comment || key.algorithm}</Typography.Text>
-                  <Typography.Text className={styles.breakable} type="secondary">{key.fingerprint}</Typography.Text>
-                  <Typography.Text className={styles.breakable} type="secondary">{key.path}</Typography.Text>
-                  {key.permissionIssue && (
-                    <Typography.Text className={styles.breakable} type="warning">
-                      路径的所有者或写入权限可能导致 SSH 拒绝此密钥（{key.permissionIssue.path}）
-                    </Typography.Text>
-                  )}
-                  <Button size="small" danger disabled={busy || !!remote.error} onClick={() => openKeyAction({ kind: "revoke", remote: key })}>
-                    撤销授权
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </PanelData>
-      </div>
-    </div>
-  );
-
-  return (
-    <section className={styles.panel}>
-      <div className={styles.heading}>
-        <Typography.Text strong ellipsis>{connection.username}@{connection.host}:{connection.port}</Typography.Text>
-        <Tooltip title="刷新">
-          <Button
-            size="small" aria-label="刷新" icon={<RefreshCw size={14} />}
-            loading={policy.loading || local.loading || remote.loading}
-            disabled={busy}
-            onClick={() => void Promise.all([policy.refresh(), local.refresh(), remote.refresh()])}
-          />
-        </Tooltip>
-      </div>
-      <PanelTabs
-        items={[
-          { key: "settings", label: "登录设置", children: loginSettings },
-          { key: "keys", label: "登录凭据", children: credentials },
-        ]}
-      />
+      </Section>
+      {editablePolicy && (
+        <Section {...section("policy")} title={managed ? "恢复原登录配置" : "关闭密码登录"} icon={<History size={16} />}>
+          <Typography.Text type="secondary">
+            {managed ? "撤销 StarSSH 对服务器默认登录策略的更改，可能影响其他账号。" : "更改服务器默认登录策略前，请先确认密钥能独立登录。"}
+          </Typography.Text>
+          <Space>
+            <Button size="small" danger={!managed} disabled={busy || policy.loading} onClick={() => {
+              setPolicyError(undefined);
+              openKeyAction({ kind: "policy", disable: !managed });
+            }}>{managed ? "恢复登录配置" : "关闭密码登录"}</Button>
+          </Space>
+        </Section>
+      )}
       {scanOpen && (
-        <Modal
+        <ScopedModal
           open title="SSH 登录规则" onCancel={() => setScanOpen(false)}
           footer={<Space>
             <Button loading={rules.loading} onClick={() => void rules.refresh()}>重新扫描</Button>
@@ -383,13 +336,24 @@ export function SshManagementPanel({
               </ul>
             </PanelData>
           </div>
-        </Modal>
+        </ScopedModal>
       )}
-      {generating && <GenerateKeyDialog busy={busy} onCancel={() => setGenerating(false)} onSubmit={generate} />}
-      {dialog && (
+      {dialog?.kind === "details" && (
+        <GrantDetails row={dialog.row} connection={connection} onClose={() => setDialog(undefined)} onAction={openKeyAction} />
+      )}
+      {(dialog?.kind === "grant" || dialog?.kind === "repair" || dialog?.kind === "installed") && (
+        <GrantDialog key={dialog.kind} action={dialog.kind} local={dialog.local} connection={connection}
+          busy={busy} error={keyError} onClose={() => setDialog(undefined)}
+          onSubmit={() => dialog.kind === "installed"
+            ? openKeyAction({ kind: "verify", local: dialog.local })
+            : void install(dialog.local, dialog.kind === "repair")} />
+      )}
+      {(dialog?.kind === "verify" || dialog?.kind === "configure" || dialog?.kind === "policy" || dialog?.kind === "revoke") && (
         <KeyActionDialog
           action={dialog}
-          keys={localKeys}
+          keys={dialog.kind === "revoke" && authorized
+            ? rows.flatMap((row) => row.local && row.matches.length ? [row.local] : [])
+            : localKeys}
           connection={connection}
           busy={busy}
           error={dialog.kind === "policy" ? policyError : keyError ? { details: keyError } : undefined}
@@ -397,36 +361,13 @@ export function SshManagementPanel({
           onScanRules={() => { setDialog(undefined); scanLoginRules(); }}
           onEnablePublicKey={
             (dialog.kind === "verify" || dialog.kind === "configure") &&
-            policy.data?.publicKey === false && policy.data.editable && !policy.error
+            policy.data?.publicKey === false && editablePolicy
               ? (id, passphrase) => enablePublicKey(dialog.kind, id, passphrase) : undefined
           }
           onSubmit={(id, passphrase, quickClose) => submitKeyAction(dialog, id, passphrase, quickClose)}
         />
       )}
     </section>
-  );
-}
-
-function GenerateKeyDialog({
-  busy, onCancel, onSubmit,
-}: { busy: boolean; onCancel: () => void; onSubmit: (name: string, passphrase: string) => Promise<void> }) {
-  const [name, setName] = useState("");
-  const [passphrase, setPassphrase] = useState("");
-  const [repeat, setRepeat] = useState("");
-  return (
-    <Modal
-      open title="生成 Ed25519 密钥对" okText="生成" confirmLoading={busy}
-      okButtonProps={{ disabled: !name.trim() || (!!passphrase && passphrase !== repeat) }}
-      cancelButtonProps={{ disabled: busy }} closable={!busy} mask={{ closable: !busy }} keyboard={!busy}
-      onCancel={onCancel} onOk={() => void onSubmit(name.trim(), passphrase)}
-    >
-      <div className={styles.fields}>
-        <label>密钥名称<Input value={name} onChange={(event) => setName(event.target.value)} maxLength={60} autoFocus /></label>
-        <label>私钥口令（可选）<Input.Password value={passphrase} onChange={(event) => setPassphrase(event.target.value)} autoComplete="new-password" /></label>
-        {passphrase && <label>确认私钥口令<Input.Password value={repeat} onChange={(event) => setRepeat(event.target.value)} autoComplete="new-password" /></label>}
-        <Typography.Text type="secondary">私钥保存在本机，安装时只发送公钥。</Typography.Text>
-      </div>
-    </Modal>
   );
 }
 
@@ -454,16 +395,16 @@ function KeyActionDialog({
     : action.kind === "configure" ? "使用此密钥连接" : "验证密钥登录";
   const quickClose = action.kind === "policy" && action.disable && error?.canQuickClose === true;
   return (
-    <Modal
+    <ScopedModal
       open title={title}
       okText={quickClose ? "快捷关闭密码登录" : action.kind === "configure" ? "打开配置中心" : "确认"}
       confirmLoading={busy}
-      okButtonProps={{ danger: action.kind === "revoke" || (action.kind === "policy" && action.disable), disabled: id === undefined || (!!selected?.encrypted && !passphrase) }}
+      okButtonProps={{ danger: action.kind === "revoke" || (action.kind === "policy" && action.disable), disabled: id === undefined || (!!id && !selected) || (!!selected?.encrypted && !passphrase) }}
       cancelButtonProps={{ disabled: busy }} closable={!busy} mask={{ closable: !busy }} keyboard={!busy}
       onCancel={onCancel} onOk={() => { if (id !== undefined) void onSubmit(id, passphrase, quickClose); }}
     >
       <div className={styles.fields}>
-        {error && <Alert type="error" showIcon title={quickClose ? "当前连接命中了例外规则" : action.kind === "policy" ? "应用登录策略失败" : "密钥登录验证失败"}
+        {error && <Alert type="error" showIcon title={quickClose ? "当前连接命中了例外规则" : action.kind === "policy" ? "应用登录策略失败" : action.kind === "revoke" ? "撤销授权失败" : "密钥登录验证失败"}
           description={<div className={styles.ruleError}>{error.details}</div>}
         />}
         {error && fixedKey && (
@@ -492,9 +433,19 @@ function KeyActionDialog({
           />
         )}
         {action.kind === "revoke" && (
-          <Typography.Text>将从 {action.remote.path} 移除 {action.remote.comment || action.remote.fingerprint}。请提供可独立登录的备用凭据。</Typography.Text>
+          <>
+            <KeyDetails connection={connection} name={action.remote.comment || action.remote.algorithm} fingerprint={action.remote.fingerprint} />
+            <Typography.Text>将从 {action.remote.path} 移除此公钥的所有记录。请提供可独立登录的备用凭据。</Typography.Text>
+          </>
         )}
-        {fixedKey ? <Typography.Text>{fixedKey.name}</Typography.Text> : (
+        {fixedKey ? (
+          <>
+            <KeyDetails connection={connection} name={fixedKey.name} fingerprint={fixedKey.fingerprint} />
+            <Typography.Text type="secondary">{action.kind === "configure"
+              ? "验证后将打开连接编辑器并选中这把密钥。保存时会复制私钥，启用配置同步后副本会随连接同步。"
+              : "用这把密钥建立一次独立的 SSH 连接，不影响当前会话。"}</Typography.Text>
+          </>
+        ) : (
           <label>验证凭据
             <Select
               className={styles.select}
@@ -502,16 +453,16 @@ function KeyActionDialog({
               placeholder="先生成并安装另一把密钥"
               options={[
                 ...(useCurrent ? [{ value: "", label: connection.authType === "privateKey" ? "当前连接的私钥" : "当前连接的密码" }] : []),
-                ...alternatives.map((key) => ({ value: key.id, label: key.name })),
+                ...alternatives.map((key) => ({ value: key.id, label: `${key.name} · ${shortFingerprint(key.fingerprint)}` })),
               ]}
               onChange={(value) => { setId(value); setPassphrase(""); }}
             />
           </label>
         )}
         {selected?.encrypted && (
-          <label>私钥口令<Input.Password value={passphrase} onChange={(event) => setPassphrase(event.target.value)} autoComplete="off" /></label>
+          <label>私钥口令<Input.Password value={passphrase} onChange={(event) => setPassphrase(event.target.value)} autoComplete="new-password" /></label>
         )}
       </div>
-    </Modal>
+    </ScopedModal>
   );
 }

@@ -52,7 +52,7 @@ type Props = {
   openTmux: (session: TmuxSessionInfo, sessions: TmuxSessionInfo[]) => void;
   terminalTabs: TerminalTab[];
   sendActive: (data: string) => Promise<void>;
-  editConnection: (connection: ConnectionPayload, key?: { content: string; passphrase: string }) => void;
+  editConnection: (connection: ConnectionPayload, key?: { id: string; passphrase: string }) => void;
 };
 
 export function WorkspaceDockPanel({
@@ -137,10 +137,12 @@ export function WorkspaceDockPanel({
     case "ssh-management":
       return (
         <SshManagementPanel
+          key={sessionId}
+          sessionId={sessionId}
           connection={connection}
           onChangePassword={() => openCommand("修改账号密码", "passwd\r")}
           onEditConnection={() => editConnection(connection)}
-          onConfigureKey={(content, passphrase) => editConnection(connection, { content, passphrase })}
+          onConfigureKey={(id, passphrase) => editConnection(connection, { id, passphrase })}
         />
       );
     case "processes":

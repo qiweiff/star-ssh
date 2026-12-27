@@ -1,12 +1,17 @@
 import { useId, type ReactNode } from "react";
 import { Button, Tag, Tooltip } from "antd";
-import { Bot, CircleHelp, Cloud, Code2, Info, Server, Settings } from "lucide-react";
+import { Bot, CircleHelp, Cloud, Code2, Info, KeyRound, Server, Settings } from "lucide-react";
 
 const sections = {
   connections: {
     title: "连接管理",
     icon: Server,
     description: "按住 Ctrl 拖动连接可同时加入另一组。拖入 StarSSH 的 JSON 文件可导入连接。",
+  },
+  keys: {
+    title: "密钥库",
+    icon: KeyRound,
+    description: "密钥对保存在本机，可用于多个连接。",
   },
   sync: {
     title: "配置同步",
