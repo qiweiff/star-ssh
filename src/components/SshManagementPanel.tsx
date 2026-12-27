@@ -11,15 +11,9 @@ import { useKeyLibrary } from "./ssh-keys/KeyLibraryContext";
 import { KeyDetails, KeyWarning } from "./ssh-keys/KeyParts";
 import { GrantDetails, GrantDialog, ServerGrants, grantAction, type GrantAction } from "./ssh-keys/ServerGrants";
 import { grantRows, shortFingerprint, type AuthorizedKeys, type LocalKey } from "./ssh-keys/keys";
+import { accountPolicy, type LoginPolicy, type PolicyStatus } from "./ssh-keys/loginPolicy";
 import styles from "./SshManagementPanel.module.css";
 
-type LoginPolicy = {
-  password: boolean | null;
-  keyboardInteractive: boolean | null;
-  publicKey: boolean | null;
-  editable: boolean;
-  managed: boolean;
-};
 type LoginRule = {
   directive: string;
   value: string;
@@ -42,18 +36,10 @@ type SshManagementPanelProps = {
   onEditConnection: () => void;
 };
 
-function PolicyValue({ enabled }: { enabled: boolean | null }) {
-  return <Tag color={enabled === true ? "success" : undefined}>
-    {enabled === null ? "未知" : enabled ? "已开启" : "已关闭"}
-  </Tag>;
-}
-
-function policyHeading(policy?: LoginPolicy) {
-  if (policy?.publicKey && policy.password === false && policy.keyboardInteractive === false) return "仅允许密钥登录";
-  if (policy?.publicKey && policy.password) return "已开启密码和密钥登录";
-  if (policy?.password && policy.publicKey === false) return "已开启密码登录";
-  if (policy?.publicKey) return "已开启密钥登录";
-  return "SSH 登录管理";
+function PolicyValue({ status }: { status: PolicyStatus }) {
+  const labels = { allowed: "允许", denied: "不允许", combined: "需组合认证", forced: "仅限指定命令", unknown: "未知" };
+  const color = status === "allowed" ? "success" : status === "combined" || status === "forced" ? "warning" : undefined;
+  return <Tag color={color}>{labels[status]}</Tag>;
 }
 
 function Section({ icon, title, expanded, onToggle, children }: {
@@ -101,8 +87,9 @@ export function SshManagementPanel({
   const rows = useMemo(() => grantRows(local.error ? [] : local.data?.keys ?? [], authorized), [local.error, local.data, authorized]);
   const count = useMemo(() => new Set(authorized?.keys.map((key) => key.fingerprint)).size, [authorized]);
   const loading = remote.loading || local.loading;
-  const editablePolicy = policy.data?.editable && !policy.error;
-  const managed = !!policy.data?.managed;
+  const settings = policy.error || policy.loading ? undefined : policy.data;
+  const currentPolicy = settings && accountPolicy(settings);
+  const managed = !!settings?.managed;
 
   useEffect(() => {
     if (!active) setVerified(new Set());
@@ -236,7 +223,7 @@ export function SshManagementPanel({
       <header className={styles.heading}>
         <span className="settings-page-icon"><ShieldCheck size={22} /></span>
         <div className={styles.summary}>
-          <h2>{policyHeading(policy.error ? undefined : policy.data)}</h2>
+          <h2>{currentPolicy?.heading ?? (policy.error ? "登录策略未知" : "SSH 登录管理")}</h2>
           <div>
             <span>{connection.username}@{connection.host}:{connection.port}</span>
             <span>{remote.loading ? "正在读取授权" : authorized?.installPath ? `已授权 ${count} 把公钥` : "授权状态未知"}</span>
@@ -269,17 +256,23 @@ export function SshManagementPanel({
       </Section>
       <Section {...section("rules")} title={expanded === "rules" ? "收起登录规则" : "查看登录规则"} icon={<FileSearch size={16} />}>
         <PanelData state={policy}>
-          {policy.data && (
-            <dl className={styles.policy}>
-              <dt>密码认证</dt><dd><PolicyValue enabled={policy.data.password} /></dd>
-              <dt>键盘交互认证</dt><dd><PolicyValue enabled={policy.data.keyboardInteractive} /></dd>
-              <dt>公钥认证</dt><dd><PolicyValue enabled={policy.data.publicKey} /></dd>
-            </dl>
+          {policy.loaded && policy.loading && <PanelLoading label="正在刷新登录策略" />}
+          {currentPolicy && (
+            <>
+              <dl className={styles.policy}>
+                <dt>密码认证</dt><dd><PolicyValue status={currentPolicy.password} /></dd>
+                <dt>键盘交互认证</dt><dd><PolicyValue status={currentPolicy.keyboardInteractive} /></dd>
+                <dt>公钥认证</dt><dd><PolicyValue status={currentPolicy.publicKey} /></dd>
+              </dl>
+              {currentPolicy.notes.map((note) => (
+                <Typography.Text key={note} type="secondary" className={styles.breakable}>{note}</Typography.Text>
+              ))}
+            </>
           )}
         </PanelData>
         <Space wrap>
           <Button size="small" icon={<ScanLine size={14} />} onClick={scanLoginRules}>扫描规则来源</Button>
-          {policy.data && !policy.data.editable && (
+          {settings && !settings.editable && (
             <Typography.Text type="secondary">修改策略需要可重载的 systemd OpenSSH 服务，以及 root 或免密 sudo 权限。</Typography.Text>
           )}
         </Space>
@@ -293,8 +286,8 @@ export function SshManagementPanel({
           )}
         </Space>
       </Section>
-      {editablePolicy && (
-        <Section {...section("policy")} title={managed ? "恢复原登录配置" : "关闭密码登录"} icon={<History size={16} />}>
+      {settings?.editable && (
+        <Section {...section("policy")} title={managed ? "恢复原登录配置" : "关闭服务器默认密码登录"} icon={<History size={16} />}>
           <Typography.Text type="secondary">
             {managed ? "撤销 StarSSH 对服务器默认登录策略的更改，可能影响其他账号。" : "更改服务器默认登录策略前，请先确认密钥能独立登录。"}
           </Typography.Text>
@@ -316,7 +309,7 @@ export function SshManagementPanel({
         >
           <div className={styles.content}>
             <Typography.Text type="secondary">
-              按当前连接解析 sshd_config 及其 Include 文件，显示生效的认证规则。
+              以下是当前连接匹配的 sshd_config 和 Include 配置值。账号能使用的认证方式还受 root 限制、组合认证和启动参数影响。
             </Typography.Text>
             <PanelData state={rules} empty={rules.data?.length === 0 ? "未读取到认证规则" : undefined}>
               <ul className={styles.rows}>
@@ -361,7 +354,7 @@ export function SshManagementPanel({
           onScanRules={() => { setDialog(undefined); scanLoginRules(); }}
           onEnablePublicKey={
             (dialog.kind === "verify" || dialog.kind === "configure") &&
-            policy.data?.publicKey === false && editablePolicy
+            settings?.editable && settings.publicKey === false && accountPolicy({ ...settings, publicKey: true }).publicKey === "allowed"
               ? (id, passphrase) => enablePublicKey(dialog.kind, id, passphrase) : undefined
           }
           onSubmit={(id, passphrase, quickClose) => submitKeyAction(dialog, id, passphrase, quickClose)}
