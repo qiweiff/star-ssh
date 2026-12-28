@@ -106,17 +106,22 @@ export function WorkspaceHelperStatus({
   );
 }
 
-export function WorkspaceHelperWaiting({ setup, children }: { setup: HelperSetup; children?: ReactNode }) {
+export function WorkspaceHelperWaiting({ setup, inline, children }: {
+  setup: HelperSetup;
+  inline: boolean;
+  children?: ReactNode;
+}) {
+  const detail = setup.status === "failed" ? setup.message
+    : setup.status === "incompatible" ? `${helperVersionDetail(setup)}请升级 StarSSH。` : undefined;
   return (
-    <div className="workspace-helper-waiting">
+    <div className={inline ? "workspace-inline-notice" : "workspace-helper-waiting"}>
       {children || (
         <>
           {setup.status === "checking-directory" && <Spin size="small" />}
           <HelperSetupLabel setup={setup} />
         </>
       )}
-      {setup.status === "failed" && <span>{setup.message}</span>}
-      {setup.status === "incompatible" && <span>{helperVersionDetail(setup)}请升级 StarSSH。</span>}
+      {detail && <span className="workspace-helper-detail">{detail}</span>}
     </div>
   );
 }

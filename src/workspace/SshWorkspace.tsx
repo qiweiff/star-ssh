@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type CSSProperties, type MouseEvent } from "react";
-import { Button, Dropdown, Tabs, Tooltip } from "antd";
-import { Plus, RotateCw } from "lucide-react";
+import { Button, Dropdown, Spin, Tabs, Tooltip } from "antd";
+import { Info, Plus, RotateCw } from "lucide-react";
 import { FileWorkspaceTabs } from "../components/FileWorkspaceTabs";
 import { WorkspaceFileEditor } from "../components/WorkspaceFileEditor";
 import { PanelDataError, PanelEmpty, PanelLoading } from "../components/PanelData";
@@ -67,6 +67,16 @@ type Props = {
   >;
   menus: TabMenus;
 };
+
+function workspaceMessage(label: string, state: "loading" | "empty", inline: boolean) {
+  if (!inline) return state === "loading" ? <PanelLoading label={label} /> : <PanelEmpty>{label}</PanelEmpty>;
+  return (
+    <div className="workspace-inline-notice" role="status">
+      {state === "loading" ? <Spin size="small" /> : <Info size={15} aria-hidden="true" />}
+      {label}
+    </div>
+  );
+}
 
 export function SshWorkspace({
   tab,
@@ -155,10 +165,10 @@ export function SshWorkspace({
   const helperStatusPane = visibleTerminals.includes(tab.activeTerminalPaneId)
     ? tab.activeTerminalPaneId
     : visibleTerminals[0];
-  function sshNoticeContent() {
+  function sshNoticeContent(inline = false) {
     switch (ssh.status) {
       case "connecting":
-        return <PanelLoading label="正在连接 SSH" />;
+        return workspaceMessage("正在连接 SSH", "loading", inline);
       case "failed":
         return (
           <PanelDataError
@@ -169,22 +179,22 @@ export function SshWorkspace({
           />
         );
       case "disconnected":
-        return <PanelEmpty>SSH 未连接</PanelEmpty>;
+        return workspaceMessage("SSH 未连接", "empty", inline);
       case "ready":
         return undefined;
     }
   }
   const sshNotice = sshNoticeContent();
-  function helperNoticeContent() {
-    if (sshNotice) return sshNotice;
+  function helperNoticeContent(inline: boolean) {
+    if (ssh.status !== "ready") return sshNoticeContent(inline);
     switch (helper.status) {
       case "disabled":
-        return <PanelEmpty>请在连接设置的「高级功能」中开启「传输 star-ssh-helper」并重新连接。</PanelEmpty>;
+        return workspaceMessage("请在连接设置的「高级功能」中开启「传输 star-ssh-helper」并重新连接。", "empty", inline);
       case "pending":
-        return <PanelLoading label="正在准备 star-ssh-helper" />;
+        return workspaceMessage("正在准备 star-ssh-helper", "loading", inline);
       case "setup":
         return (
-          <WorkspaceHelperWaiting setup={helper.setup}>
+          <WorkspaceHelperWaiting setup={helper.setup} inline={inline}>
             {!helperStatusPane && helperStatus}
           </WorkspaceHelperWaiting>
         );
@@ -209,7 +219,7 @@ export function SshWorkspace({
         ssh={ssh}
         sshNotice={sshNotice}
         helperReady={helper.status === "ready"}
-        helperNotice={helperNoticeContent()}
+        helperNotice={helperNoticeContent(id === "app-store")}
         scriptTarget={opposite ? panes.get(opposite) : undefined}
         scripts={connections.scriptLibrary}
         openScriptManager={connections.openScriptManager}
