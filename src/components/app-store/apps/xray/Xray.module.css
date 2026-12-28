@@ -149,11 +149,32 @@
   padding: 12px;
   border-bottom: 1px solid var(--app-border-soft);
 }
+.address,
+.address label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.address label {
+  flex: 0 1 330px;
+}
+.address label > span {
+  flex: 1 1 170px;
+  min-width: 0;
+}
+.formBody {
+  max-height: calc(100vh - 164px);
+  overflow-y: auto;
+}
 .form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
   column-gap: 18px;
-  padding-top: 15px;
+}
+.form > :global(.ant-form-item) {
+  min-width: 0;
+  margin-bottom: 14px;
 }
 .dialog {
   gap: 16px;

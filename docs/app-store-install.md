@@ -20,7 +20,9 @@
 2. 复用[安装器的 Catalog 请求](../src-tauri/src/app_store/adapters.rs)。在 [helper](../helper/app_store.go) 中按应用 ID 分派允许的操作。实现状态、安装与卸载、启停、开机启动、日志和配置读写。按 [helper 变更说明](../AGENTS.md#helper-变更) 更新协议版本并构建。
 3. 在 [store.ts](../src/components/app-store/store.ts) 增加服务 ID，在 [registry.ts](../src/components/app-store/registry.ts) 登记服务的展示信息和安装说明。[AppManager](../src/components/app-store/AppManager.tsx) 提供通用管理页面。有专用需求时，再按应用提供 `editor` 的标签页、组件和变更摘要，参考 [Xray 编辑器](../src/components/app-store/apps/xray/XrayEditor.tsx)。
 
-Xray 的可视化表单和 JSON 共用一份草稿。只对能完整往返转换的配置开放表单，复杂配置保留在 JSON 模式。校验在临时隔离环境中进行，应用时再次核对原配置、版本和服务状态。运行中的服务重启失败时，helper 尝试恢复原配置与证书副本。证书引用只允许来自服务器上的托管记录，私钥副本留在远端应用私有目录。证书续期后需在商店停止并重新启动 Xray 以更新副本。
+Xray 的可视化表单和 JSON 共用一份草稿。只对能完整往返转换的配置开放表单，复杂配置保留在 JSON 模式。校验在临时隔离环境中进行，应用时再次核对原配置、版本和服务状态。运行中的服务重启失败时，helper 尝试恢复原配置与证书副本。TLS 证书引用只允许来自服务器上的托管记录，证书私钥副本留在远端应用私有目录。证书续期后需在商店停止并重新启动 Xray 以更新副本。
+
+是否对外监听和是否使用传输保护分别配置。`editor.warnings` 可以为应用前的核对窗口提供非阻断提示，包括手写 JSON。REALITY 私钥随服务端 JSON 保存，变更摘要只说明密钥是否更换。分享链接由当前入站的客户端参数在本机生成，只使用派生的公钥。临时分享地址不写入 JSON。
 
 ## 特殊安装包
 

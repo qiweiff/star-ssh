@@ -5,7 +5,7 @@ import type { ConnectionPayload, SiteCertsNginxStatus } from "../../types";
 import { serviceLabel, storeAction, type CatalogAppId, type ServiceStatus, type StoreApp } from "./store";
 import type { InstallDetails } from "./CatalogInstaller";
 import { XrayEditor } from "./apps/xray/XrayEditor";
-import { describeChanges } from "./apps/xray/model";
+import { configWarnings, describeChanges } from "./apps/xray/model";
 
 export type EditorProps = {
   connection: ConnectionPayload;
@@ -27,13 +27,14 @@ export type ServiceDefinition = {
     component: ComponentType<EditorProps>;
     tabs: { key: string; label: string; icon: LucideIcon }[];
     describe: (before: string, after: string) => string[];
+    warnings?: (text: string) => string[];
   };
 };
 
 const xray: ServiceDefinition = {
   icon: Network, category: "网络工具", kind: "service",
   editor: {
-    component: XrayEditor, describe: describeChanges,
+    component: XrayEditor, describe: describeChanges, warnings: configWarnings,
     tabs: [
       { key: "inbounds", label: "入站管理", icon: ArrowDownToLine },
       { key: "routes", label: "路由规则", icon: Split },
