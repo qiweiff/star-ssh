@@ -190,6 +190,7 @@ export function AppManager({ app, entry, connection, status, loading, error, ref
         onOk={() => baseline && void run({ type: validated ? "apply" : "validate", text, expected: baseline.revision })}>
         <div className={styles.dialog}>
           <ul className={styles.changes}>{changes.map((item, i) => <li key={i}>{item}</li>)}</ul>
+          {review && entry.editor?.warnings?.(text).map(item => <Alert key={item} showIcon type="warning" title={item} />)}
           {validated && <Alert type="success" showIcon title="服务器已校验草稿" />}
           <Alert type="info" showIcon title={running ? "应用时将重启服务，现有连接会短暂中断。新配置启动失败时会尝试恢复原配置。" : "应用后服务保持停止，可手动启动。"} />
           {(alert || baseline?.state !== status.state) && <Alert type="error" showIcon title={alert || "服务状态已改变，请重新读取后再试。"} />}
