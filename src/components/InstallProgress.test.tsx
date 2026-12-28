@@ -6,7 +6,7 @@ import { InstallProgress, useAppInstaller, type InstallChannel } from "./Install
 
 const invoke = vi.hoisted(() => vi.fn());
 const connection = { host: "demo.test" } as ConnectionPayload;
-const request = { app: "xray", revision: 4, arch: "amd64", version: "1.0.0", expected: "@stopped" } as const;
+const request = { app: "catalog", id: "xray", revision: 4, arch: "amd64", version: "1.0.0", expected: "@stopped" } as const;
 
 vi.mock("react", async (original) => {
   const { react } = (await import("../test/hookDriver")).hookDriver;

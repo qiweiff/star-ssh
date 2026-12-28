@@ -1,0 +1,218 @@
+.editor {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+.layout {
+  display: grid;
+  grid-template-columns: clamp(210px, 24%, 290px) minmax(0, 1fr);
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius);
+  overflow: hidden;
+  min-height: 346px;
+}
+.side {
+  padding: 12px 9px;
+  background: var(--app-panel-soft);
+  border-right: 1px solid var(--app-border-soft);
+}
+.head,
+.side .head,
+.flow,
+.user > span,
+.qr {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.head {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.side .head {
+  padding-left: 9px;
+  margin-bottom: 10px;
+}
+.side .head .pick {
+  display: none;
+}
+.heading {
+  font-size: 16px;
+}
+.list,
+.detail,
+.dialog,
+.rules {
+  display: flex;
+  flex-direction: column;
+}
+.list { gap: 5px; }
+.detail {
+  padding: 18px 21px;
+  gap: 16px;
+  min-width: 0;
+}
+.list button,
+.flow button {
+  border: none;
+  color: var(--app-text);
+  background: transparent;
+  text-align: left;
+  border-radius: var(--app-radius);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding: 12px;
+  font: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.list button {
+  border-left: 3px solid transparent;
+}
+.list button:hover,
+.flow button:hover:not(:disabled) {
+  background: var(--app-hover);
+}
+.list button[aria-pressed="true"] {
+  background: var(--app-accent-soft);
+  border-color: var(--app-accent);
+}
+.list svg,
+.rule > svg,
+.flow > svg,
+.user > span svg {
+  color: var(--app-text-muted);
+  flex-shrink: 0;
+}
+.list button[aria-pressed="true"] svg,
+.flow button svg {
+  color: var(--app-accent);
+  flex-shrink: 0;
+}
+.list small,
+.flow small,
+.hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--app-text-muted);
+}
+.flow {
+  border: 1px solid var(--app-border-soft);
+  background: var(--app-panel-soft);
+  padding: 7px;
+  border-radius: var(--app-radius);
+  margin-bottom: 5px;
+}
+.flow button {
+  justify-content: center;
+  flex: 1 1 0;
+}
+.flow button:nth-child(3) { flex-grow: 1.25; }
+.flow button[data-exit="direct"] svg { color: var(--app-success); }
+.flow button[data-exit="block"] svg { color: var(--app-warning); }
+.users {
+  margin-top: -6px;
+  container-type: inline-size;
+}
+.user,
+.columns {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(114px, 1fr) 216px;
+  padding: 10px;
+  border-bottom: 1px solid var(--app-border-soft);
+}
+.columns {
+  color: var(--app-text-muted);
+  background: var(--app-panel-soft);
+  border-radius: var(--app-radius) var(--app-radius) 0 0;
+}
+.user {
+  min-height: 54px;
+}
+.user > :last-child,
+.columns > :last-child { justify-self: end; }
+.user code {
+  font-family: var(--app-mono);
+  color: var(--app-text-muted);
+  font-size: 13px;
+}
+.rules { gap: 10px; }
+.rule {
+  display: grid;
+  grid-template-columns: 1fr auto minmax(120px, 220px) auto 1fr;
+  gap: 18px;
+  align-items: center;
+  padding: 12px;
+  border-bottom: 1px solid var(--app-border-soft);
+}
+.form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  column-gap: 18px;
+  padding-top: 15px;
+}
+.dialog {
+  gap: 16px;
+  padding-block: 12px;
+}
+.qr { flex-direction: column; }
+@container (max-width: 900px) {
+  .flow button {
+    flex-direction: column;
+    text-align: center;
+    padding: 8px 3px;
+  }
+  .detail {
+    padding: 14px;
+  }
+}
+@container (max-width: 720px) {
+  .layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+  .side {
+    border: none;
+    border-bottom: 1px solid var(--app-border-soft);
+  }
+  .side .head {
+    padding-left: 0;
+    margin-bottom: 0;
+  }
+  .side .head .pick {
+    display: inline-flex;
+    flex: 1 1 120px;
+    min-width: 0;
+  }
+  .side .head strong,
+  .list { display: none; }
+}
+@container (max-width: 510px) {
+  .columns { display: none; }
+  .user {
+    grid-template-columns: 1fr auto;
+    gap: 6px;
+    padding-inline: 0;
+  }
+  .user > :last-child { grid-column: 1 / -1; }
+  .flow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+  }
+  .flow button {
+    flex-direction: row;
+    text-align: left;
+    justify-content: flex-start;
+  }
+  .flow > svg,
+  .rule > svg { display: none; }
+  .rule {
+    grid-template-columns: minmax(0, 1fr) 108px;
+    gap: 6px;
+  }
+}

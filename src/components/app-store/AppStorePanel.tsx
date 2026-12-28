@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Button, Empty, Space, Tabs, Tag, Typography } from "antd";
-import { ArrowUpRight, Download, Globe2, Network, RefreshCw, ShieldCheck, type LucideIcon } from "lucide-react";
-import { usePanelData, type PanelDataStatus } from "../../hooks/usePanelData";
+import { ArrowUpRight, Download, RefreshCw, ShieldCheck } from "lucide-react";
+import { usePanelData } from "../../hooks/usePanelData";
 import { useWorkspaceActive } from "../../utils/workspaceActivity";
-import { invoke } from "@tauri-apps/api/core";
-import type { ConnectionPayload, SiteCertsNginxStatus } from "../../types";
+import { connectionTarget } from "../../utils/terminalSessions";
+import type { ConnectionPayload } from "../../types";
 import { InstallProgress } from "../InstallProgress";
-import { loadCatalog, storeAction, xrayLabel, type CatalogAppId, type NativeStatus, type StoreAction, type XrayStatus } from "./store";
-import { CatalogInstaller, type InstallDetails } from "./CatalogInstaller";
-import { XrayControls } from "./XrayControls";
+import { CatalogInstaller } from "./CatalogInstaller";
+import { AppManager } from "./AppManager";
+import { definition, readCard } from "./registry";
+import { loadCatalog, type CatalogAppId, type StoreApp } from "./store";
 import styles from "./AppStorePanel.module.css";
 
 type Props = {
@@ -17,36 +18,91 @@ type Props = {
   openNginx: (install: boolean) => void;
 };
 
-type CatalogCard = {
-  icon: LucideIcon;
-  category: string;
-  panel: PanelDataStatus<NativeStatus>;
-  installed: boolean;
-  label?: string;
-  details: InstallDetails;
-  controls?: ReactNode;
+type CardProps = Props & {
+  app: StoreApp;
+  revision: number;
+  refreshKey: number;
+  installing?: CatalogAppId;
+  setInstalling: (id?: CatalogAppId) => void;
+  filtered: boolean;
+  managing?: string;
+  manage: (id?: string) => void;
+  report: (id: string, installed: boolean) => void;
 };
+
+function AppCard({ app, revision, connection, openNginx, refreshKey, installing, setInstalling,
+  filtered, managing, manage, report }: CardProps) {
+  const id = app.id;
+  const entry = definition(id);
+  const Icon = entry.icon;
+  const target = connection && connectionTarget(connection);
+  const card = usePanelData(target, useCallback(() => readCard(connection!, id), [connection, id]), { refreshKey });
+  const { data, refresh, loading, error } = card;
+  const installed = !!data?.installed;
+  useEffect(() => report(id, installed), [id, installed, report]);
+  const status = data?.status;
+  const blocked = !!installing || loading || !!error;
+  const nativeId = id as CatalogAppId;
+  if (managing === id && connection && status && entry.kind !== "workspace") {
+    return <AppManager app={{ ...app, id: nativeId }} entry={entry} connection={connection} status={status}
+      refresh={refresh} loading={loading} error={error} close={() => manage()} />;
+  }
+  // Keep the installer and its progress channel alive while filtering the list.
+  return <article className={styles.item} hidden={!!managing || (filtered && !installed)}>
+    <div className={styles.line}>
+      <div className={styles.icon}><Icon size={24} /></div>
+      <div>
+        <Typography.Text strong>{app.name}</Typography.Text>
+        <div className={styles.meta}>{entry.category} · 原生安装</div>
+      </div>
+      <div className={styles.status}>
+        {installing === id ? <Tag color="processing">{installed ? "切换中" : "安装中"}</Tag> :
+          data && <Tag color={data.running ? "success" : data.label === "启动失败" ? "error" : "default"}>{data.label}</Tag>}
+      </div>
+    </div>
+    <div className={styles.description}>{app.description}</div>
+    {error && <Alert type="error" showIcon title={error} />}
+    {loading && !data ? <div className={styles.foot}>
+      <InstallProgress step={{ stage: "checking" }} version={app.releases[0]?.version} />
+    </div> : entry.kind === "workspace" ? (
+      <div className={styles.foot}>
+        <Typography.Text type="secondary">{data?.version}</Typography.Text>
+        <Button type={installed ? "default" : "primary"} disabled={blocked || !data}
+          icon={installed ? <ArrowUpRight size={15} /> : <Download size={15} />}
+          onClick={() => entry.open(openNginx, installed)}>{installed ? "管理" : "安装"}</Button>
+      </div>
+    ) : connection && status ? (
+      <CatalogInstaller app={{ ...app, id: nativeId }} connection={connection} status={status}
+        revision={revision} details={entry.details(app, status)} refresh={refresh} locked={blocked}
+        onInstalling={value => setInstalling(value ? nativeId : undefined)}
+        onManage={() => manage(id)} />
+    ) : <div className={styles.foot}>
+      <Typography.Text type="secondary">v{app.releases[0]?.version}</Typography.Text>
+      <Button type="primary" disabled>安装</Button>
+    </div>}
+  </article>;
+}
 
 const localCatalog = () => loadCatalog(false);
 const onlineCatalog = () => loadCatalog(true);
 
-export function AppStorePanel({ connection, notice, openNginx }: Props) {
+export function AppStorePanel(props: Props) {
   const active = useWorkspaceActive();
   const [tab, setTab] = useState("all");
   const [checking, setChecking] = useState(false);
-  const [pending, setPending] = useState<StoreAction["type"]>();
   const [installing, setInstalling] = useState<CatalogAppId>();
-  const busy = !!pending || !!installing;
+  const [managing, manage] = useState<string>();
+  const [refreshKey, bump] = useState(0);
+  const [installed, setInstalled] = useState<Record<string, boolean>>({});
+  const report = useCallback((id: string, value: boolean) => {
+    setInstalled(old => old[id] === value ? old : { ...old, [id]: value });
+  }, []);
   const catalog = usePanelData("store", localCatalog);
-  const nginx = usePanelData(connection, useCallback(() =>
-    invoke<SiteCertsNginxStatus>("site_certs_nginx_status", { request: { connection } }), [connection]));
-  const xray = usePanelData(connection, useCallback(() =>
-    storeAction<XrayStatus>(connection!, { type: "status" }), [connection]));
-  const { refresh: refreshCatalog, data: listing } = catalog;
+  const { refresh, data: listing } = catalog;
   const check = useCallback(async () => {
     setChecking(true);
-    try { await refreshCatalog(onlineCatalog); } finally { setChecking(false); }
-  }, [refreshCatalog]);
+    try { await refresh(onlineCatalog); } finally { setChecking(false); }
+  }, [refresh]);
   const checked = useRef(false);
   useEffect(() => {
     if (!active || checked.current || !catalog.loaded) return;
@@ -54,104 +110,34 @@ export function AppStorePanel({ connection, notice, openNginx }: Props) {
     void check();
   }, [active, catalog.loaded, check]);
   const wasActive = useRef(active);
-  const { refresh: readNginx } = nginx;
-  const { refresh: readXray } = xray;
   useEffect(() => {
-    if (active && !wasActive.current) {
-      void readNginx();
-      if (!busy) void readXray();
-    }
+    if (active && !wasActive.current && !installing) bump(k => k + 1);
     wasActive.current = active;
-  }, [active, busy, readNginx, readXray]);
-
-  const managed = Boolean(nginx.data?.installed);
-  const cards: Record<CatalogAppId, CatalogCard> = {
-    xray: {
-      icon: Network, category: "网络工具", panel: xray,
-      installed: Boolean(xray.data?.version || xray.data?.external),
-      label: xray.data && xrayLabel(xray.data),
-      details: {
-        source: "XTLS / Xray-core · 本机校验后上传",
-        service: "star-ssh-xray.service · systemd 临时用户",
-        notice: xray.data?.state === "running"
-          ? "切换版本会重启服务并中断现有连接。新版本启动失败时将尝试恢复旧版本。"
-          : "安装后保持停止，不修改防火墙。已有配置会先校验并保留。",
-        success: xray.data?.configured ? undefined : "安装成功，请先配置 Xray-core",
-      },
-      controls: connection && xray.data && <XrayControls connection={connection} status={xray.data}
-        refresh={xray.refresh} locked={xray.loading || !!installing} pending={pending} setPending={setPending} />,
-    },
-  };
-  const count = Number(managed) + Object.values(cards).filter(card => card.installed).length;
-  return (
-    <section className={styles.panel}>
+  }, [active, installing]);
+  const count = listing?.apps.filter(a => installed[a.id]).length ?? 0;
+  const opened = props.connection && listing?.apps.some(a => a.id === managing) ? managing : undefined;
+  return <section className={styles.panel}>
+    {!opened && <>
       <header className={styles.header}>
         <Tabs activeKey={tab} onChange={setTab} items={[
           { key: "all", label: "全部应用" },
-          { key: "installed", label: connection ? `已安装 (${count})` : "已安装", disabled: !connection },
+          { key: "installed", label: props.connection ? `已安装 (${count})` : "已安装", disabled: !props.connection },
         ]} />
         <Space wrap>
           {listing && <span className={styles.verified}><ShieldCheck size={15} /> 已验签 · 目录 #{listing.revision}</span>}
-          <Button icon={<RefreshCw size={15} />} disabled={busy} loading={checking || catalog.loading}
-            onClick={() => { void check(); void readNginx(); void readXray(); }}>刷新</Button>
+          <Button icon={<RefreshCw size={15} />} disabled={!!installing} loading={checking || catalog.loading}
+            onClick={() => { void check(); bump(k => k + 1); }}>刷新</Button>
         </Space>
       </header>
-      {!connection && notice}
+      {!props.connection && props.notice}
       {catalog.error && <Alert type="error" showIcon title={catalog.error} />}
       {listing?.warning && <Alert type="warning" showIcon title={listing.warning} />}
       {listing && tab === "installed" && !count && <Empty description="当前服务器暂无已安装的商店应用" />}
-      <div className={styles.grid}>
-        {listing?.apps.map(app => {
-          const id = app.id;
-          const card = id === "nginx" ? undefined : cards[id];
-          const Icon = card?.icon ?? Globe2;
-          const data = card?.panel ?? nginx;
-          const installed = card ? card.installed : managed;
-          const running = card ? card.panel.data?.state === "running" : nginx.data?.running;
-          const label = card ? card.label : running ? "运行中" : installed ? "已停止" : "未由 StarSSH 管理";
-          // Filtering must not unmount the controls that own an in-flight install.
-          return <article className={styles.item} key={app.id} hidden={tab === "installed" && !installed}>
-            <div className={styles.line}>
-              <div className={styles.icon}><Icon size={24} /></div>
-              <div>
-                <Typography.Text strong>{app.name}</Typography.Text>
-                <div className={styles.meta}>{card?.category ?? "网站服务"} · 原生安装</div>
-              </div>
-              <div className={styles.status}>
-                {installing === app.id
-                  ? <Tag color="processing">{installed ? "切换中" : "安装中"}</Tag>
-                  : data.loaded && <Tag color={running ? "success" : label === "启动失败" ? "error" : "default"}>{label}</Tag>}
-              </div>
-            </div>
-            <div className={styles.description}>{app.description}</div>
-            {data.error && <Alert type="error" showIcon title={data.error} />}
-            {data.loading && !data.loaded ? (
-              <div className={styles.foot}>
-                <InstallProgress step={{ stage: "checking" }} version={app.releases[0]?.version} />
-              </div>
-            ) : id === "nginx" ? (
-              <div className={styles.foot}>
-                <Typography.Text type="secondary">{nginx.data?.version || "内置版 · 官方源 · 独立版"}</Typography.Text>
-                <Button type={managed ? "default" : "primary"} loading={nginx.loading} disabled={!nginx.data || !!nginx.error}
-                  icon={managed ? <ArrowUpRight size={15} /> : <Download size={15} />}
-                  onClick={() => openNginx(!managed)}>{managed ? "管理" : "安装"}</Button>
-              </div>
-            ) : connection && card?.panel.data ? (
-              <>
-                {/* Keep the original install error visible if the follow-up status read also fails. */}
-                <CatalogInstaller app={{ ...app, id }} connection={connection} status={card.panel.data}
-                  revision={listing.revision} details={card.details} refresh={card.panel.refresh}
-                  locked={busy || card.panel.loading || !!card.panel.error}
-                  onInstalling={value => setInstalling(value ? id : undefined)} />
-                {!card.panel.error && card.controls}
-              </>
-            ) : <div className={styles.foot}>
-              <Typography.Text type="secondary">v{app.releases[0]?.version}</Typography.Text>
-              <Button type="primary" disabled>安装</Button>
-            </div>}
-          </article>;
-        })}
-      </div>
-    </section>
-  );
+    </>}
+    <div className={opened ? undefined : styles.grid}>
+      {listing?.apps.map(app => <AppCard key={app.id} {...props} app={app} revision={listing.revision}
+        refreshKey={refreshKey} installing={installing} setInstalling={setInstalling}
+        filtered={tab === "installed"} managing={opened} manage={manage} report={report} />)}
+    </div>
+  </section>;
 }

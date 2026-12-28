@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Alert, App, Button, Descriptions, Select, Space, Typography } from "antd";
-import { Download } from "lucide-react";
+import { ArrowUpRight, Download } from "lucide-react";
 import type { ConnectionPayload } from "../../types";
 import { appErrorMessage } from "../../utils/errors";
 import { InstallProgress, useAppInstaller } from "../InstallProgress";
@@ -24,9 +24,10 @@ type Props = {
   locked: boolean;
   refresh: () => Promise<void>;
   onInstalling: (busy: boolean) => void;
+  onManage?: () => void;
 };
 
-export function CatalogInstaller({ app, revision, connection, status, details, locked, refresh, onInstalling }: Props) {
+export function CatalogInstaller({ app, revision, connection, status, details, locked, refresh, onInstalling, onManage }: Props) {
   const { message } = App.useApp();
   const installer = useAppInstaller();
   const [open, setOpen] = useState(false);
@@ -53,7 +54,7 @@ export function CatalogInstaller({ app, revision, connection, status, details, l
     onInstalling(true);
     try {
       await installer.install(connection, {
-        app: app.id, arch: status.arch, expected: `${version}@${state}`, ...selection,
+        app: "catalog", id: app.id, arch: status.arch, expected: `${version}@${state}`, ...selection,
       }, refresh);
       setOpen(false);
       message.success(details.success ?? (version ? `${name} 版本已更新` : `${name} 安装成功`));
@@ -76,8 +77,11 @@ export function CatalogInstaller({ app, revision, connection, status, details, l
             <Typography.Text type="secondary">{version ? `v${version}` : `推荐 v${latest}`}</Typography.Text>
             {upgrade && <Typography.Text type="success">可更新至 v{latest}</Typography.Text>}
           </Space>
-          <Button type={!version || upgrade ? "primary" : "default"} disabled={disabled} onClick={chooseVersion}
-            icon={<Download size={15} />}>{!version ? "安装" : upgrade ? "更新" : "切换版本"}</Button>
+          <Space wrap>
+            <Button type={!version || upgrade ? "primary" : "text"} disabled={disabled} onClick={chooseVersion}
+              icon={<Download size={15} />}>{!version ? "安装" : upgrade ? "更新" : "切换版本"}</Button>
+            {version && onManage && <Button icon={<ArrowUpRight size={15} />} disabled={disabled} onClick={onManage}>管理</Button>}
+          </Space>
         </>}
       </div>
       {!open && failure}

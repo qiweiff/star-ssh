@@ -104,7 +104,7 @@ async fn signed_catalog_to_linux() {
     install_helper_with_session(&session).await.unwrap();
     let events = std::sync::Mutex::new(Vec::new());
     let report = |event| events.lock().unwrap().push(event);
-    let run = |action| execute(&session, action);
+    let run = |action| execute(&session, "xray", action);
     let state = run(Action::Status).await.unwrap();
     assert!(state["blocked"].is_null(), "{state}");
     let arch = state["arch"].as_str().unwrap().to_string();
@@ -112,7 +112,8 @@ async fn signed_catalog_to_linux() {
         let version = releases[index]["version"].as_str().unwrap();
         let revision = listing["revision"].as_u64().unwrap();
         let source = catalog::package(dir, "xray", revision, version, &arch).unwrap();
-        let request = InstallRequest::Xray {
+        let request = InstallRequest::Catalog {
+            id: "xray".into(),
             expected: expected.into(),
             version: version.into(),
             revision,
@@ -135,18 +136,49 @@ async fn signed_catalog_to_linux() {
     }
     assert!(run(Action::Start).await.is_err());
     let config = r#"{"inbounds":[],"outbounds":[{"protocol":"freedom"}]}"#;
-    run(Action::Config {
+    let expected = run(Action::Read).await.unwrap()["revision"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    run(Action::Apply {
+        expected: expected.clone(),
         text: config.into(),
     })
     .await
     .unwrap();
-    assert!(run(Action::Config {
+    assert!(run(Action::Apply {
+        expected,
+        text: config.into()
+    })
+    .await
+    .is_err());
+    let expected = run(Action::Read).await.unwrap()["revision"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(run(Action::Apply {
+        expected,
         text: r#"{"outbounds":[{"protocol":"invalid-for-test"}]}"#.into()
     })
     .await
     .is_err());
     assert_eq!(run(Action::Read).await.unwrap()["text"], config);
     run(Action::Start).await.unwrap();
+    let before = run(Action::Read).await.unwrap();
+    let expected = before["revision"].as_str().unwrap().to_owned();
+    run(Action::Validate {
+        expected: expected.clone(),
+        text: config.into(),
+    })
+    .await
+    .unwrap();
+    run(Action::Apply {
+        expected,
+        text: config.into(),
+    })
+    .await
+    .unwrap();
+    assert_eq!(run(Action::Status).await.unwrap()["state"], "running");
     run(Action::Enable).await.unwrap();
     let old = releases[1]["version"].as_str().unwrap();
     assert!(install(0, &format!("{old}@stopped")).await.is_err());

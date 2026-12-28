@@ -20,7 +20,7 @@ type Step = ({ stage: keyof typeof labels } | { stage: "custom"; label: string }
 export type InstallChannel = Channel<Step>;
 
 export type InstallRequest =
-  | { app: CatalogAppId; arch: string; version: string; revision: number; expected: string }
+  | { app: "catalog"; id: CatalogAppId; arch: string; version: string; revision: number; expected: string }
   | { app: "nginx"; target: SiteCertsNginxStatus["target"]; choice: NginxChoice };
 
 export function useAppInstaller() {

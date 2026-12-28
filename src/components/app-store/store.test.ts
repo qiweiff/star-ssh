@@ -1,16 +1,16 @@
 import { expect, it } from "vitest";
-import { xrayLabel, newerVersion, type XrayStatus } from "./store";
+import { serviceLabel, newerVersion, type ServiceStatus } from "./store";
 
-const stopped: XrayStatus = {
+const stopped: ServiceStatus = {
   version: "26.9.30", state: "stopped", configured: false, arch: "arm64",
   boot: false, external: false, dir: "/srv/example/star-ssh-apps/xray",
 };
 
 it("distinguishes pending, running, external and retained configurations", () => {
-  expect(xrayLabel(stopped)).toBe("待配置");
-  expect(xrayLabel({ ...stopped, state: "running" })).toBe("运行中");
-  expect(xrayLabel({ ...stopped, version: "", configured: true })).toBe("已保留配置");
-  expect(xrayLabel({ ...stopped, external: true })).toBe("外部安装");
+  expect(serviceLabel(stopped)).toBe("待配置");
+  expect(serviceLabel({ ...stopped, state: "running" })).toBe("运行中");
+  expect(serviceLabel({ ...stopped, version: "", configured: true })).toBe("已保留配置");
+  expect(serviceLabel({ ...stopped, external: true })).toBe("外部安装");
 });
 
 it("compares release numbers numerically and never suggests a downgrade", () => {
