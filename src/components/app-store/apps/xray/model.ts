@@ -1,4 +1,6 @@
-import { endpoint, publicKeyForClient, validateReality, validHost, type RealitySettings } from "./reality";
+import { endpoint, publicKeyForClient, validateReality, type RealitySettings } from "./reality";
+import { localListener, socketListener } from "./warnings";
+export { configWarnings } from "./warnings";
 
 // A visual edit must not silently flatten a hand-written Xray configuration.
 // Only round-trippable inbounds and simple per-inbound routes are editable here.
@@ -8,16 +10,18 @@ export const names = { vless: "VLESS", vmess: "VMess", trojan: "Trojan", socks: 
 export type Client = { name: string; secret: string };
 export type Inbound = {
   tag: string;
-  port: number;
-  listen: "127.0.0.1" | "0.0.0.0";
+  port: number | string;
+  listen: string;
   protocol: Protocol;
   cert: string;
   host: string;
+  tls?: true;
+  anonymous?: true;
   reality?: RealitySettings;
   vision?: true;
   path: string;
   users: Client[];
-  clientKey?: "clients";
+  clientKey?: "clients" | "users";
   exit: "direct" | "block";
 };
 export type Model = { inbounds: Inbound[]; log?: unknown };
@@ -26,33 +30,19 @@ export const securityNames = { none: "无", tls: "TLS", reality: "REALITY" };
 export const visionFlow = "xtls-rprx-vision";
 
 export function securityOf(row: Inbound): Security {
-  return row.reality ? "reality" : row.cert ? "tls" : "none";
+  return row.reality ? "reality" : row.cert || row.tls ? "tls" : "none";
 }
 
-export function exposureWarning(listen: string, protocol: Protocol, security: Security) {
-  if (/^(127\.\d+\.\d+\.\d+|::1|localhost)$/.test(listen) || listen.startsWith("/")) return;
-  if (security === "reality") return "REALITY 会把未通过认证的连接转发至目标站点，可能消耗服务器流量。请使用可信且允许转发的目标。";
-  if (security !== "none") return;
-  if (protocol === "socks") return "SOCKS 账号、密码和流量将明文传输。请用防火墙限制来源，避免直接暴露到公网。";
-  if (protocol === "vmess") return "VMess 自带加密，当前未启用额外的传输保护。建议限制可连接的来源。";
-  return `${names[protocol]} 当前未启用加密，Xray 客户端可能拒绝连接公网地址。建议使用 TLS 或 REALITY。`;
+export function userLabel(user: Client, index: number) {
+  return user.name || `用户 ${index + 1}`;
 }
 
-// Include JSON imports at review time, even if they use advanced settings.
-// Do not echo arbitrary fields from the configuration in the warning.
-export function configWarnings(text: string): string[] {
-  const warnings = new Set<string>();
-  let rows;
-  try { rows = JSON.parse(text).inbounds; } catch { return []; }
-  if (!Array.isArray(rows)) return [];
-  for (const row of rows) {
-    if (!protocols.includes(row?.protocol)) continue;
-    const security = row.streamSettings?.security || "none";
-    if (security === "none" && row.protocol === "vless" && row.settings?.decryption && row.settings.decryption !== "none") continue;
-    const warning = exposureWarning(typeof row.listen === "string" ? row.listen : "0.0.0.0", row.protocol, security);
-    if (warning) warnings.add(warning);
-  }
-  return [...warnings];
+export function defaultTag(row: Inbound, others: Inbound[]) {
+  const base = `${row.protocol}-${row.port}`;
+  const taken = new Set(others.map(r => r.tag));
+  let tag = base;
+  for (let i = 2; taken.has(tag); i++) tag = `${base}-${i}`;
+  return tag;
 }
 const prefix = "/run/star-ssh-xray/app/starssh-tls-";
 const outbounds = [{ tag: "direct", protocol: "freedom" }, { tag: "block", protocol: "blackhole" }];
@@ -65,42 +55,51 @@ function certFile(name: string) {
   return prefix + base64(name).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-export function newUser(name: string, protocol: Protocol): Client {
-  const id = crypto.randomUUID();
+export function newUser(name: string, protocol: Protocol, id = crypto.randomUUID()): Client {
   return { name: name.trim(), secret: protocol === "trojan" || protocol === "socks" ? id.replace(/-/g, "") : id };
+}
+
+export function duplicateUsernames(protocol: Protocol, users: Client[]) {
+  if (protocol === "socks") return false;
+  const names = users.map(u => u.name.toLowerCase()).filter(Boolean);
+  return new Set(names).size !== names.length;
 }
 
 export function newInbound(existing: Inbound[]): Inbound {
   let port = 8443;
-  while (existing.some(i => i.port === port)) ++port;
+  while (existing.some(i => Number(i.port) === port)) ++port;
   return { tag: "", port, listen: "127.0.0.1", protocol: "vless", cert: "", host: "", path: "", users: [], exit: "direct" };
 }
 
 export function validateInbound(row: Inbound, others: Inbound[], index: number) {
   if (!row.tag.trim()) return "请填写入站名称。";
   if (others.some((i, j) => j !== index && i.tag === row.tag)) return "已有同名入站。";
-  if (!Number.isInteger(row.port) || row.port < 1 || row.port > 65535) return "请填写 1 到 65535 之间的端口。";
-  const collision = others.find((i, j) => j !== index && i.port === row.port);
-  if (collision) return `端口 ${row.port} 已分配给「${collision.tag}」。`;
+  if (typeof row.listen !== "string") return "请检查监听地址。";
+  if (typeof row.port === "number" ? !Number.isInteger(row.port) || row.port < 0 || row.port > 65535
+    : typeof row.port !== "string" || !row.port.trim()) return "请填写有效的端口或端口范围。";
   if (row.reality) {
-    if (row.cert || row.path) return "REALITY 不能与 TLS 证书或 WebSocket 同时使用。";
+    if (row.tls || row.cert || row.path) return "REALITY 不能与 TLS 证书或 WebSocket 同时使用。";
     const error = validateReality(row.reality);
     if (error) return error;
   }
-  if (row.vision && (row.protocol !== "vless" || row.path || securityOf(row) === "none")) return "Vision 需要 VLESS、TCP 和 TLS 或 REALITY。";
-  if (row.cert && (!validHost(row.host) || certFile(row.cert).length > prefix.length + 210)) return "请检查证书名称长度和连接域名。域名不能包含通配符、协议或端口。";
-  if (row.path && (!row.path.startsWith("/") || /[\s?#]/.test(row.path))) return "WebSocket 路径应以 / 开头，不能包含空格、查询参数或片段。";
-  if (!row.users.length || row.users.some(u => !u.name.trim())) return "请至少保留一个有效用户。";
-  if (new Set(row.users.map(u => u.name)).size !== row.users.length) return "此入站已有同名用户。";
+  if (row.vision && row.protocol !== "vless") return "Vision 需要 VLESS。";
+  if (row.cert && certFile(row.cert).length > prefix.length + 210) return "托管证书的文件名过长，请使用较短的证书名称。";
+  if (row.protocol === "vless" || row.protocol === "vmess") {
+    const missing = row.users.findIndex(u => !u.secret);
+    if (missing >= 0) return `${names[row.protocol]} 的用户 ID 不能为空。请先移除空密码用户「${userLabel(row.users[missing], missing)}」，切换协议后再添加。`;
+  }
+  if (duplicateUsernames(row.protocol, row.users)) return "此入站已有同名用户，名称不区分大小写。";
 }
 
 export function encode(model: Model) {
   const inbounds = model.inbounds.map(r => ({
     tag: r.tag, listen: r.listen, port: r.port, protocol: r.protocol,
     settings: r.protocol === "socks"
-      ? { auth: "password", accounts: r.users.map(u => ({ user: u.name, pass: u.secret })) }
+      ? { auth: r.anonymous ? "noauth" : "password", [r.clientKey ?? "accounts"]: r.users.map(u => ({ user: u.name, pass: u.secret })) }
       : {
         ...(r.protocol === "vless" && { decryption: "none" }),
+        // Preserve the inbound flow across deletion and reload, even without a user to attach it to.
+        ...(r.vision && !r.users.length && { flow: visionFlow }),
         [r.clientKey ?? "users"]: r.users.map(u => ({
           email: u.name, [r.protocol === "trojan" ? "password" : "id"]: u.secret,
           ...(r.vision && { flow: visionFlow }),
@@ -110,9 +109,9 @@ export function encode(model: Model) {
       network: r.path ? "ws" : "tcp", security: securityOf(r),
       ...(r.reality && { realitySettings: r.reality }),
       ...(r.path && { wsSettings: { path: r.path } }),
-      ...(r.cert && { tlsSettings: {
+      ...(securityOf(r) === "tls" && { tlsSettings: {
         serverName: r.host,
-        certificates: [{ certificateFile: certFile(r.cert) + ".crt", keyFile: certFile(r.cert) + ".key" }],
+        certificates: r.cert ? [{ certificateFile: certFile(r.cert) + ".crt", keyFile: certFile(r.cert) + ".key" }] : [],
       } }),
     },
   }));
@@ -129,8 +128,8 @@ function equal(a: unknown, b: unknown): boolean {
 }
 
 type RawInbound = {
-  tag: string; listen: Inbound["listen"]; protocol: Protocol; port: number;
-  settings: { users?: Record<string, string>[]; clients?: Record<string, string>[]; accounts?: Record<string, string>[] };
+  tag: string; listen: string; protocol: Protocol; port: Inbound["port"];
+  settings: { auth?: string; flow?: string; users?: Record<string, string>[]; clients?: Record<string, string>[]; accounts?: Record<string, string>[] };
   streamSettings?: {
     tlsSettings?: { serverName: string; certificates: { certificateFile: string }[] };
     realitySettings?: RealitySettings;
@@ -142,23 +141,26 @@ function decodeInbound(r: RawInbound, exit: Inbound["exit"]): Inbound {
   const tls = r.streamSettings?.tlsSettings;
   const id = tls?.certificates?.[0]?.certificateFile?.slice(prefix.length, -4);
   const cert = id ? new TextDecoder().decode(Uint8Array.from(atob(id.replace(/-/g, "+").replace(/_/g, "/")), ch => ch.charCodeAt(0))) : "";
-  const rawUsers = (r.protocol === "socks" ? r.settings.accounts : r.settings.users ?? r.settings.clients)!;
+  const socks = r.protocol === "socks";
+  const rawUsers = (socks ? r.settings.accounts ?? r.settings.users : r.settings.users ?? r.settings.clients)!;
   const users = rawUsers.map(u => ({
     name: u.email ?? u.user, secret: u.id ?? u.password ?? u.pass,
   }));
-  if (!protocols.includes(r.protocol) || !["127.0.0.1", "0.0.0.0"].includes(r.listen) ||
-    !["direct", "block"].includes(exit) || !users.every(u => typeof u.secret === "string" && u.secret && u.secret.length <= 256)) throw new Error();
+  if (!protocols.includes(r.protocol) || !["direct", "block"].includes(exit)) throw new Error();
   // Leave non-portable or malformed text in JSON mode, including lone
   // surrogates that would otherwise throw while constructing an import URI.
-  for (const s of [r.tag, ...users.flatMap(u => [u.name, u.secret])]) {
-    if (typeof s !== "string" || !s.trim() || /[\u0000-\u001f\u007f\ud800-\udfff]/u.test(s)) throw new Error();
+  for (const s of [r.tag, r.listen, String(r.port), tls?.serverName ?? "", r.streamSettings?.wsSettings?.path ?? "",
+    ...users.flatMap(u => [u.name, u.secret])]) {
+    if (typeof s !== "string" || /[\u0000-\u001f\u007f\ud800-\udfff]/u.test(s)) throw new Error();
   }
   const reality = r.streamSettings?.realitySettings;
   return { tag: r.tag, port: r.port, protocol: r.protocol, listen: r.listen, cert, host: tls?.serverName || "",
+    ...(tls && !cert && { tls: true }),
+    ...(socks && r.settings.auth === "noauth" && { anonymous: true }),
     ...(reality && { reality: { target: reality.target, serverNames: reality.serverNames, privateKey: reality.privateKey, shortIds: reality.shortIds } }),
-    ...(rawUsers[0]?.flow === visionFlow && { vision: true }),
+    ...((rawUsers[0]?.flow ?? r.settings.flow) === visionFlow && { vision: true }),
     path: r.streamSettings?.wsSettings?.path || "", users, exit,
-    ...(r.settings.clients && { clientKey: "clients" as const }) };
+    ...(socks && r.settings.users ? { clientKey: "users" as const } : r.settings.clients && { clientKey: "clients" as const }) };
 }
 
 export function decode(text: string): Model | undefined {
@@ -188,6 +190,7 @@ export function describeChanges(before: string, after: string): string[] {
       continue;
     }
     if (securityOf(r) !== securityOf(prior)) lines.push(`${label}传输安全　${securityNames[securityOf(prior)]} → ${securityNames[securityOf(r)]}`);
+    if (r.protocol === "socks" && r.anonymous !== prior.anonymous) lines.push(`${label}SOCKS 认证改为${r.anonymous ? "无需认证" : "账号密码"}`);
     if (r.vision !== prior.vision) lines.push(`${label}${r.vision ? "启用" : "关闭"} Vision`);
     if (r.reality && prior.reality) {
       if (r.reality.target !== prior.reality.target) lines.push(`${label}修改 REALITY 目标地址`);
@@ -198,48 +201,55 @@ export function describeChanges(before: string, after: string): string[] {
     const fields = { listen: "监听地址", port: "端口", protocol: "协议", cert: "证书", host: "域名", path: "传输路径", exit: "出站" };
     for (const key of Object.keys(fields) as (keyof typeof fields)[]) {
       if (r[key] === prior[key]) continue;
-      const display = (i: Inbound) => key === "exit" ? (i.exit === "direct" ? "直连" : "阻断") : i[key] || "无";
+      const display = (i: Inbound) => key === "exit" ? (i.exit === "direct" ? "直连" : "阻断") : i[key] === "" ? "无" : i[key];
       lines.push(`${label}${fields[key]}　${display(prior)} → ${display(r)}`);
     }
-    for (const u of prior.users) {
-      if (!r.users.some(user => user.name === u.name)) lines.push(`${label}移除用户「${u.name}」`);
-    }
-    for (const u of r.users) {
-      const prev = prior.users.find(user => user.name === u.name);
-      if (!prev) lines.push(`${label}添加用户「${u.name}」`);
-      else if (prev.secret !== u.secret) lines.push(`${label}更换「${u.name}」的凭据`);
-    }
+    const unmatched = prior.users.map((user, i) => ({ user, i }));
+    r.users.forEach((user, i) => {
+      const matches = (u: Client) => u.name === user.name;
+      let pos = unmatched.findIndex(p => matches(p.user) && p.user.secret === user.secret);
+      if (pos < 0) pos = unmatched.findIndex(p => matches(p.user));
+      if (pos < 0) lines.push(`${label}添加用户「${userLabel(user, i)}」`);
+      else if (unmatched.splice(pos, 1)[0].user.secret !== user.secret) lines.push(`${label}更换「${userLabel(user, i)}」的凭据`);
+    });
+    for (const { user, i } of unmatched) lines.push(`${label}移除用户「${userLabel(user, i)}」`);
   }
   if (!equal(old.log, next.log)) lines.push("修改日志配置");
   return lines.length ? lines : ["修改 JSON 配置"];
 }
 
-// Derive once per inbound. Only client parameters may enter links and QR codes.
-export function clientSettings(r: Inbound, address = "") {
-  const server = endpoint(r.listen === "127.0.0.1" ? r.listen : address || (r.cert ? r.host : ""), r.port);
-  if (!server || ["0.0.0.0", "::"].includes(server.host)) return;
+// Parameters can be viewed even when there is no single endpoint suitable for a link.
+export function clientSecurity(r: Inbound) {
   if (r.reality) {
     const pbk = publicKeyForClient(r.reality.privateKey);
     if (!pbk) return;
-    return { ...server, sni: r.reality.serverNames[0], pbk, sid: r.reality.shortIds[0], fp: "chrome" };
+    return { sni: r.reality.serverNames[0], pbk, sid: r.reality.shortIds[0], fp: "chrome" };
   }
-  return { ...server, sni: r.cert ? r.host : "" };
+  return { sni: securityOf(r) === "tls" ? r.host : "" };
+}
+
+export function clientSettings(r: Inbound, address = "") {
+  if (socketListener(r.listen)) return;
+  const server = endpoint(localListener(r.listen) ? r.listen : address || (securityOf(r) === "tls" ? r.host : ""), Number(r.port));
+  if (!server || ["0.0.0.0", "::"].includes(server.host)) return;
+  const security = clientSecurity(r);
+  return security && { ...server, ...security };
 }
 
 export function shareLink(r: Inbound, user: Client, client = clientSettings(r)) {
-  if (r.listen === "127.0.0.1" || r.protocol === "socks" || !client) return;
+  if (localListener(r.listen) || r.protocol === "socks" || !client) return;
   const network = r.path ? "ws" : "tcp";
-  const label = r.tag + " · " + user.name;
+  const label = user.name ? r.tag + " · " + user.name : r.tag;
   const { host, port, sni } = client;
   if (r.protocol === "vmess" && !r.reality) {
     return "vmess://" + base64(JSON.stringify({
       v: "2", ps: label, add: host, port: String(port), id: user.secret, aid: "0", scy: "auto",
-      net: network, type: "none", host: r.path ? sni || host : "", path: r.path, tls: r.cert ? "tls" : "", sni,
+      net: network, type: "none", host: r.path ? sni || host : "", path: r.path, tls: securityOf(r) === "tls" ? "tls" : "", sni,
     }));
   }
   const params = new URLSearchParams({ type: network, security: securityOf(r) });
   if (sni) params.set("sni", sni);
-  if ("pbk" in client) {
+  if (client.pbk) {
     params.set("pbk", client.pbk);
     params.set("sid", client.sid);
     params.set("fp", client.fp);

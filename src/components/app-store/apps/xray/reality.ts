@@ -41,9 +41,10 @@ export function defaultServerName(target: string) {
 
 export function normalizeReality(r: RealitySettings): RealitySettings {
   const target = r.target.trim();
-  const serverNames = r.serverNames.map(s => s.trim()).filter(Boolean);
+  const serverNames = r.serverNames.map(s => s.trim());
+  const needsPort = target && !target.includes(":") && !/^\d+$/.test(target) && !/^[/@]/.test(target);
   return {
-    target: target && !target.includes(":") ? target + ":443" : target,
+    target: needsPort ? target + ":443" : target,
     serverNames: serverNames.length ? serverNames : [defaultServerName(target)],
     privateKey: r.privateKey, shortIds: r.shortIds.map(s => s.trim()),
   };
@@ -71,9 +72,9 @@ export function endpoint(value: string, defaultPort?: number) {
 
 export function validateReality(settings: RealitySettings) {
   const { target, serverNames, privateKey, shortIds } = settings;
-  if (typeof target !== "string" || !endpoint(target)) return "请填写 REALITY 目标地址和端口，例如 example.com:443。";
-  if (!Array.isArray(serverNames) || !serverNames.length || !serverNames.every(validHost)) {
-    return "请填写目标站点支持的服务器名称（SNI），不含协议、端口或通配符。";
+  if (typeof target !== "string" || !target.trim()) return "请填写 REALITY 目标地址，例如 example.com:443。";
+  if (!Array.isArray(serverNames) || !serverNames.length || !serverNames.every(s => typeof s === "string")) {
+    return "请填写目标站点支持的服务器名称（SNI）。";
   }
   if (!decodeKey(privateKey)) return "请检查 REALITY 私钥，或重新生成密钥。";
   if (!Array.isArray(shortIds) || !shortIds.length ||
