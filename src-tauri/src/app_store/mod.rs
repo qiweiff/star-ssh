@@ -48,22 +48,29 @@ pub(crate) enum Action {
     Uninstall,
     Logs,
     Read,
-    Config { text: String },
+    Validate { text: String, expected: String },
+    Apply { text: String, expected: String },
 }
 
 #[tauri::command]
 pub(crate) async fn app_store_action(
+    app: AppHandle,
+    id: String,
     connection: ConnectionConfig,
     action: Action,
 ) -> Result<Value, String> {
+    if !catalog::local(&cache_dir(&app)?)?.allows(&id) {
+        return Err("应用不在已验证目录中".into());
+    }
     let params = SshConnectionParams::from(&connection);
     let session = connect_cached(&params).await?;
-    let result = execute(&session, action).await;
+    let result = execute(&session, &id, action).await;
     invalidate_cached_session_if_closed(&params, &session).await;
     result
 }
 
-async fn execute(session: &Handle<SshClient>, action: Action) -> Result<Value, String> {
+async fn execute(session: &Handle<SshClient>, id: &str, action: Action) -> Result<Value, String> {
+    let apply = matches!(action, Action::Apply { .. });
     let verb = match action {
         Action::Status => "status",
         Action::Start => "start",
@@ -73,14 +80,19 @@ async fn execute(session: &Handle<SshClient>, action: Action) -> Result<Value, S
         Action::Logs => "logs",
         Action::Read => "read",
         Action::Uninstall => "uninstall",
-        Action::Config { text } => {
+        Action::Validate { text, expected } | Action::Apply { text, expected } => {
             if text.len() > 512 * 1024 {
                 return Err("配置不能超过 512 KiB".into());
             }
+            let op = if apply { "apply" } else { "validate" };
+            let command = format!(
+                "app-store {id} {op} {}",
+                crate::helper_transfer::shell_escape_arg(&expected)
+            );
             let _guard = DATA_DIR_UPDATES.lock().await;
             return run_helper_json_streaming(
                 session,
-                "app-store config",
+                &command,
                 Some(&text),
                 TIMEOUT,
                 || false,
@@ -90,5 +102,5 @@ async fn execute(session: &Handle<SshClient>, action: Action) -> Result<Value, S
         }
     };
     let _guard = DATA_DIR_UPDATES.lock().await;
-    run_helper_json(session, &format!("app-store {verb}"), TIMEOUT).await
+    run_helper_json(session, &format!("app-store {id} {verb}"), TIMEOUT).await
 }

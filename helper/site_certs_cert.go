@@ -347,6 +347,9 @@ func deleteCertDir(certDir string) (CertStatusResult, error) {
 	if err := checkNginxCertificateReferences(paths, cleanCertDir); err != nil {
 		return certStatus(cleanCertDir), err
 	}
+	if err := checkXrayCertificateReferences(cleanCertDir); err != nil {
+		return certStatus(cleanCertDir), err
+	}
 	if err := os.RemoveAll(cleanCertDir); err != nil {
 		return certStatus(cleanCertDir), err
 	}
@@ -549,6 +552,11 @@ func replaceCertRecord(record CertRecord) error {
 		return err
 	}
 	defer lock.Close()
+	if record.CertType == "external" {
+		if err := checkXrayCertificateReferences(filepath.Dir(certRecordPath(record.Name))); err != nil {
+			return err
+		}
+	}
 	return writeCertRecord(record)
 }
 
@@ -558,6 +566,9 @@ func deleteCertRecord(name string) error {
 		return err
 	}
 	defer lock.Close()
+	if err := checkXrayCertificateReferences(filepath.Dir(certRecordPath(name))); err != nil {
+		return err
+	}
 	return deleteCertRecordLocked(name)
 }
 
@@ -596,6 +607,9 @@ func deleteExternalCert(name, certPath, keyPath string) (CertStatusResult, error
 	}
 	defer nginxLock.Close()
 	if err := checkNginxCertificateReferences(paths, "", certPath, keyPath); err != nil {
+		return CertStatusResult{}, err
+	}
+	if err := checkXrayExternalCertificateFiles(certPath, keyPath); err != nil {
 		return CertStatusResult{}, err
 	}
 	if err := unlinkExternalCertificateFiles(certPath, keyPath); err != nil {

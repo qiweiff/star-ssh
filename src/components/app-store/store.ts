@@ -1,12 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { ConnectionPayload } from "../../types";
 
-export type CatalogAppId = "xray";
+export type CatalogAppId = "xray" | `tool-${string}`;
 
 export type StoreApp = {
   id: CatalogAppId | "nginx";
   name: string;
   description: string;
+  repository?: string;
   releases: { version: string }[];
 };
 
@@ -24,7 +25,7 @@ export type NativeStatus = {
   state: "running" | "stopped" | "starting" | "stopping" | "failed";
 };
 
-export type XrayStatus = NativeStatus & {
+export type ServiceStatus = NativeStatus & {
   configured: boolean;
   external: boolean;
   boot: boolean;
@@ -32,17 +33,19 @@ export type XrayStatus = NativeStatus & {
 
 export type StoreAction =
   | { type: "status" | "read" | "logs" | "start" | "stop" | "enable" | "disable" | "uninstall" }
-  | { type: "config"; text: string };
+  | { type: "validate" | "apply"; text: string; expected: string };
 
-export function storeAction<T = void>(connection: ConnectionPayload, action: StoreAction) {
-  return invoke<T>("app_store_action", { connection, action });
+export type ConfigSnapshot = { text: string; revision: string; state: ServiceStatus["state"] };
+
+export function storeAction<T = void>(connection: ConnectionPayload, id: CatalogAppId, action: StoreAction) {
+  return invoke<T>("app_store_action", { connection, id, action });
 }
 
 export function loadCatalog(refresh: boolean) {
   return invoke<Catalog>("app_store_catalog", { refresh });
 }
 
-export function xrayLabel(status: XrayStatus) {
+export function serviceLabel(status: ServiceStatus) {
   if (status.external) return "外部安装";
   if (status.blocked) return "不可用";
   if (!status.version) return status.configured ? "已保留配置" : "未安装";

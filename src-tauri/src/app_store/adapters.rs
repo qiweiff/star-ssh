@@ -20,7 +20,8 @@ use tauri::AppHandle;
 #[derive(Deserialize)]
 #[serde(tag = "app", rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) enum InstallRequest {
-    Xray {
+    Catalog {
+        id: String,
         version: String,
         arch: String,
         revision: u64,
@@ -46,12 +47,13 @@ impl InstallRequest {
         dir: &Path,
     ) -> Result<PackageSource, String> {
         match self {
-            Self::Xray {
+            Self::Catalog {
+                id,
                 version,
                 arch,
                 revision,
                 ..
-            } => catalog::package(dir, "xray", *revision, version, arch),
+            } => catalog::package(dir, id, *revision, version, arch),
             Self::Nginx { target, choice } => nginx_sources::prepare(app, target, choice).await,
         }
     }
@@ -63,28 +65,34 @@ impl InstallRequest {
         dir: &Path,
         digest: &str,
     ) -> Result<Deployment, String> {
-        let id = uuid::Uuid::new_v4().simple();
+        let nonce = uuid::Uuid::new_v4().simple();
         match self {
-            Self::Xray {
+            Self::Catalog {
+                id,
                 version,
                 arch,
                 revision,
                 expected,
             } => {
-                if catalog::local(dir)?.revision != *revision {
+                let doc = catalog::local(dir)?;
+                if doc.revision != *revision || !doc.allows(id) {
                     return Err("下载期间目录已变更，请重新确认".into());
                 }
-                let status = run_helper_json(session, "app-store prepare", TIMEOUT).await?;
+                let status =
+                    run_helper_json(session, &format!("app-store {id} prepare"), TIMEOUT).await?;
                 if status["arch"].as_str() != Some(arch) {
                     return Err("服务器架构发生变化，请刷新后重试".into());
                 }
                 let folder = status["dir"].as_str().ok_or("缺少安装路径")?;
-                let name = format!("upload-{id}.zip");
+                let name = format!(
+                    "upload-{nonce}.{}",
+                    if catalog::tool_id(id) { "bin" } else { "zip" }
+                );
                 Ok(Deployment {
                     path: format!("{folder}/{name}"),
                     ensure_dir: None,
                     command: format!(
-                        "app-store install {name} {} {digest} {}",
+                        "app-store {id} install {name} {} {digest} {}",
                         shell_escape_arg(version),
                         shell_escape_arg(expected)
                     ),
@@ -99,7 +107,7 @@ impl InstallRequest {
                 if nginx_status(result)?.target != *target {
                     return Err("服务器系统或架构已经改变，请刷新后重新选择。".into());
                 }
-                let path = format!("{REMOTE_NGINX_UPLOAD_PATH}-{id}");
+                let path = format!("{REMOTE_NGINX_UPLOAD_PATH}-{nonce}");
                 Ok(Deployment {
                     command: format!(
                         "site-certs nginx install --nginx-bin {} --source {} --version {} --sha256 {digest} --json",
@@ -115,7 +123,7 @@ impl InstallRequest {
 
     pub(super) fn status(&self, value: Value) -> Result<Value, String> {
         match self {
-            Self::Xray { .. } => Ok(value),
+            Self::Catalog { .. } => Ok(value),
             // Include the desktop's bundled version in the status returned to the picker.
             Self::Nginx { .. } => {
                 serde_json::to_value(nginx_status(value)?).map_err(|e| e.to_string())

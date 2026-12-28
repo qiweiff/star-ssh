@@ -97,3 +97,42 @@
   background: var(--app-panel-soft);
   padding: 12px;
 }
+.manager {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.manager > .header {
+  padding-bottom: 4px;
+  border-bottom: none;
+}
+.manager :global(.ant-tabs-nav) {
+  margin: 0;
+}
+.descriptionText {
+  color: var(--app-text-muted);
+}
+.draft {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 15px;
+  border-radius: var(--app-radius);
+  border: 1px solid var(--app-warning-border);
+  color: var(--app-warning);
+  background: var(--app-warning-soft);
+}
+.changes {
+  margin: 0;
+  padding-inline-start: 21px;
+  line-height: 2;
+  max-height: 35vh;
+  overflow: auto;
+}

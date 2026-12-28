@@ -5,7 +5,6 @@ import type { ConnectionPayload } from "../../types";
 import { InstallProgress, type InstallChannel } from "../InstallProgress";
 import { CatalogInstaller } from "./CatalogInstaller";
 import { InstallDialog } from "./InstallDialog";
-import type { CatalogAppId } from "./store";
 
 const ipc = vi.hoisted(() => ({ invoke: vi.fn(), success: vi.fn(), error: vi.fn() }));
 vi.mock("react", async (original) => {
@@ -39,7 +38,7 @@ function find<P>(node: ReactNode, type: ComponentType<P> | string): P | undefine
 
 it("installs a new catalog app with automatic card and dialog progress, then refreshes its status", async () => {
   // A test fixture only. Never register this ID in the production allowlist.
-  const app = { id: "demo" as CatalogAppId, name: "Demo", description: "", releases: [{ version: "1.2.3" }] };
+  const app = { id: "tool-demo" as const, name: "Demo", description: "", releases: [{ version: "1.2.3" }] };
   const connection = { host: "demo.test" } as ConnectionPayload;
   const onInstalling = vi.fn();
   const refresh = vi.fn(async () => {
@@ -65,7 +64,7 @@ it("installs a new catalog app with automatic card and dialog progress, then ref
   (dialog().onOk as () => void)();
   await vi.waitFor(() => expect(ipc.success).toHaveBeenCalledWith("Demo 安装成功"));
   expect(ipc.invoke).toHaveBeenCalledWith("app_store_install", {
-    connection, request: { app: "demo", arch: "amd64", expected: "@stopped", revision: 8, version: "1.2.3" },
+    connection, request: { app: "catalog", id: "tool-demo", arch: "amd64", expected: "@stopped", revision: 8, version: "1.2.3" },
     progress: expect.anything(),
   });
   expect(onInstalling.mock.calls).toEqual([[true], [false]]);
