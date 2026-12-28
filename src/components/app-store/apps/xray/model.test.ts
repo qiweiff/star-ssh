@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { clientSettings, configWarnings, decode, describeChanges, encode, newInbound, newUser, protocols, shareLink, validateInbound, visionFlow, type Inbound, type Protocol } from "./model";
 import { newReality, normalizeReality, publicKeyForClient, validateReality } from "./reality";
+import { inboundWarnings } from "./warnings";
 
 function example(protocol: Protocol = "vless"): Inbound {
   return {
@@ -35,15 +36,122 @@ it("keeps manual options, custom routing and unsupported configs strictly in the
   expect(decode(JSON.stringify(original))).toBeUndefined();
 });
 
-it("checks bind addresses, ports, paths and user identities before applying", () => {
+it("keeps invalid ports, duplicate tags and duplicate named credentials out of the visual model", () => {
   const row = example();
-  expect(newInbound([row])).toMatchObject({ port: row.port + 1, listen: "127.0.0.1" });
+  expect(newInbound([row])).toMatchObject({ port: Number(row.port) + 1, listen: "127.0.0.1" });
   expect(validateInbound(row, [row], 0)).toBeUndefined();
-  expect(validateInbound({ ...row, tag: "其他" }, [row], -1)).toContain("端口");
-  for (const patch of [{ host: "*.example.com" }, { port: 65536 }, { path: "bad" },
-    { users: [] }, { users: [...row.users, ...row.users] }]) {
+  expect(validateInbound({ ...row, port: 1234 }, [row], -1)).toContain("同名入站");
+  for (const patch of [{ port: 65536 }, { port: -1 }, { port: "" }, { users: [...row.users, ...row.users] }]) {
     expect(validateInbound({ ...row, ...patch }, [], -1)).toBeTruthy();
   }
+  const users = [newUser("Demo", "vmess"), newUser("demo", "vmess")];
+  for (const protocol of ["vless", "vmess", "trojan"] as const) {
+    expect(validateInbound({ ...row, protocol, users }, [], -1)).toContain("大小写");
+  }
+  expect(validateInbound({ ...row, protocol: "socks", users }, [], -1)).toBeUndefined();
+});
+
+it.each(protocols)("allows zero users in %s and keeps its listener and route after reloading", protocol => {
+  const row = { ...example(protocol), exit: "block" as const };
+  const empty = { ...row, users: [] };
+  const text = encode({ inbounds: [empty] });
+  expect(validateInbound(empty, [], -1)).toBeUndefined();
+  expect(decode(text)?.inbounds).toEqual([empty]);
+  const { settings } = JSON.parse(text).inbounds[0];
+  if (protocol === "socks") expect(settings).toEqual({ auth: "password", accounts: [] });
+  else {
+    expect(settings.users).toEqual([]);
+    const legacy = text.replace('"users":', '"clients":');
+    expect(encode(decode(legacy)!)).toEqual(legacy);
+  }
+  const report = describeChanges(encode({ inbounds: [row] }), text).join(" ");
+  expect(report).toContain("移除用户");
+  expect(report).not.toContain("删除");
+  expect(text).not.toContain(row.users[0].secret);
+});
+
+it("allows the same port on separate addresses and warns without blocking overlap", () => {
+  const first = { ...example(), listen: "127.0.0.2" };
+  const other = { ...first, tag: "second", listen: "127.0.0.3", path: "stream?ed=2048" };
+  expect(validateInbound(other, [first], -1)).toBeUndefined();
+  expect(configWarnings(encode({ inbounds: [first, other] }))).toEqual([]);
+  for (const listen of ["127.0.0.2", "0.0.0.0", "::"]) {
+    const overlap = { ...other, listen };
+    const text = encode({ inbounds: [first, overlap] });
+    expect(decode(text)?.inbounds[1]).toEqual(overlap);
+    expect(configWarnings(text).join(" ")).toContain("重叠");
+    expect(inboundWarnings(overlap, [first], -1).join(" ")).toContain("重叠");
+  }
+});
+
+it("checks port lists and intersecting ranges in both the editor and the JSON review", () => {
+  const row = { ...example(), port: "8000,8081-8083", listen: "127.0.0.1" };
+  const other = { ...row, tag: "b", listen: "0.0.0.0" };
+  for (const port of [8000, 8082, "8083-9000", "8001-8082", "1,7999-8000"]) {
+    const second = { ...other, port };
+    expect(validateInbound(row, [second], -1)).toBeUndefined();
+    expect(configWarnings(encode({ inbounds: [row, second] })).join(" ")).toContain("重叠");
+    expect(inboundWarnings(row, [second], -1).join(" ")).toContain("重叠");
+    expect(inboundWarnings(second, [row], -1).join(" ")).toContain("重叠");
+    expect(inboundWarnings({ ...row, port: 9700 }, [row, second], -1)).toEqual([]);
+  }
+  expect(configWarnings(encode({ inbounds: [row, { ...other, port: "8001-8080" }] }))).toEqual([]);
+  expect(configWarnings(encode({ inbounds: [row, { ...other, listen: "127.0.0.2" }] }))).toEqual([]);
+});
+
+it.each(["socks", "trojan"] as const)("warns on an imported blank %s password without changing it", protocol => {
+  const row = { ...example(protocol), listen: "", users: [{ name: "demo", secret: "" }] };
+  const text = encode({ inbounds: [row] });
+  expect(decode(text)?.inbounds[0]).toEqual(row);
+  for (const report of [configWarnings(text), inboundWarnings(row, [], -1)]) {
+    expect(report.join(" ")).toContain("密码为空");
+    expect(report.join(" ")).toContain("所有网卡");
+  }
+  for (const protocol of ["vless", "vmess"] as const) {
+    const changed = { ...row, protocol };
+    expect(validateInbound(changed, [], -1)).toContain("ID 不能为空");
+    expect(decode(encode({ inbounds: [changed] }))).toBeUndefined();
+  }
+});
+
+it("keeps Xray listener syntax and only needs an unambiguous port for a share link", () => {
+  for (const port of ["8500-8505", "8080,8082", "env:PORT", 0]) {
+    const row = { ...example(), port, listen: "2001:db8::7" };
+    expect(decode(encode({ inbounds: [row] }))?.inbounds).toEqual([row]);
+    expect(clientSettings(row)).toBeUndefined();
+    expect(clientSettings(row, "public.example.org:443")?.port).toBe(443);
+  }
+  for (const listen of ["::1", "localhost", "127.0.0.2", "/run/test.sock", "@socket"]) {
+    const row = { ...external(), listen };
+    expect(shareLink(row, row.users[0], clientSettings(row, "public.example.org"))).toBeUndefined();
+    expect(configWarnings(encode({ inbounds: [row] }))).toEqual([]);
+  }
+});
+
+it("keeps long names, WS queries, optional email and TLS without a selected certificate", () => {
+  const row = { ...example(), tag: "long".repeat(60), path: "/test?ed=2048", host: "*.example.org",
+    cert: "", tls: true as const, users: [newUser("", "vless"), newUser("", "vless")] };
+  const text = encode({ inbounds: [row] });
+  expect(decode(text)?.inbounds[0]).toEqual(row);
+  expect(configWarnings(text).join(" ")).toContain("证书");
+  const uri = new URL(shareLink(row, row.users[0], clientSettings(row, "edge.example.org"))!);
+  expect(uri.searchParams.get("path")).toBe(row.path);
+  expect(uri.searchParams.get("security")).toBe("tls");
+});
+
+it("does not silently enable anonymous SOCKS or collapse duplicate accounts", () => {
+  const row = example("socks");
+  row.users.push(newUser(row.users[0].name, row.protocol));
+  const text = encode({ inbounds: [row] });
+  expect(decode(text)?.inbounds[0]).toEqual(row);
+  expect(configWarnings(text).join(" ")).toContain("覆盖");
+  const empty = { ...row, users: [] };
+  const anonymous = { ...empty, anonymous: true as const };
+  expect(configWarnings(encode({ inbounds: [empty] })).join(" ")).toContain("空用户");
+  const next = encode({ inbounds: [anonymous] });
+  expect(decode(next)?.inbounds[0]).toEqual(anonymous);
+  expect(configWarnings(next).join(" ")).toContain("未启用认证");
+  expect(describeChanges(text, next).join(" ")).toContain("无需认证");
 });
 
 function external(protocol: Protocol = "vless"): Inbound {
@@ -77,7 +185,7 @@ it.each(protocols)("lets Xray validate external %s without TLS and warns on revi
 it("warns for custom JSON without assuming that every non-TLS transport is unencrypted", () => {
   const config = { inbounds: [{ protocol: "socks" }, { protocol: "socks" },
     { protocol: "vless", settings: { decryption: "custom" } }, { protocol: "trojan", listen: "::1" }] };
-  expect(configWarnings(JSON.stringify(config))).toEqual([expect.stringContaining("明文")]);
+  expect(configWarnings(JSON.stringify(config))).toEqual([expect.stringContaining("未启用认证"), expect.stringContaining("明文")]);
   expect(configWarnings("{broken")).toEqual([]);
   expect(configWarnings(encode({ inbounds: [example()] }))).toEqual([]);
 });
@@ -118,17 +226,33 @@ it.each(protocols)("keeps REALITY credentials and client settings separate for %
   expect(url.searchParams.get("flow")).toBe(protocol === "vless" ? visionFlow : null);
 });
 
+it("retains Vision after removing the last user and adding a new one", () => {
+  const row = withReality();
+  const empty = encode({ inbounds: [{ ...row, users: [] }] });
+  expect(JSON.parse(empty).inbounds[0].settings.flow).toBe(visionFlow);
+  const decoded = decode(empty)!.inbounds[0];
+  expect(decoded).toEqual({ ...row, users: [] });
+  decoded.users.push(newUser("new", "vless"));
+  expect(JSON.parse(encode({ inbounds: [decoded] })).inbounds[0].settings.users[0].flow).toBe(visionFlow);
+});
+
 it("rejects unsupported combinations and keeps unknown REALITY options or mixed flows in JSON", () => {
   const row = withReality();
   const settings = row.reality!;
-  for (const invalid of [{ target: "https://example.com" }, { target: "example.com:65536" },
-    { serverNames: ["*.example.com"] }, { shortIds: ["abc"] }, { shortIds: ["zz"] },
+  for (const invalid of [{ target: "" }, { serverNames: [] }, { shortIds: ["abc"] }, { shortIds: ["zz"] },
     { shortIds: ["001122334455667788"] }, { shortIds: [] }, { privateKey: "invalid" }]) {
     expect(validateReality({ ...settings, ...invalid })).toBeTruthy();
   }
   expect(validateInbound({ ...row, path: "/" }, [], -1)).toContain("WebSocket");
   expect(validateInbound({ ...row, cert: "cert" }, [], -1)).toContain("TLS");
-  expect(validateInbound({ ...external(), vision: true }, [], -1)).toContain("Vision");
+  for (const target of ["443", "/run/example.sock", "example.com:65536", "https://example.com"]) {
+    const reality = { ...settings, target, serverNames: ["*.example.com"] };
+    expect(validateReality(reality)).toBeUndefined();
+    expect(configWarnings(encode({ inbounds: [{ ...row, reality }] })).join(" ")).toContain("SNI");
+  }
+  const vision = { ...external(), vision: true as const };
+  expect(validateInbound(vision, [], -1)).toBeUndefined();
+  expect(configWarnings(encode({ inbounds: [vision] })).join(" ")).toContain("Vision");
   for (const bad of ["0.0.0.0", "::", "test.invalid/path", "a@b.com", "https://example.org", "server:70000"]) {
     expect(clientSettings(row, bad)).toBeUndefined();
   }

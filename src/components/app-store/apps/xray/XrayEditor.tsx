@@ -6,7 +6,8 @@ import { copyTextToClipboard } from "../../../../utils/clipboard";
 import { ScopedModal, useScopedModal } from "../../../../utils/tabScopedModal";
 import type { EditorProps } from "../../registry";
 import { InboundForm } from "./InboundForm";
-import { clientSettings, decode, encode, exposureWarning, names, newUser, securityNames, securityOf, shareLink, visionFlow, type Client, type Inbound } from "./model";
+import { clientSecurity, clientSettings, decode, duplicateUsernames, encode, names, newUser, securityNames, securityOf, shareLink, userLabel, visionFlow, type Client, type Inbound } from "./model";
+import { inboundWarnings, localListener, socketListener } from "./warnings";
 import styles from "./Xray.module.css";
 
 type Dialog = { kind: "inbound"; index: number } | { kind: "client"; index: number } |
@@ -20,17 +21,20 @@ function ClientForm({ row, index, save, close, locked }: {
   function submit() {
     if (locked) return;
     const trimmed = name.trim();
-    if (!trimmed) return setError("请填写用户名称。");
-    if (row.users.some((u, i) => u.name === trimmed && i !== index)) return setError("此入站已有同名用户。");
-    save(index < 0 ? [...row.users, newUser(trimmed, row.protocol)]
-      : row.users.map((u, i) => i === index ? { ...u, name: trimmed } : u));
+    const users = index < 0 ? [...row.users, newUser(trimmed, row.protocol)]
+      : row.users.map((u, i) => i === index ? { ...u, name: trimmed } : u);
+    if (duplicateUsernames(row.protocol, users)) return setError("此入站已有同名用户，名称不区分大小写。");
+    save(users);
   }
   return <ScopedModal open title={index < 0 ? "添加用户" : "编辑用户"} okText="保存到草稿" okButtonProps={{ disabled: locked }} cancelText="取消" onCancel={close} onOk={submit}>
     <div className={styles.dialog}>
       <Typography.Text type="secondary">{row.tag} · {names[row.protocol]} · {row.port}</Typography.Text>
-      <label>用户名称<Input value={name} autoFocus autoComplete="off" maxLength={48} placeholder="例如 个人手机" onPressEnter={submit}
+      <label>用户名称<Input value={name} autoFocus autoComplete="off" placeholder={row.protocol === "socks" ? "SOCKS 登录账号" : "可选，例如 个人手机"} onPressEnter={submit}
         onChange={e => { setName(e.target.value); setError(""); }} /></label>
-      {index < 0 && <Typography.Text type="secondary">自动生成独立凭据，应用后生效。</Typography.Text>}
+      {row.protocol === "socks" && (!name.trim() || row.users.some((u, i) => u.name === name.trim() && i !== index)) &&
+        <Alert type="warning" showIcon title={name.trim() ? "同名账号只有最后一个密码生效。" : "用户名为空时，部分客户端无法登录。"} />}
+      {row.anonymous ? <Alert type="info" showIcon title="当前无需认证。账号会保留，切换到「账号密码」并应用后才会生效。" />
+        : index < 0 && <Typography.Text type="secondary">自动生成独立凭据，应用后生效。</Typography.Text>}
       {error && <Alert showIcon type="error" title={error} />}
     </div>
   </ScopedModal>;
@@ -44,31 +48,40 @@ function Secret({ value }: { value: string }) {
   </Space>;
 }
 
+function inactiveReason(row: Inbound, index: number) {
+  if (row.anonymous) return "当前无需认证，此账号暂不生效。";
+  if (row.protocol === "socks" && row.users.some((u, i) => i > index && u.name === row.users[index].name)) {
+    return "密码已被后面的同名账号覆盖。";
+  }
+}
+
 function ClientInfo({ row, user, client, qr, close }: {
-  row: Inbound; user: Client; client: NonNullable<ReturnType<typeof clientSettings>>; qr: boolean; close: () => void;
+  row: Inbound; user: Client; client: ReturnType<typeof clientSettings>; qr: boolean; close: () => void;
 }) {
-  const link = qr ? shareLink(row, user, client) : undefined;
+  const link = qr && client ? shareLink(row, user, client) : undefined;
+  const security = client ?? clientSecurity(row);
+  const inactive = inactiveReason(row, row.users.indexOf(user));
   const label = ["socks", "trojan"].includes(row.protocol) ? "密码" : "UUID";
   return <ScopedModal open title={qr ? "连接二维码" : "连接参数"} onCancel={close} footer={<Button onClick={close}>关闭</Button>}>
     <div className={styles.dialog}>
-      <Alert type="warning" showIcon title="仅分享给受信任的人。凭据可用于连接此入站。" />
+      <Alert type="warning" showIcon title={inactive ?? "仅分享给受信任的人。凭据可用于连接此入站。"} />
       {link ? <div className={styles.qr}>
         <QRCode type="svg" value={link} marginSize={4} bordered={false} size={248} {...qrCodeColors} />
-        <strong>{row.tag} · {user.name}</strong>
+        <strong>{row.tag} · {userLabel(user, row.users.indexOf(user))}</strong>
       </div> : <Descriptions column={1} size="small" items={[
-        { key: "user", label: "用户", children: user.name },
-        { key: "host", label: "地址", children: row.listen === "127.0.0.1" ? "127.0.0.1（仅服务器本机）" : client.host },
-        { key: "port", label: "端口", children: client.port },
+        { key: "user", label: "用户", children: user.name || "（空）" },
+        { key: "host", label: client ? "地址" : "监听地址", children: localListener(row.listen) ? row.listen + "（仅服务器本机）" : client?.host || row.listen || "所有网卡" },
+        ...(!socketListener(row.listen) ? [{ key: "port", label: "端口", children: client?.port ?? row.port }] : []),
         { key: "protocol", label: "协议", children: names[row.protocol] },
-        { key: "secret", label, children: <Secret value={user.secret} /> },
+        { key: "secret", label, children: user.secret ? <Secret value={user.secret} /> : "（空）" },
         { key: "transport", label: "传输", children: row.path ? "WebSocket · " + row.path : "TCP" },
         { key: "security", label: "传输安全", children: securityNames[securityOf(row)] },
-        ...(client.sni ? [{ key: "sni", label: "SNI", children: client.sni }] : []),
+        ...(security?.sni ? [{ key: "sni", label: "SNI", children: security.sni }] : []),
         ...(row.vision ? [{ key: "flow", label: "流控", children: visionFlow }] : []),
-        ...("pbk" in client ? [
-          { key: "pbk", label: "公钥（Password）", children: <Secret value={client.pbk} /> },
-          { key: "sid", label: "Short ID", children: client.sid ? <Secret value={client.sid} /> : "空" },
-          { key: "fp", label: "指纹", children: client.fp },
+        ...(security?.pbk ? [
+          { key: "pbk", label: "公钥（Password）", children: <Secret value={security.pbk} /> },
+          { key: "sid", label: "Short ID", children: security.sid ? <Secret value={security.sid} /> : "空" },
+          { key: "fp", label: "指纹", children: security.fp },
         ] : []),
       ]} />}
     </div>
@@ -110,8 +123,10 @@ export function XrayEditor({ connection, text, dirty, locked, page, change, navi
   }
   function remove(user?: Client) {
     modal.confirm({
-      title: user ? `移除用户「${user.name}」？` : `删除入站「${row.tag}」？`,
-      content: user ? "应用配置后，该用户的连接凭据将失效。" : `该入站下的 ${row.users.length} 个用户也会被移除。应用后生效。`,
+      title: user ? `移除用户「${userLabel(user, row.users.indexOf(user))}」？` : `删除入站「${row.tag}」？`,
+      content: !user ? `该入站下的 ${row.users.length} 个用户也会被移除。应用后生效。`
+        : row.users.length === 1 ? "这是最后一个用户。移除后入站仍会监听。"
+        : "应用配置后，该用户的连接凭据将失效。",
       okText: user ? "移除" : "删除", okButtonProps: { danger: true }, cancelText: "取消",
       onOk: () => user ? replace(index, { ...row, users: row.users.filter(u => u !== user) }) : commit(rows.filter(r => r !== row)),
     });
@@ -123,11 +138,11 @@ export function XrayEditor({ connection, text, dirty, locked, page, change, navi
   const create = <Button type={row ? "link" : "primary"} disabled={locked} icon={<Plus size={15} />}
     onClick={() => setDialog({ kind: "inbound", index: -1 })}>新增入站</Button>;
   const edit = () => setDialog({ kind: "inbound", index });
-  const local = row?.listen === "127.0.0.1";
+  const local = row && localListener(row.listen);
   const password = row && ["socks", "trojan"].includes(row.protocol);
   const external = !local && row?.protocol !== "socks";
   const security = row ? securityOf(row) : "none";
-  const warning = row && exposureWarning(row.listen, row.protocol, security);
+  const warnings = row ? inboundWarnings(row, rows, index) : [];
   return <div className={styles.editor}>
     {!row ? <Empty description="还没有入站，添加第一个入站或导入现有配置">
       <Space wrap>{create}<Button onClick={openJSON}>导入 JSON</Button></Space>
@@ -151,7 +166,7 @@ export function XrayEditor({ connection, text, dirty, locked, page, change, navi
         </div>
         <div className={styles.list}>
           {rows.map((r, i) => <button type="button" key={r.tag} aria-pressed={index === i} onClick={() => select(i)}>
-            {r.listen === "127.0.0.1" ? <Monitor size={17} /> : <Cable size={17} />}
+            {localListener(r.listen) ? <Monitor size={17} /> : <Cable size={17} />}
             <span><strong>{r.tag}</strong><small>{names[r.protocol]} · {r.port}</small></span>
           </button>)}
         </div>
@@ -166,13 +181,13 @@ export function XrayEditor({ connection, text, dirty, locked, page, change, navi
         </div>
         <div className={styles.flow}>
           <button type="button" disabled={locked} onClick={edit}>
-            <ArrowDownToLine size={18} /><span><strong>{names[row.protocol]} · {row.port}</strong><small>{row.listen}</small></span>
+            <ArrowDownToLine size={18} /><span><strong>{names[row.protocol]} · {socketListener(row.listen) ? "Unix" : row.port}</strong><small>{row.listen || "所有网卡"}</small></span>
           </button>
           <ArrowRight size={16} />
           <button type="button" disabled={locked} onClick={edit}>
             {security !== "none" ? <ShieldCheck size={18} /> : <Monitor size={18} />}
             <span><strong>{row.path ? "WebSocket" : "TCP"}{security !== "none" && " + " + securityNames[security]}</strong>
-              <small>{row.reality ? `SNI · ${row.reality.serverNames[0]}` : row.host || (local ? "仅限本机" : "无传输安全层")}</small></span>
+              <small>{row.reality ? `SNI · ${row.reality.serverNames[0] || "空"}` : row.host || (security === "tls" ? "未设置域名" : local ? "仅限本机" : "无传输安全层")}</small></span>
           </button>
           <ArrowRight size={16} />
           <button type="button" onClick={() => navigate("routes")} data-exit={row.exit}>
@@ -180,39 +195,42 @@ export function XrayEditor({ connection, text, dirty, locked, page, change, navi
             <span><strong>{row.exit === "direct" ? "直连" : "阻断"}</strong><small>{row.exit}</small></span>
           </button>
         </div>
-        {warning && <Alert type="warning" showIcon title={warning} />}
-        {!local && <div className={styles.address}>
+        {warnings.map(title => <Alert key={title} type="warning" showIcon title={title} />)}
+        {!local && row.users.length > 0 && !row.anonymous && <div className={styles.address}>
           <label>分享地址
             <Input aria-label="分享地址" size="small" autoComplete="off" allowClear placeholder={host} value={address} status={client ? undefined : "error"}
               onChange={e => setOverride({ tag: row.tag, address: e.target.value })} />
           </label>
           <Typography.Text type={client ? "secondary" : "danger"}>
-            {client ? "仅用于本次分享，可填写域名或 IP，端口可省略。" : "请填写有效的分享地址，例如 server.example.com:443。"}
+            {client ? "仅用于本次分享，可填写域名或 IP，端口可省略。" : "请填写分享地址和具体端口，例如 server.example.com:443。"}
           </Typography.Text>
         </div>}
         <div className={styles.head}><strong>用户　{row.users.length}</strong>
           <Button type="primary" disabled={locked} icon={<Plus size={15} />} onClick={() => setDialog({ kind: "client", index: -1 })}>添加用户</Button>
         </div>
         <div className={styles.users}>
-          <div className={styles.columns}><span>用户名称</span><span>{password ? "密码" : "UUID"}</span><span>操作</span></div>
+          {row.users.length === 0 ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无用户" />
+            : <div className={styles.columns}><span>用户名称</span><span>{password ? "密码" : "UUID"}</span><span>操作</span></div>}
           {row.users.map((u, i) => {
+            const label = userLabel(u, i);
+            const inactive = inactiveReason(row, i);
             const link = !dirty && !locked && client ? shareLink(row, u, client) : undefined;
             const hint = dirty ? "请先应用配置" : !client ? "请检查分享地址" : "含登录凭据，请勿公开分享";
             const longLink = !!link && link.length > 2200;
-            return <div className={styles.user} key={u.name}>
-              <span><UserRound size={16} />{u.name}</span>
-              <code>{password || u.secret.length <= 12 ? "••••••••" : u.secret.slice(0, 8) + "…" + u.secret.slice(-4)}</code>
+            return <div className={styles.user} key={i}>
+              <span><UserRound size={16} /><span>{label}{inactive && <small className={styles.hint}>{inactive}</small>}</span></span>
+              <code>{!u.secret ? "（空）" : password || !/^[0-9a-f-]{36}$/i.test(u.secret) ? "••••••••" : u.secret.slice(0, 8) + "…" + u.secret.slice(-4)}</code>
               <Space size={2} wrap>
                 {external && <><Tooltip title={hint}><Button size="small" type="link" disabled={!link} onClick={() => link && void copy(link)}
                   icon={<Copy size={14} />}>复制链接</Button></Tooltip>
                   <Tooltip title={longLink ? "链接较长，请直接复制" : link ? "连接二维码" : hint}><Button size="small" type="text" disabled={!link || longLink}
-                    aria-label={u.name + " 的二维码"} icon={<QrCode size={16} />} onClick={() => setDialog({ kind: "qr", user: u })} /></Tooltip></>}
-                <Tooltip title="连接参数"><Button size="small" type={external ? "text" : "link"} disabled={dirty || locked || !client} aria-label={u.name + " 的连接参数"}
+                    aria-label={label + " 的二维码"} icon={<QrCode size={16} />} onClick={() => setDialog({ kind: "qr", user: u })} /></Tooltip></>}
+                <Tooltip title="连接参数"><Button size="small" type={external ? "text" : "link"} disabled={dirty || locked} aria-label={label + " 的连接参数"}
                   icon={<KeyRound size={15} />} onClick={() => setDialog({ kind: "params", user: u })}>{!external && "连接参数"}</Button></Tooltip>
-                <Tooltip title="编辑用户"><Button size="small" type="text" disabled={locked} aria-label={"编辑用户 " + u.name}
+                <Tooltip title="编辑用户"><Button size="small" type="text" disabled={locked} aria-label={"编辑用户 " + label}
                   icon={<Pencil size={15} />} onClick={() => setDialog({ kind: "client", index: i })} /></Tooltip>
-                <Tooltip title={row.users.length === 1 ? "请保留一个用户，或删除整个入站" : "移除用户"}>
-                  <Button size="small" type="text" danger disabled={locked || row.users.length === 1} aria-label={"移除用户 " + u.name}
+                <Tooltip title="移除用户">
+                  <Button size="small" type="text" danger disabled={locked} aria-label={"移除用户 " + label}
                     icon={<Trash2 size={15} />} onClick={() => remove(u)} />
                 </Tooltip>
               </Space>
@@ -223,7 +241,7 @@ export function XrayEditor({ connection, text, dirty, locked, page, change, navi
     </div>}
     {dialog?.kind === "inbound" && <InboundForm locked={locked} connection={connection} index={dialog.index} rows={rows} close={close} save={saveInbound} />}
     {dialog?.kind === "client" && <ClientForm locked={locked} index={dialog.index} row={row} save={users => replace(index, { ...row, users })} close={close} />}
-    {client && !dirty && !locked && (dialog?.kind === "qr" || dialog?.kind === "params") && row.users.includes(dialog.user) &&
+    {row && !dirty && !locked && (dialog?.kind === "qr" || dialog?.kind === "params") && row.users.includes(dialog.user) &&
       <ClientInfo qr={dialog.kind === "qr"} row={row} user={dialog.user} client={client} close={close} />}
   </div>;
 }

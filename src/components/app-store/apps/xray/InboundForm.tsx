@@ -1,11 +1,12 @@
 import { useCallback, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Alert, App, Button, Form, Input, InputNumber, Select, Space, Switch, Tooltip, Typography } from "antd";
+import { Alert, App, AutoComplete, Button, Form, Input, Select, Space, Switch, Tooltip, Typography } from "antd";
 import { KeyRound, RefreshCw } from "lucide-react";
 import type { ConnectionPayload, SiteCertsCertRecord } from "../../../../types";
 import { usePanelData } from "../../../../hooks/usePanelData";
 import { ScopedModal } from "../../../../utils/tabScopedModal";
-import { exposureWarning, names, newInbound, newUser, protocols, securityOf, validateInbound, type Inbound, type Security } from "./model";
+import { defaultTag, names, newInbound, newUser, protocols, securityOf, validateInbound, type Inbound, type Security } from "./model";
+import { inboundWarnings, socketListener } from "./warnings";
 import { defaultServerName, newPrivateKey, newReality, newShortId, normalizeReality, type RealitySettings } from "./reality";
 import styles from "./Xray.module.css";
 
@@ -57,6 +58,7 @@ export function InboundForm({ connection, rows, index, close, save, locked }: Pr
   const [row, set] = useState(() => rows[index] ?? newInbound(rows));
   const [webSocket, setWebSocket] = useState(!!row.path);
   const [username, setUsername] = useState("");
+  const [firstId] = useState(() => crypto.randomUUID());
   const [error, setError] = useState("");
   const feedback = useRef<HTMLDivElement>(null);
   function fail(reason: string) {
@@ -66,8 +68,8 @@ export function InboundForm({ connection, rows, index, close, save, locked }: Pr
   const [security, setSecurity] = useState(() => securityOf(row));
   const [selectedVision, setVision] = useState<boolean | undefined>(row.vision);
   const vision = selectedVision ?? (security === "reality" && !rows[index]?.reality);
-  const canUseVision = row.protocol === "vless" && !webSocket && security !== "none";
-  const warning = exposureWarning(row.listen, row.protocol, security);
+  const socks = row.protocol === "socks";
+  const hasFirstUser = creating && !(socks && row.anonymous) && !!username.trim();
   const certs = usePanelData(security === "tls" ? connection : undefined, useCallback(() =>
     invoke<SiteCertsCertRecord[]>("site_certs_cert_list", { request: { connection } }), [connection]));
   const eligible = certs.data?.filter(c => c.certType !== "external") ?? [];
@@ -80,46 +82,59 @@ export function InboundForm({ connection, rows, index, close, save, locked }: Pr
     setError("");
     if (value === "reality" && !row.reality) update({ reality: newReality() });
   }
+  const autoTag = defaultTag(row, rows);
+  const draft: Inbound = {
+    ...row, tag: row.tag.trim() || autoTag, listen: row.listen.trim(),
+    port: socketListener(row.listen.trim()) && row.port === "" ? 0 : row.port,
+    path: webSocket ? row.path || "/" : "",
+    cert: security === "tls" ? row.cert : "", host: security === "tls" ? row.host.trim() : "",
+    tls: security === "tls" && !row.cert ? true : undefined,
+    reality: security === "reality" && row.reality ? normalizeReality(row.reality) : undefined,
+    vision: row.protocol === "vless" && vision ? true : undefined,
+    anonymous: socks && row.anonymous ? true : undefined,
+    clientKey: rows[index]?.protocol === row.protocol ? row.clientKey : undefined,
+    users: hasFirstUser ? [newUser(username, row.protocol, firstId)] : row.users,
+  };
+  const warnings = inboundWarnings(draft, rows, index);
+  if (draft.cert && !certs.loading && !certs.error) {
+    const cert = eligible.find(c => c.name === draft.cert);
+    const host = draft.host.toLowerCase();
+    if (!cert) warnings.push("未找到托管证书。请检查证书是否仍然可用。");
+    else if (!host || !cert.hosts.some(s => {
+      const domain = s.toLowerCase();
+      return domain === host || (domain.startsWith("*.") && host.includes(".") && domain.slice(1) === host.slice(host.indexOf(".")));
+    })) warnings.push("连接域名为空或与证书不匹配，客户端可能无法验证证书。");
+  }
   function submit() {
     if (locked) return;
-    if (webSocket && !row.path.trim()) return fail("请填写 WebSocket 路径。");
-    if (security === "tls" && !row.cert) return fail("请选择 TLS 证书。");
-    const final: Inbound = { ...row, tag: row.tag.trim(), path: webSocket ? row.path.trim() : "",
-      cert: security === "tls" ? row.cert : "", host: security === "tls" ? row.host.trim() : "",
-      reality: security === "reality" && row.reality ? normalizeReality(row.reality) : undefined,
-      vision: canUseVision && vision ? true : undefined,
-      users: creating ? [newUser(username, row.protocol)] : row.users };
-    const validation = validateInbound(final, rows, index);
+    const validation = validateInbound(draft, rows, index);
     if (validation) return fail(validation);
-    if (final.cert) {
-      const cert = eligible.find(c => c.name === final.cert);
-      if (!cert) return fail("未找到托管证书，请在「证书/网站」检查证书。");
-      const host = final.host.toLowerCase();
-      if (!cert.hosts.some(s => {
-        const domain = s.toLowerCase();
-        return domain === host || (domain.startsWith("*.") && host.includes(".") && domain.slice(1) === host.slice(host.indexOf(".")));
-      })) return fail("连接域名不在所选证书的域名范围内。");
-    }
-    save(final);
+    save(draft);
   }
   return <ScopedModal open centered classNames={{ body: styles.formBody }} title={creating ? "新增入站" : "编辑入站"} width={630} onCancel={close} onOk={submit}
     okText="保存到草稿" okButtonProps={{ disabled: locked }} cancelText="取消" mask={{ closable: false }}>
     <Form layout="vertical" className={styles.form} requiredMark={false} autoComplete="off">
       <Form.Item label="入站名称" htmlFor="xray-tag">
-        <Input id="xray-tag" autoFocus autoComplete="off" maxLength={48} value={row.tag} placeholder="例如 办公入口" onChange={e => update({ tag: e.target.value })} />
+        <Input id="xray-tag" autoFocus autoComplete="off" value={row.tag} placeholder={`留空自动命名为 ${autoTag}`} onChange={e => update({ tag: e.target.value })} />
       </Form.Item>
       <Form.Item label="协议">
-        <Select aria-label="协议" value={row.protocol} disabled={!creating} options={protocols.map(p => ({ value: p, label: names[p] }))}
+        <Select aria-label="协议" value={row.protocol} options={protocols.map(p => ({ value: p, label: names[p] }))}
           onChange={protocol => update({ protocol })} />
       </Form.Item>
-      <Form.Item label="监听地址">
-        <Select aria-label="监听地址" value={row.listen} onChange={listen => update({ listen })}
-          options={[{ value: "127.0.0.1", label: "127.0.0.1 · 仅本机" }, { value: "0.0.0.0", label: "0.0.0.0 · 所有网卡" }]} />
+      <Form.Item label="监听地址" tooltip="可选择常用地址或输入服务器上的 IP、Unix 套接字路径。留空时 Xray 监听所有网卡。">
+        <AutoComplete aria-label="监听地址" value={row.listen} onChange={listen => update({ listen })} placeholder="所有网卡"
+          options={[{ value: "127.0.0.1", label: "127.0.0.1 · 仅本机" }, { value: "0.0.0.0", label: "0.0.0.0 · 所有网卡" },
+            { value: "::1", label: "::1 · IPv6 本机" }, { value: "::", label: ":: · 所有网卡" }]} />
       </Form.Item>
-      <Form.Item label="监听端口">
-        <InputNumber aria-label="监听端口" autoComplete="off" value={row.port || null} min={1} max={65535} precision={0}
-          style={{ width: "100%" }} onChange={value => update({ port: value ?? 0 })} />
+      <Form.Item label="监听端口" tooltip="支持单端口、范围、逗号分隔的端口和 env:PORT。Unix 套接字忽略此项。">
+        <Input aria-label="监听端口" autoComplete="off" value={row.port} disabled={socketListener(draft.listen)}
+          onChange={e => update({ port: /^\d+$/.test(e.target.value) ? Number(e.target.value) : e.target.value })} />
       </Form.Item>
+      {socks && <Form.Item label="SOCKS 认证">
+        <Select aria-label="SOCKS 认证" value={row.anonymous ? "noauth" : "password"}
+          options={[{ value: "password", label: "账号密码" }, { value: "noauth", label: "无需认证" }]}
+          onChange={auth => update({ anonymous: auth === "noauth" ? true : undefined })} />
+      </Form.Item>}
       <Form.Item label="传输方式">
         <Select aria-label="传输方式" value={webSocket ? "ws" : "tcp"}
           options={[{ value: "tcp", label: "TCP" }, { value: "ws", label: "WebSocket", disabled: security === "reality" }]}
@@ -136,30 +151,31 @@ export function InboundForm({ connection, rows, index, close, save, locked }: Pr
       </Form.Item>
       {security === "tls" && <>
         <Form.Item label="TLS 证书">
-          <Select aria-label="TLS 证书" loading={certs.loading} value={row.cert || undefined} placeholder="选择托管证书"
+          <Select aria-label="TLS 证书" loading={certs.loading} allowClear value={row.cert || undefined} placeholder="选择托管证书"
             options={eligible.map(c => ({ value: c.name, label: c.name }))}
-            onChange={cert => update({ cert, host: eligible.find(c => c.name === cert)?.hosts.find(h => !h.includes("*")) ?? "" })} />
+            onChange={cert => update({ cert: cert ?? "", host: eligible.find(c => c.name === cert)?.hosts.find(h => !h.includes("*")) ?? row.host })} />
         </Form.Item>
         <Form.Item label="连接域名">
-          <Input aria-label="连接域名" autoComplete="off" maxLength={253} value={row.host} onChange={e => update({ host: e.target.value })} />
+          <Input aria-label="连接域名" autoComplete="off" value={row.host} onChange={e => update({ host: e.target.value })} />
         </Form.Item>
       </>}
       {security === "reality" && row.reality && <RealityFields value={row.reality} change={reality => update({ reality })} />}
       {webSocket && <Form.Item label="WebSocket 路径">
-        <Input aria-label="WebSocket 路径" autoComplete="off" maxLength={128} value={row.path} onChange={e => update({ path: e.target.value })} />
+        <Input aria-label="WebSocket 路径" autoComplete="off" placeholder="/" value={row.path} onChange={e => update({ path: e.target.value })} />
       </Form.Item>}
-      {creating && <Form.Item label="首个用户" tooltip="只需填写名称，登录凭据会自动生成。">
-        <Input aria-label="首个用户" autoComplete="off" maxLength={48} value={username} placeholder="例如 工作电脑" onChange={e => { setUsername(e.target.value); setError(""); }} />
+      {creating && !draft.anonymous && <Form.Item label="首个用户" tooltip="填写名称后自动生成凭据，也可稍后添加用户。">
+        <Input aria-label="首个用户" autoComplete="off" value={username} placeholder="可选，留空暂不添加用户" onChange={e => { setUsername(e.target.value); setError(""); }} />
       </Form.Item>}
-      {canUseVision && <Form.Item label="流控" tooltip="对该入站的所有用户生效，需要客户端支持 Vision。">
+      {row.protocol === "vless" && <Form.Item label="流控" tooltip="对该入站的所有用户生效，需要客户端支持 Vision。">
         <Space><Switch aria-label="Vision" checked={vision} onChange={setVision} />XTLS Vision</Space>
       </Form.Item>}
     </Form>
     <Space orientation="vertical">
       {webSocket && <Typography.Text type="secondary">WebSocket 不支持 REALITY。要使用 REALITY，请先切换至 TCP。</Typography.Text>}
       {security === "tls" && <Typography.Text type="secondary">请在「证书/网站」中管理证书，续期后需重启 Xray。</Typography.Text>}
-      {warning && <Alert type="warning" showIcon title={warning} />}
-      {row.port > 0 && row.port < 1024 && <Alert type="warning" showIcon title="部分服务器不允许普通服务使用低于 1024 的端口，建议改用高位端口。" />}
+      {!creating && rows[index].protocol !== row.protocol && <Alert type="warning" showIcon title="更改协议会保留用户和原凭据。请检查新协议是否接受这些凭据，并更新客户端配置。" />}
+      {warnings.map(title => <Alert key={title} type="warning" showIcon title={title} />)}
+      {Number(row.port) > 0 && Number(row.port) < 1024 && !socketListener(draft.listen) && <Alert type="warning" showIcon title="部分服务器不允许普通服务使用低于 1024 的端口，建议改用高位端口。" />}
       {security === "tls" && certs.error && <Alert type="warning" showIcon title={certs.error} />}
       {error && <div ref={feedback}><Alert type="error" showIcon title={error} /></div>}
     </Space>
