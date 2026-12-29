@@ -9,6 +9,7 @@ use crate::{
     },
 };
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
+use public_key_scope::{PublicKeyChange, PublicKeyScope};
 use ring::{digest, rand::SecureRandom};
 use russh::{
     keys::{
@@ -34,6 +35,7 @@ const COMMON: &str = include_str!("ssh_management/remote.sh");
 const AUTHORIZED_KEYS: &str = include_str!("ssh_management/authorized_keys.sh");
 const LOGIN_RULES: &str = include_str!("ssh_management/login_rules.sh");
 const LOGIN_STATUS: &str = include_str!("ssh_management/login_status.sh");
+const PUBLIC_KEY_POLICY: &str = include_str!("ssh_management/public_key_policy.sh");
 const PASSWORD_POLICY: &str = include_str!("ssh_management/password_policy.sh");
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(20);
 const VERIFY_TIMEOUT: Duration = Duration::from_secs(15);
@@ -42,6 +44,7 @@ const CURRENT_MATCH_CONFLICT: u32 = 43;
 mod key_library;
 #[cfg(windows)]
 mod private_file_windows;
+mod public_key_scope;
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -98,6 +101,7 @@ pub(crate) struct LoginPolicy {
     password: Option<bool>,
     keyboard_interactive: Option<bool>,
     public_key: Option<bool>,
+    public_key_scope: Option<PublicKeyScope>,
     host_based: Option<bool>,
     gssapi: Option<bool>,
     use_pam: Option<bool>,
@@ -312,7 +316,12 @@ fn policy_invocation(mode: &str) -> String {
     } else {
         LOGIN_RULES
     };
-    let script = shell_script(&format!("{functions}\n{PASSWORD_POLICY}"));
+    let key_policy = if matches!(mode, "status" | "enable-public-key") {
+        PUBLIC_KEY_POLICY
+    } else {
+        ""
+    };
+    let script = shell_script(&format!("{functions}\n{key_policy}\n{PASSWORD_POLICY}"));
     // Command substitutions run in the login shell, before sudo changes the uid.
     format!(r#"/bin/bash -c {script} star-ssh {mode} "$(id -un)" "$SSH_CONNECTION" "$(id -u)""#)
 }
@@ -695,6 +704,7 @@ fn parse_login_policy(output: &str) -> LoginPolicy {
             "passwordauthentication" => policy.password = enabled,
             "kbdinteractiveauthentication" => policy.keyboard_interactive = enabled,
             "pubkeyauthentication" => policy.public_key = enabled,
+            "publickeyscope" => policy.public_key_scope = PublicKeyScope::parse(value),
             "hostbasedauthentication" => policy.host_based = enabled,
             "gssapiauthentication" => policy.gssapi = enabled,
             "usepam" => policy.use_pam = enabled,
@@ -776,16 +786,20 @@ pub(crate) async fn ssh_management_set_password_policy(
     } else {
         Verification::Key
     };
-    apply_login_policy(&app, &connection, &verification, mode, requirement).await
+    apply_login_policy(&app, &connection, &verification, mode, requirement, None).await
 }
 
 #[tauri::command]
 pub(crate) async fn ssh_management_enable_public_key(
     app: AppHandle,
     connection: ConnectionConfig,
-    key: KeySelection,
+    key: Option<KeySelection>,
+    scope: PublicKeyChange,
 ) -> Result<(), String> {
-    let verification = selected_connection(&app, connection.clone(), Some(key))?;
+    let verification = selected_connection(&app, connection.clone(), key)?;
+    if verification.auth_type != "privateKey" {
+        return Err("请选择一把已授权的密钥验证登录".into());
+    }
     decode_secret_key(
         &verification.private_key,
         verification
@@ -800,6 +814,7 @@ pub(crate) async fn ssh_management_enable_public_key(
         &verification,
         "enable-public-key",
         Verification::Key,
+        Some(scope),
     )
     .await
     .map(|_| ())
@@ -811,9 +826,14 @@ async fn apply_login_policy(
     verification: &ConnectionConfig,
     mode: &str,
     requirement: Verification,
+    scope: Option<PublicKeyChange>,
 ) -> Result<PasswordPolicyResult, String> {
+    let mut command = policy_command(mode);
+    if let Some(change) = scope {
+        command.push(' ');
+        command.push_str(&change.arguments()?);
+    }
     let session = connect_cached(&SshConnectionParams::from(connection)).await?;
-    let command = policy_command(mode);
     let mut channel = timeout(COMMAND_TIMEOUT, async {
         let channel = session.channel_open_session().await?;
         channel.exec(true, command.into_bytes()).await?;

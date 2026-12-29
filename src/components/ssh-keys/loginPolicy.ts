@@ -1,3 +1,29 @@
+export type PublicKeyScope = {
+  kind: "system" | "account" | "legacy" | "restricted" | "allowlist";
+  source: string;
+  revision: string;
+  addresses: string[];
+};
+
+export type PublicKeyChange =
+  | { mode: "account"; revision: string }
+  | { mode: "allowlist"; revision: string; addresses: string[] };
+
+export function scopeDraft(scope: PublicKeyScope) {
+  return {
+    revision: scope.revision,
+    limited: scope.addresses.length > 0,
+    text: scope.addresses.length ? scope.addresses.join("\n") : scope.source,
+  };
+}
+
+export function scopeChange(draft: ReturnType<typeof scopeDraft>): PublicKeyChange {
+  const { revision, limited, text } = draft;
+  if (!limited) return { mode: "account", revision };
+  const addresses = [...new Set(text.split(/[\s,，]+/).filter(Boolean))];
+  return { mode: "allowlist", revision, addresses };
+}
+
 // Raw sshd settings for this connection. A configured method can still be
 // excluded by the account's root policy or required as one step of a sequence.
 export type LoginPolicy = {
@@ -7,6 +33,7 @@ export type LoginPolicy = {
   password: boolean | null;
   keyboardInteractive: boolean | null;
   publicKey: boolean | null;
+  publicKeyScope: PublicKeyScope | null;
   hostBased: boolean | null;
   gssapi: boolean | null;
   usePam: boolean | null;

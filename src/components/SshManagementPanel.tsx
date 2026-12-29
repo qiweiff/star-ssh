@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Alert, App, Button, Input, Select, Space, Tag, Tooltip, Typography } from "antd";
+import { Alert, App, Button, Input, Select, Space, Switch, Tag, Tooltip, Typography } from "antd";
 import { ChevronRight, FileSearch, History, KeyRound, LockKeyhole, RefreshCw, ScanLine, ShieldCheck } from "lucide-react";
 import { usePanelData } from "../hooks/usePanelData";
 import type { ConnectionPayload } from "../types";
@@ -11,7 +11,9 @@ import { useKeyLibrary } from "./ssh-keys/KeyLibraryContext";
 import { KeyDetails, KeyWarning } from "./ssh-keys/KeyParts";
 import { GrantDetails, GrantDialog, ServerGrants, grantAction, type GrantAction } from "./ssh-keys/ServerGrants";
 import { grantRows, shortFingerprint, type AuthorizedKeys, type LocalKey } from "./ssh-keys/keys";
-import { accountPolicy, type LoginPolicy, type PolicyStatus } from "./ssh-keys/loginPolicy";
+import {
+  accountPolicy, scopeChange, scopeDraft, type LoginPolicy, type PolicyStatus, type PublicKeyChange, type PublicKeyScope,
+} from "./ssh-keys/loginPolicy";
 import styles from "./SshManagementPanel.module.css";
 
 type LoginRule = {
@@ -25,7 +27,9 @@ type LoginRule = {
 type PasswordPolicyResult = { status: "applied" } | { status: "currentMatchConflict"; details: string };
 type PolicyError = { details: string; canQuickClose?: boolean };
 
-type KeyDialog = Extract<GrantAction, { kind: "verify" | "configure" | "revoke" }> | { kind: "policy"; disable: boolean };
+type KeyDialog = Extract<GrantAction, { kind: "verify" | "configure" | "revoke" }>
+  | { kind: "policy"; disable: boolean }
+  | { kind: "scope"; scope: PublicKeyScope; systemEnabled: boolean };
 type Dialog = KeyDialog | GrantAction;
 
 type SshManagementPanelProps = {
@@ -89,6 +93,8 @@ export function SshManagementPanel({
   const loading = remote.loading || local.loading;
   const settings = policy.error || policy.loading ? undefined : policy.data;
   const currentPolicy = settings && accountPolicy(settings);
+  const keyScope = settings?.editable && accountPolicy({ ...settings, publicKey: true }).publicKey === "allowed"
+    ? settings.publicKeyScope : null;
   const managed = !!settings?.managed;
 
   useEffect(() => {
@@ -160,18 +166,25 @@ export function SshManagementPanel({
     }
   }
 
-  async function enablePublicKey(kind: "verify" | "configure", id: string, passphrase: string) {
+  async function enablePublicKey(kind: "verify" | "configure" | "scope", id: string, passphrase: string, scope: PublicKeyChange) {
+    setKeyError(undefined);
     if (await run(async () => {
       try {
-        await invoke("ssh_management_enable_public_key", { connection, key: { id, passphrase } });
-        completeKeyAction(kind, id, passphrase);
+        await invoke("ssh_management_enable_public_key", { connection, key: id ? { id, passphrase } : null, scope });
+        setVerified(new Set());
+        if (kind === "scope") message.success("已更新公钥登录范围，并通过新连接验证");
+        else completeKeyAction(kind, id, passphrase);
       } finally {
         invalidatePolicy();
       }
     }, setKeyError)) setDialog(undefined);
   }
 
-  async function submitKeyAction(action: KeyDialog, id: string, passphrase: string, quickClose: boolean) {
+  async function submitKeyAction(action: KeyDialog, id: string, passphrase: string, quickClose: boolean, change?: PublicKeyChange) {
+    if (change && (action.kind === "verify" || action.kind === "configure" || action.kind === "scope")) {
+      return enablePublicKey(action.kind, id, passphrase, change);
+    }
+    if (action.kind === "scope") return;
     const key = id ? { id, passphrase } : null;
     if (action.kind === "policy" && !quickClose) setPolicyError(undefined);
     setKeyError(undefined);
@@ -264,6 +277,22 @@ export function SshManagementPanel({
                 <dt>键盘交互认证</dt><dd><PolicyValue status={currentPolicy.keyboardInteractive} /></dd>
                 <dt>公钥认证</dt><dd><PolicyValue status={currentPolicy.publicKey} /></dd>
               </dl>
+              {keyScope && (
+                <Space wrap>
+                  <Typography.Text type="secondary" className={styles.breakable}>
+                    {keyScope.kind === "system" ? "公钥登录范围由服务器管理"
+                      : keyScope.kind === "account" ? "已为当前账号启用公钥登录，StarSSH 未限制来源 IP"
+                      : (keyScope.kind === "legacy" ? "旧版规则仅允许原来源和监听地址，来源 IP 为 " : "来源 IP 白名单 · ")
+                        + keyScope.addresses.join("、")}
+                  </Typography.Text>
+                  <Button size="small" disabled={busy} onClick={() => openKeyAction({
+                    kind: "scope", scope: keyScope, systemEnabled: keyScope.kind === "system" && settings?.publicKey === true,
+                  })}>设置公钥登录范围</Button>
+                </Space>
+              )}
+              {settings?.editable && !settings.publicKeyScope && (
+                <Typography.Text type="secondary">无法确认公钥规则的管理范围，请扫描规则来源。</Typography.Text>
+              )}
               {currentPolicy.notes.map((note) => (
                 <Typography.Text key={note} type="secondary" className={styles.breakable}>{note}</Typography.Text>
               ))}
@@ -341,10 +370,10 @@ export function SshManagementPanel({
             ? openKeyAction({ kind: "verify", local: dialog.local })
             : void install(dialog.local, dialog.kind === "repair")} />
       )}
-      {(dialog?.kind === "verify" || dialog?.kind === "configure" || dialog?.kind === "policy" || dialog?.kind === "revoke") && (
+      {(dialog?.kind === "verify" || dialog?.kind === "configure" || dialog?.kind === "policy" || dialog?.kind === "revoke" || dialog?.kind === "scope") && (
         <KeyActionDialog
           action={dialog}
-          keys={dialog.kind === "revoke" && authorized
+          keys={(dialog.kind === "revoke" || dialog.kind === "scope") && authorized
             ? rows.flatMap((row) => row.local && row.matches.length ? [row.local] : [])
             : localKeys}
           connection={connection}
@@ -352,12 +381,8 @@ export function SshManagementPanel({
           error={dialog.kind === "policy" ? policyError : keyError ? { details: keyError } : undefined}
           onCancel={() => setDialog(undefined)}
           onScanRules={() => { setDialog(undefined); scanLoginRules(); }}
-          onEnablePublicKey={
-            (dialog.kind === "verify" || dialog.kind === "configure") &&
-            settings?.editable && settings.publicKey === false && accountPolicy({ ...settings, publicKey: true }).publicKey === "allowed"
-              ? (id, passphrase) => enablePublicKey(dialog.kind, id, passphrase) : undefined
-          }
-          onSubmit={(id, passphrase, quickClose) => submitKeyAction(dialog, id, passphrase, quickClose)}
+          retryScope={keyError && settings?.publicKey === false ? keyScope : null}
+          onSubmit={(id, passphrase, quickClose, change) => submitKeyAction(dialog, id, passphrase, quickClose, change)}
         />
       )}
     </section>
@@ -365,7 +390,7 @@ export function SshManagementPanel({
 }
 
 function KeyActionDialog({
-  action, keys, connection, busy, error, onCancel, onScanRules, onEnablePublicKey, onSubmit,
+  action, keys, connection, busy, error, onCancel, onScanRules, retryScope, onSubmit,
 }: {
   action: KeyDialog;
   keys: LocalKey[];
@@ -374,8 +399,8 @@ function KeyActionDialog({
   error?: PolicyError;
   onCancel: () => void;
   onScanRules: () => void;
-  onEnablePublicKey?: (id: string, passphrase: string) => Promise<void>;
-  onSubmit: (id: string, passphrase: string, quickClose: boolean) => Promise<void>;
+  retryScope: PublicKeyScope | null;
+  onSubmit: (id: string, passphrase: string, quickClose: boolean, change?: PublicKeyChange) => Promise<void>;
 }) {
   const fixedKey = action.kind === "verify" || action.kind === "configure" ? action.local : undefined;
   const alternatives = action.kind === "revoke" ? keys.filter((key) => key.fingerprint !== action.remote.fingerprint) : keys;
@@ -387,36 +412,68 @@ function KeyActionDialog({
     : action.kind === "revoke" ? "撤销远端公钥授权"
     : action.kind === "configure" ? "使用此密钥连接" : "验证密钥登录";
   const quickClose = action.kind === "policy" && action.disable && error?.canQuickClose === true;
+  const scope = action.kind === "scope" ? action.scope : fixedKey ? retryScope : null;
+  const [edited, setEdited] = useState<ReturnType<typeof scopeDraft>>();
+  const draft = scope ? edited ?? scopeDraft(scope) : null;
+  const change = draft ? scopeChange(draft) : undefined;
+  const empty = change?.mode === "allowlist" && !change.addresses.length;
+  const unchanged = action.kind === "scope" && (action.systemEnabled || scope?.kind === "account") && !draft?.limited;
   return (
     <ScopedModal
-      open title={title}
-      okText={quickClose ? "快捷关闭密码登录" : action.kind === "configure" ? "打开配置中心" : "确认"}
+      open title={action.kind === "scope" ? "设置公钥登录范围" : title}
+      okText={action.kind === "scope" ? "保存并验证"
+        : quickClose ? "快捷关闭密码登录" : action.kind === "configure" ? "打开配置中心" : "确认"}
       confirmLoading={busy}
-      okButtonProps={{ danger: action.kind === "revoke" || (action.kind === "policy" && action.disable), disabled: id === undefined || (!!id && !selected) || (!!selected?.encrypted && !passphrase) }}
+      okButtonProps={{ danger: action.kind === "revoke" || (action.kind === "policy" && action.disable),
+        disabled: (action.kind === "scope" && (empty || unchanged)) || id === undefined || (!!id && !selected) || (!!selected?.encrypted && !passphrase) }}
       cancelButtonProps={{ disabled: busy }} closable={!busy} mask={{ closable: !busy }} keyboard={!busy}
-      onCancel={onCancel} onOk={() => { if (id !== undefined) void onSubmit(id, passphrase, quickClose); }}
+      onCancel={onCancel} onOk={() => { if (id !== undefined) void onSubmit(id, passphrase, quickClose, action.kind === "scope" ? change : undefined); }}
     >
       <div className={styles.fields}>
-        {error && <Alert type="error" showIcon title={quickClose ? "当前连接命中了例外规则" : action.kind === "policy" ? "应用登录策略失败" : action.kind === "revoke" ? "撤销授权失败" : "密钥登录验证失败"}
+        {error && <Alert type="error" showIcon title={quickClose ? "当前连接命中了例外规则" : action.kind === "policy" || action.kind === "scope" ? "应用登录策略失败" : action.kind === "revoke" ? "撤销授权失败" : "密钥登录验证失败"}
           description={<div className={styles.ruleError}>{error.details}</div>}
         />}
-        {error && fixedKey && (
-          <div className={styles.content}>
-            {onEnablePublicKey && (
+        {scope && draft && (
+          <>
+            <Typography.Text>
+              仅影响账号 <strong>{connection.username}</strong> 的所有授权公钥。新连接验证失败时自动恢复原配置。
+            </Typography.Text>
+            {scope.kind === "legacy" && <Alert type="warning" showIcon title="保存后将移除旧版规则对 SSH 监听地址的限制" />}
+            <Space>
+              <Switch aria-label="启用来源 IP 白名单" checked={draft.limited} disabled={busy}
+                onChange={(limited) => setEdited({ ...draft, limited })} />
+              <Typography.Text>启用来源 IP 白名单</Typography.Text>
+            </Space>
+            {draft.limited ? (
+              <>
+                <label>允许的来源 IP 或 CIDR 网段
+                  <Input.TextArea autoSize={{ minRows: 2, maxRows: 5 }} value={draft.text} disabled={busy}
+                    placeholder="每行一个地址，或用逗号分隔" status={empty ? "error" : undefined}
+                    onChange={(event) => setEdited({ ...draft, text: event.target.value })} />
+                </label>
+                <Typography.Text type={empty ? "danger" : "secondary"}>
+                  请包含当前来源 <Typography.Text code>{scope.source}</Typography.Text>。切换网络或代理后，新出口 IP 也需在名单内。
+                </Typography.Text>
+              </>
+            ) : (
               <Typography.Text type="secondary">
-                为当前账号、来源 IP 和 SSH 监听地址启用公钥认证。新连接验证失败时自动恢复原配置。
+                {scope.kind === "restricted" || (action.kind === "scope" && action.systemEnabled)
+                  ? "沿用服务器原有公钥登录策略，StarSSH 不额外限制来源 IP。"
+                  : "不限制来源 IP，换网络或代理也可以登录。服务器已有的限制仍然生效。"}
               </Typography.Text>
             )}
-            <Space wrap>
-              {onEnablePublicKey && (
-                <Button size="small" type="primary" disabled={busy || (fixedKey.encrypted && !passphrase)}
-                  onClick={() => void onEnablePublicKey(fixedKey.id, passphrase)}>
-                  启用公钥认证并重试
-                </Button>
-              )}
-              <Button size="small" disabled={busy} onClick={onScanRules}>查看登录规则</Button>
-            </Space>
-          </div>
+          </>
+        )}
+        {error && fixedKey && (
+          <Space wrap>
+            {change && (
+              <Button size="small" type="primary" disabled={busy || empty || (fixedKey.encrypted && !passphrase)}
+                onClick={() => void onSubmit(fixedKey.id, passphrase, false, change)}>
+                启用公钥认证并重试
+              </Button>
+            )}
+            <Button size="small" disabled={busy} onClick={onScanRules}>查看登录规则</Button>
+          </Space>
         )}
         {action.kind === "policy" && action.disable && (
           <Alert type="warning" showIcon title="影响这台主机的默认 SSH 登录策略"
