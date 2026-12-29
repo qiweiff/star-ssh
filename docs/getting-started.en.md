@@ -70,6 +70,12 @@ Keep exported JSON files private. They can include plaintext passwords, private 
 
 **仅远端** means the library has no matching private key. **未知** means StarSSH could not determine the authorization status. Deleting a local key leaves server access unchanged. To revoke access, open the target account’s SSH management page. StarSSH verifies an alternative login before removing the public key.
 
+### Limit public key login by source IP
+
+Open **系统 → SSH 管理 → 查看登录规则 → 设置公钥登录范围**. By default, StarSSH enables public key authentication for the current account without tying it to a network or proxy. Existing server restrictions still apply. Rules created by older versions stay in place until you edit them.
+
+To limit all authorized keys for this account to specific networks, turn on **启用来源 IP 白名单**. Enter source IP addresses or CIDR ranges as seen by the server, one per line. Keep your current address in the list and add any backup exit addresses. StarSSH tests a new connection with the selected key and restores the previous configuration if verification fails.
+
 ## 3. Check the connection
 
 Type `pwd` in the **终端** (Terminal) on the right and press Enter. On Linux, you’ll see your current directory, such as `/home/demo`. This just displays your location.

@@ -1,14 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { accountPolicy, type LoginPolicy } from "./loginPolicy";
+import { accountPolicy, scopeChange, scopeDraft, type LoginPolicy, type PublicKeyScope } from "./loginPolicy";
 
 const config: LoginPolicy = {
   loginUid: 0, permitRootLogin: "without-password", authenticationMethods: "any",
   password: true, keyboardInteractive: true, publicKey: true, hostBased: false,
   gssapi: false, usePam: true, permitEmptyPasswords: false, refuseConnection: false, startupOverride: false, configOnly: false,
-  managed: false, editable: false,
+  managed: false, editable: false, publicKeyScope: null,
 };
 
 const read = (changes: Partial<LoginPolicy> = {}) => accountPolicy({ ...config, ...changes });
+
+describe("公钥登录范围", () => {
+  const scope: PublicKeyScope = { kind: "system", source: "192.0.2.5", revision: "initial", addresses: [] };
+  it("默认只按账号启用，打开白名单后才带上当前来源", () => {
+    const draft = scopeDraft(scope);
+    expect(scopeChange(draft)).toEqual({ mode: "account", revision: scope.revision });
+    expect(scopeChange({ ...draft, limited: true })).toEqual({
+      mode: "allowlist", revision: scope.revision, addresses: [scope.source],
+    });
+  });
+  it("保留已有范围，空白名单不会退化为不限来源", () => {
+    const draft = scopeDraft({ ...scope, kind: "legacy", addresses: ["198.51.100.6"] });
+    expect(scopeChange(draft)).toMatchObject({ mode: "allowlist", addresses: ["198.51.100.6"] });
+    expect(scopeChange({ ...draft, text: "  , " })).toMatchObject({ mode: "allowlist", addresses: [] });
+    expect(scopeChange({ ...draft, text: "192.0.2.0/24，::1\n2001:db8::/32,::1" })).toMatchObject({
+      addresses: ["192.0.2.0/24", "::1", "2001:db8::/32"],
+    });
+  });
+});
 
 describe("当前登录账号的 SSH 策略", () => {
   it.each(["without-password", "prohibit-password"])("root 受 %s 限制时不能使用密码或键盘交互", (permitRootLogin) => {

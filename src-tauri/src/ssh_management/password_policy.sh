@@ -41,6 +41,9 @@ if [ "$mode" = status ]; then
   read_login_status "$4" "$spec"
   if [ "$(id -u)" = 0 ] && active_service >/dev/null 2>&1 && [ -f "$config" ] && [ ! -L "$config" ]; then
     printf 'editable yes\n'
+    if read_key_scope; then
+      printf 'publickeyscope %s %s %s %s\n' "${3%% *}" "$scope_kind" "$scope_revision" "$scope_addresses"
+    fi
   fi
   if is_managed 2>/dev/null; then
     printf 'managed yes\n'
@@ -153,45 +156,6 @@ read_password_block() {
     fail 'StarSSH 配置块已变化，请检查 sshd_config'
 }
 
-stage_public_key_enable() {
-  local source address _source_port _server_port before after prefix_lines=0
-  read -r source _source_port address _server_port <<< "$1"
-  [[ "$user" =~ ^[[:alnum:]_.@-]+$ &&
-     "$source" =~ ^[[:xdigit:]:.]+$ &&
-     "$address" =~ ^[[:xdigit:]:.]+$ ]] || fail '无法为当前连接生成精确的 SSH 登录规则'
-
-  before=$(sshd -T -C "$spec")
-  grep -qx 'pubkeyauthentication no' <<< "$before" ||
-    fail '当前连接的公钥认证已经开启，请查看 SSH 登录规则中的其他限制'
-
-  if is_managed; then
-    read_password_block
-    prefix_lines=$added_lines
-    old_override=
-  fi
-  new_override=$(mktemp /etc/ssh/.star-ssh-publickey-match.XXXXXXXX)
-  {
-    printf 'Match User %s Address %s LocalAddress %s\n' "$user" "$source" "$address"
-    printf '%s\n' '    PubkeyAuthentication yes'
-  } > "$new_override"
-  override_checksum=$(sha256sum < "$new_override")
-  {
-    head -n "$prefix_lines" -- "$backup"
-    printf 'Include %s\n' "$new_override"
-    tail -n "+$((prefix_lines + 1))" -- "$backup"
-  } > "$staged"
-
-  sshd -t -f "$staged"
-  local previous_defaults staged_defaults
-  previous_defaults=$(sshd -T)
-  staged_defaults=$(sshd -T -f "$staged")
-  [ "$previous_defaults" = "$staged_defaults" ] || fail '公钥规则会影响全局 SSH 配置，已取消应用'
-  after=$(sshd -T -f "$staged" -C "$spec")
-  grep -qx 'pubkeyauthentication yes' <<< "$after" &&
-    [ "$(sed '/^pubkeyauthentication /d' <<< "$before")" = "$(sed '/^pubkeyauthentication /d' <<< "$after")" ] ||
-    fail '无法仅为当前连接启用公钥认证，已取消应用'
-}
-
 case "$mode" in
   disable|disable-current)
     if is_managed; then
@@ -230,7 +194,7 @@ case "$mode" in
     sshd -t -f "$staged"
     ;;
   enable-public-key)
-    stage_public_key_enable "$3"
+    stage_public_key_enable "$5" "$6"
     ;;
   *) fail '无效的 SSH 登录策略操作' ;;
 esac
@@ -250,5 +214,7 @@ fi
 applied=no
 new_override=
 if [ -n "$old_override" ]; then
-  rm -f -- "$old_override" || true
+  if [[ "$mode" != enable-public-key || $(sha256sum < "$old_override") == "$scope_checksum" ]]; then
+    rm -f -- "$old_override" || true
+  fi
 fi
