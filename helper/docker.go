@@ -27,6 +27,12 @@ func handleDocker(args []string) {
 	var value any
 	var err error
 	switch args[0] {
+	case "engine-status":
+		value, err = inspectDockerEngine()
+	case "engine-versions":
+		value, err = dockerEngineVersions()
+	case "engine-apply":
+		value, err = applyDockerEngine(os.Stdin)
 	case "dashboard":
 		value, err = dockerDashboard()
 	case "container-list":

@@ -1,11 +1,12 @@
 import { usePanelData } from "../../hooks/usePanelData";
 import { PanelData, PanelDataError } from "../PanelData";
+import { InstallProgress } from "../InstallProgress";
+import { useWorkspaceInstall } from "../app-store/WorkspaceInstalls";
 import { useWorkspaceActive } from "../../utils/workspaceActivity";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useDockerStreams, type LogOptions } from "./useDockerStreams";
-import { App as AntApp, Button, Empty, Typography } from "antd";
-import { Boxes, RefreshCw } from "lucide-react";
+import { Alert, App as AntApp, Button } from "antd";
 import type {
   ConnectionPayload,
   DockerComposeProject,
@@ -22,10 +23,10 @@ import { DockerLogs } from "./DockerLogs";
 import { DockerNetworks } from "./DockerNetworks";
 import { DockerOverview } from "./DockerOverview";
 import { DockerSidebar } from "./DockerSidebar";
+import { DockerSetup, useDockerSetup } from "./DockerSetup";
+import { dockerRequirement, readDockerEngine } from "./engine";
 import { DockerVolumes } from "./DockerVolumes";
 import {
-  dockerUnavailableHint,
-  dockerUnavailableTitle,
   formatDockerError,
   parseDockerAvailability,
   toCreateRequest,
@@ -100,21 +101,29 @@ export function DockerPanel({
   const bump = useCallback(() => setRefreshToken((value) => value + 1), []);
   const handleChanged = useCallback(() => bump(), [bump]);
 
+  const readEngine = useCallback(() => readDockerEngine(connection), [connection]);
+  const engine = usePanelData(connection, readEngine);
+  const setup = useDockerSetup(connection, engine.setData);
+  const { data: runtime, refresh: refreshEngine } = engine;
+  useWorkspaceInstall("docker", setup.progress, !!runtime && runtime.state !== "missing");
+  const wasActive = useRef(workspaceActive);
+  useEffect(() => {
+    if (workspaceActive && !wasActive.current && !setup.busy) void refreshEngine();
+    wasActive.current = workspaceActive;
+  }, [workspaceActive, setup.busy, refreshEngine]);
+  const ready = runtime && dockerRequirement(runtime, "engine") === "ready";
   const readDashboard = useCallback(async () => {
     try {
-      const dashboard = await invoke<DockerDashboard>("docker_dashboard", { request: { connection } });
-      return { dashboard };
+      return await invoke<DockerDashboard>("docker_dashboard", { request: { connection } });
     } catch (error) {
-      const unavailable = parseDockerAvailability(String(error));
-      if (unavailable.reason === "other") throw error;
-      return { unavailable };
+      if (parseDockerAvailability(String(error)).reason !== "other") void refreshEngine();
+      throw error;
     }
-  }, [connection]);
-  const dashboardState = usePanelData(connection, readDashboard, {
+  }, [connection, refreshEngine]);
+  const dashboardState = usePanelData(ready ? connection : undefined, readDashboard, {
     pollMs: autoRefresh && section === "overview" ? AUTO_REFRESH_MS : undefined,
   });
-  const { dashboard, unavailable } = dashboardState.data ?? {};
-  const { refresh: loadDashboard, loading } = dashboardState;
+  const { data: dashboard, refresh: loadDashboard, loading } = dashboardState;
 
   const loadImagesRequest = useCallback(async () => {
     if (!workspaceActiveRef.current) {
@@ -186,29 +195,12 @@ export function DockerPanel({
     }
   }
 
-  if (unavailable) {
-    return (
-      <>
-        {dashboardState.error && <PanelDataError error={dashboardState.error} loaded onRetry={() => void loadDashboard()} />}
-        <Empty
-          className="workspace-panel workspace-panel-framed docker-empty docker-unavailable"
-          image={<Boxes size={42} />}
-          description={
-            <div className="docker-unavailable-content">
-              <Typography.Title level={5}>{dockerUnavailableTitle(unavailable.reason)}</Typography.Title>
-              <Typography.Text type="secondary">{dockerUnavailableHint(unavailable.reason)}</Typography.Text>
-              {unavailable.message ? (
-                <Typography.Text className="docker-unavailable-detail">{unavailable.message}</Typography.Text>
-              ) : null}
-            </div>
-          }
-        >
-          <Button size="small" icon={<RefreshCw size={14} />} loading={loading} onClick={() => void loadDashboard()}>
-            重新检测
-          </Button>
-        </Empty>
-      </>
-    );
+  const setupView = runtime && <DockerSetup connection={connection} engine={runtime} setup={setup}
+    loading={engine.loading} refresh={refreshEngine} />;
+  if (!ready || !runtime) {
+    return <section className="workspace-panel workspace-panel-framed">
+      <PanelData state={engine}>{setupView}</PanelData>
+    </section>;
   }
 
   const sectionList = (() => {
@@ -219,8 +211,13 @@ export function DockerPanel({
             <DockerOverview
               connection={connection}
               dashboard={dashboard ?? null}
+              engine={runtime}
+              composeNotice={!runtime.compose && !setup.busy && !setup.error && (
+                <Alert showIcon type="info" title="尚未安装 Compose 插件"
+                  action={<Button size="small" onClick={() => selectSection("compose")}>查看详情</Button>} />
+              )}
               loading={loading}
-              onRefresh={() => void loadDashboard()}
+              onRefresh={() => { void refreshEngine(); void loadDashboard(); }}
             />
           </PanelData>
         );
@@ -245,6 +242,7 @@ export function DockerPanel({
           />
         );
       case "compose":
+        if (!runtime.compose) return setupView;
         return (
           <DockerCompose
             connection={connection}
@@ -396,6 +394,14 @@ export function DockerPanel({
     <section className="workspace-panel workspace-panel-framed docker-panel">
       <DockerSidebar section={section} dashboard={dashboard ?? null} onSelect={selectSection} />
       <div className="docker-content">
+        <div className="docker-notices">
+          {engine.error && <PanelDataError error={engine.error} loaded onRetry={() => void refreshEngine()} />}
+          {section !== "compose" && !runtime.compose && (setup.progress || setup.error) && (
+            <Alert type={setup.progress ? "info" : "error"} showIcon
+              title={setup.progress ? <InstallProgress step={setup.progress} /> : "安装 Compose 失败"}
+              action={<Button size="small" onClick={() => selectSection("compose")}>查看详情</Button>} />
+          )}
+        </div>
         <div className="docker-section-layer" hidden={Boolean(overlay)}>
           {sectionList}
         </div>

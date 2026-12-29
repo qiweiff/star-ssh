@@ -211,9 +211,9 @@ export function SshWorkspace({
         panel={id}
         nginxRequest={nginxRequest}
         onNginxRequestHandled={() => setNginxRequest(undefined)}
-        openNginx={(install) => {
-          setNginxRequest({ install });
-          panels.update((state) => selectWorkspaceView(state, "site-certs"));
+        openStoreWorkspace={(app, install) => {
+          if (app === "nginx") setNginxRequest({ install });
+          panels.update((state) => selectWorkspaceView(state, app === "nginx" ? "site-certs" : app));
         }}
         side={side}
         ssh={ssh}

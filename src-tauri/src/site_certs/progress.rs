@@ -15,8 +15,6 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, State};
 
-const ACME_PROGRESS_PREFIX: &str = "starssh-progress:";
-
 #[derive(Default)]
 pub(crate) struct CertIssueState {
     tasks: Mutex<HashMap<String, Arc<AtomicBool>>>,
@@ -165,22 +163,7 @@ struct HelperProgressLine {
 }
 
 fn drain_progress_lines(buffer: &mut Vec<u8>) -> Vec<HelperProgressLine> {
-    // SSH packets may split a UTF-8 character. Decode only complete lines.
-    let Some(end) = buffer.iter().rposition(|byte| *byte == b'\n') else {
-        return Vec::new();
-    };
-    let events = buffer[..end]
-        .split(|byte| *byte == b'\n')
-        .filter_map(|line| {
-            std::str::from_utf8(line)
-                .ok()?
-                .trim()
-                .strip_prefix(ACME_PROGRESS_PREFIX)
-        })
-        .filter_map(|payload| serde_json::from_str(payload).ok())
-        .collect();
-    buffer.drain(..=end);
-    events
+    crate::helper_transfer::drain_helper_progress(buffer)
 }
 
 #[cfg(test)]

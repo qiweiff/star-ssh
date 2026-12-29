@@ -292,6 +292,39 @@ pub(super) fn package(
 mod tests {
     use super::*;
     #[test]
+    fn docker_is_a_workspace_entry_only_from_revision_four() {
+        let mut doc = verify(SEED).unwrap();
+        doc.apps.retain(|app| app.id != "docker");
+        doc.revision = 3;
+        validate(&doc).unwrap();
+        doc.revision = 4;
+        assert!(validate(&doc).is_err());
+        let mut docker = doc
+            .apps
+            .iter()
+            .find(|app| app.id == "nginx")
+            .unwrap()
+            .clone();
+        docker.id = "docker".into();
+        docker.adapter = "docker-engine".into();
+        doc.apps.push(docker);
+        validate(&doc).unwrap();
+        assert!(!doc.allows("docker"));
+        doc.revision = 3;
+        assert!(validate(&doc).is_err());
+        doc.revision = 4;
+        let releases = doc
+            .apps
+            .iter()
+            .find(|app| app.id == "xray")
+            .unwrap()
+            .releases
+            .clone();
+        doc.apps.last_mut().unwrap().releases = releases;
+        assert!(validate(&doc).is_err());
+    }
+
+    #[test]
     fn frp_has_a_fixed_source_and_requires_a_supported_catalog() {
         let mut doc = verify(SEED).unwrap();
         doc.apps

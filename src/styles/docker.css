@@ -11,10 +11,16 @@
 
 .docker-content {
   display: grid;
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   min-height: 0;
   overflow: hidden;
   padding: 10px;
+}
+
+.docker-notices:not(:empty) {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 10px;
 }
 
 .docker-section-layer,
@@ -126,30 +132,6 @@
 .docker-mount-row {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-}
-
-.docker-unavailable .ant-empty-image {
-  display: grid;
-  place-items: center;
-  height: auto;
-  margin-bottom: 12px;
-  color: var(--app-text-muted);
-}
-
-.docker-unavailable-content {
-  display: grid;
-  max-width: 460px;
-  gap: 6px;
-}
-
-.docker-unavailable-content h5.ant-typography {
-  margin: 0;
-}
-
-.docker-unavailable-detail {
-  font-family: var(--app-mono);
-  font-size: 12px;
-  overflow-wrap: anywhere;
 }
 
 .docker-overview {

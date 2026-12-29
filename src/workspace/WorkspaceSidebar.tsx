@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { Button, ConfigProvider, Dropdown, Tabs } from "antd";
+import { WorkspaceInstalls } from "../components/app-store/WorkspaceInstalls";
 import { Activity, ArrowLeft, ChevronDown, ChevronUp, Columns2, Container, LayoutDashboard, MonitorCog, Network, SquarePlay, ShieldAlert, ShieldCheck, Store } from "lucide-react";
 import type { PendingAuthenticationAction } from "../hooks/useSshAuthentication";
 import { warningButtonTheme } from "../theme/antd";
@@ -153,7 +154,7 @@ export function WorkspaceSidebar({
       </header>
       <section className="workspace-sidebar-view" aria-label={pageLabel} hidden={view === "workspace"}>
         <div className="workspace-sidebar-body">
-          {opened.map((key) => (
+          <WorkspaceInstalls>{opened.map((key) => (
             <div key={key} className="workspace-sidebar-page" hidden={view !== key}>
               {key === "system" ? (
                 <Tabs
@@ -177,7 +178,7 @@ export function WorkspaceSidebar({
                 <WorkspaceActivity active={rootActive && view === key}>{renderPanel(key)}</WorkspaceActivity>
               )}
             </div>
-          ))}
+          ))}</WorkspaceInstalls>
         </div>
       </section>
     </>

@@ -395,6 +395,27 @@ fn parse_helper_json(output: &crate::pure_ssh::ExecOutput) -> Result<serde_json:
 
 const HELPER_PROGRESS_PREFIX: &str = "starssh-progress:";
 
+// SSH packets can split a UTF-8 character. Decode only complete lines.
+pub(crate) fn drain_helper_progress<T: serde::de::DeserializeOwned>(
+    buffer: &mut Vec<u8>,
+) -> Vec<T> {
+    let Some(end) = buffer.iter().rposition(|byte| *byte == b'\n') else {
+        return Vec::new();
+    };
+    let events = buffer[..end]
+        .split(|byte| *byte == b'\n')
+        .filter_map(|line| {
+            std::str::from_utf8(line)
+                .ok()?
+                .trim()
+                .strip_prefix(HELPER_PROGRESS_PREFIX)
+        })
+        .filter_map(|payload| serde_json::from_str(payload).ok())
+        .collect();
+    buffer.drain(..=end);
+    events
+}
+
 fn strip_helper_progress(stderr: &str) -> String {
     stderr
         .lines()

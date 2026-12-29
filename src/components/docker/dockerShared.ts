@@ -322,32 +322,6 @@ export function parseDockerAvailability(message: string): DockerAvailability {
   return { status: "unavailable", reason: "other", message };
 }
 
-export function dockerUnavailableTitle(reason?: DockerAvailability["reason"]) {
-  switch (reason) {
-    case "daemon":
-      return "Docker daemon 未运行";
-    case "permission":
-      return "没有 Docker 权限";
-    case "not-installed":
-      return "Docker 未安装";
-    default:
-      return "无法使用 Docker";
-  }
-}
-
-export function dockerUnavailableHint(reason?: DockerAvailability["reason"]) {
-  switch (reason) {
-    case "daemon":
-      return "远程主机已检测到 docker 命令，但无法连接到 daemon。启动 Docker 服务后再刷新。";
-    case "permission":
-      return "当前用户没有访问 Docker 的权限。把用户加入 docker 组后重新登录即可。";
-    case "not-installed":
-      return "当前远程主机未检测到 Docker 命令，安装 Docker 后可在此管理容器、镜像和 Compose 项目。";
-    default:
-      return "当前无法访问远程 Docker，确认安装、服务状态和权限后重试。";
-  }
-}
-
 export function buildDockerRunCommand(detail: DockerContainerDetail) {
   const args = ["docker run -d"];
   if (detail.name) {

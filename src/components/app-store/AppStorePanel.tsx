@@ -8,14 +8,15 @@ import type { ConnectionPayload } from "../../types";
 import { InstallProgress } from "../InstallProgress";
 import { CatalogInstaller } from "./CatalogInstaller";
 import { AppManager } from "./AppManager";
+import { useStoreProgress } from "./WorkspaceInstalls";
 import { definition, readCard } from "./registry";
-import { loadCatalog, type CatalogAppId, type StoreApp } from "./store";
+import { loadCatalog, type CatalogAppId, type StoreApp, type WorkspaceAppId } from "./store";
 import styles from "./AppStorePanel.module.css";
 
 type Props = {
   connection?: ConnectionPayload;
   notice?: ReactNode;
-  openNginx: (install: boolean) => void;
+  openWorkspace: (id: WorkspaceAppId, install: boolean) => void;
 };
 
 type CardProps = Props & {
@@ -30,15 +31,18 @@ type CardProps = Props & {
   report: (id: string, installed: boolean) => void;
 };
 
-function AppCard({ app, revision, connection, openNginx, refreshKey, installing, setInstalling,
+function AppCard({ app, revision, connection, openWorkspace, refreshKey, installing, setInstalling,
   filtered, managing, manage, report }: CardProps) {
   const id = app.id;
   const entry = definition(id);
   const Icon = entry.icon;
   const target = connection && connectionTarget(connection);
-  const card = usePanelData(target, useCallback(() => readCard(connection!, id), [connection, id]), { refreshKey });
+  const progress = useStoreProgress(entry.kind === "workspace" ? entry.id : undefined);
+  const card = usePanelData(progress ? undefined : target, useCallback(() => readCard(connection!, id), [connection, id]), { refreshKey });
   const { data, refresh, loading, error } = card;
-  const installed = !!data?.installed;
+  // While a workspace action is running the status probe is paused. Its owner
+  // knows whether this is a fresh install or work on an existing installation.
+  const installed = progress?.installed ?? !!data?.installed;
   useEffect(() => report(id, installed), [id, installed, report]);
   const status = data?.status;
   const blocked = !!installing || loading || !!error;
@@ -57,20 +61,26 @@ function AppCard({ app, revision, connection, openNginx, refreshKey, installing,
         <div className={styles.meta}>{entry.category} · 原生安装</div>
       </div>
       <div className={styles.status}>
-        {installing === id ? <Tag color="processing">{installed ? "切换中" : "安装中"}</Tag> :
+        {progress ? <Tag color="processing">进行中</Tag> :
+          installing === id ? <Tag color="processing">{installed ? "切换中" : "安装中"}</Tag> :
           data && <Tag color={data.running ? "success" : data.label === "启动失败" ? "error" : "default"}>{data.label}</Tag>}
       </div>
     </div>
     <div className={styles.description}>{app.description}</div>
     {error && <Alert type="error" showIcon title={error} />}
-    {loading && !data ? <div className={styles.foot}>
+    {progress && entry.kind === "workspace" ? <div className={styles.foot}>
+      <div className={styles.workspaceProgress}><InstallProgress step={progress.step} /></div>
+      <Button size="small" onClick={() => openWorkspace(entry.id, false)}>查看进度</Button>
+    </div> : loading && !data ? <div className={styles.foot}>
       <InstallProgress step={{ stage: "checking" }} version={app.releases[0]?.version} />
     </div> : entry.kind === "workspace" ? (
       <div className={styles.foot}>
         <Typography.Text type="secondary">{data?.version}</Typography.Text>
         <Button type={installed ? "default" : "primary"} disabled={blocked || !data}
           icon={installed ? <ArrowUpRight size={15} /> : <Download size={15} />}
-          onClick={() => entry.open(openNginx, installed)}>{installed ? "管理" : "安装"}</Button>
+          onClick={() => openWorkspace(entry.id, !installed)}>
+          {(data && "button" in data && data.button) || (installed ? "管理" : "安装")}
+        </Button>
       </div>
     ) : connection && status ? (
       <CatalogInstaller app={{ ...app, id: nativeId }} connection={connection} status={status}

@@ -1,6 +1,7 @@
 import { App as AntApp, Button, Table } from "antd";
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
+import type { DockerEngine } from "./engine";
 import type {
   ConnectionPayload,
   DockerDashboard,
@@ -16,6 +17,8 @@ import { useScopedModal } from "../../utils/tabScopedModal";
 type DockerOverviewProps = {
   connection: ConnectionPayload;
   dashboard: DockerDashboard | null;
+  engine: DockerEngine;
+  composeNotice?: ReactNode;
   onRefresh: () => void;
   loading: boolean;
 };
@@ -31,6 +34,8 @@ const PRUNE_KINDS = [
 export function DockerOverview({
   connection,
   dashboard,
+  engine,
+  composeNotice,
   onRefresh,
   loading,
 }: DockerOverviewProps) {
@@ -87,13 +92,14 @@ export function DockerOverview({
     <DockerPage>
       <DockerToolbar
         title="概览"
-        subtitle="基础概览先显示，磁盘占用独立加载"
+        subtitle={`Docker Engine ${engine.version}${engine.compose ? " · Compose " + engine.compose : ""}`}
         extra={
           <Button size="small" loading={loading} onClick={refreshOverview}>
             刷新
           </Button>
         }
       />
+      {composeNotice}
       <div className="docker-overview">
         {cards.map((item) => (
           <div className="docker-overview-item" key={item.label}>

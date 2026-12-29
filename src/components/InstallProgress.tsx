@@ -18,6 +18,7 @@ const labels = {
 type Step = ({ stage: keyof typeof labels } | { stage: "custom"; label: string }) & { percent?: number | null };
 
 export type InstallChannel = Channel<Step>;
+export type InstallStep = Step;
 
 export type InstallRequest =
   | { app: "catalog"; id: CatalogAppId; arch: string; version: string; revision: number; expected: string }
@@ -27,15 +28,18 @@ export function useAppInstaller() {
   const [progress, setProgress] = useState<Step>();
   const active = useRef(false);
 
-  async function install<T = void>(
-    connection: ConnectionPayload, request: InstallRequest, refresh?: () => Promise<void>,
+  async function run<T, Event>(
+    execute: (channel: Channel<Event>) => Promise<T>,
+    toStep: (event: Event) => Step,
+    refresh?: () => Promise<void>,
+    initial: Step = { stage: "preparing" },
   ) {
     if (active.current) throw new Error("正在安装，请稍候。");
-    const channel = new Channel<Step>(setProgress);
+    const channel = new Channel<Event>(event => setProgress(toStep(event)));
     active.current = true;
-    setProgress({ stage: "preparing" });
+    setProgress(initial);
     try {
-      return await invoke<T>("app_store_install", { connection, request, progress: channel });
+      return await execute(channel);
     } finally {
       // A final IPC event may arrive after the command settles or a retry begins.
       channel.onmessage = () => {};
@@ -51,7 +55,13 @@ export function useAppInstaller() {
     }
   }
 
-  return { progress, install, busy: !!progress };
+  function install<T = void>(
+    connection: ConnectionPayload, request: InstallRequest, refresh?: () => Promise<void>,
+  ) {
+    return run<T, Step>(progress => invoke<T>("app_store_install", { connection, request, progress }), step => step, refresh);
+  }
+
+  return { progress, install, run, busy: !!progress };
 }
 
 export function InstallProgress({ step, version }: { step: Step; version?: string }) {
