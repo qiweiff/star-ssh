@@ -1,8 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowDownToLine, Globe2, Network, Package, Split, Waypoints, type LucideIcon } from "lucide-react";
+import { ArrowDownToLine, Container, Globe2, Network, Package, Split, Waypoints, type LucideIcon } from "lucide-react";
 import type { ComponentType } from "react";
 import type { ConnectionPayload, SiteCertsNginxStatus } from "../../types";
-import { packageLabel, packageAction, type BuiltinId, type CatalogAppId, type PackageStatus, type StoreApp } from "./store";
+import { packageLabel, packageAction, type BuiltinId, type CatalogAppId, type PackageStatus, type StoreApp, type WorkspaceAppId } from "./store";
+import { dockerCard, readDockerEngine } from "../docker/engine";
 import type { InstallDetails } from "./CatalogInstaller";
 import type { AppManagerProps } from "./useAppManager";
 import { FrpManager } from "./apps/frp/FrpManager";
@@ -62,8 +63,18 @@ const tool: AppDefinition = {
   }),
 };
 
-const nginx = {
-  icon: Globe2, category: "网站服务", kind: "workspace" as const,
+type WorkspaceDefinition = {
+  icon: LucideIcon;
+  category: string;
+  kind: "workspace";
+  id: WorkspaceAppId;
+  load: (connection: ConnectionPayload) => Promise<{
+    installed: boolean; running: boolean; version: string; label: string; button?: string;
+  }>;
+};
+
+const nginx: WorkspaceDefinition = {
+  icon: Globe2, category: "网站服务", kind: "workspace", id: "nginx",
   async load(connection: ConnectionPayload) {
     const s = await invoke<SiteCertsNginxStatus>("site_certs_nginx_status", { request: { connection } });
     return {
@@ -71,7 +82,13 @@ const nginx = {
       label: s.running ? "运行中" : s.installed ? "已停止" : "未由 StarSSH 管理",
     };
   },
-  open: (openNginx: (install: boolean) => void, installed: boolean) => openNginx(!installed),
+};
+
+const docker: WorkspaceDefinition = {
+  icon: Container, category: "容器引擎", kind: "workspace", id: "docker",
+  async load(connection) {
+    return dockerCard(await readDockerEngine(connection));
+  },
 };
 
 const frp: AppDefinition = {
@@ -84,7 +101,7 @@ const frp: AppDefinition = {
   }),
 };
 
-const registry = { nginx, xray, frp } satisfies Record<BuiltinId, AppDefinition | typeof nginx>;
+const registry = { nginx, xray, frp, docker } satisfies Record<BuiltinId, AppDefinition | WorkspaceDefinition>;
 export function definition(id: StoreApp["id"]) {
   return Object.prototype.hasOwnProperty.call(registry, id) ? registry[id as keyof typeof registry] : tool;
 }

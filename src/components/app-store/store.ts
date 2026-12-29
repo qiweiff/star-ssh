@@ -3,7 +3,8 @@ import type { ConnectionPayload } from "../../types";
 import manifest from "../../../helper/store-apps.json";
 
 export type BuiltinId = keyof typeof manifest;
-export type CatalogAppId = Exclude<BuiltinId, "nginx"> | `tool-${string}`;
+export type WorkspaceAppId = { [K in BuiltinId]: typeof manifest[K] extends { github: unknown } ? never : K }[BuiltinId];
+export type CatalogAppId = Exclude<BuiltinId, WorkspaceAppId> | `tool-${string}`;
 
 function localSpec(id: CatalogAppId) {
   return Object.prototype.hasOwnProperty.call(manifest, id) ? manifest[id as BuiltinId] : undefined;
@@ -19,7 +20,7 @@ export function requiresStop(id: CatalogAppId) {
 }
 
 export type StoreApp = {
-  id: CatalogAppId | "nginx";
+  id: CatalogAppId | WorkspaceAppId;
   name: string;
   description: string;
   repository?: string;

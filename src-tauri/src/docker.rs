@@ -2,9 +2,11 @@ mod requests;
 mod stream;
 
 use crate::{
-    helper_transfer::{run_helper_json_cached, shell_escape_arg},
+    helper_transfer::{
+        drain_helper_progress, run_helper_json_cached, run_helper_json_streaming, shell_escape_arg,
+    },
     models::ConnectionConfig,
-    pure_ssh::SshConnectionParams,
+    pure_ssh::{connect_cached, invalidate_cached_session_if_closed, SshConnectionParams},
 };
 use requests::*;
 use std::time::Duration;
@@ -13,6 +15,78 @@ use tauri::{AppHandle, State};
 
 const DOCKER_TIMEOUT: Duration = Duration::from_secs(30);
 const DOCKER_LONG_TIMEOUT: Duration = Duration::from_secs(180);
+
+#[tauri::command]
+pub(crate) async fn docker_engine_status(
+    connection: ConnectionConfig,
+) -> Result<serde_json::Value, String> {
+    run_docker_helper(connection, "docker engine-status", DOCKER_TIMEOUT).await
+}
+
+#[tauri::command]
+pub(crate) async fn docker_engine_versions(
+    connection: ConnectionConfig,
+) -> Result<serde_json::Value, String> {
+    run_docker_helper(connection, "docker engine-versions", DOCKER_TIMEOUT).await
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(
+    tag = "action",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub(crate) enum EngineAction {
+    Install {
+        version: String,
+        data_root: String,
+        mirrors: Vec<String>,
+        boot: bool,
+    },
+    Start,
+    Compose,
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+pub(crate) struct EngineProgress {
+    label: String,
+    percent: u8,
+}
+
+#[tauri::command]
+pub(crate) async fn docker_engine_apply(
+    connection: ConnectionConfig,
+    request: EngineAction,
+    progress: tauri::ipc::Channel<EngineProgress>,
+) -> Result<serde_json::Value, String> {
+    let input = serde_json::to_string(&request).map_err(|e| e.to_string())?;
+    if input.len() > 8192 {
+        return Err("Docker 安装参数过长".into());
+    }
+    let params = SshConnectionParams::from(&connection);
+    let session = connect_cached(&params).await?;
+    let mut pending = Vec::new();
+    let result = run_helper_json_streaming(
+        &session,
+        "docker engine-apply",
+        Some(&input),
+        Duration::from_secs(15 * 60),
+        || false,
+        |bytes| {
+            pending.extend_from_slice(bytes);
+            for event in drain_helper_progress::<EngineProgress>(&mut pending) {
+                let _ = progress.send(event);
+            }
+            if pending.len() > 8192 {
+                pending.clear();
+            }
+        },
+    )
+    .await;
+    invalidate_cached_session_if_closed(&params, &session).await;
+    docker_response(result?)
+}
 
 #[tauri::command]
 pub(crate) async fn docker_dashboard(
@@ -452,6 +526,10 @@ async fn run_docker_helper(
 ) -> Result<serde_json::Value, String> {
     let params = SshConnectionParams::from(&connection);
     let value = run_helper_json_cached(&params, command, timeout).await?;
+    docker_response(value)
+}
+
+fn docker_response(value: serde_json::Value) -> Result<serde_json::Value, String> {
     if let Some(message) = value.get("error").and_then(serde_json::Value::as_str) {
         return Err(message.to_string());
     }

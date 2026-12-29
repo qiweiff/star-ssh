@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 单文件 Linux 工具 | [独立应用仓库](https://github.com/qiweiff/star-ssh-appstore) 的签名目录 | 安装、切换版本、复制路径、卸载 |
 | 一个或多个系统服务 | [本地清单](../helper/store-apps.json)、原生适配器和[前端注册表](../src/components/app-store/registry.ts) | 服务状态、启停、开机启动、日志、JSON 配置，可附加专用标签页 |
-| 已有工作区的应用 | 注册表中的工作区入口，例如 Nginx | 继续使用原有的管理面板 |
+| 已有工作区的应用 | 注册表中的工作区入口，例如 Nginx、Docker | 继续使用原有的管理面板 |
 
 ## 单文件工具
 
@@ -51,6 +51,19 @@ Xray 的可视化表单和 JSON 共用一份草稿。只对能完整往返转换
 启用隧道可能将本地服务暴露给外部用户。请按需限制访问。修改运行中的配置会重启当前角色，影响该角色的所有隧道。保存前会运行对应程序的 `verify`，重启检查失败时尝试还原原配置。切换版本、卸载前需停止两端。卸载保留两份配置及其中的 Token。
 
 frp 使用[独立管理界面](../src/components/app-store/apps/frp/FrpManager.tsx)和公共安装器。商店目录第 3 版起使用固定的 `fatedier/frp` 发布路径和两个架构的摘要。发布时先在独立仓库完成签名，再将已验签的 `catalog.signed.json` 更新到桌面端的 `seed.json`，确保离线目录也有入口。旧版签名目录仍可正常使用原有应用。
+
+## 安装 Docker
+
+在「应用商店 → Docker」或工作区的「Docker」打开同一页面。已有可访问的引擎直接进入管理页。只有确认「安装并启动」后才会添加软件源并安装软件包。
+
+- **新服务器**　使用 root 登录运行 systemd 的 Debian 或 Ubuntu（amd64、arm64）。需要 APT、ca-certificates 和可访问的 [Docker 官方源](https://docs.docker.com/engine/install/)。选择版本会从服务器查询对应发行版的稳定版列表。安装时同时安装 Compose 和 Buildx，可关闭 Docker 开机自启。Docker 启动时会配置容器网络和[防火墙规则](https://docs.docker.com/engine/network/packet-filtering-firewalls/)。
+- **数据和镜像**　留空保留已有配置。自定义时选择由 root 管理的空目录或新路径，镜像加速地址每行一个 HTTPS 站点。已有 `/etc/docker/daemon.json` 时不会覆盖它。更改 `data-root` 不会迁移已有数据，也不会更改 [containerd 的镜像和快照目录](https://docs.docker.com/engine/daemon/)。
+- **已有环境**　已停止的本机 systemd 服务可手动启动。官方 APT 版 Engine 可在「编排」补装 Compose。其他发行方式请使用原安装渠道补装。权限不足时请切换到已授权的账号。遇到软件包冲突时请先核对原环境，StarSSH 不会自动删除冲突包。
+- **中断或失败**　先点「重新检测」。APT 安装可能已经部分完成，软件源、配置和已安装的包可能保留。请按提示核对服务器状态后再重试。
+
+### 给后续应用检查依赖
+
+目录第 4 版起，`docker-engine` 只提供工作区入口，不携带命令或安装包。按 frp 相同的发布顺序更新已签名的离线目录。未来的 Compose 应用可以调用 [readDockerEngine 和 dockerRequirement](../src/components/docker/engine.ts)，把所需能力设为 `compose`。返回 `ready` 时才可继续，`install`、`start` 或 `compose` 引导用户进入 Docker 工作区确认操作，`blocked` 显示原因。读取状态不会自动安装依赖。部署时仍需在服务器上重新核对状态。
 
 ## 特殊安装包
 

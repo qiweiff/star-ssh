@@ -1,0 +1,141 @@
+.page {
+  min-width: 0;
+  height: 100%;
+  overflow: auto;
+  padding: clamp(14px, 3vh, 32px) clamp(12px, 3vw, 36px);
+}
+.content {
+  display: grid;
+  gap: 16px;
+  max-width: 760px;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+  color: var(--app-text);
+}
+.header,
+.row,
+.footer,
+.toggle,
+.includes,
+.includes > span,
+.notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.header,
+.row,
+.footer,
+.notice {
+  gap: 12px;
+}
+.heading {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 180px;
+}
+.heading h2 {
+  font-size: 19px;
+  line-height: 1.4;
+  margin: 0;
+}
+.heading span,
+.toggle span,
+.fields span,
+.footer > span,
+.includes {
+  font-size: 13px;
+  color: var(--app-text-muted);
+}
+.icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  color: var(--app-accent);
+  background: var(--app-accent-soft);
+  border-radius: calc(var(--app-radius) * 2);
+}
+.card,
+.notice {
+  border: 1px solid var(--app-border-soft);
+  background: var(--app-panel-soft);
+  border-radius: calc(var(--app-radius) * 2);
+  padding-inline: 22px;
+}
+.notice,
+.row {
+  padding-block: 18px;
+}
+.includes {
+  margin-block: -5px 17px;
+  gap: 15px;
+}
+.includes > span {
+  gap: 5px;
+}
+.includes svg {
+  color: var(--app-success);
+}
+.includes + .row,
+.toggle {
+  border-top: 1px solid var(--app-border-soft);
+}
+.select {
+  width: min(100%, 184px);
+}
+.toggle {
+  width: 100%;
+  padding: 16px 0;
+  gap: 8px;
+  background: none;
+  border-inline: none;
+  border-bottom: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.toggle:hover {
+  color: var(--app-accent);
+}
+.toggle span {
+  flex: 1;
+  text-align: right;
+}
+.toggle[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.fields,
+.fields label {
+  display: grid;
+}
+.fields label {
+  gap: 7px;
+}
+.fields {
+  padding-bottom: 21px;
+  gap: 16px;
+}
+.footer > span {
+  flex: 1 1 280px;
+}
+.footer {
+  justify-content: flex-end;
+}
+.logs {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 210px;
+  overflow: auto;
+  background: var(--app-panel-soft);
+  border-radius: var(--app-radius);
+  padding: 14px 16px;
+  font-size: 13px;
+}
+.logs span {
+  display: inline-block;
+  min-width: 76px;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-accent);
+}
