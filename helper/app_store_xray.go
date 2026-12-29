@@ -6,200 +6,39 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
-	"time"
 )
 
 const xrayServiceName = "star-ssh-xray"
-const maxXrayFile = 64 << 20
-const maxXrayConfig = 512 << 10
 
-var (
-	xrayPath    = regexp.MustCompile(`^/[A-Za-z0-9_./-]+$`)
-	xrayRelease = regexp.MustCompile(`^release-([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5})-[0-9]+$`)
-	xrayUpload  = regexp.MustCompile(`^upload-[a-f0-9]{32}\.zip$`)
-)
-
-func xrayCommand(st storeStatus, args []string, input io.Reader) (any, error) {
-	action := args[0]
-	switch {
-	case hostServices.kind != systemd:
-		st.Blocked = "需要运行中的 systemd"
-	case !xrayPath.MatchString(st.Dir):
-		st.Blocked = "Xray 安装路径仅支持英文、数字、点、下划线和短横线"
-	}
-	if st.Blocked != "" {
-		if action == "status" {
-			return st, nil
+var xrayAdapter = storeAdapter{
+	external: externalXray,
+	extract:  func(data []byte, dir, _, arch string) error { return extractXray(data, dir, arch) },
+	service: func(dir, id string) storeService {
+		return storeService{
+			id: id, unit: xrayService(dir), config: filepath.Join(dir, "config.json"),
+			check: func(bin, config, version string) (storeAttachments, error) {
+				files, err := checkXray(bin, config, version)
+				if err != nil {
+					return nil, err
+				}
+				return func() (func() error, error) { return replaceXrayTLS(bin, files) }, nil
+			},
 		}
-		return nil, errors.New(st.Blocked)
-	}
-	dir := st.Dir
-	svc := xrayService(dir)
-	current, err := os.Readlink(filepath.Join(dir, "active"))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
-	}
-	if current != "" {
-		match := xrayRelease.FindStringSubmatch(current)
-		if match == nil {
-			return nil, errors.New("不受支持的 Xray 安装记录")
+	},
+	// The application lock always precedes the certificate lock. The certificate
+	// paths never acquire the app lock in the reverse order.
+	lock: func(action string) (io.Closer, error) {
+		switch action {
+		case "install", "uninstall", "apply", "start", "restart", "enable":
+			return lockCertificateFiles(context.Background())
 		}
-		if err := privateProgramDirectory(filepath.Join(dir, current), false); err != nil {
-			return nil, err
-		}
-		st.Version = match[1]
-	}
-	unit, _, err := readRegularFile(hostServices.path(svc))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
-	}
-	properties, showErr := serviceCommand("systemctl", "show", "--property=FragmentPath,DropInPaths,LoadState", svc.name+".service")
-	if showErr != nil {
-		return nil, errors.New("无法核对 Xray 系统服务，请检查 systemd")
-	}
-	if (err == nil && string(unit) != svc.customUnit) || !ownXrayUnit(properties, hostServices.path(svc), err == nil) {
-		st.External = true
-		st.Blocked = "检测到其他服务定义或不同的数据目录，请先核对 star-ssh-xray.service"
-	} else if current == "" && externalXray() {
-		st.External = true
-		st.Blocked = "检测到外部安装的 Xray，保留现有服务和配置"
-	}
-	config := filepath.Join(dir, "config.json")
-	if info, e := os.Lstat(config); e == nil {
-		if !info.Mode().IsRegular() || !trustedProgramOwner(info) || info.Mode().Perm()&0022 != 0 {
-			return nil, errors.New("配置文件不安全")
-		}
-		st.Configured = true
-	} else if !errors.Is(e, os.ErrNotExist) {
-		return nil, e
-	}
-	if st.Blocked != "" {
-		if action == "status" {
-			return st, nil
-		}
-		return nil, errors.New(st.Blocked)
-	}
-	if current != "" {
-		st.State, err = hostServices.state(svc)
-		if err != nil {
-			return nil, err
-		}
-		st.Boot = hostServices.enabled(svc)
-	}
-	if action == "status" || action == "prepare" {
-		return st, nil
-	}
-	if st.State == "starting" || st.State == "stopping" {
-		return nil, errors.New("服务正在切换状态，请稍后操作")
-	}
-	if st.State == "running" && !st.Configured && action == "install" {
-		return nil, errors.New("运行中的 Xray 已缺少配置，请先停止服务并修复配置")
-	}
-	// Keep certificate deletion and renewal from racing a deployment. The
-	// certificate paths never acquire the app lock in the reverse order.
-	if action == "apply" || (st.Configured && (action == "start" || action == "enable" || action == "install" || action == "uninstall")) {
-		lock, e := lockCertificateFiles(context.Background())
-		if e != nil {
-			return nil, e
-		}
-		defer lock.Close()
-	}
-	if action == "install" && len(args) == 5 {
-		if args[4] != st.Version+"@"+st.State {
-			return nil, errors.New("Xray 版本或运行状态已改变，请刷新并重新确认")
-		}
-		err = st.install(svc, current, args[1], args[2], args[3])
-		return map[string]bool{"ok": err == nil}, err
-	}
-	if current == "" {
-		return nil, errors.New("尚未安装 Xray-core")
-	}
-	active := filepath.Join(dir, "active")
-	switch action {
-	case "read", "validate", "apply":
-		check := func(bin, file, version string) (map[string][]byte, error) {
-			files, err := checkXray(bin, file, version)
-			if err != nil || action != "apply" {
-				return files, err
-			}
-			// A direct systemctl invocation is not serialized by the app lock.
-			state, e := hostServices.state(svc)
-			target, linkErr := os.Readlink(active)
-			if e != nil || state != st.State || linkErr != nil || current != target {
-				return nil, errors.New("校验期间服务状态或版本已改变，请重新读取后再应用")
-			}
-			return files, nil
-		}
-		return xrayConfig(st, args, input, check, func() error { return startXray(svc) })
-	case "start", "enable":
-		if !st.Configured {
-			return nil, errors.New("请先添加入站或导入 JSON，并应用配置")
-		}
-		files, e := checkXray(active, config, st.Version)
-		if e != nil {
-			return nil, e
-		}
-		restore, e := replaceXrayTLS(active, files)
-		if e != nil {
-			return nil, e
-		}
-		if action == "enable" {
-			err = hostServices.setBoot(svc, true)
-		} else {
-			err = startXray(svc)
-		}
-		if err != nil {
-			return nil, errors.Join(err, restore())
-		}
-	case "disable":
-		err = hostServices.setBoot(svc, false)
-	case "stop":
-		err = hostServices.stop(svc)
-	case "logs":
-		text, e := serviceCommand("journalctl", "--no-pager", "--quiet", "-n", "100", "-u", svc.name+".service")
-		if len(text) > 65536 {
-			text = text[len(text)-65536:]
-		}
-		return map[string]string{"text": text}, e
-	case "uninstall":
-		if st.State == "running" {
-			return nil, errors.New("请先停止服务，再卸载")
-		}
-		if err = hostServices.remove(svc); err == nil {
-			if err = os.Remove(active); err == nil {
-				err = os.RemoveAll(filepath.Join(dir, current))
-			}
-		}
-	default:
-		return nil, errors.New("未知的应用操作")
-	}
-	return map[string]bool{"ok": err == nil}, err
-}
-
-// A transient, vendor-supplied or overridden unit must not inherit the
-// privileges or lifecycle controls of the store's own service.
-func ownXrayUnit(properties, expected string, exists bool) bool {
-	p := make(map[string]string)
-	for _, line := range strings.Split(properties, "\n") {
-		k, value, ok := strings.Cut(line, "=")
-		if ok {
-			p[k] = value
-		}
-	}
-	if _, ok := p["DropInPaths"]; !ok || p["DropInPaths"] != "" {
-		return false
-	}
-	if p["LoadState"] == "not-found" {
-		return p["FragmentPath"] == ""
-	}
-	return exists && p["LoadState"] == "loaded" && p["FragmentPath"] == expected
+		return nil, nil
+	},
 }
 
 func externalXray() bool {
@@ -214,91 +53,6 @@ func externalXray() bool {
 	return false
 }
 
-func (st storeStatus) install(svc managedService, current, file, version, digest string) error {
-	if !xrayUpload.MatchString(file) || !xrayRelease.MatchString("release-"+version+"-0") {
-		return errors.New("无效的安装包或版本")
-	}
-	path := filepath.Join(st.Dir, file)
-	defer os.Remove(path)
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > maxXrayFile {
-		return errors.New("无效的上传文件")
-	}
-	data, err := os.ReadFile(path)
-	if err != nil || nginxDigest(data) != digest {
-		return errors.New("安装包传输校验失败")
-	}
-	stage, err := os.MkdirTemp(st.Dir, "release-"+version+"-")
-	if err != nil {
-		return err
-	}
-	defer func() {
-		// Do not remove a release once it is the active target, even if recovery failed.
-		target, e := os.Readlink(filepath.Join(st.Dir, "active"))
-		if errors.Is(e, os.ErrNotExist) || (e == nil && target != filepath.Base(stage)) {
-			_ = os.RemoveAll(stage)
-		}
-	}()
-	if err = extractXray(data, stage, st.Arch); err != nil {
-		return err
-	}
-	config := ""
-	if st.Configured {
-		config = filepath.Join(st.Dir, "config.json")
-	}
-	files, err := checkXray(stage, config, version)
-	if err != nil {
-		return err
-	}
-	if err = writeXrayTLS(stage, files); err != nil {
-		return err
-	}
-	// Publish the recoverable installation record before creating a system
-	// unit. An interrupted first install can then be uninstalled or retried.
-	if err = switchXray(st.Dir, filepath.Base(stage)); err != nil {
-		return err
-	}
-	if err = hostServices.prepare(svc); err != nil {
-		if current != "" {
-			return errors.Join(err, switchXray(st.Dir, current))
-		}
-		path := hostServices.path(svc)
-		if content, _, e := readRegularFile(path); e == nil && string(content) == svc.customUnit {
-			if e = os.Remove(path); e != nil {
-				return errors.Join(err, e)
-			}
-			_, _ = serviceCommand("systemctl", "daemon-reload")
-		}
-		return errors.Join(err, os.Remove(filepath.Join(st.Dir, "active")))
-	}
-	if st.State == "running" {
-		if err = startXray(svc); err != nil {
-			if e := switchXray(st.Dir, current); e != nil {
-				return errors.Join(err, e)
-			}
-			if e := startXray(svc); e != nil {
-				return fmt.Errorf("升级失败，旧版本已恢复但重启失败: %w", e)
-			}
-			return fmt.Errorf("升级失败，已恢复旧版本: %w", err)
-		}
-	}
-	if current != "" {
-		return os.RemoveAll(filepath.Join(st.Dir, current))
-	}
-	return nil
-}
-
-func switchXray(dir, target string) error {
-	tmp := filepath.Join(dir, ".next")
-	if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	if err := os.Symlink(target, tmp); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(dir, "active"))
-}
-
 func extractXray(data []byte, dir, arch string) error {
 	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
@@ -310,7 +64,7 @@ func extractXray(data []byte, dir, arch string) error {
 		if !ok {
 			continue
 		}
-		if mode == 0 || !f.Mode().IsRegular() || f.UncompressedSize64 > maxXrayFile || f.UncompressedSize64 == 0 {
+		if mode == 0 || !f.Mode().IsRegular() || f.UncompressedSize64 > maxStoreFile || f.UncompressedSize64 == 0 {
 			return errors.New("安装包内容异常")
 		}
 		reader, e := f.Open()
@@ -331,8 +85,8 @@ func extractXray(data []byte, dir, arch string) error {
 			reader.Close()
 			return e
 		}
-		written, e := io.Copy(output, io.LimitReader(stream, maxXrayFile+1))
-		if errors.Join(e, output.Close(), reader.Close()) != nil || written > maxXrayFile {
+		written, e := io.Copy(output, io.LimitReader(stream, maxStoreFile+1))
+		if errors.Join(e, output.Close(), reader.Close()) != nil || written > maxStoreFile {
 			return errors.New("安装包解压失败")
 		}
 		// The SSH login's umask may be 0077. The dynamic service user must
@@ -350,21 +104,10 @@ func extractXray(data []byte, dir, arch string) error {
 	return os.Chmod(dir, 0755)
 }
 
-func startXray(s managedService) error {
-	if err := hostServices.restart(s); err != nil {
-		return err
-	}
-	time.Sleep(1200 * time.Millisecond)
-	if state, err := hostServices.state(s); err != nil || state != "running" {
-		return errors.New("服务启动失败，请检查应用日志")
-	}
-	return nil
-}
-
 // RuntimeDirectory is private to the dynamic user. Config and binaries live
 // under the root-only app directory and are mounted read-only inside the unit.
 func xrayProperties(run, bin, config string) []string {
-	props := []string{"DynamicUser=yes", "NoNewPrivileges=yes", "PrivateTmp=yes", "ProtectHome=yes", "ProtectSystem=strict", "CapabilityBoundingSet=", "RuntimeDirectory=" + run, "RuntimeDirectoryMode=0700", "BindReadOnlyPaths=" + bin + ":/run/" + run + "/app", "Environment=XRAY_LOCATION_ASSET=/run/" + run + "/app"}
+	props := append(storeProperties(run, bin, ""), "Environment=XRAY_LOCATION_ASSET=/run/"+run+"/app")
 	if config != "" {
 		props = append(props, "BindReadOnlyPaths="+config+":/run/"+run+"/config.json")
 	}

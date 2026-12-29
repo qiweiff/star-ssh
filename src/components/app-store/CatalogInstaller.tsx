@@ -5,7 +5,7 @@ import type { ConnectionPayload } from "../../types";
 import { appErrorMessage } from "../../utils/errors";
 import { InstallProgress, useAppInstaller } from "../InstallProgress";
 import { InstallDialog } from "./InstallDialog";
-import { newerVersion, type CatalogAppId, type NativeStatus, type StoreApp } from "./store";
+import { newerVersion, requiresStop, type CatalogAppId, type NativeStatus, type StoreApp } from "./store";
 import styles from "./AppStorePanel.module.css";
 
 export type InstallDetails = {
@@ -39,7 +39,8 @@ export function CatalogInstaller({ app, revision, connection, status, details, l
   const latest = releases[0]?.version;
   const upgrade = !!latest && newerVersion(latest, version);
   const disabled = locked || installer.busy || state === "starting" || state === "stopping" || !latest;
-  const canConfirm = !disabled && selection.revision === revision && selection.version !== version;
+  const canConfirm = !disabled && !(requiresStop(app.id) && state === "running")
+    && selection.revision === revision && selection.version !== version;
 
   function chooseVersion() {
     collapsed.current = false;

@@ -5,24 +5,52 @@
 | 应用形态 | 需要改动的位置 | 用户能做什么 |
 | --- | --- | --- |
 | 单文件 Linux 工具 | [独立应用仓库](https://github.com/qiweiff/star-ssh-appstore) 的签名目录 | 安装、切换版本、复制路径、卸载 |
-| 需要系统服务的应用 | 原生适配器和[前端注册表](../src/components/app-store/registry.ts) | 服务状态、启停、开机启动、日志、JSON 配置，可附加专用标签页 |
+| 一个或多个系统服务 | [本地清单](../helper/store-apps.json)、原生适配器和[前端注册表](../src/components/app-store/registry.ts) | 服务状态、启停、开机启动、日志、JSON 配置，可附加专用标签页 |
 | 已有工作区的应用 | 注册表中的工作区入口，例如 Nginx | 继续使用原有的管理面板 |
 
 ## 单文件工具
 
-上游须在 GitHub Release 的 `v主.次.修订` 标签下提供 `仓库名-linux-amd64` 和 `仓库名-linux-arm64` 两份独立的 ELF 可执行文件，每份不超过 64 MiB。复核上游、许可证、架构和 SHA-256 后，在目录的 Nginx 和 Xray 条目后追加一个 `linux-binary` 条目并递增目录版本。客户端支持该适配器后，增加同类应用只需发布目录。
+上游须在 GitHub Release 的 `v主.次.修订` 标签下提供 `仓库名-linux-amd64` 和 `仓库名-linux-arm64` 两份独立的 ELF 可执行文件，每份不超过 64 MiB。复核上游、许可证、架构和 SHA-256 后，在目录中添加一个 `linux-binary` 条目并递增目录版本。客户端支持该适配器后，增加同类应用只需发布目录。
 
 [目录验证](../src-tauri/src/app_store/catalog.rs)限定 ID、仓库名、版本和下载地址格式。[工具安装器](../helper/app_store_binary.go)在目标机再次核对摘要和 ELF 架构，然后切换远端数据目录下的 `star-ssh-apps/<id>/active`。文件仅 root 可用。安装时不会运行程序、注册系统服务或修改 PATH。保留已有应用 ID 以便用户继续管理已装版本。
 
-## 服务与专用界面
+## 安装包和服务
 
-1. 在[目录](../src-tauri/src/app_store/catalog.rs)和独立仓库同步登记新服务适配器及固定下载规则。保留内置目录和缓存的验签路径。目录不得提供可执行脚本、命令、安装路径或前端代码。
-2. 复用[安装器的 Catalog 请求](../src-tauri/src/app_store/adapters.rs)。在 [helper](../helper/app_store.go) 中按应用 ID 分派允许的操作。实现状态、安装与卸载、启停、开机启动、日志和配置读写。按 [helper 变更说明](../AGENTS.md#helper-变更) 更新协议版本并构建。
-3. 在 [store.ts](../src/components/app-store/store.ts) 增加服务 ID，在 [registry.ts](../src/components/app-store/registry.ts) 登记服务的展示信息和安装说明。[AppManager](../src/components/app-store/AppManager.tsx) 提供通用管理页面。有专用需求时，再按应用提供 `editor` 的标签页、组件和变更摘要，参考 [Xray 编辑器](../src/components/app-store/apps/xray/XrayEditor.tsx)。
+商店以应用 ID 管理安装包。一个安装包可以包含零个、一个或多个受管服务。单文件工具没有服务，Xray-core 包含 `xray`，frp 包含 `frps` 与 `frpc`。Nginx 有独立工作区，继续使用「证书/网站」管理实例。
+
+| 操作范围 | 示例 | 共同约束 |
+| --- | --- | --- |
+| 整个应用 | `app-store frp status` | 每个包只有一个安装目录、版本、操作锁和 `active` 链接。安装、切换版本和卸载作用于整个包 |
+| 指定服务 | `app-store frp frpc logs`、`app-store xray xray read` | 只有本地清单声明的服务可以启停、设置自启、读取日志或读写配置 |
+
+状态中的 `services` 以服务 ID 为键，每项包含运行状态、开机启动和是否已配置。包的 `state` 供商店卡片展示。卸载前要停止所有服务。切换版本默认也要全部停止，只有显式声明 `liveUpgrade` 的单服务应用支持运行中升级。所有服务都要先通过新版本的原生校验，才会切换安装包。卸载保留配置。
+
+## 新增服务类应用
+
+1. 在[本地清单](../helper/store-apps.json)登记应用 ID、`adapter`、首次支持的目录序号 `since`、压缩包扩展名 `archive` 和有序的 `services`。服务 ID 全局唯一，对应 `star-ssh-<服务 ID>.service`。前端、Rust 和 Go 共同使用这份随程序构建的清单。数据目录迁移会自动检查所有已登记的服务。
+2. 在清单的 `github` 中固定上游仓库及两个架构的文件名。[客户端](../src-tauri/src/app_store/catalog.rs)只替换文件名里的 `{version}`，从该仓库的 `v{version}` Release 下载。在[独立仓库](https://github.com/qiweiff/star-ssh-appstore)登记相同的 ID 和适配器，补齐包校验与上游版本检查。签名目录只提供展示信息和版本摘要，按 ID 匹配，数组顺序只影响展示。服务名、命令、文件路径和可执行脚本都不能由签名目录指定。
+3. 在 [helper](../helper/app_store.go) 注册 `storeAdapter`，负责提取包内指定文件，并为每个服务返回一个 `storeService`。声明系统服务单元、独立配置路径和隔离校验函数。按需提供初始配置、配置格式限制、外部安装检测、额外文件和锁。参考 [frp](../helper/app_store_frp.go) 和 [Xray](../helper/app_store_xray.go)。按 [helper 变更说明](../AGENTS.md#helper-变更)更新协议版本并构建。
+4. 在[前端注册表](../src/components/app-store/registry.ts)填写图标、分类和安装说明。[通用管理页](../src/components/app-store/AppManager.tsx)按清单提供服务切换、日志和 JSON 编辑。需要可视化表单时可以注入 `editor`，参考 [Xray 编辑器](../src/components/app-store/apps/xray/XrayEditor.tsx)。需要独立布局时可以提供 `manager`，复用 [useAppManager](../src/components/app-store/useAppManager.ts) 和 [ServiceControls、ServiceLogs](../src/components/app-store/ServiceControls.tsx)。
+
+[公共安装流程](../helper/app_store_install.go)处理上传包校验、暂存、版本切换和失败恢复。[公共服务管理](../helper/app_store_service.go)检查单元归属和运行状态。[配置保存](../helper/app_store_config.go)将草稿绑定到服务 ID、版本、运行状态和文件内容，校验后再次核对。已运行的服务应用配置时仅重启该服务，失败时尝试恢复原配置和附属文件。
+
+## 专用界面
 
 Xray 的可视化表单和 JSON 共用一份草稿。只对能完整往返转换的配置开放表单，复杂配置保留在 JSON 模式。校验在临时隔离环境中进行，应用时再次核对原配置、版本和服务状态。运行中的服务重启失败时，helper 尝试恢复原配置与证书副本。TLS 证书引用只允许来自服务器上的托管记录，证书私钥副本留在远端应用私有目录。证书续期后需在商店停止并重新启动 Xray 以更新副本。
 
 是否对外监听和是否使用传输保护分别配置。`editor.warnings` 可以为应用前的核对窗口提供非阻断提示，包括手写 JSON。REALITY 私钥随服务端 JSON 保存，变更摘要只说明密钥是否更换。分享链接由当前入站的客户端参数在本机生成，只使用派生的公钥。临时分享地址不写入 JSON。
+
+## 在一台服务器上管理 frp
+
+在目标服务器的「应用商店」安装 frp。需要 root、运行中的 systemd 和 Linux amd64 或 arm64。一次安装包含两个独立服务，初始都停止，按需启用其中一个或两个。StarSSH 不会自动开放防火墙，也不会修改其他工具安装的 frp。
+
+1. **服务端 frps**。确认通信端口和随机生成的 Token，按需在「更多设置」里填写 HTTP、HTTPS 入口或允许客户端使用的 TCP / UDP 端口范围。启动服务端后，将地址、通信端口和 Token 安全地交给客户端。
+2. **客户端 frpc**。点击「配置连接」，手动填写上述三项，再新建隧道。本地地址从 frpc 所在机器访问。TCP 和 UDP 指定远端端口，HTTP 和 HTTPS 需要指向服务端的域名以及对应的入口端口。
+3. **检查运行情况**。在相应标签页启动服务，按需打开开机启动。隧道列表中的「已启用」表示该规则已启用。通过「运行日志」查看登录和隧道注册结果，并从预期的访问端验证服务是否可达。
+
+启用隧道可能将本地服务暴露给外部用户。请按需限制访问。修改运行中的配置会重启当前角色，影响该角色的所有隧道。保存前会运行对应程序的 `verify`，重启检查失败时尝试还原原配置。切换版本、卸载前需停止两端。卸载保留两份配置及其中的 Token。
+
+frp 使用[独立管理界面](../src/components/app-store/apps/frp/FrpManager.tsx)和公共安装器。商店目录第 3 版起使用固定的 `fatedier/frp` 发布路径和两个架构的摘要。发布时先在独立仓库完成签名，再将已验签的 `catalog.signed.json` 更新到桌面端的 `seed.json`，确保离线目录也有入口。旧版签名目录仍可正常使用原有应用。
 
 ## 特殊安装包
 

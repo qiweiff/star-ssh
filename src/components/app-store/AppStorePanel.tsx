@@ -44,7 +44,8 @@ function AppCard({ app, revision, connection, openNginx, refreshKey, installing,
   const blocked = !!installing || loading || !!error;
   const nativeId = id as CatalogAppId;
   if (managing === id && connection && status && entry.kind !== "workspace") {
-    return <AppManager app={{ ...app, id: nativeId }} entry={entry} connection={connection} status={status}
+    const Manager = entry.manager ?? AppManager;
+    return <Manager key={target} app={{ ...app, id: nativeId }} entry={entry} connection={connection} status={status}
       refresh={refresh} loading={loading} error={error} close={() => manage()} />;
   }
   // Keep the installer and its progress channel alive while filtering the list.

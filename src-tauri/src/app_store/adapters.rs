@@ -84,10 +84,7 @@ impl InstallRequest {
                     return Err("服务器架构发生变化，请刷新后重试".into());
                 }
                 let folder = status["dir"].as_str().ok_or("缺少安装路径")?;
-                let name = format!(
-                    "upload-{nonce}.{}",
-                    if catalog::tool_id(id) { "bin" } else { "zip" }
-                );
+                let name = format!("upload-{nonce}.{}", super::registry::archive_extension(id)?);
                 Ok(Deployment {
                     path: format!("{folder}/{name}"),
                     ensure_dir: None,

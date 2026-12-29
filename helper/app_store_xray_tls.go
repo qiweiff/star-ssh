@@ -61,7 +61,7 @@ func checkXrayCertificateReferences(certDir string) error {
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	if err != nil || !xrayRelease.MatchString(release) {
+	if err != nil || !storeRelease.MatchString(release) {
 		return errors.New("无法核对 Xray 安装记录")
 	}
 	active := filepath.Join(dir, release)

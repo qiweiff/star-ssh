@@ -104,7 +104,13 @@ async fn signed_catalog_to_linux() {
     install_helper_with_session(&session).await.unwrap();
     let events = std::sync::Mutex::new(Vec::new());
     let report = |event| events.lock().unwrap().push(event);
-    let run = |action| execute(&session, "xray", action);
+    let run = |action| {
+        let target = match action {
+            Action::Status | Action::Uninstall => "xray",
+            _ => "xray xray",
+        };
+        execute(&session, target, action)
+    };
     let state = run(Action::Status).await.unwrap();
     assert!(state["blocked"].is_null(), "{state}");
     let arch = state["arch"].as_str().unwrap().to_string();
@@ -186,7 +192,7 @@ async fn signed_catalog_to_linux() {
     let status = run(Action::Status).await.unwrap();
     assert_eq!(status["version"], releases[0]["version"]);
     assert_eq!(status["state"], "running");
-    assert_eq!(status["boot"], true);
+    assert_eq!(status["services"]["xray"]["boot"], true);
     assert!(run(Action::Logs).await.unwrap()["text"]
         .as_str()
         .is_some_and(|s| !s.is_empty()));
@@ -194,7 +200,10 @@ async fn signed_catalog_to_linux() {
     run(Action::Disable).await.unwrap();
     run(Action::Stop).await.unwrap();
     run(Action::Uninstall).await.unwrap();
-    assert_eq!(run(Action::Status).await.unwrap()["configured"], true);
+    assert_eq!(
+        run(Action::Status).await.unwrap()["services"]["xray"]["configured"],
+        true
+    );
     events.lock().unwrap().clear();
     install(0, "@stopped").await.unwrap();
     assert_eq!(

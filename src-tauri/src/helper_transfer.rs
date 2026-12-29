@@ -369,12 +369,14 @@ pub(crate) async fn run_helper_json_cached(
 fn parse_helper_json(output: &crate::pure_ssh::ExecOutput) -> Result<serde_json::Value, String> {
     if !output.stdout.trim().is_empty() {
         let payload = json_payload(output.stdout.trim());
+        // Successful helper responses may contain full configurations and
+        // credentials. Do not echo partial payloads in diagnostics.
         return serde_json::from_str(payload).map_err(|error| {
             format!(
-                "Could not parse star-ssh-helper output: {error}; status={:?}; stderr={}; stdout={}",
+                "无法解析 star-ssh-helper 输出（状态 {:?}，第 {} 行，第 {} 列）",
                 output.exit_status,
-                truncate_for_error(&strip_helper_progress(&output.stderr)),
-                truncate_for_error(&output.stdout),
+                error.line(),
+                error.column(),
             )
         });
     }
@@ -419,7 +421,11 @@ fn truncate_for_error(value: &str) -> String {
         return value.to_string();
     }
 
-    format!("{}...", &value[..LIMIT])
+    let boundary = (0..=LIMIT)
+        .rev()
+        .find(|i| value.is_char_boundary(*i))
+        .unwrap_or(0);
+    format!("{}...", &value[..boundary])
 }
 
 #[cfg(test)]
@@ -427,6 +433,22 @@ mod helper_output_tests {
     use super::{
         check_remote_helper_version, helper_schema_version, strip_helper_progress, HELPER_VERSION,
     };
+
+    #[test]
+    fn malformed_output_never_echoes_config_and_errors_allow_unicode() {
+        let mut output = crate::pure_ssh::ExecOutput {
+            exit_status: Some(0),
+            stdout: r#"{"text":"secret-token"} unexpected"#.into(),
+            stderr: String::new(),
+        };
+        let error = super::parse_helper_json(&output).unwrap_err();
+        assert!(!error.contains("secret-token"));
+        output.stdout.clear();
+        output.stderr = "配置".repeat(200);
+        assert!(super::parse_helper_json(&output)
+            .unwrap_err()
+            .starts_with("配置"));
+    }
 
     #[test]
     fn rejects_newer_remote_schema_before_considering_release_or_platform() {

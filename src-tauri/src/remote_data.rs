@@ -171,17 +171,17 @@ pub(crate) async fn set_remote_data_dir(
     let change = plan_data_dir_change(&sftp, path).await?;
     let source = change.source.as_str();
     let switching_data = source != path && change.action != TargetAction::Initialize;
-    // The isolated Xray service binds the active release at a specific absolute path.
+    // Isolated service units bind their active release at a specific absolute path.
     if source != path {
         let guard = exec_command(
             &session,
-            "test ! -e /etc/systemd/system/star-ssh-xray.service",
+            &crate::app_store::migration_guard(),
             COMMAND_TIMEOUT,
         )
         .await?;
         if guard.exit_status != Some(0) {
             return Err(
-                "Xray-core 使用当前数据目录。请先在应用商店卸载并保留配置，迁移后再安装。".into(),
+                "应用商店仍有服务使用当前数据目录。请先在应用商店卸载并保留配置，迁移后再安装。".into(),
             );
         }
     }
