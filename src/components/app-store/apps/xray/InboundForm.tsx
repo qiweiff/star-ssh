@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Alert, App, AutoComplete, Button, Form, Input, Select, Space, Switch, Tooltip, Typography } from "antd";
-import { KeyRound, RefreshCw } from "lucide-react";
+import { Alert, App, AutoComplete, Button, Form, Input, Segmented, Select, Space, Switch, Tooltip, Typography } from "antd";
+import { ChevronDown, ChevronRight, KeyRound, RefreshCw } from "lucide-react";
 import type { ConnectionPayload, SiteCertsCertRecord } from "../../../../types";
 import { usePanelData } from "../../../../hooks/usePanelData";
 import { ScopedModal } from "../../../../utils/tabScopedModal";
@@ -19,17 +19,17 @@ type Props = {
   save: (value: Inbound) => void;
 };
 
-function RealityFields({ value, change }: { value: RealitySettings; change: (value: RealitySettings) => void }) {
+const cloudflare = { target: "104.16.124.96:443", serverNames: ["www.cloudflare.com"] };
+type Mode = "custom" | "cloudflare";
+
+function initialMode(reality?: RealitySettings): Mode {
+  return reality?.target === cloudflare.target && reality.serverNames.length === 1
+    && reality.serverNames[0] === cloudflare.serverNames[0] ? "cloudflare" : "custom";
+}
+
+function RealityKeys({ value, change }: { value: RealitySettings; change: (value: RealitySettings) => void }) {
   const { message } = App.useApp();
   return <>
-    <Form.Item label="目标地址" tooltip="填写允许转发且支持 TLS 1.3 的站点。域名可省略端口，默认使用 443。">
-      <Input aria-label="目标地址" autoComplete="off" placeholder="example.com:443" value={value.target}
-        onChange={e => change({ ...value, target: e.target.value })} />
-    </Form.Item>
-    <Form.Item label="服务器名称（SNI）" tooltip="填写目标站点支持的域名。多个名称用逗号分隔，分享时使用第一个。">
-      <Input aria-label="服务器名称（SNI）" autoComplete="off" placeholder={defaultServerName(value.target) || "例如 example.com"}
-        value={value.serverNames.join(",")} onChange={e => change({ ...value, serverNames: e.target.value.split(/[,，]/) })} />
-    </Form.Item>
     <Form.Item label="Short ID" tooltip="每个 ID 为 0 至 16 位偶数长度的十六进制字符。多个 ID 用逗号分隔，分享时使用第一个。">
       <Space.Compact block>
         <Input aria-label="Short ID" autoComplete="off" spellCheck={false} value={value.shortIds.join(",")}
@@ -65,9 +65,14 @@ export function InboundForm({ connection, rows, index, close, save, locked }: Pr
     setError(reason);
     requestAnimationFrame(() => feedback.current?.scrollIntoView({ block: "nearest" }));
   }
-  const [security, setSecurity] = useState(() => securityOf(row));
-  const [selectedVision, setVision] = useState<boolean | undefined>(row.vision);
-  const vision = selectedVision ?? (security === "reality" && !rows[index]?.reality);
+  const [keysOpen, setKeysOpen] = useState(false);
+  const [mode, setMode] = useState(() => initialMode(row.reality));
+  const [customSecurity, setCustomSecurity] = useState(() => securityOf(row));
+  // Overlay the preset so switching back restores even unfinished custom input.
+  const security = mode === "cloudflare" ? "reality" : customSecurity;
+  const reality = mode === "cloudflare" && row.reality ? { ...row.reality, ...cloudflare } : row.reality;
+  const [selectedVision, setVision] = useState<boolean | undefined>(creating ? undefined : !!row.vision);
+  const vision = selectedVision ?? (security === "reality");
   const socks = row.protocol === "socks";
   const hasFirstUser = creating && !(socks && row.anonymous) && !!username.trim();
   const certs = usePanelData(security === "tls" ? connection : undefined, useCallback(() =>
@@ -78,9 +83,21 @@ export function InboundForm({ connection, rows, index, close, save, locked }: Pr
     set({ ...row, ...patch });
   }
   function selectSecurity(value: Security) {
-    setSecurity(value);
+    setMode("custom");
+    setCustomSecurity(value);
     setError("");
     if (value === "reality" && !row.reality) update({ reality: newReality() });
+  }
+  function selectMode(value: Mode) {
+    if (webSocket || locked) return;
+    setMode(value);
+    setError("");
+    if (value === "cloudflare" && !row.reality) update({ reality: newReality() });
+  }
+  function editReality(value: RealitySettings) {
+    setMode("custom");
+    setCustomSecurity("reality");
+    update({ reality: value });
   }
   const autoTag = defaultTag(row, rows);
   const draft: Inbound = {
@@ -89,13 +106,13 @@ export function InboundForm({ connection, rows, index, close, save, locked }: Pr
     path: webSocket ? row.path || "/" : "",
     cert: security === "tls" ? row.cert : "", host: security === "tls" ? row.host.trim() : "",
     tls: security === "tls" && !row.cert ? true : undefined,
-    reality: security === "reality" && row.reality ? normalizeReality(row.reality) : undefined,
+    reality: security === "reality" && reality ? normalizeReality(reality) : undefined,
     vision: row.protocol === "vless" && vision ? true : undefined,
     anonymous: socks && row.anonymous ? true : undefined,
     clientKey: rows[index]?.protocol === row.protocol ? row.clientKey : undefined,
     users: hasFirstUser ? [newUser(username, row.protocol, firstId)] : row.users,
   };
-  const warnings = inboundWarnings(draft, rows, index);
+  const warnings = inboundWarnings(draft, rows, index, connection.host);
   if (draft.cert && !certs.loading && !certs.error) {
     const cert = eligible.find(c => c.name === draft.cert);
     const host = draft.host.toLowerCase();
@@ -111,44 +128,54 @@ export function InboundForm({ connection, rows, index, close, save, locked }: Pr
     if (validation) return fail(validation);
     save(draft);
   }
+  const visionSwitch = row.protocol === "vless" && <Tooltip title="对该入站的所有用户生效，需要客户端支持 Vision。">
+    <Space>XTLS Vision<Switch aria-label="Vision" checked={vision} onChange={setVision} /></Space>
+  </Tooltip>;
   return <ScopedModal open centered classNames={{ body: styles.formBody }} title={creating ? "新增入站" : "编辑入站"} width={630} onCancel={close} onOk={submit}
     okText="保存到草稿" okButtonProps={{ disabled: locked }} cancelText="取消" mask={{ closable: false }}>
     <Form layout="vertical" className={styles.form} requiredMark={false} autoComplete="off">
-      <Form.Item label="入站名称" htmlFor="xray-tag">
-        <Input id="xray-tag" autoFocus autoComplete="off" value={row.tag} placeholder={`留空自动命名为 ${autoTag}`} onChange={e => update({ tag: e.target.value })} />
-      </Form.Item>
-      <Form.Item label="协议">
-        <Select aria-label="协议" value={row.protocol} options={protocols.map(p => ({ value: p, label: names[p] }))}
-          onChange={protocol => update({ protocol })} />
-      </Form.Item>
-      <Form.Item label="监听地址" tooltip="可选择常用地址或输入服务器上的 IP、Unix 套接字路径。留空时 Xray 监听所有网卡。">
-        <AutoComplete aria-label="监听地址" value={row.listen} onChange={listen => update({ listen })} placeholder="所有网卡"
-          options={[{ value: "127.0.0.1", label: "127.0.0.1 · 仅本机" }, { value: "0.0.0.0", label: "0.0.0.0 · 所有网卡" },
-            { value: "::1", label: "::1 · IPv6 本机" }, { value: "::", label: ":: · 所有网卡" }]} />
-      </Form.Item>
-      <Form.Item label="监听端口" tooltip="支持单端口、范围、逗号分隔的端口和 env:PORT。Unix 套接字忽略此项。">
-        <Input aria-label="监听端口" autoComplete="off" value={row.port} disabled={socketListener(draft.listen)}
-          onChange={e => update({ port: /^\d+$/.test(e.target.value) ? Number(e.target.value) : e.target.value })} />
-      </Form.Item>
-      {socks && <Form.Item label="SOCKS 认证">
-        <Select aria-label="SOCKS 认证" value={row.anonymous ? "noauth" : "password"}
-          options={[{ value: "password", label: "账号密码" }, { value: "noauth", label: "无需认证" }]}
-          onChange={auth => update({ anonymous: auth === "noauth" ? true : undefined })} />
-      </Form.Item>}
-      <Form.Item label="传输方式">
-        <Select aria-label="传输方式" value={webSocket ? "ws" : "tcp"}
-          options={[{ value: "tcp", label: "TCP" }, { value: "ws", label: "WebSocket", disabled: security === "reality" }]}
-          onChange={value => {
-            setWebSocket(value === "ws");
-            setError("");
-            if (value === "ws" && !row.path) update({ path: "/" });
-          }} />
-      </Form.Item>
-      <Form.Item label="传输安全">
-        <Select aria-label="传输安全" value={security} onChange={selectSecurity}
-          options={[{ value: "none", label: "无（none）" }, { value: "tls", label: "TLS" },
-            { value: "reality", label: "REALITY", disabled: webSocket }]} />
-      </Form.Item>
+      <div className={styles.listener}>
+        <Form.Item label="入站名称" htmlFor="xray-tag" tooltip="留空时按协议和端口自动命名。">
+          <Input id="xray-tag" autoFocus autoComplete="off" value={row.tag} placeholder={autoTag} onChange={e => update({ tag: e.target.value })} />
+        </Form.Item>
+        <Form.Item label="协议">
+          <Select aria-label="协议" value={row.protocol} options={protocols.map(p => ({ value: p, label: names[p] }))}
+            onChange={protocol => update({ protocol })} />
+        </Form.Item>
+        <Form.Item label="监听地址" tooltip="可选择常用地址或输入服务器上的 IP、Unix 套接字路径。留空时 Xray 监听所有网卡。">
+          <AutoComplete aria-label="监听地址" value={row.listen} onChange={listen => update({ listen })} placeholder="所有网卡"
+            options={[{ value: "127.0.0.1", label: "127.0.0.1 · 仅本机" }, { value: "0.0.0.0", label: "0.0.0.0 · 所有网卡" },
+              { value: "::1", label: "::1 · IPv6 本机" }, { value: "::", label: ":: · 所有网卡" }]} />
+        </Form.Item>
+        <Form.Item label="监听端口" tooltip="支持单端口、范围、逗号分隔的端口和 env:PORT。Unix 套接字忽略此项。">
+          <Input aria-label="监听端口" autoComplete="off" value={row.port} disabled={socketListener(draft.listen)}
+            onChange={e => update({ port: /^\d+$/.test(e.target.value) ? Number(e.target.value) : e.target.value })} />
+        </Form.Item>
+      </div>
+      <div className={styles.preset}>
+        <Typography.Text type="secondary">配置方式</Typography.Text>
+        <Segmented<Mode> aria-label="配置方式" value={mode} disabled={webSocket || locked} onChange={selectMode}
+          options={[
+            { value: "custom", label: "自定义" },
+            { value: "cloudflare", label: "Cloudflare 预设" },
+          ]} />
+      </div>
+      <div className={styles.transport}>
+        <Form.Item label="传输方式">
+          <Select aria-label="传输方式" value={webSocket ? "ws" : "tcp"}
+            options={[{ value: "tcp", label: "TCP" }, { value: "ws", label: "WebSocket", disabled: security === "reality" }]}
+            onChange={value => {
+              setWebSocket(value === "ws");
+              setError("");
+              if (value === "ws" && !row.path) update({ path: "/" });
+            }} />
+        </Form.Item>
+        <Form.Item label="传输安全">
+          <Select aria-label="传输安全" value={security} onChange={selectSecurity}
+            options={[{ value: "none", label: "无（none）" }, { value: "tls", label: "TLS" },
+              { value: "reality", label: "REALITY", disabled: webSocket }]} />
+        </Form.Item>
+      </div>
       {security === "tls" && <>
         <Form.Item label="TLS 证书">
           <Select aria-label="TLS 证书" loading={certs.loading} allowClear value={row.cert || undefined} placeholder="选择托管证书"
@@ -159,19 +186,38 @@ export function InboundForm({ connection, rows, index, close, save, locked }: Pr
           <Input aria-label="连接域名" autoComplete="off" value={row.host} onChange={e => update({ host: e.target.value })} />
         </Form.Item>
       </>}
-      {security === "reality" && row.reality && <RealityFields value={row.reality} change={reality => update({ reality })} />}
+      {security === "reality" && reality && <>
+        <Form.Item label="目标地址" tooltip="填写允许转发且支持 TLS 1.3 的站点，默认端口为 443。不要指向当前入站。">
+          <Input aria-label="目标地址" autoComplete="off" placeholder="example.com:443" value={reality.target}
+            onChange={e => editReality({ ...reality, target: e.target.value })} />
+        </Form.Item>
+        <Form.Item label="服务器名称（SNI）" tooltip="填写目标站点支持的域名。多个名称用逗号分隔，分享时使用第一个。">
+          <Input aria-label="服务器名称（SNI）" autoComplete="off" placeholder={defaultServerName(reality.target) || "例如 example.com"}
+            value={reality.serverNames.join(",")} onChange={e => editReality({ ...reality, serverNames: e.target.value.split(/[,，]/) })} />
+        </Form.Item>
+      </>}
       {webSocket && <Form.Item label="WebSocket 路径">
         <Input aria-label="WebSocket 路径" autoComplete="off" placeholder="/" value={row.path} onChange={e => update({ path: e.target.value })} />
+      </Form.Item>}
+      {socks && <Form.Item label="SOCKS 认证">
+        <Select aria-label="SOCKS 认证" value={row.anonymous ? "noauth" : "password"}
+          options={[{ value: "password", label: "账号密码" }, { value: "noauth", label: "无需认证" }]}
+          onChange={auth => update({ anonymous: auth === "noauth" ? true : undefined })} />
       </Form.Item>}
       {creating && !draft.anonymous && <Form.Item label="首个用户" tooltip="填写名称后自动生成凭据，也可稍后添加用户。">
         <Input aria-label="首个用户" autoComplete="off" value={username} placeholder="可选，留空暂不添加用户" onChange={e => { setUsername(e.target.value); setError(""); }} />
       </Form.Item>}
-      {row.protocol === "vless" && <Form.Item label="流控" tooltip="对该入站的所有用户生效，需要客户端支持 Vision。">
-        <Space><Switch aria-label="Vision" checked={vision} onChange={setVision} />XTLS Vision</Space>
-      </Form.Item>}
+      {security === "reality" && row.reality ? <>
+        <div className={styles.keyBar}>
+          <Button type="text" aria-expanded={keysOpen} onClick={() => setKeysOpen(!keysOpen)}
+            icon={keysOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}>密钥与 Short ID</Button>
+          {visionSwitch}
+        </div>
+        {keysOpen && <RealityKeys value={row.reality} change={next => update({ reality: next })} />}
+      </> : visionSwitch && <Form.Item label="流控">{visionSwitch}</Form.Item>}
     </Form>
-    <Space orientation="vertical">
-      {webSocket && <Typography.Text type="secondary">WebSocket 不支持 REALITY。要使用 REALITY，请先切换至 TCP。</Typography.Text>}
+    <Space orientation="vertical" className={styles.feedback}>
+      {webSocket && <Typography.Text type="secondary">WebSocket 不支持 REALITY。要使用 Cloudflare 预设，请先切换至 TCP。</Typography.Text>}
       {security === "tls" && <Typography.Text type="secondary">请在「证书/网站」中管理证书，续期后需重启 Xray。</Typography.Text>}
       {!creating && rows[index].protocol !== row.protocol && <Alert type="warning" showIcon title="更改协议会保留用户和原凭据。请检查新协议是否接受这些凭据，并更新客户端配置。" />}
       {warnings.map(title => <Alert key={title} type="warning" showIcon title={title} />)}

@@ -45,7 +45,17 @@ function overlaps(rows: Listener[], focus?: Listener) {
   return false;
 }
 
-function warnings(item: Review) {
+function targetsListener(item: Listener, target: { host: string; port: number }, serverHost?: string) {
+  if (socketListener(item.listen) || (typeof item.port !== "number" && typeof item.port !== "string")) return false;
+  const host = target.host.toLowerCase();
+  const listen = item.listen.toLowerCase().replace(/^\[|\]$/g, "");
+  const sameHost = host === listen
+    || (localListener(listen) && localListener(host) && [host, listen].includes("localhost"))
+    || (wildcard(listen) && (wildcard(host) || localListener(host) || host === serverHost?.toLowerCase()));
+  return sameHost && overlaps([item, { listen: item.listen, port: target.port }], item);
+}
+
+function warnings(item: Review, serverHost?: string) {
   const { protocol, security, listen, usernames = [] } = item;
   const result: string[] = [];
   if (!listen) result.push("监听地址留空时，Xray 会监听所有网卡。请确认允许其他设备访问。");
@@ -60,12 +70,19 @@ function warnings(item: Review) {
   }
   if (item.vision && (security === "none" || item.ws)) result.push("当前传输方式下 Vision 可能无法连接，建议搭配 TCP 和 TLS 或 REALITY。");
   if (item.missingCert) result.push("未选择 TLS 证书，客户端可能无法完成握手。");
-  if (item.sni?.some(name => !validHost(name))) result.push("请核对服务器名称（SNI），客户端可能无法完成握手。");
-  if (security === "reality" && item.target && !endpoint(item.target) && !socketListener(item.target) && !/^\d+$/.test(item.target)) {
-    result.push("请核对 REALITY 目标地址和端口，格式不正确可能导致握手失败。");
+  if (item.sni?.some(name => !validHost(name) || /^\d+(?:\.\d+){3}$/.test(name))) {
+    result.push("请核对服务器名称（SNI），应填写目标站点支持的域名。");
+  }
+  if (security === "reality" && item.target) {
+    const target = endpoint(item.target);
+    if (target && targetsListener(item, target, serverHost)) {
+      result.push("REALITY 目标可能指向当前入站，循环连接会耗尽内存。请检查目标地址和端口。");
+    } else if (!target && !socketListener(item.target) && !/^\d+$/.test(item.target)) {
+      result.push("请核对 REALITY 目标地址和端口，格式不正确可能导致握手失败。");
+    }
   }
   if (localListener(listen)) return result;
-  if (security === "reality") result.push("REALITY 会把未通过认证的连接转发至目标站点，可能消耗服务器流量。请使用可信且允许转发的目标。");
+  if (security === "reality") result.push("REALITY 会转发未认证流量，请使用可信且允许转发的目标站点。");
   if (security === "none" && !item.encrypted) {
     if (protocol === "socks") result.push(item.anonymous ? "SOCKS 流量将明文传输。" : "SOCKS 账号、密码和流量将明文传输。请用防火墙限制来源，避免直接暴露到公网。");
     if (protocol === "vmess") result.push("VMess 自带加密，当前未启用额外的传输保护。建议限制可连接的来源。");
@@ -74,13 +91,13 @@ function warnings(item: Review) {
   return result;
 }
 
-export function inboundWarnings(row: Inbound, others: Inbound[], index: number) {
+export function inboundWarnings(row: Inbound, others: Inbound[], index: number, serverHost?: string) {
   const result = warnings({
     ...row, security: row.reality ? "reality" : row.cert || row.tls ? "tls" : "none",
     ws: !!row.path, missingCert: row.tls && !row.cert, usernames: row.users.map(u => u.name),
     emptyPassword: ["trojan", "socks"].includes(row.protocol) && row.users.some(u => !u.secret),
     sni: row.reality?.serverNames ?? (row.host ? [row.host] : []), target: row.reality?.target,
-  });
+  }, serverHost);
   if (overlaps([...others.filter((_, i) => i !== index), row], row)) result.push(conflict);
   return result;
 }

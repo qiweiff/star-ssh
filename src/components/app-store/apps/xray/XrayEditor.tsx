@@ -142,7 +142,7 @@ export function XrayEditor({ connection, text, dirty, locked, page, change, navi
   const password = row && ["socks", "trojan"].includes(row.protocol);
   const external = !local && row?.protocol !== "socks";
   const security = row ? securityOf(row) : "none";
-  const warnings = row ? inboundWarnings(row, rows, index) : [];
+  const warnings = row ? inboundWarnings(row, rows, index, connection.host) : [];
   return <div className={styles.editor}>
     {!row ? <Empty description="还没有入站，添加第一个入站或导入现有配置">
       <Space wrap>{create}<Button onClick={openJSON}>导入 JSON</Button></Space>
