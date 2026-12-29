@@ -16,12 +16,12 @@ Open the [latest stable release](https://github.com/qiweiff/star-ssh/releases/la
 <details>
 <summary>How do I check my download?</summary>
 
-Save the installer and `SHA256SUMS` in the same folder. The example uses v0.2.20. Substitute your downloaded filename if the version differs. The Windows installer for v0.2.20 has no Authenticode signature.
+Save the installer and `SHA256SUMS` in the same folder. The example uses v0.2.21. Substitute your downloaded filename if the version differs. The Windows installer for v0.2.21 has no Authenticode signature.
 
 **Windows** — Open PowerShell in that folder and run the following command. Open `SHA256SUMS` in Notepad and compare the hash with the line for your installer. Letter case doesn’t matter.
 
 ```powershell
-Get-FileHash .\star-ssh_0.2.20_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\star-ssh_0.2.21_x64-setup.exe -Algorithm SHA256
 ```
 
 **Ubuntu** — Run the following command in the download folder. Check that your `.deb` filename appears with `OK`.
@@ -115,4 +115,5 @@ If you’re still stuck, [report the problem](https://github.com/qiweiff/star-ss
 - **Updates.** By default, the stable app checks once a day and downloads and verifies new releases in the background. Look for a dot on the StarSSH tab and a **新版本** (New version) badge next to **关于** (About). The app prompts you once per release. Choose **稍后** (Later) to keep working, then install from **关于** when ready. A restart disconnects SSH, so save edits and finish transfers first. **偏好设置 → 应用更新** (Preferences → App updates) has separate switches for daily checks and pop-ups. You can always check manually in **关于**.
 - **Process and Docker panels.** Under **高级功能**, enable **传输 star-ssh-helper** for the host and reconnect. Supported servers run Linux on amd64 or arm64. Turning transfers off leaves previously uploaded files in place. [Installation and removal](../SECURITY.md#远端-helper-和-nginx)
 - **Install or upgrade Nginx.** Open **证书/网站 → nginx** and choose **安装 Nginx** (Install) or **切换版本** (Switch version). Use the bundled build offline. For newer releases, select **Nginx 官方源** and pick a stable or mainline version. The desktop app downloads a package matching the server OS and architecture, then transfers it over SSH. If the server lacks a required library or your sites need extra modules, choose the bundled build or a published StarSSH standalone build. StarSSH checks the site configuration before switching. A running instance restarts with a brief interruption. A stopped one stays stopped.
+- **Manage frp.** Connect as root to a Linux host running systemd. Enable **传输 star-ssh-helper** under **高级功能**, reconnect, then open **工作区 → 应用商店** (Workspace → App Store). Installing frp leaves both services stopped. In **管理** (Manage), select **服务端 frps** to view the port and token, or **客户端 frpc → 配置连接** to enter the server address, port and token and add a tunnel. Start the services you need. Stop both before switching versions or uninstalling. Uninstalling keeps the configuration and token.
 - **AI help.** Save a test host and follow the [AI setup guide](ssh-mcp.en.md) to share that connection with your assistant.
