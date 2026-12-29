@@ -70,7 +70,8 @@ func TestBinaryInstallAndUninstall(t *testing.T) {
 }
 
 func TestStoreConfigValidationAndRollback(t *testing.T) {
-	st := storeStatus{Dir: t.TempDir(), Version: "1.0.0", State: "running", Configured: true}
+	st := storeStatus{Dir: t.TempDir(), Version: "1.0.0", Services: map[string]storeServiceStatus{"xray": {State: "running", Configured: true}}}
+	svc := xrayAdapter.service(st.Dir, "xray")
 	path := filepath.Join(st.Dir, "config.json")
 	active := filepath.Join(st.Dir, "active")
 	if err := os.Mkdir(active, 0755); err != nil {
@@ -85,10 +86,10 @@ func TestStoreConfigValidationAndRollback(t *testing.T) {
 	if err := os.WriteFile(path, []byte(oldConfig), 0644); err != nil {
 		t.Fatal(err)
 	}
-	snapshot, _ := readStoreConfig(st)
+	snapshot, _ := svc.snapshot(st)
 	count := 0
 	invalid := false
-	check := func(_, staged, _ string) (map[string][]byte, error) {
+	svc.check = func(bin, staged, _ string) (storeAttachments, error) {
 		content, err := os.ReadFile(staged)
 		if err != nil || string(content) != nextConfig {
 			t.Fatal("not testing the proposed content")
@@ -96,7 +97,9 @@ func TestStoreConfigValidationAndRollback(t *testing.T) {
 		if invalid {
 			return nil, errors.New("bad config")
 		}
-		return map[string][]byte{"starssh-tls-new.key": []byte("next")}, nil
+		return func() (func() error, error) {
+			return replaceXrayTLS(bin, map[string][]byte{"starssh-tls-new.key": []byte("next")})
+		}, nil
 	}
 	restart := func() error {
 		count++
@@ -106,7 +109,7 @@ func TestStoreConfigValidationAndRollback(t *testing.T) {
 		return nil
 	}
 	run := func(action, revision, data string) error {
-		_, err := xrayConfig(st, []string{action, revision}, strings.NewReader(data), check, restart)
+		_, err := svc.configure(st, storeRequest{action: action, params: []string{revision}}, strings.NewReader(data), func() error { return nil }, restart)
 		return err
 	}
 	if err := run("validate", snapshot.Revision, nextConfig); err != nil {
@@ -119,14 +122,14 @@ func TestStoreConfigValidationAndRollback(t *testing.T) {
 	if run("apply", snapshot.Revision, nextConfig) == nil {
 		t.Fatal("accepted failed validation")
 	}
-	if now, _ := readStoreConfig(st); now != snapshot || count != 0 {
+	if now, _ := svc.snapshot(st); now != snapshot || count != 0 {
 		t.Fatal("validation changed the service")
 	}
 	invalid = false
 	if run("apply", snapshot.Revision, nextConfig) == nil {
 		t.Fatal("ignored failed restart")
 	}
-	if now, _ := readStoreConfig(st); now != snapshot || count != 2 {
+	if now, _ := svc.snapshot(st); now != snapshot || count != 2 {
 		t.Fatal("no rollback")
 	}
 	if prior, e := os.ReadFile(key); e != nil || string(prior) != "previous" {
@@ -144,8 +147,8 @@ func TestStoreConfigValidationAndRollback(t *testing.T) {
 	if run("apply", snapshot.Revision, nextConfig) == nil {
 		t.Fatal("stale edit after another save")
 	}
-	st.State = "stopped"
-	snapshot, _ = readStoreConfig(st)
+	st.Services["xray"] = storeServiceStatus{State: "stopped", Configured: true}
+	snapshot, _ = svc.snapshot(st)
 	if err := run("apply", snapshot.Revision, nextConfig); err != nil || count != 3 {
 		t.Fatal("unexpected start", err)
 	}
@@ -239,7 +242,7 @@ func TestStoreProtectsActiveCertificate(t *testing.T) {
 	if err := os.MkdirAll(active, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := switchXray(dir, filepath.Base(active)); err != nil {
+	if err := switchStoreRelease(dir, filepath.Base(active)); err != nil {
 		t.Fatal(err)
 	}
 	certDir := filepath.Dir(certRecordPath("test"))

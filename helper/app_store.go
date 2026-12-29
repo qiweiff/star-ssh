@@ -1,48 +1,117 @@
 package main
 
 import (
+	_ "embed"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 )
 
+// Compiled into the desktop and the helper. A signed catalog may select a
+// built-in adapter, never a command, path, unit or service ID.
+//
+//go:embed store-apps.json
+var storeManifest []byte
+
+type storeSpec struct {
+	Adapter     string
+	Archive     string
+	Services    []string
+	LiveUpgrade bool
+}
+
+var storeSpecs = func() map[string]storeSpec {
+	var specs map[string]storeSpec
+	if err := json.Unmarshal(storeManifest, &specs); err != nil {
+		panic(err)
+	}
+	return specs
+}()
+
+var storeAdapters = map[string]storeAdapter{
+	"xray-core": xrayAdapter,
+	"frp":       frpAdapter,
+}
+
 type storeStatus struct {
-	Arch       string `json:"arch"`
-	Dir        string `json:"dir"`
-	Version    string `json:"version"`
+	Arch     string                        `json:"arch"`
+	Dir      string                        `json:"dir"`
+	Version  string                        `json:"version"`
+	State    string                        `json:"state"`
+	Services map[string]storeServiceStatus `json:"services"`
+	Blocked  string                        `json:"blocked,omitempty"`
+	External bool                          `json:"external"`
+}
+
+type storeServiceStatus struct {
 	State      string `json:"state"`
 	Configured bool   `json:"configured"`
 	Boot       bool   `json:"boot"`
-	Blocked    string `json:"blocked,omitempty"`
-	External   bool   `json:"external"`
 }
 
 var toolID = regexp.MustCompile(`^tool-[a-z0-9][a-z0-9-]{0,39}$`)
 
-// The catalog may select a built-in adapter, never a command, path or service name.
-func storeCommand(args []string, input io.Reader) (any, error) {
+type storeRequest struct {
+	id, service, action string
+	params              []string
+}
+
+// Package commands and service commands have disjoint verbs and arities.
+// Validate before touching a directory, even for tools with no services.
+func parseStoreRequest(args []string) (storeRequest, error) {
+	invalid := errors.New("无效的应用或服务操作")
 	if len(args) < 2 {
-		return nil, errors.New("缺少应用或操作")
+		return storeRequest{}, invalid
 	}
-	id, action := args[0], args[1]
-	if id != "xray" && !toolID.MatchString(id) {
-		return nil, errors.New("不支持的应用")
+	req := storeRequest{id: args[0]}
+	spec := storeSpecs[req.id]
+	if len(spec.Services) == 0 && !toolID.MatchString(req.id) {
+		return storeRequest{}, invalid
 	}
-	want := 2
-	switch action {
-	case "install":
-		want = 6
-	case "validate", "apply":
-		want = 3
+	args = args[1:]
+	if len(args) >= 2 && slices.Contains(spec.Services, args[0]) {
+		req.service = args[0]
+		args = args[1:]
 	}
-	if len(args) != want {
-		return nil, errors.New("无效的应用商店操作")
+	req.action, req.params = args[0], args[1:]
+	want := 0
+	switch req.action {
+	case "prepare", "install", "uninstall", "status":
+		if req.service != "" {
+			return storeRequest{}, invalid
+		}
+		if req.action == "install" {
+			want = 4
+		}
+	case "start", "restart", "stop", "enable", "disable", "logs", "read", "validate", "apply":
+		if req.service == "" {
+			return storeRequest{}, invalid
+		}
+		if req.action == "validate" || req.action == "apply" {
+			want = 1
+		}
+	default:
+		return storeRequest{}, invalid
 	}
+	if len(req.params) != want {
+		return storeRequest{}, invalid
+	}
+	return req, nil
+}
+
+func storeCommand(args []string, input io.Reader) (any, error) {
+	req, err := parseStoreRequest(args)
+	if err != nil {
+		return nil, err
+	}
+	id, action := req.id, req.action
 	root := remoteDataDir()
-	st := storeStatus{Arch: runtime.GOARCH, Dir: filepath.Join(root, dataLayout.Persistent.Apps, id), State: "stopped"}
+	st := storeStatus{Arch: runtime.GOARCH, Dir: filepath.Join(root, dataLayout.Persistent.Apps, id), State: "stopped", Services: make(map[string]storeServiceStatus)}
 	if os.Geteuid() != 0 {
 		st.Blocked = "管理商店应用需要 root 权限"
 		if action == "status" {
@@ -72,8 +141,14 @@ func storeCommand(args []string, input io.Reader) (any, error) {
 			defer lock.Close()
 		}
 	}
-	if id == "xray" {
-		return xrayCommand(st, args[1:], input)
+
+	if toolID.MatchString(id) {
+		return binaryCommand(st, args[1:])
 	}
-	return binaryCommand(st, args[1:])
+	spec := storeSpecs[id]
+	adapter, ok := storeAdapters[spec.Adapter]
+	if !ok {
+		return nil, errors.New("不支持的应用适配器")
+	}
+	return adapter.command(spec, st, req, input)
 }

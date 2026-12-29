@@ -1,9 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowDownToLine, Globe2, Network, Package, Split, type LucideIcon } from "lucide-react";
+import { ArrowDownToLine, Globe2, Network, Package, Split, Waypoints, type LucideIcon } from "lucide-react";
 import type { ComponentType } from "react";
 import type { ConnectionPayload, SiteCertsNginxStatus } from "../../types";
-import { serviceLabel, storeAction, type CatalogAppId, type ServiceStatus, type StoreApp } from "./store";
+import { packageLabel, packageAction, type BuiltinId, type CatalogAppId, type PackageStatus, type StoreApp } from "./store";
 import type { InstallDetails } from "./CatalogInstaller";
+import type { AppManagerProps } from "./useAppManager";
+import { FrpManager } from "./apps/frp/FrpManager";
 import { XrayEditor } from "./apps/xray/XrayEditor";
 import { configWarnings, describeChanges } from "./apps/xray/model";
 
@@ -18,11 +20,12 @@ export type EditorProps = {
   openJSON: () => void;
 };
 
-export type ServiceDefinition = {
+export type AppDefinition = {
   icon: LucideIcon;
   category: string;
   kind: "service" | "tool";
-  details: (app: StoreApp, status: ServiceStatus) => InstallDetails;
+  details: (app: StoreApp, status: PackageStatus) => InstallDetails;
+  manager?: ComponentType<AppManagerProps>;
   editor?: {
     component: ComponentType<EditorProps>;
     tabs: { key: string; label: string; icon: LucideIcon }[];
@@ -31,7 +34,7 @@ export type ServiceDefinition = {
   };
 };
 
-const xray: ServiceDefinition = {
+const xray: AppDefinition = {
   icon: Network, category: "网络工具", kind: "service",
   editor: {
     component: XrayEditor, describe: describeChanges, warnings: configWarnings,
@@ -46,11 +49,11 @@ const xray: ServiceDefinition = {
     notice: status.state === "running"
       ? "切换版本会重启服务并中断现有连接。新版本启动失败时将尝试恢复旧版本。"
       : "安装后保持停止，不修改防火墙。已有配置会先校验并保留。",
-    success: status.configured ? undefined : "安装成功，打开管理页面添加入站或导入 JSON",
+    success: status.services.xray?.configured ? undefined : "安装成功，打开管理页面添加入站或导入 JSON",
   }),
 };
 
-const tool: ServiceDefinition = {
+const tool: AppDefinition = {
   icon: Package, category: "命令行工具", kind: "tool",
   details: (app, status) => ({
     source: `GitHub · ${app.repository}`,
@@ -71,7 +74,17 @@ const nginx = {
   open: (openNginx: (install: boolean) => void, installed: boolean) => openNginx(!installed),
 };
 
-const registry = { nginx, xray };
+const frp: AppDefinition = {
+  icon: Waypoints, category: "内网穿透", kind: "service", manager: FrpManager,
+  details: (_, status) => ({
+    source: "fatedier / frp · 本机校验后上传",
+    service: "star-ssh-frps 和 star-ssh-frpc · 独立 systemd 服务",
+    notice: status.version ? "切换版本前请停止两端服务。已有配置会先校验并保留。"
+      : "同时安装服务端和客户端，均默认停止。按需手动配置并启动，不修改防火墙。",
+  }),
+};
+
+const registry = { nginx, xray, frp } satisfies Record<BuiltinId, AppDefinition | typeof nginx>;
 export function definition(id: StoreApp["id"]) {
   return Object.prototype.hasOwnProperty.call(registry, id) ? registry[id as keyof typeof registry] : tool;
 }
@@ -79,10 +92,10 @@ export function definition(id: StoreApp["id"]) {
 export async function readCard(connection: ConnectionPayload, id: StoreApp["id"]) {
   const entry = definition(id);
   if (entry.kind === "workspace") return { ...await entry.load(connection), status: undefined };
-  const status = await storeAction<ServiceStatus>(connection, id as CatalogAppId, { type: "status" });
+  const status = await packageAction<PackageStatus>(connection, id as CatalogAppId, { type: "status" });
   const installed = !!(status.version || status.external);
   return {
     status, installed, version: status.version, running: status.state === "running",
-    label: entry.kind === "tool" && !status.blocked ? installed ? "已安装" : "未安装" : serviceLabel(status),
+    label: entry.kind === "tool" && !status.blocked ? installed ? "已安装" : "未安装" : packageLabel(status),
   };
 }

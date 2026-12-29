@@ -1,4 +1,5 @@
 use super::package::{read_cache, PackageSource};
+use super::registry::{archive_extension, BUILTINS};
 use crate::app_update::{cache_package, github_client, read_response};
 use base64::{
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
@@ -16,9 +17,6 @@ const ENDPOINT: &str =
 const SEED: &[u8] = include_bytes!("seed.json");
 const INVALID: &str = "应用目录格式或签名无效";
 const MAX_CATALOG: u64 = 65536;
-// Built-in integrations retain their IDs and order. Only inert tool
-// installations may be added by the signed catalog without a new client.
-const APPS: &[(&str, &str)] = &[("nginx", "site-certs"), ("xray", "xray-core")];
 static UPDATES: Mutex<()> = Mutex::const_new(());
 
 #[derive(Deserialize)]
@@ -92,24 +90,30 @@ pub(super) fn tool_id(id: &str) -> bool {
 }
 
 fn validate(doc: &Catalog) -> Result<(), String> {
-    if doc.schema != 1 || doc.revision == 0 || !(APPS.len()..=32).contains(&doc.apps.len()) {
+    if doc.schema != 1 || doc.revision == 0 || doc.apps.len() > 32 {
         return Err(INVALID.into());
     }
-    for (index, app) in doc.apps.iter().enumerate() {
+    let mut ids = std::collections::HashSet::new();
+    for app in &doc.apps {
+        if !ids.insert(app.id.as_str()) {
+            return Err(INVALID.into());
+        }
         if [&app.name, &app.description].iter().any(|s| {
             s.trim().is_empty() || s.chars().count() > 140 || s.chars().any(char::is_control)
         }) {
             return Err(INVALID.into());
         }
-        if let Some(&(id, adapter)) = APPS.get(index) {
-            if app.id != id || app.adapter != adapter || app.repository.is_some() {
+        if let Some(builtin) = BUILTINS.get(&app.id) {
+            if doc.revision < builtin.since
+                || app.adapter != builtin.adapter
+                || app.repository.is_some()
+            {
                 return Err(INVALID.into());
             }
         } else {
             let repo = app.repository.as_deref().ok_or(INVALID)?;
             if !tool_id(&app.id)
                 || app.adapter != "linux-binary"
-                || doc.apps[..index].iter().any(|a| a.id == app.id)
                 || repo.split('/').count() != 2
                 || repo.split('/').any(|s| {
                     !(1..=64).contains(&s.len())
@@ -122,13 +126,22 @@ fn validate(doc: &Catalog) -> Result<(), String> {
                 return Err(INVALID.into());
             }
         }
-        if app.adapter == "site-certs" {
+        if BUILTINS
+            .get(&app.id)
+            .is_some_and(|spec| spec.github.is_none())
+        {
             if !app.releases.is_empty() {
                 return Err(INVALID.into());
             }
         } else {
             validate_releases(&app.releases)?;
         }
+    }
+    if BUILTINS
+        .iter()
+        .any(|(id, builtin)| builtin.since <= doc.revision && !ids.contains(id.as_str()))
+    {
+        return Err(INVALID.into());
     }
     Ok(())
 }
@@ -215,7 +228,7 @@ impl Catalog {
     pub(super) fn allows(&self, id: &str) -> bool {
         self.apps
             .iter()
-            .any(|app| app.id == id && app.adapter != "site-certs")
+            .any(|app| app.id == id && !app.releases.is_empty())
     }
 
     fn source(&self, id: &str, version: &str, arch: &str) -> Result<(String, &str), String> {
@@ -230,21 +243,29 @@ impl Catalog {
             "arm64" => &entry.arm64,
             _ => return Err("不支持的服务器架构".into()),
         };
-        let url = match app.adapter.as_str() {
-            "xray-core" => {
-                let platform = if arch == "amd64" { "64" } else { "arm64-v8a" };
-                format!("https://github.com/XTLS/Xray-core/releases/download/v{version}/Xray-linux-{platform}.zip")
-            }
-            "linux-binary" => {
-                let repo = app.repository.as_deref().ok_or(INVALID)?;
-                let (_, name) = repo.split_once('/').ok_or(INVALID)?;
-                format!(
-                    "https://github.com/{repo}/releases/download/v{version}/{name}-linux-{arch}"
-                )
-            }
-            _ => return Err(INVALID.into()),
+        // Only inert tools can supply a repository in the signed catalog.
+        // Service filenames come from the local manifest, with one allowed
+        // substitution: the exact semver selected from the verified releases.
+        let (repo, asset) = if let Some(builtin) = BUILTINS.get(id) {
+            let source = builtin.github.as_ref().ok_or(INVALID)?;
+            let name = if arch == "amd64" {
+                &source.amd64
+            } else {
+                &source.arm64
+            };
+            (
+                source.repository.as_str(),
+                name.replace("{version}", version),
+            )
+        } else {
+            let repo = app.repository.as_deref().ok_or(INVALID)?;
+            let (_, name) = repo.split_once('/').ok_or(INVALID)?;
+            (repo, format!("{name}-linux-{arch}"))
         };
-        Ok((url, hash))
+        Ok((
+            format!("https://github.com/{repo}/releases/download/v{version}/{asset}"),
+            hash,
+        ))
     }
 }
 
@@ -263,10 +284,7 @@ pub(super) fn package(
     Ok(PackageSource::Pinned {
         url,
         sha256: hash.into(),
-        cache: dir.join(format!(
-            "{hash}.{}",
-            if tool_id(id) { "bin" } else { "zip" }
-        )),
+        cache: dir.join(format!("{hash}.{}", archive_extension(id)?)),
     })
 }
 
@@ -274,15 +292,60 @@ pub(super) fn package(
 mod tests {
     use super::*;
     #[test]
+    fn frp_has_a_fixed_source_and_requires_a_supported_catalog() {
+        let mut doc = verify(SEED).unwrap();
+        doc.apps
+            .retain(|app| matches!(app.id.as_str(), "nginx" | "xray"));
+        doc.revision = 3;
+        assert!(validate(&doc).is_err());
+        let mut frp = doc
+            .apps
+            .iter()
+            .find(|app| app.id == "xray")
+            .unwrap()
+            .clone();
+        frp.id = "frp".into();
+        frp.adapter = "frp".into();
+        frp.releases[0].version = "0.73.0".into();
+        frp.releases.truncate(1);
+        doc.apps.push(frp);
+        validate(&doc).unwrap();
+        assert!(doc.allows("frp"));
+        for arch in ["amd64", "arm64"] {
+            assert_eq!(doc.source("frp", "0.73.0", arch).unwrap().0,
+                format!("https://github.com/fatedier/frp/releases/download/v0.73.0/frp_0.73.0_linux_{arch}.tar.gz"));
+        }
+        assert!(doc.source("frp", "0.73.0", "armv7").is_err());
+        assert!(doc.source("frp", "0.72.0", "arm64").is_err());
+        doc.apps.reverse();
+        validate(&doc).unwrap();
+        let frp = doc.apps.iter().position(|app| app.id == "frp").unwrap();
+        doc.apps[frp].repository = Some("other/frp".into());
+        assert!(validate(&doc).is_err());
+        doc.apps[frp].repository = None;
+        doc.apps.push(doc.apps[frp].clone());
+        assert!(validate(&doc).is_err());
+        doc.apps.pop();
+        doc.revision = 2;
+        assert!(validate(&doc).is_err());
+    }
+
+    #[test]
     fn signed_tools_use_fixed_release_paths_and_distinct_ids() {
         let mut doc = verify(SEED).unwrap();
-        doc.apps.truncate(APPS.len());
-        let mut tool = doc.apps[1].clone();
+        doc.apps.retain(|app| BUILTINS.contains_key(&app.id));
+        let mut tool = doc
+            .apps
+            .iter()
+            .find(|app| app.id == "xray")
+            .unwrap()
+            .clone();
         tool.id = "tool-example".into();
         tool.adapter = "linux-binary".into();
         tool.repository = Some("example/demo".into());
-        doc.apps.push(tool.clone());
+        doc.apps.insert(0, tool.clone());
         validate(&doc).unwrap();
+        doc.apps.rotate_left(1);
         let version = &tool.releases[0].version;
         assert_eq!(
             doc.source(&tool.id, version, "arm64").unwrap().0,
@@ -302,14 +365,14 @@ mod tests {
             "/foo",
             "a/a b",
         ] {
-            doc.apps[2].repository = Some(bad.into());
+            doc.apps.last_mut().unwrap().repository = Some(bad.into());
             assert!(validate(&doc).is_err());
         }
         for id in ["xray", "tool-", "tool-..", "tool-a/b", "tool-a;ls"] {
             assert!(!tool_id(id));
         }
-        doc.apps.truncate(APPS.len());
-        for i in 0..30 {
+        doc.apps.retain(|app| BUILTINS.contains_key(&app.id));
+        for i in doc.apps.len()..32 {
             let mut app = tool.clone();
             app.id = format!("tool-{i}");
             doc.apps.push(app);

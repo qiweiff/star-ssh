@@ -1,5 +1,7 @@
 mod adapters;
 mod catalog;
+mod registry;
+pub(crate) use registry::migration_guard;
 pub(crate) mod install;
 pub(crate) mod package;
 #[cfg(test)]
@@ -43,6 +45,7 @@ pub(crate) enum Action {
     Status,
     Start,
     Stop,
+    Restart,
     Enable,
     Disable,
     Uninstall,
@@ -52,19 +55,38 @@ pub(crate) enum Action {
     Apply { text: String, expected: String },
 }
 
+fn action_target(id: &str, service: Option<&str>, action: &Action) -> Result<String, String> {
+    let services = registry::BUILTINS
+        .get(id)
+        .map(|app| app.services.as_slice())
+        .unwrap_or_default();
+    match (action, service) {
+        (Action::Status | Action::Uninstall, None)
+            if !services.is_empty() || catalog::tool_id(id) =>
+        {
+            Ok(id.into())
+        }
+        (Action::Status | Action::Uninstall, _) => Err("无效的应用操作".into()),
+        (_, Some(name)) if services.iter().any(|s| s == name) => Ok(format!("{id} {name}")),
+        _ => Err("无效的应用服务操作".into()),
+    }
+}
+
 #[tauri::command]
 pub(crate) async fn app_store_action(
     app: AppHandle,
     id: String,
     connection: ConnectionConfig,
     action: Action,
+    service: Option<String>,
 ) -> Result<Value, String> {
     if !catalog::local(&cache_dir(&app)?)?.allows(&id) {
         return Err("应用不在已验证目录中".into());
     }
+    let target = action_target(&id, service.as_deref(), &action)?;
     let params = SshConnectionParams::from(&connection);
     let session = connect_cached(&params).await?;
-    let result = execute(&session, &id, action).await;
+    let result = execute(&session, &target, action).await;
     invalidate_cached_session_if_closed(&params, &session).await;
     result
 }
@@ -75,6 +97,7 @@ async fn execute(session: &Handle<SshClient>, id: &str, action: Action) -> Resul
         Action::Status => "status",
         Action::Start => "start",
         Action::Stop => "stop",
+        Action::Restart => "restart",
         Action::Enable => "enable",
         Action::Disable => "disable",
         Action::Logs => "logs",
@@ -103,4 +126,33 @@ async fn execute(session: &Handle<SshClient>, id: &str, action: Action) -> Resul
     };
     let _guard = DATA_DIR_UPDATES.lock().await;
     run_helper_json(session, &format!("app-store {id} {verb}"), TIMEOUT).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn routing_separates_service_and_package_actions() {
+        for (app, service) in [("xray", "xray"), ("frp", "frps"), ("frp", "frpc")] {
+            assert_eq!(
+                action_target(app, Some(service), &Action::Restart).unwrap(),
+                format!("{app} {service}")
+            );
+            assert_eq!(action_target(app, None, &Action::Status).unwrap(), app);
+            assert!(action_target(app, Some(service), &Action::Uninstall).is_err());
+            assert!(action_target(app, None, &Action::Start).is_err());
+        }
+        for (app, service) in [
+            ("frp", "frpc;id"),
+            ("frp", "xray"),
+            ("xray", "frps"),
+            ("tool-test", "xray"),
+            ("nginx", "nginx"),
+        ] {
+            assert!(action_target(app, Some(service), &Action::Read).is_err());
+        }
+        assert!(action_target("tool-example", None, &Action::Stop).is_err());
+        assert!(action_target("tool-example", None, &Action::Uninstall).is_ok());
+        assert!(action_target("tool-;id", None, &Action::Status).is_err());
+    }
 }

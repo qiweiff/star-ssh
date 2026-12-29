@@ -1,7 +1,22 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { ConnectionPayload } from "../../types";
+import manifest from "../../../helper/store-apps.json";
 
-export type CatalogAppId = "xray" | `tool-${string}`;
+export type BuiltinId = keyof typeof manifest;
+export type CatalogAppId = Exclude<BuiltinId, "nginx"> | `tool-${string}`;
+
+function localSpec(id: CatalogAppId) {
+  return Object.prototype.hasOwnProperty.call(manifest, id) ? manifest[id as BuiltinId] : undefined;
+}
+
+export function serviceIds(id: CatalogAppId): readonly string[] {
+  return localSpec(id)?.services ?? [];
+}
+
+export function requiresStop(id: CatalogAppId) {
+  const spec = localSpec(id);
+  return !!spec?.services.length && !("liveUpgrade" in spec && spec.liveUpgrade && spec.services.length === 1);
+}
 
 export type StoreApp = {
   id: CatalogAppId | "nginx";
@@ -25,30 +40,45 @@ export type NativeStatus = {
   state: "running" | "stopped" | "starting" | "stopping" | "failed";
 };
 
-export type ServiceStatus = NativeStatus & {
+export type ServiceStatus = {
+  state: NativeStatus["state"];
   configured: boolean;
-  external: boolean;
   boot: boolean;
 };
 
-export type StoreAction =
-  | { type: "status" | "read" | "logs" | "start" | "stop" | "enable" | "disable" | "uninstall" }
+export type PackageStatus = NativeStatus & {
+  external: boolean;
+  services: Record<string, ServiceStatus>;
+};
+
+type PackageAction = { type: "status" | "uninstall" };
+export type ServiceAction =
+  | { type: "read" | "logs" | "start" | "restart" | "stop" | "enable" | "disable" }
   | { type: "validate" | "apply"; text: string; expected: string };
 
 export type ConfigSnapshot = { text: string; revision: string; state: ServiceStatus["state"] };
 
-export function storeAction<T = void>(connection: ConnectionPayload, id: CatalogAppId, action: StoreAction) {
+export function packageAction<T = void>(connection: ConnectionPayload, id: CatalogAppId, action: PackageAction) {
   return invoke<T>("app_store_action", { connection, id, action });
+}
+
+export function serviceAction<T = void>(connection: ConnectionPayload, id: CatalogAppId, service: string, action: ServiceAction) {
+  return invoke<T>("app_store_action", { connection, id, service, action });
 }
 
 export function loadCatalog(refresh: boolean) {
   return invoke<Catalog>("app_store_catalog", { refresh });
 }
 
-export function serviceLabel(status: ServiceStatus) {
+export function packageLabel(status: PackageStatus) {
   if (status.external) return "外部安装";
   if (status.blocked) return "不可用";
-  if (!status.version) return status.configured ? "已保留配置" : "未安装";
+  const configured = Object.values(status.services).some(s => s.configured);
+  if (!status.version) return configured ? "已保留配置" : "未安装";
+  return serviceLabel({ state: status.state, configured });
+}
+
+export function serviceLabel(status: Pick<ServiceStatus, "state" | "configured">) {
   if (!status.configured && status.state === "stopped") return "待配置";
   return { running: "运行中", stopped: "已停止", starting: "启动中", stopping: "正在停止", failed: "启动失败" }[status.state];
 }

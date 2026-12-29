@@ -4,8 +4,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { hookDriver } from "../../test/hookDriver";
 import type { ConnectionPayload } from "../../types";
 import { AppManager } from "./AppManager";
-import type { EditorProps, ServiceDefinition } from "./registry";
-import type { ServiceStatus } from "./store";
+import { ServiceControls } from "./ServiceControls";
+import type { EditorProps, AppDefinition } from "./registry";
+import type { PackageStatus } from "./store";
 
 const ipc = vi.hoisted(() => ({ invoke: vi.fn(), success: vi.fn(), confirm: vi.fn() }));
 vi.mock("react", async original => {
@@ -37,16 +38,20 @@ function find<P>(node: ReactNode, type: unknown, label?: string): P | undefined 
 
 // The shell must support other apps without knowing any Xray tab or field.
 const DemoEditor = (_props: EditorProps) => null;
-function fixture(service: boolean) {
+function fixture(service: boolean, multi = false) {
   const connection = { host: "demo.test" } as ConnectionPayload;
-  const app = { id: "tool-example" as const, name: "Demo", description: "Example", releases: [{ version: "1.0.0" }] };
-  const entry: ServiceDefinition = {
+  const app = { id: multi ? "frp" as const : service ? "xray" as const : "tool-example" as const, name: "Demo", description: "Example", releases: [{ version: "1.0.0" }] };
+  const entry: AppDefinition = {
     kind: service ? "service" : "tool", category: "Test", icon: Package,
     details: () => ({ source: "Demo", service: "", notice: "" }),
     editor: service ? { component: DemoEditor, describe: () => ["changed"], tabs: [{ key: "settings", label: "设置", icon: Package }] } : undefined,
   };
-  const status: ServiceStatus = { state: service ? "running" : "stopped", version: "1.0.0",
-    dir: "/srv/demo", arch: "amd64", configured: service, external: false, boot: false };
+  const status: PackageStatus = { state: service ? "running" : "stopped", version: "1.0.0",
+    dir: "/srv/demo", arch: "amd64", external: false,
+    services: multi ? {
+      frps: { configured: true, boot: true, state: "running" },
+      frpc: { configured: true, boot: false, state: "stopped" },
+    } : service ? { xray: { configured: true, boot: false, state: "running" } } : {} };
   const close = vi.fn();
   const refresh = vi.fn(async () => {});
   const render = (current = connection) => hookDriver.render(() => AppManager({ app, entry, connection: current, status, loading: false, refresh, close }));
@@ -66,7 +71,7 @@ it("keeps the original draft revision across terminals and permits refresh durin
   const second = find<EditorProps>(render({ ...connection }), DemoEditor);
   expect(second).toMatchObject({ dirty: true, text: '{"changed":true}' });
   expect(ipc.invoke).toHaveBeenCalledOnce();
-  status.state = "stopping";
+  status.state = status.services.xray.state = "stopping";
   expect(editor().locked).toBe(true);
   const button = find<{ disabled: boolean; "aria-label": string }>(render(), "button", "重新读取服务器状态和配置");
   expect(button?.disabled).toBe(false);
@@ -76,7 +81,7 @@ it("does not read config or offer service operations for a standalone binary", (
   const { render } = fixture(false);
   const page = render();
   expect(ipc.invoke).not.toHaveBeenCalled();
-  expect(find(page, "switch")).toBeUndefined();
+  expect(find(page, ServiceControls)).toBeUndefined();
   expect(find(page, "tabs")).toBeUndefined();
   expect(find(page, "dl")).toBeDefined();
 });
@@ -111,4 +116,47 @@ it("keeps a draft on validation failure and requires a second confirmation for t
     { type: "read" }, { type: "validate", text, expected: "r1" },
     { type: "validate", text, expected: "r1" }, { type: "apply", text, expected: "r1" },
   ]);
+});
+
+it("isolates late reads, revisions and actions between sibling services", async () => {
+  let finishServer!: (data: unknown) => void;
+  const slow = new Promise(resolve => { finishServer = resolve; });
+  ipc.invoke.mockReturnValueOnce(slow)
+    .mockResolvedValueOnce({ text: '{"client":true}', revision: "client", state: "stopped" })
+    .mockResolvedValueOnce({ ok: true });
+  const { render, editor, click, dialog } = fixture(true, true);
+  const select = (id: string) => find<{ onChange: (key: string) => void }>(render(), "tabs")!.onChange(id);
+  select("frpc");
+  await vi.waitFor(() => expect(editor()?.text).toBe('{"client":true}'));
+  finishServer({ text: '{"server":true}', revision: "server", state: "running" });
+  await slow;
+  expect(editor().text).toBe('{"client":true}');
+  // A stopped client never permits uninstalling its running sibling.
+  expect(find<{ disabled: boolean }>(render(), "button", "卸载")!.disabled).toBe(true);
+  editor().change('{"client":false}');
+  select("frps");
+  expect(ipc.confirm).toHaveBeenCalledOnce();
+  expect(editor().dirty).toBe(true);
+  click("查看并应用");
+  dialog().onOk();
+  await vi.waitFor(() => expect(dialog().okText).toBe("应用配置"));
+  expect(ipc.invoke.mock.calls.map(([, { id, service, action }]) => [id, service, action])).toEqual([
+    ["frp", "frps", { type: "read" }],
+    ["frp", "frpc", { type: "read" }],
+    ["frp", "frpc", { type: "validate", expected: "client", text: '{"client":false}' }],
+  ]);
+});
+
+it("targets the whole package on uninstall and never sends a service name", async () => {
+  ipc.invoke.mockResolvedValueOnce({ text: "{}", revision: "r1", state: "stopped" })
+    .mockResolvedValueOnce({ ok: true });
+  const { editor, click, status, close } = fixture(true);
+  status.state = status.services.xray.state = "stopped";
+  await vi.waitFor(() => expect(editor()).toBeDefined());
+  click("卸载");
+  await ipc.confirm.mock.calls[0][0].onOk();
+  const request = ipc.invoke.mock.calls[1][1];
+  expect(request).toMatchObject({ id: "xray", action: { type: "uninstall" } });
+  expect(request).not.toHaveProperty("service");
+  expect(close).toHaveBeenCalledOnce();
 });
