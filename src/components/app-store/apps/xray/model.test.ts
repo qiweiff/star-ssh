@@ -226,6 +226,25 @@ it.each(protocols)("keeps REALITY credentials and client settings separate for %
   expect(url.searchParams.get("flow")).toBe(protocol === "vless" ? visionFlow : null);
 });
 
+it("warns about REALITY loops and IP server names without blocking a save or flagging external targets", () => {
+  const row = withReality();
+  row.port = "8440-8450,443";
+  row.reality!.target = "127.0.0.1:8443";
+  row.reality!.serverNames = ["192.0.2.5"];
+  expect(validateInbound(row, [], -1)).toBeUndefined();
+  for (const messages of [inboundWarnings(row, [], -1), configWarnings(encode({ inbounds: [row] }))]) {
+    expect(messages.join(" ")).toContain("循环连接");
+    expect(messages.join(" ")).toContain("SNI");
+  }
+  row.reality!.target = "192.0.2.5:8443";
+  expect(inboundWarnings(row, [], -1, "192.0.2.5").join(" ")).toContain("循环连接");
+  for (const target of ["104.16.124.96:443", "localhost:9443", "127.0.0.1:8442"]) {
+    row.reality!.target = target;
+    if (target === "127.0.0.1:8442") row.listen = "192.0.2.5";
+    expect(inboundWarnings(row, [], -1, "192.0.2.5").join(" ")).not.toContain("循环连接");
+  }
+});
+
 it("retains Vision after removing the last user and adding a new one", () => {
   const row = withReality();
   const empty = encode({ inbounds: [{ ...row, users: [] }] });

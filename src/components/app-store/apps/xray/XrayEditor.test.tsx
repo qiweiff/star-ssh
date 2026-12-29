@@ -4,6 +4,7 @@ import { hookDriver } from "../../../../test/hookDriver";
 import type { ConnectionPayload } from "../../../../types";
 import { InboundForm } from "./InboundForm";
 import { decode, encode, newInbound, newUser, type Inbound } from "./model";
+import { newReality } from "./reality";
 import { XrayEditor } from "./XrayEditor";
 
 vi.mock("react", async original => ({
@@ -17,7 +18,7 @@ vi.mock("../../../../hooks/usePanelData", () => ({
 vi.mock("antd", () => ({
   App: { useApp: () => ({}) }, Form: Object.assign(() => null, { Item: "label" }),
   Alert: "alert", AutoComplete: "input", Button: "button", Empty: "empty", Input: "input", Select: "select", Space: "div",
-  Switch: "switch", Tooltip: "span", Typography: { Text: "span" },
+  Segmented: "segmented", Switch: "switch", Tooltip: "span", Typography: { Text: "span" },
 }));
 
 afterEach(() => hookDriver.reset());
@@ -27,7 +28,7 @@ function inbound(tag: string, port: number): Inbound {
   return { ...newInbound([]), tag, port, listen: "0.0.0.0", users: [newUser(tag, "vless")] };
 }
 
-type Control = { children?: ReactNode; "aria-label"?: string; description?: string; title?: string; disabled?: boolean; qr?: boolean;
+type Control = { children?: ReactNode; "aria-label"?: string; description?: string; title?: string; disabled?: boolean; qr?: boolean; value?: unknown;
   onClick: () => void; onChange: (value: string | number | { target: { value: string } }) => void };
 function find(node: ReactNode, match: (props: Control) => boolean): Control | undefined {
   if (Array.isArray(node)) {
@@ -136,6 +137,9 @@ it("preserves the WebSocket path when trying REALITY, then strips inactive setti
   const save = vi.fn();
   const render = () => hookDriver.render(() => InboundForm({ connection, rows: [row], index: 0, locked: false, close: vi.fn(), save }));
   const select = (label: string, value: string) => find(render(), props => props["aria-label"] === label)!.onChange(value);
+  expect(find(render(), p => p["aria-label"] === "配置方式")?.disabled).toBe(true);
+  select("配置方式", "cloudflare");
+  expect(find(render(), p => p["aria-label"] === "传输安全")?.value).toBe("tls");
   select("传输方式", "tcp");
   select("传输安全", "reality");
   select("传输安全", "tls");
@@ -146,4 +150,65 @@ it("preserves the WebSocket path when trying REALITY, then strips inactive setti
   select("传输安全", "none");
   render().props.onOk();
   expect(save.mock.calls[1][0]).toMatchObject({ cert: "", path: "", host: "", reality: undefined, vision: undefined });
+});
+
+function presetForm(row?: Inbound) {
+  const save = vi.fn();
+  const render = () => hookDriver.render(() => InboundForm({
+    connection, rows: row ? [row] : [], index: row ? 0 : -1, locked: false, close: vi.fn(), save,
+  }));
+  const control = (label: string) => find(render(), p => p["aria-label"] === label)!;
+  const submit = (): Inbound => {
+    save.mockClear();
+    render().props.onOk();
+    expect(save).toHaveBeenCalledOnce();
+    return save.mock.calls[0][0];
+  };
+  return { control, submit };
+}
+
+it("only presets REALITY target and SNI, then restores all custom names without resetting other edits", () => {
+  const reality = { ...newReality(), target: "127.0.0.1:443", serverNames: ["a.example.org", "b.example.org"], shortIds: ["ab", "cd"] };
+  const row = { ...inbound("A", 10443), reality };
+  const { control, submit } = presetForm(row);
+  control("配置方式").onChange("cloudflare");
+  const preset = submit();
+  expect(preset).toEqual({ ...row, reality: { ...reality, target: "104.16.124.96:443", serverNames: ["www.cloudflare.com"] } });
+  control("监听端口").onChange({ target: { value: "2443" } });
+  control("配置方式").onChange("custom");
+  expect(submit()).toEqual({ ...row, port: 2443 });
+  expect(reality.serverNames).toEqual(["a.example.org", "b.example.org"]);
+});
+
+it("restores TLS and its certificate, reuses generated credentials and recognizes saved presets", () => {
+  const row = { ...inbound("A", 8443), cert: "cert", host: "test.example.org" };
+  const { control, submit } = presetForm(row);
+  control("配置方式").onChange("cloudflare");
+  expect(control("传输安全").value).toBe("reality");
+  const preset = submit();
+  expect(preset.cert).toBe("");
+  expect(preset.host).toBe("");
+  expect(preset.vision).toBeUndefined();
+  expect(preset.reality?.privateKey).toHaveLength(43);
+  control("配置方式").onChange("custom");
+  expect(submit()).toEqual(row);
+  control("配置方式").onChange("cloudflare");
+  expect(submit()).toEqual(preset);
+  hookDriver.reset();
+  expect(presetForm(decode(encode({ inbounds: [preset] }))!.inbounds[0]).control("配置方式").value).toBe("cloudflare");
+});
+
+it("lets a new inbound customize preset values without changing the preset or its credentials", () => {
+  const { control, submit } = presetForm();
+  control("配置方式").onChange("cloudflare");
+  const preset = submit();
+  expect(preset).toMatchObject({ listen: "127.0.0.1", port: 8443, users: [] });
+  control("服务器名称（SNI）").onChange({ target: { value: "example.org，alt.example.org" } });
+  expect(control("配置方式").value).toBe("custom");
+  expect(control("目标地址").value).toBe("104.16.124.96:443");
+  control("目标地址").onChange({ target: { value: "example.org" } });
+  control("配置方式").onChange("cloudflare");
+  expect(submit()).toEqual(preset);
+  control("配置方式").onChange("custom");
+  expect(submit().reality).toEqual({ ...preset.reality, target: "example.org:443", serverNames: ["example.org", "alt.example.org"] });
 });

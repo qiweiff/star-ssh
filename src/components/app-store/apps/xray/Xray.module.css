@@ -166,15 +166,59 @@
 .formBody {
   max-height: calc(100vh - 164px);
   overflow-y: auto;
+  container-type: inline-size;
 }
 .form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
   column-gap: 18px;
 }
-.form > :global(.ant-form-item) {
+.listener,
+.transport {
+  grid-column: 1 / -1;
+  display: grid;
+}
+.transport {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: inherit;
+}
+.listener {
+  grid-template-columns: 1.5fr 1fr 1.3fr .85fr;
+  column-gap: 14px;
+}
+.form > :global(.ant-form-item),
+.transport > :global(.ant-form-item),
+.listener > :global(.ant-form-item) {
   min-width: 0;
   margin-bottom: 14px;
+}
+.preset,
+.keyBar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-top: 1px solid var(--app-border-soft);
+  padding-block: 14px;
+}
+.preset :global(.ant-segmented-item-selected:not(.ant-segmented-item-disabled)) {
+  color: var(--app-accent);
+}
+.feedback:empty {
+  display: none;
+}
+@container (max-width: 510px) {
+  .listener {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 285px) {
+  .listener,
+  .transport {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .dialog {
   gap: 16px;
