@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Editor, { type OnMount } from "@monaco-editor/react";
+import { PanelLoading } from "./Loading";
 import { languageForFile } from "../editor/languages";
 import {
   configureMonaco,
@@ -106,16 +107,13 @@ export function RemoteFileEditor({
   };
 
   if (!highlightingReady) {
-    return (
-      <div className="remote-editor-notice">
-        <div className="remote-editor-notice-title">正在加载语法高亮…</div>
-      </div>
-    );
+    return <PanelLoading layout="editor" label="正在加载语法高亮" />;
   }
 
   return (
     <div className="remote-editor-monaco">
       <Editor
+        loading={<PanelLoading layout="editor" label="正在加载编辑器" />}
         path={modelPath}
         height="100%"
         width="100%"

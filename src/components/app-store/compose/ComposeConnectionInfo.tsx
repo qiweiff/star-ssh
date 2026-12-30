@@ -8,6 +8,7 @@ type Props = {
   binding: Binding;
   containerPort: number;
   network?: string;
+  indicator?: ReactNode;
   children?: ReactNode;
 };
 
@@ -28,12 +29,15 @@ function ConnectionField({ label, value, tooltip, strong }: {
   </>;
 }
 
-export function ComposeConnectionInfo({ binding, containerPort, network, children }: Props) {
+export function ComposeConnectionInfo({ binding, containerPort, network, indicator, children }: Props) {
   const mapped = endpoint(binding);
   const target = proxyTarget(binding);
   const hint = binding.mode === "ip" && !externalBinding(binding) ? hints.local : hints[binding.mode];
   return <section className={css.box}>
-    <div className={css.heading}><Cable size={17} />连接信息</div>
+    <div className={css.runHeader}>
+      <div className={css.heading}><Cable size={17} />连接信息</div>
+      {indicator}
+    </div>
     <div className={css.recipe}>
       <dl className={css.facts}>
         {target !== mapped && <ConnectionField label="服务器本机" value={target} tooltip="复制服务器本机地址" strong />}

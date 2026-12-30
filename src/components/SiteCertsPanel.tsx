@@ -1187,7 +1187,7 @@ export function SiteCertsPanel({
                   key: "local",
                   label: "本地 CA",
                   children: (
-                    <PanelData state={ca}>
+                    <PanelData state={ca} label="正在读取本地 CA">
                       <CaSection
                         cas={cas}
                         selectedCa={selectedCa}
@@ -1205,7 +1205,7 @@ export function SiteCertsPanel({
                   key: "trust",
                   label: "远端信任",
                   children: remoteUnavailable ?? (
-                    <PanelData state={ca} empty={!selectedCa ? "请先生成本地 CA" : undefined}>
+                    <PanelData state={ca} label="正在读取本地 CA" empty={!selectedCa ? "请先生成本地 CA" : undefined}>
                       {selectedCa && (
                         <TrustSection
                           cas={cas}
@@ -1225,8 +1225,8 @@ export function SiteCertsPanel({
           )}
 
           {activeTool === "websites" && (remoteUnavailable ?? (
-            <PanelData state={nginx} empty={status?.installed === false ? "请先安装 nginx" : undefined}>
-              <PanelData state={websiteList}>
+            <PanelData state={nginx} label="正在读取 Nginx 状态" empty={status?.installed === false ? "请先安装 nginx" : undefined}>
+              <PanelData state={websiteList} label="正在读取网站列表" layout="table">
                 <WebsitesSection
                   status={status}
                   websites={websites}
@@ -1242,7 +1242,7 @@ export function SiteCertsPanel({
           ))}
 
           {activeTool === "certs" && (remoteUnavailable ?? (
-            <PanelData state={certs}>
+            <PanelData state={certs} label="正在读取证书列表" layout="table">
               <CertsSection
                 hasLocalCa={Boolean(selectedCa)}
                 certRecords={certRecords}
@@ -1262,7 +1262,7 @@ export function SiteCertsPanel({
           ))}
 
           {activeTool === "nginx" && (remoteUnavailable ?? (
-            <PanelData state={nginx}>
+            <PanelData state={nginx} label="正在读取 Nginx 状态">
               <NginxSection
                 status={status}
                 installed={installed}
@@ -1345,7 +1345,7 @@ export function SiteCertsPanel({
           accounts={accounts.data ?? []}
           loading={accounts.loading}
           error={accounts.error}
-          onRefresh={accounts.refresh}
+          onRefresh={() => void accounts.refresh()}
           onChange={accounts.setData}
           onSelect={publicCertModalOpen || dialogCert ? (account) => {
             publicCertForm.setFieldValue(account.kind === "dns" ? "dnsAccountId" : "acmeAccountId", account.id);

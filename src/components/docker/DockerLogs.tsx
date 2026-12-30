@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { PanelLoading } from "../Loading";
 import { Button, Input, Select, Tag } from "antd";
 import { filterLogs, logStatusColor, logStatusText } from "./dockerShared";
 import { DockerPage, DockerToolbar } from "./dockerUi";
@@ -81,9 +82,9 @@ export function DockerLogs({
             到底部
           </Button>
         </div>
-        <pre ref={viewRef} className="docker-log-view">
-          {logsState.loading ? "正在连接日志流..." : filterLogs(logsState.logs, logsState.keyword)}
-        </pre>
+        {logsState.loading && !logsState.logs
+          ? <PanelLoading label="正在连接日志流" layout="editor" />
+          : <pre ref={viewRef} className="docker-log-view">{filterLogs(logsState.logs, logsState.keyword)}</pre>}
       </div>
     </DockerPage>
   );

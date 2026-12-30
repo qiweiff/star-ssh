@@ -141,10 +141,11 @@ function FilePermissionsForm({ connection, file, onClose, onChanged }: Permissio
   }, [details.loaded]);
 
   if (details.error) {
-    return <PanelDataError title="无法读取权限" loaded={false} error={details.error} onRetry={() => void details.refresh()} />;
+    return <PanelDataError title={details.stopped ? "已停止等待" : "无法读取权限"} loaded={false}
+      stopped={details.stopped} error={details.stopped ? undefined : details.error} onRetry={() => void details.refresh()} />;
   }
   const info = details.data;
-  if (!info) return <PanelLoading label="正在读取文件权限" />;
+  if (!info) return <PanelLoading label="正在读取文件权限" startedAt={details.startedAt} stopWaiting={details.stopWaiting} />;
 
   const value = editedMode ?? info.permissions;
   const valid = /^[0-7]{1,4}$/.test(value);

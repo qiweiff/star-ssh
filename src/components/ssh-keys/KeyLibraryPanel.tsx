@@ -1,7 +1,8 @@
 import { useCallback, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
-import { Alert, App, Button, Input, Spin, Typography } from "antd";
+import { SkeletonBar } from "../Loading";
+import { Alert, App, Button, Input, Typography } from "antd";
 import { ChevronRight, Download, KeyRound, LockKeyhole, LockKeyholeOpen, Plus, Server, Trash2 } from "lucide-react";
 import { usePanelData } from "../../hooks/usePanelData";
 import { appErrorMessage } from "../../utils/errors";
@@ -80,7 +81,7 @@ export function KeyLibraryPanel({ active }: { active: boolean }) {
       <Button type="primary" icon={<Plus size={16} />} disabled={busy} onClick={() => show({ kind: "generate" })}>生成密钥对</Button>
     }>
       <KeyWarning unreadable={local.data?.unreadable} />
-      <PanelData state={local} empty={keys.length ? undefined : "暂无本机密钥对，生成后即可授权到已连接的服务器。"}>
+      <PanelData state={local} label="正在读取密钥库" layout="table" empty={keys.length ? undefined : "暂无本机密钥对，生成后即可授权到已连接的服务器。"}>
         <div className={styles.library} role="table" aria-label="本机密钥对">
           <div className={styles.columns} role="row">
             {["密钥名称", "公钥指纹", "私钥口令", "操作"].map((label) => <span key={label} role="columnheader">{label}</span>)}
@@ -171,7 +172,7 @@ function ServerChoice({ target, active, fingerprint, onSelect }: {
         <strong>{target.title}</strong>
         <span>{connection.username}@{connection.host}:{connection.port}</span>
       </span>
-      {remote.loading ? <Spin size="small" /> : <GrantBadge status={grantStatus(matches, remote.data)} />}
+      {remote.loading && !remote.loaded ? <SkeletonBar width={48} /> : <GrantBadge status={grantStatus(matches, remote.data)} />}
       <ChevronRight size={16} />
     </button>
   );

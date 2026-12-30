@@ -8,6 +8,7 @@ import type { ColumnsType } from "antd/es/table";
 import type { ConnectionPayload, DockerContainerInfo } from "../../types";
 import {
   containerDisplayStatus,
+  dockerReadOptions,
   filterContainers,
   formatContainerIps,
   formatContainerNetworks,
@@ -65,7 +66,7 @@ export function DockerContainers({
     });
     return (containers ?? []).map(normalizeContainer);
   }, [connection]);
-  const state = usePanelData(connection, readContainers, { refreshKey: refreshToken });
+  const state = usePanelData(connection, readContainers, dockerReadOptions(refreshToken, autoRefresh && listVisible));
   const locate = useDockerReturnHighlight(listVisible);
 
   function openDetail(name: string) {
@@ -290,14 +291,13 @@ export function DockerContainers({
           </>
         }
       />
-      <PanelData state={state} empty={visible.length ? undefined : keyword.trim() || status !== "all" ? "没有匹配的容器" : "暂无容器"}>
+      <PanelData state={state} label="正在读取容器列表" skeletonColumns={columns} empty={visible.length ? undefined : keyword.trim() || status !== "all" ? "没有匹配的容器" : "暂无容器"}>
         <div ref={locate.tableRef} className="docker-table-wrap">
           <Table<DockerContainerInfo>
             className="docker-table"
             size="small"
             sticky
             rowKey={(container) => container.id || container.name}
-            loading={state.loading}
             pagination={false}
             dataSource={visible}
             columns={columns}

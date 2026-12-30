@@ -36,18 +36,3 @@
 .autoRenewFields :global(.ant-input-number) {
   width: 100%;
 }
-
-.spinning {
-  color: var(--app-accent);
-  animation: spin 900ms linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .spinning {
-    animation: none;
-  }
-}

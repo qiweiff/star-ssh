@@ -91,7 +91,7 @@ export function SshManagementPanel({
   const rows = useMemo(() => grantRows(local.error ? [] : local.data?.keys ?? [], authorized), [local.error, local.data, authorized]);
   const count = useMemo(() => new Set(authorized?.keys.map((key) => key.fingerprint)).size, [authorized]);
   const loading = remote.loading || local.loading;
-  const settings = policy.error || policy.loading ? undefined : policy.data;
+  const settings = policy.error ? undefined : policy.data;
   const currentPolicy = settings && accountPolicy(settings);
   const keyScope = settings?.editable && accountPolicy({ ...settings, publicKey: true }).publicKey === "allowed"
     ? settings.publicKeyScope : null;
@@ -239,7 +239,7 @@ export function SshManagementPanel({
           <h2>{currentPolicy?.heading ?? (policy.error ? "登录策略未知" : "SSH 登录管理")}</h2>
           <div>
             <span>{connection.username}@{connection.host}:{connection.port}</span>
-            <span>{remote.loading ? "正在读取授权" : authorized?.installPath ? `已授权 ${count} 把公钥` : "授权状态未知"}</span>
+            <span>{remote.loading && !authorized ? "正在读取授权" : authorized?.installPath ? `已授权 ${count} 把公钥` : "授权状态未知"}</span>
           </div>
         </div>
         <div className={styles.tools}>
@@ -260,7 +260,7 @@ export function SshManagementPanel({
         {authorized && !authorized.installPath && (
           <Typography.Text type="secondary">当前账号的主目录中没有可管理的公钥文件。</Typography.Text>
         )}
-        {loading && !rows.length ? <PanelLoading label="正在读取公钥" /> : rows.length ? (
+        {loading && !rows.length ? <PanelLoading layout="table" label="正在读取公钥" /> : rows.length ? (
           <ServerGrants rows={rows} disabled={busy || loading} incomplete={!!local.error || !!local.data?.unreadable}
             verified={verified} onAction={openKeyAction} />
         ) : !local.error && !remote.error && (
@@ -268,8 +268,7 @@ export function SshManagementPanel({
         )}
       </Section>
       <Section {...section("rules")} title={expanded === "rules" ? "收起登录规则" : "查看登录规则"} icon={<FileSearch size={16} />}>
-        <PanelData state={policy}>
-          {policy.loaded && policy.loading && <PanelLoading label="正在刷新登录策略" />}
+        <PanelData state={policy} label="正在读取登录策略">
           {currentPolicy && (
             <>
               <dl className={styles.policy}>
@@ -285,7 +284,7 @@ export function SshManagementPanel({
                       : (keyScope.kind === "legacy" ? "旧版规则仅允许原来源和监听地址，来源 IP 为 " : "来源 IP 白名单 · ")
                         + keyScope.addresses.join("、")}
                   </Typography.Text>
-                  <Button size="small" disabled={busy} onClick={() => openKeyAction({
+                  <Button size="small" disabled={busy || policy.loading} onClick={() => openKeyAction({
                     kind: "scope", scope: keyScope, systemEnabled: keyScope.kind === "system" && settings?.publicKey === true,
                   })}>设置公钥登录范围</Button>
                 </Space>
@@ -340,7 +339,7 @@ export function SshManagementPanel({
             <Typography.Text type="secondary">
               以下是当前连接匹配的 sshd_config 和 Include 配置值。账号能使用的认证方式还受 root 限制、组合认证和启动参数影响。
             </Typography.Text>
-            <PanelData state={rules} empty={rules.data?.length === 0 ? "未读取到认证规则" : undefined}>
+            <PanelData state={rules} label="正在读取登录规则" layout="table" empty={rules.data?.length === 0 ? "未读取到认证规则" : undefined}>
               <ul className={styles.rows}>
                 {rules.data?.map((rule) => (
                   <li className={styles.row} key={rule.directive}>
@@ -381,7 +380,7 @@ export function SshManagementPanel({
           error={dialog.kind === "policy" ? policyError : keyError ? { details: keyError } : undefined}
           onCancel={() => setDialog(undefined)}
           onScanRules={() => { setDialog(undefined); scanLoginRules(); }}
-          retryScope={keyError && settings?.publicKey === false ? keyScope : null}
+          retryScope={keyError && !policy.loading && settings?.publicKey === false ? keyScope : null}
           onSubmit={(id, passphrase, quickClose, change) => submitKeyAction(dialog, id, passphrase, quickClose, change)}
         />
       )}

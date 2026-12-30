@@ -6,7 +6,7 @@ import { App as AntApp, Button, Form, Input, Table, Typography } from "antd";
 import { FolderOpen, Plus, Trash2 } from "lucide-react";
 import type { ColumnsType } from "antd/es/table";
 import type { ConnectionPayload, DockerVolumeDetail, DockerVolumeInfo } from "../../types";
-import { formatDockerError, matchesKeyword } from "./dockerShared";
+import { dockerReadOptions, formatDockerError, matchesKeyword } from "./dockerShared";
 import { dockerLocatePageIndex, dockerLocateRowClass } from "./dockerLocate";
 import {
   DockerEntityLink,
@@ -60,7 +60,7 @@ export function DockerVolumes({
     const items = await invoke<DockerVolumeInfo[]>("docker_volume_list", { request: { connection } });
     return items ?? [];
   }, [connection]);
-  const list = usePanelData(connection, readList, { auto: view === "list", refreshKey: refreshToken });
+  const list = usePanelData(connection, readList, dockerReadOptions(refreshToken, autoRefresh && listVisible, view === "list"));
   const visibleRef = useRef<DockerVolumeInfo[]>([]);
   const locate = useDockerReturnHighlight(listVisible && view === "list", (key) => {
     const index = visibleRef.current.findIndex((item) => item.name === key);
@@ -77,7 +77,7 @@ export function DockerVolumes({
   const readDetail = useCallback(() =>
     invoke<DockerVolumeDetail>("docker_volume_inspect", { request: { connection, name } }),
   [connection, name]);
-  const details = usePanelData(view === "detail" ? name : undefined, readDetail, { refreshKey: refreshToken });
+  const details = usePanelData(view === "detail" ? name : undefined, readDetail, dockerReadOptions(refreshToken, autoRefresh));
   const detail = details.data;
 
   const visible = useMemo(
@@ -171,7 +171,7 @@ export function DockerVolumes({
             ) : null
           }
         />
-        <PanelData state={details}>
+        <PanelData state={details} label="正在读取数据卷详情">
           {detail && (
             <div className="docker-details">
               <Typography.Paragraph>驱动 {detail.driver || "-"}</Typography.Paragraph>
@@ -238,14 +238,13 @@ export function DockerVolumes({
           </Button>
         }
       />
-      <PanelData state={list} empty={visible.length ? undefined : keyword.trim() ? "没有匹配的数据卷" : "暂无数据卷"}>
+      <PanelData state={list} label="正在读取数据卷列表" skeletonColumns={columns} empty={visible.length ? undefined : keyword.trim() ? "没有匹配的数据卷" : "暂无数据卷"}>
         <div ref={locate.tableRef} className="docker-table-wrap">
           <Table<DockerVolumeInfo>
             className="docker-table"
             size="small"
             sticky
             rowKey={(item) => item.name}
-            loading={list.loading}
             pagination={{
               pageSize: VOLUME_PAGE_SIZE,
               size: "small",

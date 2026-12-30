@@ -1,4 +1,6 @@
-import { Badge, Button, Progress, Tooltip, Typography } from "antd";
+import { LoadingIcon } from "./Loading";
+import { TaskProgress } from "./TaskProgress";
+import { Badge, Button, Tooltip, Typography } from "antd";
 import {
   ArrowUpDown,
   ChevronDown,
@@ -54,11 +56,11 @@ export function FileTransferDock({
       <Tooltip title="传输任务">
         <Badge count={activeCount} size="small" offset={[-4, 4]}>
           <Button
-            className={`file-transfer-dock-fab${activeCount > 0 ? " is-active" : ""}`}
+            className="file-transfer-dock-fab"
             type="primary"
             shape="circle"
             size="large"
-            icon={<ArrowUpDown size={18} />}
+            icon={activeCount > 0 ? <LoadingIcon size={18} /> : <ArrowUpDown size={18} />}
             aria-label="传输任务"
             onClick={onOpen}
           />
@@ -199,19 +201,11 @@ function TransferTaskStatusLine({
   }
 
   if (task.status === "running") {
-    if (task.phase === "scanning") {
-      return <Typography.Text type="secondary">扫描目录...</Typography.Text>;
-    }
-    return (
-      <div className="file-transfer-dock-item-progress">
-        <Progress percent={taskPercent(task)} size="small" />
-        {task.totalBytes > 0 ? (
-          <Typography.Text type="secondary">
-            {formatRemoteFileSize(task.transferredBytes)} / {formatRemoteFileSize(task.totalBytes)}
-          </Typography.Text>
-        ) : null}
-      </div>
-    );
+    const scanning = task.phase === "scanning";
+    const measured = !scanning && task.totalBytes > 0;
+    return <TaskProgress label={scanning ? "正在扫描目录" : task.direction === "upload" ? "正在上传" : "正在下载"}
+      percent={measured ? Math.min(99, Math.floor(task.transferredBytes / task.totalBytes * 100)) : undefined}
+      detail={measured && `${formatRemoteFileSize(task.transferredBytes)} / ${formatRemoteFileSize(task.totalBytes)}`} />;
   }
 
   if (task.status === "completed") {
@@ -253,20 +247,4 @@ function compareTransferTasks(left: FileTransferTask, right: FileTransferTask) {
     return order;
   }
   return left.createdAt - right.createdAt;
-}
-
-function taskPercent(task: FileTransferTask) {
-  if (task.status === "completed") {
-    return 100;
-  }
-  if (task.status === "queued") {
-    return 0;
-  }
-  if (task.phase === "scanning") {
-    return 0;
-  }
-  if (task.totalBytes <= 0) {
-    return 0;
-  }
-  return Math.min(99, Math.floor((task.transferredBytes / task.totalBytes) * 100));
 }

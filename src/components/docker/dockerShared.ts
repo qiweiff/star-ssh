@@ -8,6 +8,13 @@ import type {
 } from "../../types";
 import type { DockerAvailability, DockerStatusFilter } from "./types";
 
+export const DOCKER_POLL_MS = 8_000;
+
+// Manual changes invalidate a snapshot. Automatic reads must wait for an idle panel.
+export function dockerReadOptions(refreshKey: number, poll: boolean, auto = true) {
+  return { refreshKey, auto, pollMs: auto && poll ? DOCKER_POLL_MS : undefined };
+}
+
 export const RESTART_POLICIES = [
   { label: "no", value: "no" },
   { label: "always", value: "always" },

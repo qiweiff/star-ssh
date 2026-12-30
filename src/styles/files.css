@@ -167,10 +167,6 @@
   z-index: 20;
 }
 
-.file-transfer-dock-fab.is-active .lucide {
-  animation: app-spin 1.6s linear infinite;
-}
-
 .file-transfer-dock {
   position: absolute;
   right: 16px;
@@ -278,17 +274,6 @@
 .file-transfer-dock-direction {
   flex: none;
   color: var(--app-text-muted);
-}
-
-.file-transfer-dock-item-progress {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.file-transfer-dock-item-progress .ant-progress {
-  margin: 0;
-  line-height: 1;
 }
 
 .file-transfer-dock-status-success {
@@ -408,12 +393,6 @@
 .file-expand-button:hover {
   background: var(--app-hover);
   color: var(--app-text);
-}
-
-.file-loading-icon {
-  flex: 0 0 auto;
-  color: var(--app-accent);
-  animation: app-spin 0.9s linear infinite;
 }
 
 .file-context-anchor {
@@ -539,7 +518,7 @@
   position: relative;
 }
 
-.file-manager.has-directory-error {
+.file-manager:has(> .file-manager-table-viewport:nth-child(3)) {
   grid-template-rows: auto auto minmax(0, 1fr);
 }
 

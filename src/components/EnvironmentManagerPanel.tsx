@@ -93,7 +93,7 @@ export function EnvironmentManagerPanel({
               onChange={(event) => setKeyword(event.target.value)}
             />
           </div>
-          <PanelData state={state} empty={filteredVariables.length ? undefined : keyword.trim() ? "没有匹配的变量" : "暂无环境变量"}>
+          <PanelData state={state} label="正在读取环境变量" layout="list" empty={filteredVariables.length ? undefined : keyword.trim() ? "没有匹配的变量" : "暂无环境变量"}>
             <div className="environment-variable-list">
               {filteredVariables.map((item) => (
                 <div className="environment-variable-item" key={item.key}>

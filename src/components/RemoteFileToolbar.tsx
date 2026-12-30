@@ -11,6 +11,7 @@ type RemoteFileToolbarProps = {
   onForward: () => void;
   canBack: boolean;
   canForward: boolean;
+  refreshing?: boolean;
   onRefresh: () => void;
   onUpload: () => void;
   extraActions?: ReactNode;
@@ -25,6 +26,7 @@ export function RemoteFileToolbar({
   onForward,
   canBack,
   canForward,
+  refreshing,
   onRefresh,
   onUpload,
   extraActions,
@@ -70,7 +72,7 @@ export function RemoteFileToolbar({
       />
       <div className="file-toolbar-actions" role="group" aria-label="文件操作">
         <Tooltip title="刷新">
-          <Button aria-label="刷新" size="small" icon={<RefreshCw size={15} />} onClick={onRefresh} />
+          <Button aria-label="刷新" size="small" loading={refreshing} icon={<RefreshCw size={15} />} onClick={onRefresh} />
         </Tooltip>
         <Tooltip title="上传文件">
           <Button aria-label="上传文件" size="small" icon={<Upload size={15} />} onClick={onUpload} />

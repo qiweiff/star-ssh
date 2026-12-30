@@ -119,7 +119,7 @@ export function ProgramsPanel({ connection }: { connection: ConnectionPayload })
         {data?.manager && <Typography.Text type="secondary">服务管理器 · {data.manager === "openrc" ? "OpenRC" : "systemd"}</Typography.Text>}
       </div>
       {unavailable && <Alert showIcon type="warning" title={unavailable} />}
-      <PanelData state={state} empty={!data?.programs.length && !unavailable ? "尚未添加程序" : undefined}>
+      <PanelData state={state} label="正在读取程序列表" skeletonColumns={columns} empty={!data?.programs.length && !unavailable ? "尚未添加程序" : undefined}>
         {Boolean(data?.programs.length) && <Table<ProgramEntry> rowKey="id" size="small" tableLayout="fixed"
           columns={columns} dataSource={data?.programs} pagination={false} scroll={{ x: 680 }} />}
       </PanelData>

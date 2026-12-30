@@ -173,10 +173,6 @@
   min-height: 268px;
 }
 
-.remote-path-list-wrap .ant-spin-container {
-  min-height: 268px;
-}
-
 .remote-path-list {
   display: grid;
   align-content: start;

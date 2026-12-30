@@ -76,7 +76,7 @@ export function DockerContainerDetailView({
           </>
         }
       />
-      <PanelData state={state}>
+      <PanelData state={state} label="正在读取容器详情">
         {detail && (
           <div className="docker-details">
             <Descriptions size="small" column={1}>

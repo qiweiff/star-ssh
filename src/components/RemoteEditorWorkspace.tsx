@@ -11,10 +11,10 @@ import {
   ChevronDown,
   ChevronRight,
   Circle,
-  Loader2,
   RefreshCw,
   X,
 } from "lucide-react";
+import { LoadingIcon, PanelLoading } from "./Loading";
 import { languageForFile } from "../editor/languages";
 import type { ConnectionPayload, RemoteEditorAfterSave, RemoteFileEntry } from "../types";
 import {
@@ -459,7 +459,7 @@ export function RemoteEditorWorkspace({
                         }}
                       >
                         {file.loadingChildren ? (
-                          <Loader2 size={13} className="file-loading-icon" />
+                          <LoadingIcon size={13} />
                         ) : expandedFolderPaths.includes(file.path) ? (
                           <ChevronDown size={13} />
                         ) : (
@@ -591,12 +591,7 @@ export function RemoteEditorWorkspace({
 }
 
 function RemoteEditorLoading() {
-  return (
-    <div className="remote-editor-notice">
-      <Loader2 size={42} className="file-loading-icon" />
-      <div className="remote-editor-notice-title">正在加载编辑器</div>
-    </div>
-  );
+  return <PanelLoading label="正在加载编辑器" layout="editor" />;
 }
 
 function RemoteEditorNotice({
@@ -609,15 +604,7 @@ function RemoteEditorNotice({
   onForceRead: () => void;
 }) {
   if (file.state === "loading") {
-    return (
-      <div className="remote-editor-notice">
-        <Loader2 size={42} className="file-loading-icon" />
-        <div className="remote-editor-notice-title">{file.notice}</div>
-        {file.detail ? (
-          <div className="remote-editor-notice-detail">{file.detail}</div>
-        ) : null}
-      </div>
-    );
+    return <PanelLoading layout="editor" label={[file.notice, file.detail].filter(Boolean).join(" · ") || "正在读取文件"} />;
   }
 
   return (

@@ -5,6 +5,7 @@ import { usePanelData } from "../../../hooks/usePanelData";
 import { appErrorMessage } from "../../../utils/errors";
 import { ScopedModal } from "../../../utils/tabScopedModal";
 import { admins, loadForward, toggleForward, validDatabaseName, type DatabaseRow } from "./database";
+import { SkeletonBar } from "../../Loading";
 import type { DatabaseActions } from "./DatabaseConsole";
 import css from "./Compose.module.css";
 
@@ -14,8 +15,8 @@ export function useDatabaseForward(sessionId: string | undefined, target: string
   return { ...state, active: !state.error && state.data?.enabled ? state.data : undefined };
 }
 
-export function DatabaseAccess({ engine, locked, ready, run, confirm, data, target, sessionId, address, forward }: DatabaseActions & {
-  target?: string; sessionId?: string; address: string; forward: ReturnType<typeof useDatabaseForward>;
+export function DatabaseAccess({ engine, locked, ready, run, confirm, data, reading, target, sessionId, address, forward }: DatabaseActions & {
+  reading: boolean; target?: string; sessionId?: string; address: string; forward: ReturnType<typeof useDatabaseForward>;
 }) {
   const { message } = App.useApp();
   const [changing, setChanging] = useState(false);
@@ -43,10 +44,10 @@ export function DatabaseAccess({ engine, locked, ready, run, confirm, data, targ
       </Button>
     </div>}
     {forward.error && <Alert showIcon type="warning" title={forward.error} />}
-    <dl className={css.facts}>
+    <dl className={css.facts} aria-busy={reading}>
       <dt>管理员</dt><dd>{admins[engine]}</dd>
-      <dt>客户端连接</dt><dd>{ready ? data?.connections ?? "—" : "—"}</dd>
-      <dt>CPU · 内存</dt><dd>{ready ? data?.resources || "—" : "—"}</dd>
+      <dt>客户端连接</dt><dd>{ready && reading ? <SkeletonBar width={56} /> : ready ? data?.connections ?? "—" : "—"}</dd>
+      <dt>CPU · 内存</dt><dd>{ready && reading ? <SkeletonBar width={116} /> : ready ? data?.resources || "—" : "—"}</dd>
     </dl>
     <Space wrap>
       <Button disabled={locked} icon={<KeyRound size={15} />} onClick={() => void run({ kind: "password" })}>复制密码</Button>

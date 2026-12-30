@@ -1,10 +1,12 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
-import { Alert, App, Space, Spin, Tabs, Typography } from "antd";
+import { Alert, App, Tabs, Typography } from "antd";
 import type { ConnectionPayload } from "../../../types";
 import { usePanelData } from "../../../hooks/usePanelData";
 import { appErrorMessage } from "../../../utils/errors";
 import { ScopedModal, useScopedModal } from "../../../utils/tabScopedModal";
 import { copyTextToClipboard } from "../../../utils/clipboard";
+import { LoadingStatus, ReadStatus } from "../../Loading";
+import { PanelData } from "../../PanelData";
 import type { StoreApp } from "../store";
 import { composeAction, type ComposeStatus } from "./model";
 import { proxyTarget, type Binding } from "./binding";
@@ -27,7 +29,7 @@ type Props = {
   locked: boolean;
   setBusy: (busy: boolean) => void;
   refresh: () => Promise<void>;
-  renderOverview: (access: ReactNode) => ReactNode;
+  renderOverview: (access: ReactNode, indicator?: ReactNode) => ReactNode;
 };
 
 export type DatabaseActions = {
@@ -111,15 +113,19 @@ export function DatabaseConsole({ engine, app, sessionId, connection, binding, c
       ...(engine === "redis" ? [] : [{ key: "databases", label: engine === "mysql" ? "数据库与账号" : "数据库与角色" }]),
       { key: "backups", label: "备份与恢复" }, { key: "settings", label: "参数配置" },
     ]} />
-    {pending && <Space><Spin size="small" />正在处理，请稍候…</Space>}
-    {!data && overview.loading && <Spin />}
-    {(issue || overview.error || data?.warning) && <Alert showIcon type="warning" title={issue || overview.error || data?.warning} />}
-    {tab === "overview" && renderOverview(
-      <DatabaseAccess {...actions} sessionId={sessionId} target={target} address={address} forward={forward} />
-    )}
-    {tab === "databases" && data && <DatabaseList {...actions} />}
-    {tab === "backups" && data && <DatabaseBackups {...actions} connection={connection} dir={status.dir} />}
-    {tab === "settings" && data?.config && <DatabaseSettings {...actions} config={data.config} />}
+    {(issue || data?.warning) && <Alert showIcon type="warning" title={issue || data?.warning} />}
+    {tab === "overview" ? renderOverview(
+      <DatabaseAccess {...actions} reading={overview.loading && !data} sessionId={sessionId}
+        target={target} address={address} forward={forward} />,
+      pending ? <LoadingStatus label="正在处理" /> : <ReadStatus state={overview} label="正在读取指标" />
+    ) : <>
+      {pending && <LoadingStatus label="正在处理" />}
+      {!status.blocked && <PanelData state={overview} layout={tab === "settings" ? "details" : "table"} label="正在读取数据库信息">
+        {tab === "databases" && <DatabaseList {...actions} />}
+        {tab === "backups" && <DatabaseBackups {...actions} connection={connection} dir={status.dir} />}
+        {tab === "settings" && data?.config && <DatabaseSettings {...actions} config={data.config} />}
+      </PanelData>}
+    </>}
     {login && <ScopedModal open title="应用账号已授权" onCancel={() => setLogin(undefined)} onOk={() => setLogin(undefined)}
       okText="已保存" cancelButtonProps={{ hidden: true }}>
       <div className={css.field}>

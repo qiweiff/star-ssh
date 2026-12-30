@@ -44,7 +44,7 @@ function RemoteDataDirSettings({ connection }: ServerSettingsProps) {
         <Typography.Text type="secondary">
           此目录用于存放网站、证书和 Nginx 配置等数据。改用空目录时，StarSSH 会自动迁移现有数据。
         </Typography.Text>
-        <PanelData state={state}>
+        <PanelData state={state} label="正在读取服务器设置">
           {info && (
             <Space.Compact className="full-width">
               <Input

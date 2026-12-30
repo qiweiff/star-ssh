@@ -17,7 +17,7 @@ export function OverviewPanel({ connection }: { connection: ConnectionPayload })
   return (
     <section className="workspace-panel overview" aria-label="服务器概览">
       {error && <PanelDataError error={error} loaded={!!current} onRetry={refresh} />}
-      {!current && !error && <PanelLoading label="正在读取服务器状态" />}
+      {!current && !error && <PanelLoading layout="cards" label="正在读取服务器状态" />}
       {current && (
         <>
           <section className="overview-block">

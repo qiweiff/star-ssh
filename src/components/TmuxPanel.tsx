@@ -177,7 +177,7 @@ export function TmuxPanel({ connection, tabs, onAttach, onInstall }: TmuxPanelPr
         )}
       </div>
       <div className="tmux-session-list">
-        <PanelData state={state}>
+        <PanelData state={state} label="正在读取会话列表" layout="list">
           {!installed ? (
             <PanelEmpty action={<Button type="primary" onClick={onInstall}>安装 tmux</Button>}>远端未安装 tmux</PanelEmpty>
           ) : !matches.length ? (

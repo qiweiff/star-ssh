@@ -100,6 +100,13 @@ export function HostManagerPanel({ connection }: HostManagerPanelProps) {
     setLines((items) => items.filter((item) => item.id !== id));
   }
 
+  async function refreshHosts() {
+    if (saving || state.loading) return;
+    if (!dirty || await modal.confirm({ title: "放弃本次编辑并读取最新 hosts？", okText: "重新加载", cancelText: "继续编辑" })) {
+      await state.refresh();
+    }
+  }
+
   return (
     <section className="workspace-panel host-manager-panel">
       <div className="host-manager-toolbar">
@@ -108,7 +115,7 @@ export function HostManagerPanel({ connection }: HostManagerPanelProps) {
           <Typography.Text type="secondary">{HOSTS_PATH}</Typography.Text>
         </div>
         <Space>
-          <Button size="small" icon={<Plus size={14} />} disabled={!state.loaded} onClick={addEntry}>
+          <Button size="small" icon={<Plus size={14} />} disabled={!state.loaded || state.loading} onClick={addEntry}>
             新增
           </Button>
           <Button
@@ -116,11 +123,7 @@ export function HostManagerPanel({ connection }: HostManagerPanelProps) {
             icon={<RefreshCw size={14} />}
             loading={state.loading}
             disabled={saving}
-            onClick={async () => {
-              if (!dirty || await modal.confirm({ title: "放弃本次编辑并读取最新 hosts？", okText: "重新加载", cancelText: "继续编辑" })) {
-                await state.refresh();
-              }
-            }}
+            onClick={refreshHosts}
           >
             刷新
           </Button>
@@ -137,7 +140,7 @@ export function HostManagerPanel({ connection }: HostManagerPanelProps) {
         </Space>
       </div>
 
-      <PanelData state={state}>
+      <PanelData state={{ ...state, refresh: refreshHosts }} retryDisabled={saving} label="正在读取 hosts 文件" layout="editor">
         <div className="host-manager-grid" aria-busy={state.loading}>
           <div className="host-manager-row host-manager-header">
             <span>启用</span>
@@ -153,10 +156,12 @@ export function HostManagerPanel({ connection }: HostManagerPanelProps) {
             {entries.map((entry) => (
               <div className="host-manager-row" key={entry.id}>
                 <Checkbox
+                  disabled={state.loading}
                   checked={entry.enabled}
                   onChange={(event) => updateEntry(entry.id, { enabled: event.target.checked })}
                 />
                 <Input
+                  readOnly={state.loading}
                   size="small"
                   value={entry.ip}
                   placeholder="127.0.0.1"
@@ -164,6 +169,7 @@ export function HostManagerPanel({ connection }: HostManagerPanelProps) {
                   onChange={(event) => updateEntry(entry.id, { ip: event.target.value })}
                 />
                 <Input
+                  readOnly={state.loading}
                   size="small"
                   value={entry.hostnames}
                   placeholder="localhost example.local"
@@ -171,6 +177,7 @@ export function HostManagerPanel({ connection }: HostManagerPanelProps) {
                   onChange={(event) => updateEntry(entry.id, { hostnames: event.target.value })}
                 />
                 <Input
+                  readOnly={state.loading}
                   size="small"
                   value={entry.comment}
                   placeholder="comment"
@@ -181,6 +188,7 @@ export function HostManagerPanel({ connection }: HostManagerPanelProps) {
                   type="text"
                   danger
                   icon={<Trash2 size={14} />}
+                  disabled={state.loading}
                   onClick={() => deleteEntry(entry.id)}
                 />
               </div>

@@ -8,12 +8,17 @@ export type PanelDataStatus<T = unknown> = {
   loaded: boolean;
   error?: string;
   refresh: () => Promise<void>;
+  startedAt?: number;
+  stopWaiting?: () => void;
+  stopped?: boolean;
 };
 
 type Snapshot<T> = {
   data?: T;
   error?: string;
   loading: boolean;
+  request?: { startedAt: number; detach: () => void };
+  stopped?: boolean;
 };
 
 // The scope identifies the data source. An undefined scope disables reads.
@@ -28,7 +33,8 @@ export function usePanelData<T>(
       mounted: false,
       started: false,
       refreshKey: undefined as string | number | undefined,
-      request: undefined as object | undefined,
+      request: undefined as Snapshot<T>["request"],
+      stopped: false,
     }),
     [scope],
   );
@@ -40,40 +46,61 @@ export function usePanelData<T>(
     return () => {
       lifetime.mounted = false;
       lifetime.started = false;
+      lifetime.request?.detach();
       lifetime.request = undefined;
     };
   }, [lifetime]);
 
   const run = useCallback(async (background: boolean, read = load) => {
-    if (scope === undefined || !lifetime.mounted || (background && lifetime.request)) return;
+    if (scope === undefined || !lifetime.mounted || (background && (lifetime.request || lifetime.stopped))) return;
 
     // A refresh after a write must win over any read already in flight.
-    const request = {};
+    lifetime.request?.detach();
+    let detach!: () => void;
+    const detached = new Promise<void>((resolve) => { detach = resolve; });
+    const request = { startedAt: Date.now(), detach };
+    lifetime.stopped = false;
     lifetime.request = request;
     lifetime.started = true;
     setSnapshot((previous) => {
       const current = previous?.lifetime === lifetime ? previous : undefined;
       if (background && current?.data !== undefined) return previous;
-      return { lifetime, data: current?.data, loading: true };
+      return { lifetime, data: current?.data, loading: true, request };
     });
-    try {
-      const data = await read();
-      if (lifetime.request !== request) return;
-      setSnapshot({ lifetime, data, loading: false });
-    } catch (error) {
-      if (lifetime.request !== request) return;
-      setSnapshot((previous) => ({
-        lifetime,
-        data: previous?.lifetime === lifetime ? previous.data : undefined,
-        error: appErrorMessage(error),
-        loading: false,
-      }));
-    } finally {
-      if (lifetime.request === request) lifetime.request = undefined;
+    async function applyRead() {
+      try {
+        const data = await read();
+        if (lifetime.request !== request) return;
+        setSnapshot({ lifetime, data, loading: false });
+      } catch (error) {
+        if (lifetime.request !== request) return;
+        setSnapshot((previous) => ({
+          lifetime,
+          data: previous?.lifetime === lifetime ? previous.data : undefined,
+          error: appErrorMessage(error),
+          loading: false,
+        }));
+      } finally {
+        if (lifetime.request === request) lifetime.request = undefined;
+      }
     }
+    // Release callers awaiting a post-write refresh even when the IPC read hangs.
+    await Promise.race([applyRead(), detached]);
   }, [lifetime, load, scope]);
 
   const refresh = useCallback((read?: () => Promise<T>) => run(false, read), [run]);
+
+  // Only detach the displayed read. A newer request or a write must never be cancelled.
+  const request = current?.request;
+  const stopWaiting = useCallback(() => {
+    if (!request || lifetime.request !== request) return;
+    lifetime.request = undefined;
+    request.detach();
+    lifetime.stopped = true;
+    setSnapshot((previous) => previous?.request === request
+      ? { lifetime, data: previous.data, loading: false, stopped: true, error: "已停止等待" }
+      : previous);
+  }, [lifetime, request]);
 
   useEffect(() => {
     if (!auto || !active || scope === undefined) return;
@@ -91,6 +118,8 @@ export function usePanelData<T>(
   const setData = useCallback((update: T | ((previous: T) => T)) => {
     if (scope === undefined || !lifetime.mounted) return;
     lifetime.started = true;
+    lifetime.stopped = false;
+    lifetime.request?.detach();
     lifetime.request = undefined;
     setSnapshot((previous) => {
       if (typeof update !== "function") return { lifetime, data: update, loading: false };
@@ -101,5 +130,8 @@ export function usePanelData<T>(
 
   const loaded = current?.data !== undefined;
   const loading = current?.loading ?? (scope !== undefined && !loaded);
-  return { data: current?.data, loaded, loading, error: current?.error, refresh, setData };
+  return {
+    data: current?.data, loaded, loading, error: current?.error, refresh, setData,
+    startedAt: request?.startedAt, stopWaiting: request ? stopWaiting : undefined, stopped: current?.stopped,
+  };
 }

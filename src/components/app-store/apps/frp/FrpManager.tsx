@@ -1,5 +1,6 @@
+import { PanelLoading } from "../../../Loading";
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Button, Dropdown, Space, Spin, Tabs, Tooltip, Typography } from "antd";
+import { Alert, Button, Dropdown, Space, Tabs, Tooltip, Typography } from "antd";
 import { ArrowLeft, Ellipsis, FileCode2, List, Monitor, RefreshCw, Server, Trash2 } from "lucide-react";
 import { useAppManager, type AppManagerProps } from "../../useAppManager";
 import { ServiceControls, ServiceLogs } from "../../ServiceControls";
@@ -99,8 +100,10 @@ export function FrpManager(props: AppManagerProps) {
           interrupt={`此操作会中断${server ? "连接到此服务端的所有隧道" : "当前客户端的所有隧道"}。`} />
       </div>}
     </div>
-    {alert && <Alert showIcon type="error" title={alert} />}
-    {!baseline ? controller.reading && <Spin /> : value === null ? <Alert showIcon type="error" title="无法解析 frp 配置，请刷新后重试。" /> : server
+    {alert && <Alert showIcon type="error" title={alert} action={!baseline && controller.config.error &&
+      <Button size="small" disabled={busy} onClick={controller.reload}>重试</Button>} />}
+    {!baseline ? controller.config.loading && <PanelLoading layout="details" label="正在读取服务配置"
+      startedAt={controller.config.startedAt} stopWaiting={controller.config.stopWaiting} /> : value === null ? <Alert showIcon type="error" title="无法解析 frp 配置，请刷新后重试。" /> : server
       ? <FrpServer key={baseline.revision + "/" + reset} {...edit} config={value} dirty={dirty} setDirty={setDirty} />
       : <FrpClient {...edit} config={value} />}
     <ScopedModal open={!!dialog} width={720} footer={null} onCancel={() => setDialog(undefined)}

@@ -1,5 +1,6 @@
+import { LoadingStatus, PanelLoading } from "../../Loading";
 import { useCallback, useState, type ReactNode } from "react";
-import { Alert, App, AutoComplete, Button, Space, Spin, Tag, Tooltip, Typography } from "antd";
+import { Alert, App, AutoComplete, Button, Space, Tag, Tooltip, Typography } from "antd";
 import { ArrowLeft, ArrowRight, Box, Boxes, Cloud, Play, RefreshCw, RotateCw, ScrollText, Server, Settings2, Square, Trash2 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { usePanelData } from "../../../hooks/usePanelData";
@@ -38,7 +39,7 @@ function WebAccess({ connection, app, openWorkspace, useSyncServer, status, refr
     return { nginx, urls: websitesForTarget(sites, target!) };
   }, [connection, target]);
   const { data, loading, error } = usePanelData(target ? connection : undefined, read, { refreshKey: `${refreshKey}:${reload}` });
-  const urls = !loading && !error ? data?.urls ?? [] : [];
+  const urls = !error ? data?.urls ?? [] : [];
   const candidate = input ?? (urls.length === 1 ? urls[0] : "");
   const origin = publicOrigin(candidate);
   const configured = !!origin && urls.includes(origin);
@@ -163,10 +164,10 @@ export function ComposeManager(props: Props) {
         : "现有连接会中断，数据将保留。", onOk: () => control(type, id),
     });
   }
-  function renderOverview(access: ReactNode) {
+  function renderOverview(access: ReactNode, indicator?: ReactNode) {
     if (!status || !binding) return null;
     return <div className={css.columns}>
-      <ComposeConnectionInfo binding={binding} containerPort={containerPort} network={status.network}>
+      <ComposeConnectionInfo binding={binding} containerPort={containerPort} network={status.network} indicator={indicator}>
         {access}
       </ComposeConnectionInfo>
       <section className={css.box}>
@@ -216,7 +217,7 @@ export function ComposeManager(props: Props) {
       </Space>
     </header>
     {(issue || error || status?.blocked) && <Alert type="error" showIcon title={issue || error || status?.blocked} />}
-    {!status && loading && <Spin />}
+    {!status && loading && <PanelLoading layout="cards" label="正在读取应用状态" />}
     {card && card.need !== "ready" &&
       <Alert type="warning" showIcon title={status?.engine.blocked || "请先检查 Docker 和 Compose。"}
         action={<Button onClick={() => openWorkspace("docker", true)}>{card.button}</Button>} />}
@@ -257,7 +258,7 @@ export function ComposeManager(props: Props) {
           {change && proxyTarget(editor.previous) !== proxyTarget(change) && (engine
             ? "请在「端口转发」中关闭旧隧道，再按新地址建立连接。" : "已有反向代理需手动更新后端地址。")}
         </Typography.Text>
-        {saving && <Space><Spin size="small" />正在应用监听设置…</Space>}
+        {saving && <LoadingStatus label="正在应用监听设置" />}
         {editor.error && <Alert showIcon type="error" title={editor.error} />}
         {!saving && (recovering || stale || error) && <Alert showIcon type="warning"
           title={error || "监听状态已变化，请关闭窗口并刷新。"} />}

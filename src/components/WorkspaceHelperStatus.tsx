@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
-import { Button, Spin, Tooltip } from "antd";
+import { Button, Tooltip } from "antd";
 import type { ConnectionPayload, HelperSetup } from "../types";
 import { ScopedModal } from "../utils/tabScopedModal";
+import { ProgressTrack } from "./TaskProgress";
 import { RemoteDataDirModal } from "./RemoteDataDirModal";
 
 const setupLabels: Record<HelperSetup["status"], string> = {
@@ -25,9 +26,7 @@ function HelperSetupLabel({ setup, detail }: { setup: HelperSetup; detail?: stri
       <Tooltip title={detail}>
         <span role="status" className="workspace-helper-status-label">{label}</span>
       </Tooltip>
-      {setup.status === "installing" && (
-        <div className="workspace-helper-progress" role="progressbar" aria-label={label} />
-      )}
+      {isPreparing(setup) && <ProgressTrack label={label} />}
     </div>
   );
 }
@@ -82,7 +81,6 @@ export function WorkspaceHelperStatus({
     : setup.status === "incompatible" ? helperVersionDetail(setup) : setupLabels[setup.status];
   return (
     <div className="workspace-helper-status">
-      {setup.status === "checking-directory" && <Spin size="small" />}
       <HelperSetupLabel setup={setup} detail={detail} />
       {preparing && <Button size="small" onClick={onStop}>停止等待</Button>}
       {(setup.status === "failed" || setup.status === "stopped") && (
@@ -115,12 +113,7 @@ export function WorkspaceHelperWaiting({ setup, inline, children }: {
     : setup.status === "incompatible" ? `${helperVersionDetail(setup)}请升级 StarSSH。` : undefined;
   return (
     <div className={inline ? "workspace-inline-notice" : "workspace-helper-waiting"}>
-      {children || (
-        <>
-          {setup.status === "checking-directory" && <Spin size="small" />}
-          <HelperSetupLabel setup={setup} />
-        </>
-      )}
+      {children || <HelperSetupLabel setup={setup} />}
       {detail && <span className="workspace-helper-detail">{detail}</span>}
     </div>
   );

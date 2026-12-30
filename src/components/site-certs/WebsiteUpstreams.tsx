@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { App, Button, Form, Input, InputNumber, Select, Tag, Typography } from "antd";
 import { Plus, RefreshCw, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { usePanelData } from "../../hooks/usePanelData";
 import type { ConnectionPayload } from "../../types";
 import { useScopedModal } from "../../utils/tabScopedModal";
 import { BackendEndpointInput } from "./BackendEndpointInput";
@@ -31,36 +32,10 @@ type UpstreamValues = {
 
 export function useWebsiteUpstreams(connection?: ConnectionPayload) {
   const { message } = App.useApp();
-  const [groups, setGroups] = useState<UpstreamGroup[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
-  const requestId = useRef(0);
-
-  const refresh = useCallback(async () => {
-    if (!connection) return;
-    const id = ++requestId.current;
-    setLoading(true);
-    try {
-      const result = await invoke<UpstreamGroup[]>("site_certs_nginx_upstream_list", { request: { connection } });
-      if (id === requestId.current) {
-        setGroups(result);
-        setLoaded(true);
-      }
-    } catch (error) {
-      if (id === requestId.current) message.error(String(error));
-    } finally {
-      if (id === requestId.current) setLoading(false);
-    }
-  }, [connection, message]);
-
-  useEffect(() => {
-    setGroups([]);
-    setLoaded(false);
-    setLoading(false);
-    void refresh();
-    return () => { requestId.current++; };
-  }, [refresh]);
+  const state = usePanelData(connection, () =>
+    invoke<UpstreamGroup[]>("site_certs_nginx_upstream_list", { request: { connection } }));
+  const { loaded, loading, refresh, setData: setGroups } = state;
 
   async function save(values: UpstreamValues, previous?: UpstreamGroup) {
     if (!connection) return false;
@@ -104,15 +79,15 @@ export function useWebsiteUpstreams(connection?: ConnectionPayload) {
     }
   }
 
-  return { groups, loading, loaded, busy, refresh, save, remove };
+  return { state, groups: state.data ?? [], loading, loaded, busy, refresh, save, remove };
 }
 
-export function WebsiteUpstreams({ connection, groups, loading, busy, refresh, save, remove }: ReturnType<typeof useWebsiteUpstreams> & {
+export function WebsiteUpstreams({ connection, state, groups, loading, busy, refresh, save, remove }: ReturnType<typeof useWebsiteUpstreams> & {
   connection?: ConnectionPayload;
 }) {
   const modal = useScopedModal();
   const [editing, setEditing] = useState<UpstreamGroup | "new" | null>(null);
-  const locked = loading || busy;
+  const locked = loading || busy || !state.loaded;
 
   async function confirmDelete(group: UpstreamGroup) {
     if (await modal.confirm({
@@ -134,10 +109,11 @@ export function WebsiteUpstreams({ connection, groups, loading, busy, refresh, s
         title="负载均衡组"
         rowKey="name"
         dataSource={groups}
-        emptyText={loading ? "正在读取负载均衡组" : "还没有负载均衡组"}
+        state={state}
+        emptyText="还没有负载均衡组"
         toolbar={(
           <>
-            <Button size="small" icon={<RefreshCw size={14} />} disabled={locked} onClick={() => void refresh()}>刷新</Button>
+            <Button size="small" loading={loading} icon={<RefreshCw size={14} />} disabled={busy} onClick={() => void refresh()}>刷新</Button>
             <Button size="small" type="primary" icon={<Plus size={14} />} disabled={locked || Boolean(editing)} onClick={() => setEditing("new")}>创建</Button>
           </>
         )}

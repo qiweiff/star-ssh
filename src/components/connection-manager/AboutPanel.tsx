@@ -1,10 +1,11 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Alert, App, Button, Progress } from "antd";
+import { Alert, App, Button } from "antd";
 import { BookOpen, History, RefreshCw, RotateCw, Star } from "lucide-react";
 import type { AppUpdate, UpdateState } from "../../hooks/useAppUpdate";
 import { usePanelData } from "../../hooks/usePanelData";
 import { appErrorMessage } from "../../utils/errors";
+import { ProgressTrack, TaskProgress } from "../TaskProgress";
 import { SettingsPage } from "./SettingsLayout";
 
 const repository = "https://github.com/qiweiff/star-ssh";
@@ -94,7 +95,9 @@ export function AboutPanel({ updater }: { updater: AppUpdate }) {
           showIcon
           title={updateNotice(update)}
           description={update.status === "downloading" && update.percent > 0 && update.percent < 100
-            ? <Progress percent={update.percent} status={update.retry ? "normal" : "active"} size="small" /> : undefined}
+            ? <TaskProgress label="下载进度" percent={update.percent} />
+            : (update.status === "downloading" && !update.retry) || update.status === "installing"
+              ? <ProgressTrack label={updateNotice(update)} /> : undefined}
         />
       </div>
     </SettingsPage>

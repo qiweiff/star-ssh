@@ -285,12 +285,11 @@ export function ProcessManagerPanel({ connection }: ProcessManagerPanelProps) {
           <Button icon={<RefreshCw size={14} />} loading={state.loading} onClick={() => void loadProcesses()} />
         </Space.Compact>
       </div>
-      <PanelData state={state} empty={pagedProcesses.length ? undefined : "没有匹配的进程"}>
+      <PanelData state={state} label="正在读取进程列表" skeletonColumns={columns} empty={pagedProcesses.length ? undefined : "没有匹配的进程"}>
         <Table<RemoteProcessInfo>
           className="process-manager-table"
           size="small"
           rowKey="pid"
-          loading={state.loading}
           pagination={false}
           dataSource={pagedProcesses}
           expandable={{

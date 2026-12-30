@@ -191,7 +191,7 @@ export function CronPanel({ connection, onOpenPath }: CronPanelProps) {
         </Space>
       </div>
 
-      <PanelData state={state} empty={status?.installed === false ? "远端未安装 crontab" : undefined}>
+      <PanelData state={state} label="正在读取定时任务" layout="table" empty={status?.installed === false ? "远端未安装 crontab" : undefined}>
         <div className="cron-section-list">
           {overview?.crontabs.map((tab) => (
             <UserCrontabCard

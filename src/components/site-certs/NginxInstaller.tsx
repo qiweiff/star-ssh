@@ -1,8 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Alert, Button, Radio, Segmented, Spin, Tag, Tooltip } from "antd";
+import { useState, type ReactNode } from "react";
+import { Alert, Button, Radio, Segmented, Tag, Tooltip } from "antd";
 import { invoke } from "@tauri-apps/api/core";
 import { Box, Globe, Package, RefreshCw } from "lucide-react";
 import type { NginxChoice, NginxSource, SiteCertsNginxStatus } from "../../types";
+import { usePanelData } from "../../hooks/usePanelData";
+import { PanelData } from "../PanelData";
 import { InstallDialog } from "../app-store/InstallDialog";
 import type { useAppInstaller } from "../InstallProgress";
 import styles from "./NginxInstaller.module.css";
@@ -41,35 +43,19 @@ export function NginxInstaller({ status, installer, onClose, onInstall }: Props)
   const { target, bundledVersion, installed, running } = status;
   const current = status.version?.replace(/^nginx\//, "");
   const [kind, setKind] = useState<Kind>(bundledVersion ? "bundled" : "official");
-  const [catalog, setCatalog] = useState<Catalog>();
-  const [refresh, setRefresh] = useState(0);
   const [selected, setSelected] = useState<NginxChoice>();
   const [error, setError] = useState("");
   const official = kind === "official";
   const offline = kind === "bundled";
 
-  useEffect(() => {
-    if (kind === "bundled") return;
-    let active = true;
-    void invoke<Catalog>("site_certs_nginx_versions", { kind, target }).then(
-      (result) => {
-        if (active) setCatalog(result);
-      },
-      (reason) => {
-        if (!active) return;
-        setCatalog({ entries: [] });
-        setError(String(reason));
-      },
-    );
-    return () => { active = false; };
-  }, [kind, refresh, target]);
+  const versions = usePanelData(offline ? undefined : JSON.stringify([kind, target]), () =>
+    invoke<Catalog>("site_certs_nginx_versions", { kind, target }));
+  const catalog = versions.data;
 
   function load(next: Kind) {
     setKind(next);
     setSelected(undefined);
-    setCatalog(undefined);
     setError("");
-    setRefresh((n) => n + 1);
   }
 
   const entries: Entry[] = offline
@@ -87,7 +73,7 @@ export function NginxInstaller({ status, installer, onClose, onInstall }: Props)
     (choice && !same ? (installed ? "到 " : " ") + choice.version : "");
 
   async function install() {
-    if (!choice || busy) return;
+    if (!choice || busy || versions.loading || versions.error) return;
     setError("");
     try {
       await onInstall(choice);
@@ -107,7 +93,7 @@ export function NginxInstaller({ status, installer, onClose, onInstall }: Props)
       onCancel={onClose}
       onOk={install}
       okText={busy ? "正在安装…" : confirmText}
-      okButtonProps={{ disabled: !choice }}
+      okButtonProps={{ disabled: !choice || versions.loading || !!versions.error }}
     >
       <div className={styles.panel}>
         <div className={styles.line}>
@@ -141,11 +127,12 @@ export function NginxInstaller({ status, installer, onClose, onInstall }: Props)
                 />
               ) : <strong>StarSSH 发布的独立构建</strong>}
               <Tooltip title="刷新版本列表">
-                <Button aria-label="刷新版本列表" type="text" disabled={busy || !catalog}
-                  onClick={() => load(kind)} icon={<RefreshCw size={15} />} />
+                <Button aria-label="刷新版本列表" type="text" disabled={busy} loading={versions.loading}
+                  onClick={() => { setError(""); void versions.refresh(); }} icon={<RefreshCw size={15} />} />
               </Tooltip>
             </div>
-            {!catalog ? <Spin className={styles.loading} /> : channel.length > 0 ? (
+            <PanelData state={versions} label="正在读取 Nginx 版本" layout="list">
+            {channel.length > 0 ? (
               <Radio.Group className={styles.list} key={source} value={choice?.id} disabled={busy}
                 onChange={(event) => {
                   setSelected(channel.find((e) => e.choice.id === event.target.value)?.choice);
@@ -156,7 +143,7 @@ export function NginxInstaller({ status, installer, onClose, onInstall }: Props)
                     <span className={styles.version}>
                       <strong>{item.version}</strong>
                       <span className={styles.filename}>{item.id}</span>
-                      {index === 0 && !catalog.warning && <Tag color="processing">最新</Tag>}
+                      {index === 0 && !catalog?.warning && <Tag color="processing">最新</Tag>}
                       {current === item.version && status.source === item.source && <Tag>当前版本</Tag>}
                       {cached && <Tag color="success">已缓存</Tag>}
                     </span>
@@ -164,6 +151,7 @@ export function NginxInstaller({ status, installer, onClose, onInstall }: Props)
                 ))}
               </Radio.Group>
             ) : !error && <span>暂无可用版本，请选择其他来源。</span>}
+            </PanelData>
             {catalog?.warning && <Alert type="warning" showIcon title={catalog.warning} />}
             <span>{official
               ? "本机从 nginx.org 下载软件包，服务器验签后只提取 Nginx 程序，仍由 StarSSH 管理。官方版可能缺少扩展模块，切换前会检查现有配置。"
