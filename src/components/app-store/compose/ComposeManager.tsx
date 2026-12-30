@@ -127,7 +127,10 @@ export function ComposeManager(props: Props) {
       else {
         await refresh();
         setLogs(undefined);
-        if (type === "uninstall") manage();
+        if (type === "uninstall") {
+          manage();
+          message.success(`${app.name} 已卸载。可在「全部应用」中重新安装或删除保留的数据卷。`);
+        }
       }
     } catch (e) {
       setIssue(appErrorMessage(e));
@@ -159,8 +162,11 @@ export function ComposeManager(props: Props) {
     modal.confirm({
       title: `${label} ${app.name}？`, okText: label, cancelText: "取消",
       okButtonProps: { danger: type !== "restart" },
-      content: type === "uninstall" ? engine ? "将移除容器、应用网络和定时备份任务，保留数据卷、配置、密码和备份文件。请在端口转发中核对已有隧道。"
-        : "将移除容器和应用网络，保留数据卷。已配置的网站需要单独处理。"
+      content: type === "uninstall" ? <div className={css.field}>
+        <span>{engine ? "将移除容器、应用网络和定时备份任务，保留数据卷、配置、密码和备份文件。请在端口转发中核对已有隧道。"
+          : "将移除容器和应用网络，保留数据卷。已配置的网站需要单独处理。"}</span>
+        <span>如需删除数据卷，请在卸载后前往「全部应用」单独删除。</span>
+      </div>
         : "现有连接会中断，数据将保留。", onOk: () => control(type, id),
     });
   }
