@@ -117,8 +117,8 @@ export function DockerOverview({
             </Button>
           }
         />
-        <PanelData state={storage}>
-          <DockerStorageTable data={storage.data} loading={storage.loading} />
+        <PanelData state={storage} label="正在读取磁盘用量" layout="table">
+          <DockerStorageTable data={storage.data} />
         </PanelData>
       </div>
       <div className="docker-prune-actions">
@@ -138,7 +138,7 @@ export function DockerOverview({
   );
 }
 
-function DockerStorageTable({ data, loading }: { data?: DockerSystemDf; loading: boolean }) {
+function DockerStorageTable({ data }: { data?: DockerSystemDf }) {
   const rows = [
     { key: "images", type: "Images", ...data?.images },
     { key: "containers", type: "Containers", ...data?.containers },
@@ -147,7 +147,6 @@ function DockerStorageTable({ data, loading }: { data?: DockerSystemDf; loading:
   return (
     <Table
       size="small"
-      loading={loading}
       rowKey="key"
       pagination={false}
       dataSource={rows}

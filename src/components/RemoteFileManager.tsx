@@ -22,7 +22,6 @@ import {
 import {
   ChevronDown,
   ChevronRight,
-  Loader2,
 } from "lucide-react";
 import type {
   ConnectionPayload,
@@ -83,6 +82,7 @@ import {
 import { remoteFileMenuItems } from "./RemoteFileContextMenuItems";
 import { useRemoteFileProperties } from "./RemoteFileProperties";
 import { PanelDataError, PanelEmpty, PanelLoading } from "./PanelData";
+import { LoadingIcon, LoadingStatus } from "./Loading";
 import { RemoteFileToolbar } from "./RemoteFileToolbar";
 import { FileInfoTooltip } from "./FileInfoTooltip";
 import { useScopedModal } from "../utils/tabScopedModal";
@@ -122,6 +122,8 @@ type HoverInfoState = {
 type DirectoryReadError = {
   path: string;
   scope: "folder" | "child";
+  history?: "back" | "forward";
+  stopped?: boolean;
   title: string;
   detail?: string;
 };
@@ -205,7 +207,10 @@ export function RemoteFileManager({
   );
   const [path, setPath] = useState(initialSnapshot?.path ?? rootPath);
   const [pathInput, setPathInput] = useState(initialSnapshot?.pathInput ?? rootPath);
-  const [loading, setLoading] = useState(false);
+  const [read, setRead] = useState<{
+    path: string; generation: number; startedAt: number; history?: DirectoryReadError["history"];
+  }>();
+  const loading = !!read;
   const [readError, setReadError] = useState<DirectoryReadError | null>(null);
   const [files, setFiles] = useState<RemoteFileNode[]>(initialSnapshot?.files ?? []);
   const [expandedRowKeys, setExpandedRowKeys] = useState<string[]>(initialSnapshot?.expandedRowKeys ?? []);
@@ -223,7 +228,6 @@ export function RemoteFileManager({
     setHoverInfo(null);
   }, []);
   const [dropUploadTarget, setDropUploadTarget] = useState<DropUploadTarget | null>(null);
-  const [enteringPath, setEnteringPath] = useState<string | null>(null);
   const [manualLoadEnabled, setManualLoadEnabled] = useState(initialSnapshot?.manualLoadEnabled ?? false);
   const [loaded, setLoaded] = useState(initialSnapshot?.loaded ?? false);
   const [backPaths, setBackPaths] = useState<string[]>([]);
@@ -334,7 +338,7 @@ export function RemoteFileManager({
     nextPath: string,
     options: {
       preserveView?: boolean;
-      fromHistory?: boolean;
+      history?: DirectoryReadError["history"];
       expandedDirectoryPaths?: string[];
     } = {},
   ) => {
@@ -347,7 +351,7 @@ export function RemoteFileManager({
       loadGeneration === fileLoadGenerationRef.current &&
       lastConnectionKeyRef.current === connectionKey;
     setReadError(null);
-    setLoading(true);
+    setRead({ path: nextPath, generation: loadGeneration, startedAt: Date.now(), history: options.history });
     try {
       const result = await invoke<RemoteFileList>("file_list", {
         request: { connection, path: nextPath },
@@ -373,7 +377,14 @@ export function RemoteFileManager({
         }
       }
       if (!isCurrentLoad()) return;
-      if (!options.fromHistory && !remotePathsEqual(result.path, path) && loaded) {
+      // Commit history only after the requested directory has actually loaded.
+      if (options.history === "back") {
+        setBackPaths((items) => items.slice(0, -1));
+        setForwardPaths((items) => [path, ...items].slice(0, 50));
+      } else if (options.history === "forward") {
+        setForwardPaths((items) => items.slice(1));
+        setBackPaths((items) => [...items.slice(-49), path]);
+      } else if (!remotePathsEqual(result.path, path) && loaded) {
         setBackPaths((items) => [...items.slice(-49), path]);
         setForwardPaths([]);
       }
@@ -399,26 +410,33 @@ export function RemoteFileManager({
       setLoaded(true);
       setReadError(expandedReadError);
     } catch (error) {
-      if (isCurrentLoad()) setReadError(directoryReadError(nextPath, "folder", error));
+      if (isCurrentLoad()) {
+        if (loaded) setPathInput(path);
+        setReadError({ ...directoryReadError(nextPath, "folder", error), history: options.history });
+      }
     } finally {
-      if (isCurrentLoad()) setLoading(false);
+      if (isCurrentLoad()) setRead(undefined);
     }
   }, [connection, connectionKey, loaded, path]);
+
+  function stopWaiting() {
+    if (!read || fileLoadGenerationRef.current !== read.generation) return;
+    fileLoadGenerationRef.current += 1;
+    setRead(undefined);
+    if (loaded) setPathInput(path);
+    setReadError({ path: read.path, history: read.history, scope: "folder", title: "已停止等待", stopped: true });
+  }
 
   async function navigateBack() {
     const target = backPaths[backPaths.length - 1];
     if (!target) return;
-    setBackPaths((items) => items.slice(0, -1));
-    setForwardPaths((items) => [path, ...items].slice(0, 50));
-    await loadFiles(target, { fromHistory: true });
+    await loadFiles(target, { history: "back" });
   }
 
   async function navigateForward() {
     const target = forwardPaths[0];
     if (!target) return;
-    setForwardPaths((items) => items.slice(1));
-    setBackPaths((items) => [...items.slice(-49), path]);
-    await loadFiles(target, { fromHistory: true });
+    await loadFiles(target, { history: "forward" });
   }
 
   const refreshDirectoryNode = useCallback(async (directoryPath: string) => {
@@ -479,6 +497,7 @@ export function RemoteFileManager({
   const { openProperties, propertiesPopover } = useRemoteFileProperties(connection, () => void refreshCurrentTree());
 
   function retryDirectoryRead(error: DirectoryReadError) {
+    if (error.history) return loadFiles(error.path, { history: error.history });
     return error.scope === "folder"
       ? refreshCurrentTree(error.path)
       : refreshDirectoryNode(error.path);
@@ -621,7 +640,7 @@ export function RemoteFileManager({
       fileLoadGenerationRef.current += 1;
       fileTreeGenerationRef.current += 1;
       startedOpenPathRequestRef.current = undefined;
-      setLoading(false);
+      setRead(undefined);
       setReadError(null);
       setFiles([]);
       setExpandedRowKeys([]);
@@ -645,7 +664,7 @@ export function RemoteFileManager({
     fileLoadGenerationRef.current += 1;
     fileTreeGenerationRef.current += 1;
     startedOpenPathRequestRef.current = undefined;
-    setLoading(false);
+    setRead(undefined);
     setReadError(null);
     lastConnectionKeyRef.current = connectionKey;
     const restored = connectionSnapshot(connection, connectionKey, stateSnapshot);
@@ -760,12 +779,7 @@ export function RemoteFileManager({
 
   async function openFromMenu(file: RemoteFileNode) {
     if (file.kind === "directory") {
-      setEnteringPath(file.path);
-      try {
-        await loadFiles(file.path);
-      } finally {
-        setEnteringPath(null);
-      }
+      await loadFiles(file.path);
       return;
     }
 
@@ -1026,7 +1040,7 @@ export function RemoteFileManager({
               aria-label={expandedRowKeys.includes(file.path) ? "收起文件夹" : "展开文件夹"}
             >
               {file.loadingChildren ? (
-                <Loader2 size={14} className="file-loading-icon" />
+                <LoadingIcon />
               ) : expandedRowKeys.includes(file.path) ? (
                 <ChevronDown size={14} />
               ) : (
@@ -1054,7 +1068,7 @@ export function RemoteFileManager({
             <FileTypeIcon
               file={file}
               open={expandedRowKeys.includes(file.path)}
-              loading={file.loadingChildren || enteringPath === file.path}
+              loading={file.loadingChildren || read?.path === file.path}
             />
             <span>{file.name}</span>
           </button>
@@ -1083,7 +1097,7 @@ export function RemoteFileManager({
   return (
     <section
       ref={managerRef}
-      className={`workspace-panel workspace-panel-framed file-manager${readError ? " has-directory-error" : ""}`}
+      className="workspace-panel workspace-panel-framed file-manager"
       tabIndex={0}
       onContextMenu={(event) => {
         const target = event.target;
@@ -1109,12 +1123,13 @@ export function RemoteFileManager({
         pathInput={pathInput}
         onPathInputChange={setPathInput}
         onLoadPath={() => void loadPathInput()}
-        onLoadParent={() => void loadFiles(parentRemotePath(readError?.scope === "folder" ? readError.path : path))}
+        onLoadParent={() => void loadFiles(parentRemotePath(!loaded && readError?.scope === "folder" ? readError.path : path))}
         onBack={() => void navigateBack()}
         onForward={() => void navigateForward()}
         canBack={backPaths.length > 0}
         canForward={forwardPaths.length > 0}
-        onRefresh={() => void refreshCurrentTree(readError?.scope === "folder" ? readError.path : path)}
+        refreshing={loaded && loading}
+        onRefresh={() => void refreshCurrentTree(!loaded && readError?.scope === "folder" ? readError.path : path)}
         onUpload={() => void uploadFile()}
         extraActions={extraToolbarActions}
       />
@@ -1124,6 +1139,7 @@ export function RemoteFileManager({
           <PanelDataError
             loaded={loaded}
             title={readError.title}
+            stopped={readError.stopped}
             error={(
               <>
                 <div>{readError.path}</div>
@@ -1135,15 +1151,16 @@ export function RemoteFileManager({
         </div>
       )}
 
-      {!loaded && !readError && <PanelLoading label="正在读取目录" />}
+      {loaded && read && <LoadingStatus delayed label="正在读取目录" startedAt={read.startedAt} stopWaiting={stopWaiting} />}
       <div ref={tableScrollRef} className="file-manager-table-viewport">
-        <Table<VisibleRemoteFileNode>
+        {!loaded && !readError && <PanelLoading label="正在读取目录" layout="list"
+          startedAt={read?.startedAt} stopWaiting={read && stopWaiting} />}
+        {loaded && <Table<VisibleRemoteFileNode>
           rowKey="path"
           size="small"
-          loading={loaded && loading}
           columns={columns}
           dataSource={visibleFiles}
-          locale={{ emptyText: loaded && !readError ? <PanelEmpty>此目录为空</PanelEmpty> : null }}
+          locale={{ emptyText: !readError ? <PanelEmpty>此目录为空</PanelEmpty> : null }}
           virtual
           scroll={{ y: tableScrollY }}
           rowClassName={(file) =>
@@ -1204,7 +1221,7 @@ export function RemoteFileManager({
           })}
           pagination={false}
           showHeader={false}
-        />
+        />}
       </div>
 
       <Dropdown

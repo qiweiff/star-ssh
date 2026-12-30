@@ -1,4 +1,5 @@
-import { Alert, Button, Switch } from "antd";
+import { Button, Switch } from "antd";
+import { PanelData } from "../PanelData";
 import { Play, RefreshCw, Square } from "lucide-react";
 import { useScopedModal } from "../../utils/tabScopedModal";
 import type { AppController } from "./useAppManager";
@@ -41,7 +42,8 @@ export function ServiceLogs({ logs }: Pick<AppController, "logs">) {
     <div className={styles.header}><span className={styles.meta}>最近 100 条</span>
       <Button loading={logs.loading} icon={<RefreshCw size={15} />} onClick={() => void logs.refresh()}>刷新</Button>
     </div>
-    {logs.error && <Alert type="error" showIcon title={logs.error} />}
-    <pre className={styles.log}>{logs.data?.text || (logs.loading ? "正在读取…" : "暂无日志")}</pre>
+    <PanelData state={logs} layout="editor" label="正在读取日志">
+      <pre className={styles.log}>{logs.data?.text || "暂无日志"}</pre>
+    </PanelData>
   </>;
 }

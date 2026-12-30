@@ -272,11 +272,10 @@ export function ScriptLibraryPanel({
         actions={managerActions}
         bodyClassName="script-library-manager"
       >
-        <PanelData state={state} empty={sortedScripts.length ? undefined : "暂无脚本"}>
+        <PanelData state={state} label="正在读取脚本库" skeletonColumns={columns} empty={sortedScripts.length ? undefined : "暂无脚本"}>
           <Table<ScriptLibraryItem>
             rowKey="id"
             size="small"
-            loading={state.loading}
             columns={columns}
             dataSource={sortedScripts}
             pagination={false}
@@ -328,10 +327,9 @@ export function ScriptLibraryPanel({
         </Typography.Text>
       </div>
       {side === "left" ? quickActions : null}
-      <PanelData state={state} empty={sortedScripts.length ? undefined : "暂无脚本"}>
+      <PanelData state={state} label="正在读取脚本库" layout="list" empty={sortedScripts.length ? undefined : "暂无脚本"}>
         <List
           className="script-library-list"
-          loading={state.loading}
           dataSource={sortedScripts}
           renderItem={(script) => (
             <List.Item

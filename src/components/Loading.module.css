@@ -1,0 +1,119 @@
+.status, .issue, .line {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.status, .line {
+  gap: 8px;
+}
+.status {
+  flex-wrap: wrap;
+  color: var(--app-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  min-height: 24px;
+  overflow-wrap: anywhere;
+}
+.status button {
+  padding-inline: 0;
+  font-size: inherit;
+}
+.issue {
+  color: var(--app-danger);
+  gap: 5px;
+}
+.icon {
+  flex: none;
+}
+.bar {
+  display: inline-block;
+  flex: 0 1 auto;
+  vertical-align: middle;
+  max-width: 100%;
+  height: 11px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--app-text-muted) 17%, transparent);
+}
+.placeholder {
+  min-width: 0;
+  width: 100%;
+  overflow: auto;
+}
+.placeholder > .status {
+  justify-content: flex-end;
+  margin-bottom: 8px;
+  padding-inline: 10px;
+}
+.table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  text-align: left;
+}
+.table th, .table td, .list .line {
+  height: 42px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--app-border-soft);
+}
+.table th {
+  background: var(--app-panel-soft);
+  color: var(--app-text-muted);
+  font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.details, .editor, .cards {
+  display: grid;
+}
+.details, .cards {
+  padding: 16px 0;
+}
+.details {
+  gap: 22px;
+}
+.details .line {
+  gap: 24px;
+  max-width: 560px;
+}
+.cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+}
+.cards .line {
+  align-items: flex-start;
+  gap: 16px;
+  padding: 20px;
+  min-height: 132px;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius);
+  background: var(--app-panel-soft);
+}
+.cards .bar:last-child {
+  margin-top: 6px;
+  box-shadow: 0 24px currentColor;
+  color: color-mix(in srgb, var(--app-text-muted) 12%, transparent);
+}
+.editor {
+  gap: 13px;
+  padding: 16px 24px;
+  max-width: 840px;
+}
+.editor .line:nth-child(even) {
+  margin-inline-start: 32px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bar {
+    animation: loading-pulse 1.45s ease-in-out infinite alternate;
+  }
+  .icon {
+    animation: loading-spin 0.9s linear infinite;
+  }
+}
+@keyframes loading-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes loading-pulse {
+  to { background-color: color-mix(in srgb, var(--app-text-muted) 29%, transparent); }
+}

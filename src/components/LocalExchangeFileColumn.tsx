@@ -293,7 +293,7 @@ export function LocalExchangeFileColumn<T extends LocalFileEntry | RemoteFileEnt
           <span>大小</span>
           <span>修改时间</span>
         </div>
-        <PanelData state={state} empty={items.length ? undefined : "此目录为空"}>
+        <PanelData state={state} label="正在读取目录" layout="list" empty={items.length ? undefined : "此目录为空"}>
           {items.map((item) => {
             const checked = selectedKeys.includes(item.path);
             return (

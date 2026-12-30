@@ -62,8 +62,3 @@ body, #root {
 :root .ant-btn-variant-solid:not(:disabled):focus-visible {
   outline-offset: 2px;
 }
-
-@keyframes app-spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}

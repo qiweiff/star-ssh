@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState, type CSSProperties, type MouseEvent } from "react";
-import { Button, Dropdown, Spin, Tabs, Tooltip } from "antd";
+import { LoadingIcon } from "../components/Loading";
+import { Button, Dropdown, Tabs, Tooltip } from "antd";
 import { Info, Plus, RotateCw } from "lucide-react";
 import type { NginxRequest } from "../components/app-store/store";
 import { FileWorkspaceTabs } from "../components/FileWorkspaceTabs";
@@ -73,7 +74,7 @@ function workspaceMessage(label: string, state: "loading" | "empty", inline: boo
   if (!inline) return state === "loading" ? <PanelLoading label={label} /> : <PanelEmpty>{label}</PanelEmpty>;
   return (
     <div className="workspace-inline-notice" role="status">
-      {state === "loading" ? <Spin size="small" /> : <Info size={15} aria-hidden="true" />}
+      {state === "loading" ? <LoadingIcon /> : <Info size={15} aria-hidden="true" />}
       {label}
     </div>
   );

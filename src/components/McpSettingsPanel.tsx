@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { PanelData, PanelLoading } from "./PanelData";
+import { usePanelData } from "../hooks/usePanelData";
+import { useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   App as AntApp,
@@ -8,7 +10,6 @@ import {
   Input,
   Segmented,
   Select,
-  Spin,
   Typography,
 } from "antd";
 import {
@@ -40,8 +41,8 @@ const wslMcpComment =
 
 export function McpSettingsPanel({ active, savedConnections, groupNames, connectionIds: controller }: McpSettingsPanelProps) {
   const { message } = AntApp.useApp();
-  const [mcpConfig, setMcpConfig] = useState("");
-  const [loading, setLoading] = useState(false);
+  const config = usePanelData(active ? "mcp" : undefined, () => invoke<string>("get_ai_mcp_config"));
+  const mcpConfig = config.data;
   const [createOpen, setCreateOpen] = useState(false);
   const [createScope, setCreateScope] = useState<"server" | "group">("server");
   const [createTarget, setCreateTarget] = useState<string>();
@@ -57,28 +58,6 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
     ? groupNames.includes(createTarget)
     : savedConnectionMap.has(createTarget));
   const mcpConfigForCopy = mcpConfig ? `${wslMcpComment}\n${mcpConfig}` : "";
-
-  useEffect(() => {
-    if (!active) {
-      return;
-    }
-    let disposed = false;
-    setLoading(true);
-    void invoke<string>("get_ai_mcp_config")
-      .then((config) => {
-        if (disposed) return;
-        setMcpConfig(config);
-      })
-      .catch((error) => {
-        if (!disposed) message.error(errorText(error));
-      })
-      .finally(() => {
-        if (!disposed) setLoading(false);
-      });
-    return () => {
-      disposed = true;
-    };
-  }, [active, message]);
 
   async function createId() {
     if (!hasTarget) return;
@@ -101,9 +80,6 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
 
   return (
     <SettingsPage section="mcp" actions={stats}>
-      {loading ? (
-        <div className="mcp-settings-loading"><Spin /></div>
-      ) : (
         <PanelTabs
           items={[
             {
@@ -133,7 +109,9 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
               复制配置
             </Button>
           </div>
-                  <pre className="mcp-config-code">{mcpConfigForCopy}</pre>
+                  <PanelData state={config} layout="editor" label="正在读取 MCP 配置">
+                    <pre className="mcp-config-code">{mcpConfigForCopy}</pre>
+                  </PanelData>
                 </section>
               ),
             },
@@ -171,8 +149,8 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
                     {controller.error ? (
                       <Alert type="error" showIcon title="加载 MCP 连接 ID 失败" description={controller.error}
                         action={<Button size="small" onClick={() => void controller.refresh()}>重试</Button>} />
-                    ) : controller.loading ? (
-                      <Spin />
+                    ) : controller.loading && !connectionIds.length ? (
+                      <PanelLoading layout="cards" label="正在读取连接 ID" />
                     ) : connectionIds.length === 0 ? (
                       <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="尚未生成 AI 连接 ID" />
                     ) : (
@@ -189,7 +167,6 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
             },
           ]}
         />
-      )}
 
       <Modal
         title="生成 AI 连接 ID"
@@ -270,8 +247,4 @@ function McpStat({ icon, value, label }: { icon: React.ReactNode; value: string;
       <span className="mcp-stat-value">{value}</span>
     </div>
   );
-}
-
-function errorText(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
 }

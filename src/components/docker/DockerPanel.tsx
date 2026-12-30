@@ -27,6 +27,7 @@ import { DockerSetup, useDockerSetup } from "./DockerSetup";
 import { dockerRequirement, readDockerEngine } from "./engine";
 import { DockerVolumes } from "./DockerVolumes";
 import {
+  DOCKER_POLL_MS,
   formatDockerError,
   parseDockerAvailability,
   toCreateRequest,
@@ -37,8 +38,6 @@ import type {
   DockerView,
 } from "./types";
 import { isDockerOverlayView } from "./types";
-
-const AUTO_REFRESH_MS = 8_000;
 
 type DockerPanelProps = {
   connection: ConnectionPayload;
@@ -121,7 +120,7 @@ export function DockerPanel({
     }
   }, [connection, refreshEngine]);
   const dashboardState = usePanelData(ready ? connection : undefined, readDashboard, {
-    pollMs: autoRefresh && section === "overview" ? AUTO_REFRESH_MS : undefined,
+    pollMs: autoRefresh && section === "overview" ? DOCKER_POLL_MS : undefined,
   });
   const { data: dashboard, refresh: loadDashboard, loading } = dashboardState;
 
@@ -177,12 +176,6 @@ export function DockerPanel({
     resetView();
   }, [connection?.host, connection?.port, connection?.username, resetView]);
 
-  useEffect(() => {
-    if (!autoRefresh || !workspaceActive || section === "overview") return;
-    const timer = window.setInterval(bump, AUTO_REFRESH_MS);
-    return () => window.clearInterval(timer);
-  }, [autoRefresh, bump, section, workspaceActive]);
-
   function selectSection(next: DockerSection) {
     setSection(next);
     resetView();
@@ -199,7 +192,7 @@ export function DockerPanel({
     loading={engine.loading} refresh={refreshEngine} />;
   if (!ready || !runtime) {
     return <section className="workspace-panel workspace-panel-framed">
-      <PanelData state={engine}>{setupView}</PanelData>
+      <PanelData state={engine} label="正在读取 Docker 状态">{setupView}</PanelData>
     </section>;
   }
 
@@ -207,7 +200,7 @@ export function DockerPanel({
     switch (section) {
       case "overview":
         return (
-          <PanelData state={dashboardState}>
+          <PanelData state={dashboardState} label="正在读取 Docker 概览" layout="cards">
             <DockerOverview
               connection={connection}
               dashboard={dashboard ?? null}

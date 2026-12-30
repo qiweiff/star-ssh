@@ -112,3 +112,64 @@ it("loads visible panels, skips overlapping polls, and keeps loaded data when hi
   await vi.advanceTimersByTimeAsync(100);
   expect(render().data).toBe("updated");
 });
+
+it("stops only the displayed read, pauses polling until retry and discards late data", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("window", { setInterval, clearInterval });
+  const abandoned = deferred<string>();
+  const next = deferred<string>();
+  const load = vi.fn<() => Promise<string>>()
+    .mockReturnValueOnce(abandoned.promise)
+    .mockReturnValueOnce(next.promise)
+    .mockResolvedValue("poll");
+  const render = () => hookDriver.render(() => usePanelData("server", load, { pollMs: 100 }));
+
+  render();
+  const stop = render().stopWaiting!;
+  stop();
+  expect(render()).toMatchObject({ stopped: true, loaded: false, loading: false, error: "已停止等待" });
+  await vi.advanceTimersByTimeAsync(300);
+  expect(load).toHaveBeenCalledTimes(1);
+
+  const retry = render().refresh();
+  stop();
+  expect(render().loading).toBe(true);
+  next.resolve("retry");
+  await retry;
+  abandoned.resolve("old");
+  await abandoned.promise;
+  expect(render().data).toBe("retry");
+  expect(render().stopWaiting).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(render().data).toBe("poll");
+});
+
+it("releases post-write controls when the stopped refresh never settles", async () => {
+  const hung = deferred<string>();
+  const render = () => hookDriver.render(() => usePanelData("server", () => hung.promise, { auto: false }));
+  render().setData("saved");
+  let busy = true;
+  const done = render().refresh().finally(() => { busy = false; });
+  render().stopWaiting!();
+  await done;
+  expect(busy).toBe(false);
+  await render().refresh(async () => "recovered");
+  expect(render().data).toBe("recovered");
+});
+
+it("keeps existing data on stop and never lets a stale stop undo a write", async () => {
+  const stale = deferred<string>();
+  const render = () => hookDriver.render(() => usePanelData("server", () => stale.promise, { auto: false }));
+  render().setData("saved");
+  const read = render().refresh();
+  render().stopWaiting!();
+  expect(render()).toMatchObject({ data: "saved", loaded: true, stopped: true, loading: false });
+  const retry = render().refresh();
+  const stop = render().stopWaiting!;
+  render().setData("newer");
+  stop();
+  stale.resolve("stale");
+  await Promise.all([read, retry]);
+  expect(render().data).toBe("newer");
+  expect(render().stopped).toBeFalsy();
+});

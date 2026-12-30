@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { ConnectionPayload, NginxChoice, SiteCertsNginxStatus } from "../types";
 import type { CatalogAppId } from "./app-store/store";
-import styles from "./InstallProgress.module.css";
+import { TaskProgress } from "./TaskProgress";
 
 const labels = {
   checking: "正在检查安装状态",
@@ -65,18 +65,6 @@ export function useAppInstaller() {
 }
 
 export function InstallProgress({ step, version }: { step: Step; version?: string }) {
-  const { stage, percent } = step;
   const label = step.stage === "custom" ? step.label : labels[step.stage];
-  return (
-    <div className={styles.progress}>
-      <div className={styles.caption}>
-        <span aria-live="polite">{label}{version && <span className={styles.version}> · v{version}</span>}</span>
-        {percent != null && <span className={styles.percent}>{percent}%</span>}
-      </div>
-      <div className={styles.track} role="progressbar" aria-label={label} aria-valuenow={percent ?? undefined}>
-        <span key={stage} className={percent == null ? styles.indeterminate : styles.fill}
-          style={percent == null ? undefined : { width: `${percent}%` }} />
-      </div>
-    </div>
-  );
+  return <TaskProgress key={step.stage} label={label} percent={step.percent} detail={version && `v${version}`} />;
 }

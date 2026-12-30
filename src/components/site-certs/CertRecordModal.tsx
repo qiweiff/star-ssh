@@ -172,7 +172,8 @@ function CertDetails({ record, status, checking, onCheck }: {
           aria-label="校验"
           aria-busy={checking || undefined}
           disabled={checking}
-          icon={<RefreshCw size={14} className={checking ? styles.spinning : undefined} aria-hidden="true" />}
+          loading={checking}
+          icon={<RefreshCw size={14} aria-hidden="true" />}
           onClick={onCheck}
         >
           校验

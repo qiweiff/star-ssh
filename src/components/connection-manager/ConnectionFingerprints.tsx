@@ -1,3 +1,4 @@
+import { SkeletonBar } from "../Loading";
 import { Alert, App, Button, Checkbox, Tag, Typography } from "antd";
 import { ChevronRight, CircleDashed, Cloud, Fingerprint, Info, Monitor, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -45,9 +46,10 @@ export function useConnectionFingerprints(active: boolean, sync: ConfigSync, con
   };
   const review = (connection: SavedConnection) => {
     const record = records.get(connection.id);
+    if (!record && keys.loading) return <SkeletonBar width={68} />;
     if (!record || keys.error) {
       return <Button type="text" size="small" loading={keys.loading} onClick={() => void keys.refresh()}>
-        {keys.loading ? "读取中" : "重新读取"}
+        重新读取
       </Button>;
     }
     return (

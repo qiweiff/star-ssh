@@ -1,3 +1,4 @@
+import { SkeletonBar } from "../../Loading";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, App, Button, Space, Tag, Typography } from "antd";
 import { ArrowUpRight, Box, Cloud, Download, HardDrive } from "lucide-react";
@@ -81,7 +82,7 @@ export function ComposeCard(props: CardProps) {
   if (managing === id && connection) {
     return <ComposeManager key={data?.instance || target} {...props} connection={connection} status={data} loading={loading} error={error} refresh={refresh} />;
   }
-  return <article className={styles.item} hidden={!!managing || hidden}>
+  return <article className={styles.item} aria-busy={loading} hidden={!!managing || hidden}>
     <div className={styles.line}>
       <div className={styles.icon}><Icon size={24} /></div>
       <div>
@@ -99,7 +100,7 @@ export function ComposeCard(props: CardProps) {
       {installer.progress ? <>
         <div className={styles.workspaceProgress}><InstallProgress step={installer.progress} /></div>
         <Button size="small" onClick={() => setDialog(revision)}>查看进度</Button>
-      </> : loading && !data ? <InstallProgress step={{ stage: "checking" }} /> : <>
+      </> : loading && !data ? <><Typography.Text type="secondary">{version}</Typography.Text><SkeletonBar width={78} height={30} /></> : <>
         <Typography.Text type="secondary">{version}</Typography.Text>
         <Space wrap>
           {retained && target && <VolumeRemoval

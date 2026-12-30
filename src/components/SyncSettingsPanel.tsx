@@ -189,7 +189,7 @@ function SignedInSettings({ sync, s, working, perform, onOpenSecurity }: {
           </button>
         </section>
         <ScopedModal title="版本历史" open={showHistory} footer={null} onCancel={() => setShowHistory(false)} destroyOnHidden>
-          <PanelData state={versions}>
+          <PanelData state={versions} label="正在读取版本历史" layout="list">
             <List
               size="small"
               header="最近五个版本"
@@ -244,7 +244,7 @@ function SignedInSettings({ sync, s, working, perform, onOpenSecurity }: {
           />
         )}
         {conflict && (
-          <PanelData state={detail}>
+          <PanelData state={detail} label="正在读取版本详情">
             {difference && (
               <section aria-label="冲突差异">
                 <Typography.Text strong>

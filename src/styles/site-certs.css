@@ -142,10 +142,6 @@
   place-items: center;
 }
 
-.site-certs-issue-spin {
-  animation: app-spin 0.8s linear infinite;
-}
-
 .site-certs-issue-step-copy {
   display: grid;
   gap: 2px;

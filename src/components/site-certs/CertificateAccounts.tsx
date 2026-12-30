@@ -1,5 +1,6 @@
+import { LoadingStatus, PanelLoading } from "../Loading";
 import { useState } from "react";
-import { App, Button, Empty, Form, Input, Popconfirm, Segmented, Select, Space, Spin, Tag, Typography } from "antd";
+import { App, Button, Empty, Form, Input, Popconfirm, Segmented, Select, Space, Tag, Typography } from "antd";
 import { Copy, Globe, KeyRound, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import type { CertificateAccount, ConnectionPayload } from "../../types";
@@ -97,8 +98,9 @@ export function CertificateAccounts({
           <Typography.Text type="secondary">
             {dns ? "用于自动添加和清理域名验证所需的 TXT 记录。" : "用于向颁发机构申请和续期证书。自定义机构可配置目录地址和 EAB。"}
           </Typography.Text>
-          <Spin spinning={loading || saving}>
-            {error ? (
+          {saving && <LoadingStatus label="正在保存账户" />}
+          <div aria-busy={loading || saving} inert={loading || saving}>
+            {loading && !list.length ? <PanelLoading label="正在读取账户" layout="list" /> : error ? (
               <Space><Typography.Text type="danger">{error}</Typography.Text><Button onClick={onRefresh}>重试</Button></Space>
             ) : list.length ? (
               <div className={styles.accountList}>
@@ -128,7 +130,7 @@ export function CertificateAccounts({
                 ))}
               </div>
             ) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={`当前服务器还没有 ${name}`} />}
-          </Spin>
+          </div>
           <div className={styles.hint}>
             <KeyRound size={15} />
             <span>账户保存在当前服务器，供签发和自动续期使用。密钥保存后不再显示。</span>

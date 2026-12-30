@@ -176,7 +176,7 @@ export function PortForwardPanel({ sessionId }: { sessionId: string }) {
         </Form>
       )}
 
-      <PanelData state={state} empty={forwards.length ? undefined : "无端口转发"}>
+      <PanelData state={state} label="正在读取端口转发" skeletonColumns={columns} empty={forwards.length ? undefined : "无端口转发"}>
         <Table<PortForwardRule>
           className="port-forward-table"
           dataSource={forwards}

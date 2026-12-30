@@ -1,5 +1,6 @@
+import { PanelLoading } from "./Loading";
 import { useState } from "react";
-import { Alert, Button, Empty, Input, Spin, Typography } from "antd";
+import { Alert, Button, Empty, Input, Typography } from "antd";
 import { Plus } from "lucide-react";
 import type { SavedConnection } from "../types";
 import type { AiConnectionIdsController } from "../hooks/useAiConnectionIds";
@@ -52,8 +53,8 @@ export function SavedConnectionMcpModal({ target, controller, onClose }: {
         {controller.error ? (
           <Alert type="error" showIcon title="加载 MCP 连接 ID 失败" description={controller.error}
             action={<Button size="small" onClick={() => void controller.refresh()}>重试</Button>} />
-        ) : controller.loading ? (
-          <Spin />
+        ) : controller.loading && !ids.length ? (
+          <PanelLoading layout="list" label="正在读取连接 ID" />
         ) : ids.length === 0 ? (
           <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
             description={isGroup ? "此分组尚未生成 MCP 连接 ID" : "此服务器尚未生成 MCP 连接 ID"} />

@@ -11,7 +11,7 @@ import type {
   DockerNetworkDetail,
   DockerNetworkInfo,
 } from "../../types";
-import { formatDockerError, matchesKeyword } from "./dockerShared";
+import { dockerReadOptions, formatDockerError, matchesKeyword } from "./dockerShared";
 import { dockerLocateRowClass } from "./dockerLocate";
 import {
   DockerEntityLink,
@@ -61,7 +61,7 @@ export function DockerNetworks({
     const items = await invoke<DockerNetworkInfo[]>("docker_network_list", { request: { connection } });
     return items ?? [];
   }, [connection]);
-  const list = usePanelData(connection, readList, { auto: view === "list", refreshKey: refreshToken });
+  const list = usePanelData(connection, readList, dockerReadOptions(refreshToken, autoRefresh && listVisible, view === "list"));
   const locate = useDockerReturnHighlight(listVisible && view === "list");
 
   function openDetail(networkName: string) {
@@ -72,7 +72,7 @@ export function DockerNetworks({
   const readDetail = useCallback(() =>
     invoke<DockerNetworkDetail>("docker_network_inspect", { request: { connection, name } }),
   [connection, name]);
-  const details = usePanelData(view === "detail" ? name : undefined, readDetail, { refreshKey: refreshToken });
+  const details = usePanelData(view === "detail" ? name : undefined, readDetail, dockerReadOptions(refreshToken, autoRefresh));
   const detail = details.data;
 
   const visible = useMemo(
@@ -183,7 +183,7 @@ export function DockerNetworks({
     return (
       <DockerPage>
         <DockerToolbar title={name} subtitle="网络详情" onBack={onOpenList} />
-        <PanelData state={details}>
+        <PanelData state={details} label="正在读取网络详情">
           {detail && (
             <div className="docker-details">
               <Typography.Paragraph>
@@ -204,7 +204,6 @@ export function DockerNetworks({
                 size="small"
                 rowKey={(item) => item.name}
                 pagination={false}
-                loading={details.loading}
                 dataSource={detail.containers ?? []}
                 columns={[
                   { title: "容器", dataIndex: "name" },
@@ -256,14 +255,13 @@ export function DockerNetworks({
           </Button>
         }
       />
-      <PanelData state={list} empty={visible.length ? undefined : keyword.trim() ? "没有匹配的网络" : "暂无网络"}>
+      <PanelData state={list} label="正在读取网络列表" skeletonColumns={columns} empty={visible.length ? undefined : keyword.trim() ? "没有匹配的网络" : "暂无网络"}>
         <div ref={locate.tableRef} className="docker-table-wrap">
           <Table<DockerNetworkInfo>
             className="docker-table"
             size="small"
             sticky
             rowKey={(item) => item.id || item.name}
-            loading={list.loading}
             pagination={false}
             dataSource={visible}
             columns={columns}

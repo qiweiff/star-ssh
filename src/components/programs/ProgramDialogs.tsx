@@ -91,7 +91,7 @@ export function ProgramLogDialog({ connection, program, onClose }: DialogProps &
   return (
     <ScopedModal open title={`运行日志 · ${program.name}`} width={820} onCancel={onClose}
       footer={<Space><Typography.Text type="secondary">自动刷新 · 最近 64 KiB</Typography.Text><Button onClick={onClose}>关闭</Button></Space>}>
-      <PanelData state={state} empty={!state.data?.text ? "暂无运行日志" : undefined}>
+      <PanelData state={state} label="正在读取运行日志" layout="editor" empty={!state.data?.text ? "暂无运行日志" : undefined}>
         <pre className={styles.log} ref={view} tabIndex={0} aria-label="程序运行日志"
           onScroll={({ currentTarget: el }) => { following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 16; }}>
           {state.data?.text}

@@ -17,6 +17,7 @@ import {
   composeFilePath,
   composeFolder,
   DEFAULT_COMPOSE_YAML,
+  dockerReadOptions,
   filterComposeProjects,
   formatDockerError,
   normalizeComposeProject,
@@ -87,7 +88,7 @@ export function DockerCompose({
     const projects = await invoke<DockerComposeProjectResponse[] | null>("docker_compose_list", { request: { connection } });
     return (projects ?? []).map(normalizeComposeProject);
   }, [connection]);
-  const list = usePanelData(connection, readProjects, { auto: view === "list", refreshKey: refreshToken });
+  const list = usePanelData(connection, readProjects, dockerReadOptions(refreshToken, autoRefresh && listVisible, view === "list"));
   const listLocate = useDockerReturnHighlight(listVisible && view === "list");
   const serviceLocate = useDockerReturnHighlight(listVisible && view === "detail");
 
@@ -117,7 +118,7 @@ export function DockerCompose({
     });
     return normalizeComposeServices(services);
   }, [connection, project]);
-  const detail = usePanelData(view === "detail" ? project : undefined, readServices, { refreshKey: refreshToken });
+  const detail = usePanelData(view === "detail" ? project : undefined, readServices, dockerReadOptions(refreshToken, autoRefresh));
   const services = detail.data ?? [];
 
   const visible = useMemo(
@@ -356,12 +357,11 @@ export function DockerCompose({
             </>
           }
         />
-        <PanelData state={detail} empty={services.length ? undefined : "暂无服务"}>
+        <PanelData state={detail} label="正在读取服务列表" skeletonColumns={columns} empty={services.length ? undefined : "暂无服务"}>
           <div ref={serviceLocate.tableRef} className="docker-table-wrap">
             <Table<DockerComposeService>
               size="small"
               rowKey={(service) => service.container || service.name}
-              loading={detail.loading}
               pagination={false}
               dataSource={services}
               columns={columns}
@@ -480,14 +480,13 @@ export function DockerCompose({
           </Button>
         }
       />
-      <PanelData state={list} empty={visible.length ? undefined : keyword.trim() || status !== "all" ? "没有匹配的编排" : "暂无编排"}>
+      <PanelData state={list} label="正在读取编排列表" skeletonColumns={columns} empty={visible.length ? undefined : keyword.trim() || status !== "all" ? "没有匹配的编排" : "暂无编排"}>
         <div ref={listLocate.tableRef} className="docker-table-wrap">
           <Table<DockerComposeProject>
             className="docker-compose-table"
             size="small"
             sticky
             rowKey={(item) => item.name}
-            loading={list.loading}
             pagination={false}
             dataSource={visible}
             columns={columns}

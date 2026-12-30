@@ -6,7 +6,8 @@ import {
   type KeyboardEvent,
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { App as AntApp, Button, Input, Space, Spin, Tooltip } from "antd";
+import { PanelLoading } from "./Loading";
+import { App as AntApp, Button, Input, Space, Tooltip } from "antd";
 import type { InputRef } from "antd";
 import { ScopedModal as Modal } from "../utils/tabScopedModal";
 import { FolderOpen, FolderPlus } from "lucide-react";
@@ -88,7 +89,7 @@ export function RemotePathInput({
   const confirmEnabled =
     mode === "directory"
       ? Boolean(currentPath) && !loading && !error && !creatingFolder
-      : Boolean(confirmPath);
+      : Boolean(confirmPath) && !loading && !error;
   const confirmLabel =
     mode === "directory"
       ? "选择此文件夹"
@@ -229,11 +230,11 @@ export function RemotePathInput({
   );
 
   const confirmSelection = useCallback(() => {
-    if (!confirmPath || creatingFolder) {
+    if (!confirmEnabled || !confirmPath || creatingFolder) {
       return;
     }
     applyPath(confirmPath);
-  }, [applyPath, confirmPath, creatingFolder]);
+  }, [applyPath, confirmEnabled, confirmPath, creatingFolder]);
 
   const cancelCreateFolder = useCallback(() => {
     setCreatingFolder(false);
@@ -353,7 +354,7 @@ export function RemotePathInput({
       event.target instanceof HTMLInputElement ||
       event.target instanceof HTMLTextAreaElement;
 
-    if (creatingFolder) {
+    if (creatingFolder || loading) {
       return;
     }
 
@@ -537,7 +538,7 @@ export function RemotePathInput({
             })}
           </div>
           <div className="remote-path-list-wrap">
-            <Spin spinning={loading}>
+            {loading ? <PanelLoading label="正在读取目录" layout="list" /> : (
               <div className="remote-path-list" ref={listRef} role="listbox">
                 {error ? (
                   <div className="remote-path-list-empty">{error}</div>
@@ -613,7 +614,7 @@ export function RemotePathInput({
                   </>
                 )}
               </div>
-            </Spin>
+            )}
           </div>
         </div>
       </Modal>

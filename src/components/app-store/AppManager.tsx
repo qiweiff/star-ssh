@@ -1,5 +1,6 @@
+import { PanelLoading } from "../Loading";
 import { useMemo, useRef, useState } from "react";
-import { Alert, Button, Descriptions, Input, Space, Spin, Tabs, Tag, Tooltip, Typography } from "antd";
+import { Alert, Button, Descriptions, Input, Space, Tabs, Tag, Tooltip, Typography } from "antd";
 import { ArrowLeft, Braces, CircleCheck, FileClock, FileUp, RefreshCw, ScrollText, ShieldCheck, Trash2 } from "lucide-react";
 import { appErrorMessage } from "../../utils/errors";
 import { ScopedModal } from "../../utils/tabScopedModal";
@@ -74,7 +75,8 @@ export function AppManager(props: AppManagerProps) {
         </Tooltip>
       </div>
     </div>
-    {alert && !review && <Alert type="error" showIcon title={alert} />}
+    {alert && !review && <Alert type="error" showIcon title={alert} action={!baseline && controller.config.error &&
+      <Button size="small" disabled={busy} onClick={controller.reload}>重试</Button>} />}
     {!service ? <Descriptions bordered column={1} items={[
       { key: "source", label: "来源", children: app.repository },
       { key: "arch", label: "架构", children: status.arch },
@@ -89,7 +91,8 @@ export function AppManager(props: AppManagerProps) {
         { key: "logs", label: <Space><ScrollText size={15} />运行日志</Space> },
         { key: "json", label: <Space><Braces size={15} />JSON 配置</Space> },
       ]} />
-      {page === "logs" ? <ServiceLogs logs={controller.logs} /> : !baseline ? (controller.reading && <Spin />) : page === "json" || !Editor ? <>
+      {page === "logs" ? <ServiceLogs logs={controller.logs} /> : !baseline ? (controller.config.loading && <PanelLoading layout="editor" label="正在读取服务配置"
+      startedAt={controller.config.startedAt} stopWaiting={controller.config.stopWaiting} />) : page === "json" || !Editor ? <>
         <div className={styles.header}>
           <Typography.Text type="secondary">配置可能包含用户凭据，请勿公开分享。</Typography.Text>
           <input hidden type="file" ref={file} accept=".json,application/json" onChange={event => {

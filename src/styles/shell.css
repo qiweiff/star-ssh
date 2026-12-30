@@ -80,33 +80,6 @@
   white-space: nowrap;
 }
 
-.workspace-helper-progress {
-  height: 2px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--app-accent-soft);
-}
-
-.workspace-helper-progress::after {
-  display: block;
-  width: 40%;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--app-accent);
-  content: "";
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .workspace-helper-progress::after {
-    animation: workspace-helper-progress 1.3s ease-in-out infinite;
-  }
-}
-
-@keyframes workspace-helper-progress {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(250%); }
-}
-
 .workspace-inline-notice {
   display: flex;
   align-items: center;

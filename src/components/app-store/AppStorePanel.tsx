@@ -1,3 +1,4 @@
+import { PanelLoading, SkeletonBar } from "../Loading";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Button, Empty, Input, Select, Space, Tabs, Tag, Tooltip, Typography } from "antd";
 import { ArrowUpRight, Download, RefreshCw, RotateCcw, Search, ShieldCheck } from "lucide-react";
@@ -64,7 +65,7 @@ function AppCard({ app, revision, connection, openWorkspace, refreshKey, install
       refresh={refresh} loading={loading} error={error} close={() => manage()} />;
   }
   // Keep the installer and its progress channel alive while filtering the list.
-  return <article className={styles.item} hidden={!!managing || hidden}>
+  return <article className={styles.item} aria-busy={loading} hidden={!!managing || hidden}>
     <div className={styles.line}>
       <div className={styles.icon}><Icon size={24} /></div>
       <div>
@@ -81,7 +82,7 @@ function AppCard({ app, revision, connection, openWorkspace, refreshKey, install
       <div className={styles.workspaceProgress}><InstallProgress step={progress.step} /></div>
       <Button size="small" onClick={() => openWorkspace(entry.id, false)}>查看进度</Button>
     </div> : loading && !data ? <div className={styles.foot}>
-      <InstallProgress step={{ stage: "checking" }} version={app.releases[0]?.version} />
+      <SkeletonBar width={104} /><SkeletonBar width={78} height={30} />
     </div> : entry.kind === "workspace" ? (
       <div className={styles.foot}>
         <Typography.Text type="secondary">{data?.version}</Typography.Text>
@@ -174,9 +175,10 @@ export function AppStorePanel(props: Props) {
         </Space>
       </header>
       {!props.connection && props.notice}
-      {catalog.error && <Alert type="error" showIcon title={catalog.error} />}
+      {catalog.loading && !listing && <PanelLoading layout="cards" label="正在读取应用目录" />}
+      {catalog.error && <Alert type="error" showIcon title={catalog.error} action={<Button size="small" disabled={!!installing || checking} onClick={() => void check()}>重试</Button>} />}
       {listing?.warning && <Alert type="warning" showIcon title={listing.warning} />}
-      {listing && !matches && (pending ? <Typography.Text type="secondary">正在检查应用状态…</Typography.Text> :
+      {listing && !matches && (pending ? <PanelLoading layout="cards" label="正在检查应用状态" /> :
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={filtered ? "没有匹配的应用" :
           installedOnly ? "当前服务器暂无已安装的商店应用" : "应用目录为空"}>
           {filtered && <Button onClick={() => setFilters(emptyFilters)}>清空搜索和筛选</Button>}

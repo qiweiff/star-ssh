@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { usePanelData } from "../../hooks/usePanelData";
+import { ProgressTrack } from "../TaskProgress";
 import { PanelData } from "../PanelData";
 import { App as AntApp, Button, Input, Space, Table, Tag, Typography } from "antd";
 import type { HookAPI } from "antd/es/modal/useModal";
 import { Trash2 } from "lucide-react";
 import type { ConnectionPayload, DockerImageInfo } from "../../types";
-import { filterImages, formatDockerError, isImageBusyError } from "./dockerShared";
+import { dockerReadOptions, filterImages, formatDockerError, isImageBusyError } from "./dockerShared";
 import { DockerListControls, DockerPage, DockerToolbar } from "./dockerUi";
 import type { DockerPullState, DockerStatusFilter } from "./types";
 import { useScopedModal } from "../../utils/tabScopedModal";
@@ -45,7 +46,7 @@ export function DockerImages({
     const images = await invoke<DockerImageInfo[]>("docker_image_list", { request: { connection } });
     return images ?? [];
   }, [connection]);
-  const state = usePanelData(connection, readImages, { refreshKey: refreshToken });
+  const state = usePanelData(connection, readImages, dockerReadOptions(refreshToken, autoRefresh && !pullState));
 
   useEffect(() => {
     if (pullState?.status === "closed") {
@@ -189,7 +190,9 @@ export function DockerImages({
                   ? "拉取完成"
                   : "正在拉取"}
           </Tag>
-          <pre ref={pullViewRef}>{pullState.output || "正在连接 Docker registry..."}</pre>
+          {(pullState.status === "connecting" || pullState.status === "pulling") &&
+            <ProgressTrack label="正在拉取镜像" />}
+          <pre ref={pullViewRef}>{pullState.output || (pullState.status === "connecting" ? "正在连接 Docker registry…" : "")}</pre>
         </div>
       </DockerPage>
     );
@@ -218,12 +221,11 @@ export function DockerImages({
           </>
         }
       />
-      <PanelData state={state} empty={visible.length ? undefined : keyword.trim() ? "没有匹配的镜像" : "暂无镜像"}>
+      <PanelData state={state} label="正在读取镜像列表" layout="table" empty={visible.length ? undefined : keyword.trim() ? "没有匹配的镜像" : "暂无镜像"}>
         <Table<DockerImageInfo>
           size="small"
           sticky
           rowKey={(image) => image.id + image.repoTag}
-          loading={state.loading || acting}
           pagination={{ pageSize: 12, size: "small" }}
           dataSource={visible}
           columns={[
@@ -244,7 +246,7 @@ export function DockerImages({
               title: "",
               width: 54,
               render: (_, image) => (
-                <Button size="small" type="text" danger icon={<Trash2 size={13} />} onClick={() => remove(image)} />
+                <Button size="small" type="text" danger disabled={acting} icon={<Trash2 size={13} />} onClick={() => remove(image)} />
               ),
             },
           ]}

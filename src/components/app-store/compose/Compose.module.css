@@ -11,6 +11,9 @@
   padding-block: 12px 18px;
   border-bottom: 1px solid var(--app-border-soft);
 }
+.runHeader {
+  min-height: 24px;
+}
 .heading, .name {
   font-weight: 600;
   font-size: 16px;

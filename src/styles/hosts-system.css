@@ -148,6 +148,10 @@
   overflow: hidden;
 }
 
+:is(.process-manager-panel, .host-manager-panel):has(> :nth-child(3)) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
 .process-manager-toolbar {
   display: grid;
   grid-template-columns: minmax(140px, 1fr) auto minmax(360px, auto);

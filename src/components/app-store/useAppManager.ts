@@ -116,7 +116,7 @@ export function useAppManager(props: AppManagerProps, service: string | undefine
   }
 
   return { info, baseline, logs, pending, busy, blocked, locked, editLocked, removeLocked, running,
-    alert, setIssue, reload, confirmDiscard, confirmRemove, control, perform, submit, reading: config.loading };
+    alert, setIssue, reload, confirmDiscard, confirmRemove, control, perform, submit, config };
 }
 
 export type AppController = ReturnType<typeof useAppManager>;

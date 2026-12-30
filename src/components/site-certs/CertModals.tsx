@@ -1,8 +1,9 @@
+import { LoadingIcon } from "../Loading";
 import { App, Button, Collapse, Form, Input, InputNumber, Segmented, Select, Space, Switch, Tag, Typography } from "antd";
 import type { FormInstance } from "antd";
 import { invoke } from "@tauri-apps/api/core";
 import { ScopedModal as Modal } from "../../utils/tabScopedModal";
-import { Check, Circle, FolderOutput, Globe, Info, KeyRound, ListChecks, Loader2, X } from "lucide-react";
+import { Check, Circle, FolderOutput, Globe, Info, KeyRound, ListChecks, X } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useId, useRef, useState } from "react";
 import styles from "./CertRequest.module.css";
@@ -529,7 +530,7 @@ export function PublicCertForm({
             >
               <span className="site-certs-issue-step-icon" aria-hidden>
                 {step.status === "running" ? (
-                  <Loader2 size={14} className="site-certs-issue-spin" />
+                  <LoadingIcon />
                 ) : step.status === "done" ? (
                   <Check size={14} />
                 ) : step.status === "error" ? (

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { LoadingIcon } from "./Loading";
 import { getIconForFile, getIconForFolder, getIconForOpenFolder } from "vscode-icons-js";
 import type { RemoteFileEntry } from "../types";
 
@@ -73,7 +73,7 @@ export function FileTypeIcon({ file, open, loading }: FileTypeIconProps) {
   }, [iconSet]);
 
   if (loading) {
-    return <Loader2 className="file-type-icon file-loading-icon" size={18} aria-hidden="true" />;
+    return <LoadingIcon size={18} />;
   }
 
   if (!iconSet) {
