@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { theme as ant } from "antd";
+import tauriConfig from "../../src-tauri/tauri.conf.json";
 import { antTheme } from "./antd";
 import { defaultTheme, resolveTheme, themes } from "./palettes";
 
@@ -16,6 +17,13 @@ function contrast(a: string, b: string) {
   const y = luminance(b);
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
+
+it("starts hidden with the default theme as the native window and WebView fallback", () => {
+  expect(tauriConfig.app.windows[0]).toMatchObject({
+    visible: false,
+    backgroundColor: defaultTheme.colors.bg,
+  });
+});
 
 it("provides distinct choices and safely restores missing or obsolete selections", () => {
   expect(new Set(themes.map((theme) => theme.id)).size).toBe(themes.length);
