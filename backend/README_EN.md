@@ -18,7 +18,7 @@ Run one optional sync server for all your computers. Regular SSH and SFTP use do
 
 Use **Manage → Edit binding** to change the address or port later. Recreating the container preserves its volume. Check your reverse proxy target and firewall rules after changing the binding.
 
-The app store uses a separate Docker volume named `starssh-compose-star-ssh-sync_data`. Stop the service before backing up the whole volume. Uninstalling preserves the volume for reuse. Existing manual deployments remain separate. The following instructions cover manual deployment.
+The app store uses a separate Docker volume named `starssh-compose-star-ssh-sync_data`. Stop the service before backing up the whole volume. Uninstalling preserves the volume for reuse. To erase the server data after uninstalling, go to **App Store → All apps → StarSSH Sync**, select **Delete volume**, check the server, and enter the full volume name to confirm. **This permanently deletes every account and all synced data in that volume.** Existing manual deployments remain separate. The following instructions cover manual deployment.
 
 ## Docker Compose
 

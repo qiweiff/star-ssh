@@ -11,7 +11,7 @@ export const registrationWarning = "服务开放注册，任何能访问的人�
 export type ComposeStatus = {
   database?: DatabaseResult;
   engine: DockerEngine;
-  state: "missing" | "healthy" | "starting" | "unhealthy" | "stopped" | "none" | "pending";
+  state: "missing" | "healthy" | "starting" | "unhealthy" | "stopped" | "none" | "pending" | "volumeMissing";
   installed: boolean;
   retained: boolean;
   dir: string;
@@ -28,6 +28,7 @@ export type ComposeStatus = {
 
 export type Control = "start" | "stop" | "restart" | "uninstall" | "logs";
 type Request = { type: "status" } | { type: "install"; binding: Binding }
+  | { type: "deleteVolume" | "clearVolumeRecord"; instance: string; confirm: string }
   | { type: "database"; instance: string; operation: DatabaseOperation }
   | { type: Exclude<Control, "start" | "restart">; instance: string }
   | { type: "start" | "restart"; instance: string; previous: Binding }
@@ -44,6 +45,7 @@ const requirementLabels = {
   install: "安装 Docker", start: "启动 Docker", compose: "补装 Compose", blocked: "检查 Docker",
 };
 const statusLabels = {
+  volumeMissing: "数据卷缺失",
   pending: "监听设置待确认",
   missing: "未安装", healthy: "运行中", starting: "启动中", unhealthy: "健康检查异常", stopped: "已停止", none: "状态未知",
 };
@@ -51,10 +53,21 @@ export function composeCard(status: ComposeStatus) {
   const need = dockerRequirement(status.engine, "compose");
   if (need !== "ready") return { label: "等待 Docker", button: requirementLabels[need], need };
   if (status.blocked) return { label: "不可用", button: "安装", need };
+  if (status.state === "volumeMissing") return { label: statusLabels.volumeMissing, button: "清理记录", need };
   return {
     label: status.retained ? "已保留数据" : statusLabels[status.state],
     button: status.installed ? "管理" : status.retained ? "重新安装" : "安装",
     need,
+  };
+}
+
+export function retainedVolume(status: ComposeStatus) {
+  if (status.installed || !status.retained || !status.instance || !status.volume ||
+      status.blocked || dockerRequirement(status.engine, "compose") !== "ready") return;
+  if (status.state !== "volumeMissing" && status.state !== "missing") return;
+  return {
+    instance: status.instance, volume: status.volume,
+    type: status.state === "volumeMissing" ? "clearVolumeRecord" as const : "deleteVolume" as const,
   };
 }
 

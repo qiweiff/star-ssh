@@ -161,6 +161,14 @@ pub(crate) enum Request {
     Uninstall {
         instance: String,
     },
+    DeleteVolume {
+        instance: String,
+        confirm: String,
+    },
+    ClearVolumeRecord {
+        instance: String,
+        confirm: String,
+    },
     Logs {
         instance: String,
     },

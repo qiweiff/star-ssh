@@ -9,7 +9,7 @@ export function cardBadge({ busyLabel, error, label, color }: {
   busyLabel?: string;
   error?: string;
   label?: string;
-  color: "default" | "success" | "error";
+  color: "default" | "success" | "warning" | "error";
 }) {
   if (busyLabel) return { label: busyLabel, color: "processing" };
   // A failed refresh keeps the last snapshot, but its status is no longer current.

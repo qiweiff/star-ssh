@@ -473,10 +473,25 @@ mod tests {
             json!({"type":"rebind","instance":"abcd","binding":{"mode":"none"}})
         )
         .is_err());
-        for action in ["start", "restart", "recover"] {
+        for action in [
+            "start",
+            "restart",
+            "recover",
+            "deleteVolume",
+            "clearVolumeRecord",
+        ] {
             assert!(
                 serde_json::from_value::<Request>(json!({"type":action,"instance":"abcd"}))
                     .is_err()
+            );
+        }
+        for action in ["deleteVolume", "clearVolumeRecord"] {
+            let request =
+                json!({"type":action,"instance":"abcd","confirm":"starssh-compose-demo_data"});
+            let decoded: Request = serde_json::from_value(request.clone()).unwrap();
+            assert_eq!(serde_json::to_value(decoded).unwrap(), request);
+            assert!(
+                serde_json::from_value::<Request>(json!({"type":action,"confirm":"demo"})).is_err()
             );
         }
         for key in ["image", "command", "template", "instance"] {

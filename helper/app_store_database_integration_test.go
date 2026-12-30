@@ -103,6 +103,9 @@ func TestDatabaseComposeIntegration(t *testing.T) {
 					listener.Close()
 				} else if action != "status" {
 					r.Request.Instance = instance
+					if action == "deleteVolume" {
+						r.Request.Confirm = (composeDeployment{ID: id}).volume()
+					}
 				}
 				r.Request.Operation = op
 				data, _ := json.Marshal(r)
@@ -276,6 +279,35 @@ exec "$TEST_DOCKER" "$@"
 			}
 			if profile.Engine != "redis" {
 				act(databaseOperation{Kind: "drop", Name: name})
+			}
+			call("stop", nil)
+			call("uninstall", nil)
+			call("deleteVolume", nil)
+			if s := call("status", nil); s.Installed || s.Retained || s.Instance != "" {
+				t.Fatal("retained deployment was not cleared", s)
+			}
+			if names, e := composeDocker(ctx, "", "volume", "ls", "--filter", "name=^"+d.volume()+"$", "--format", "{{.Name}}"); e != nil || names != "" {
+				t.Fatal("volume was not deleted", names, e)
+			}
+			call("install", nil)
+			call("status", nil)
+			if secret != act(databaseOperation{Kind: "password"}).Password || len(act(databaseOperation{Kind: "overview"}).Backups) == 0 {
+				t.Fatal("volume deletion changed runtime credentials or lost independent backups")
+			}
+			if profile.Engine == "redis" {
+				fresh, _, e := readComposeDeployment(dir, id)
+				if e != nil {
+					t.Fatal(e)
+				}
+				container, e := fresh.inspect(ctx)
+				if e != nil {
+					t.Fatal(e)
+				}
+				var b bytes.Buffer
+				clean := storeDB{fresh, dir, container}
+				if e = clean.pipe(ctx, nil, &b, "sh", "-ec", redisAuth+"redis-cli --raw exists starssh_test"); e != nil || strings.TrimSpace(b.String()) != "0" {
+					t.Fatal("old Redis key after volume deletion", e)
+				}
 			}
 		})
 	}
