@@ -296,9 +296,6 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
           }}
           onContextMenuCapture={handleRootTabsContextMenu}
           onMouseDownCapture={handleRootTabMouseDown}
-          tabBarExtraContent={{
-            left: <img className="connection-icon" src="/star-ssh.svg" alt="" width={28} height={28} draggable={false} />,
-          }}
           onEdit={(key, action) => {
             if (action === "add") connections.openNewConnectionPage();
             else if (typeof key === "string" && key !== CONFIGURATION_TAB) closeTerminalTabs([key]);

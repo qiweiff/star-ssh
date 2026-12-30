@@ -147,12 +147,6 @@
   overflow-wrap: anywhere;
 }
 
-.connection-icon {
-  display: block;
-  margin-inline: 2px 8px;
-  user-select: none;
-}
-
 .configuration-tab {
   display: flex;
   align-items: center;
