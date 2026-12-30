@@ -6,6 +6,7 @@ import { appErrorMessage } from "../../../utils/errors";
 import { usePanelData } from "../../../hooks/usePanelData";
 import { InstallProgress, useAppInstaller } from "../../InstallProgress";
 import type { CardProps } from "../AppStorePanel";
+import { cardBadge } from "../catalogFilters";
 import { InstallDialog } from "../InstallDialog";
 import { composeAction, composeCard, syncId, type ComposeProgress } from "./model";
 import { bindingFromDraft, draftBinding } from "./binding";
@@ -16,7 +17,7 @@ import styles from "../AppStorePanel.module.css";
 import css from "./Compose.module.css";
 
 export function ComposeCard(props: CardProps) {
-  const { app, connection, revision, refreshKey, installing, setInstalling, report, managing, manage, filtered, openWorkspace } = props;
+  const { app, connection, revision, refreshKey, installing, setInstalling, report, managing, manage, meta, hidden, openWorkspace } = props;
   const id = app.id;
   const spec = app.compose!;
   const sync = id === syncId;
@@ -31,8 +32,12 @@ export function ComposeCard(props: CardProps) {
   const { data, loading, refresh, error } = usePanelData(target, read,
     { refreshKey: `${refreshKey}:${revision}`, pollMs: managing === id && !installing ? 30000 : undefined });
   const installed = !!data?.installed;
-  useEffect(() => report(id, installed), [report, id, installed]);
   const card = data && composeCard(data);
+  const { label, color } = cardBadge({
+    busyLabel: installer.busy ? "安装中" : undefined, error, label: card?.label,
+    color: data?.state === "healthy" ? "success" : data?.state === "unhealthy" ? "error" : "default",
+  });
+  useEffect(() => report(id, installed, label), [report, id, installed, label]);
   const binding = bindingFromDraft(draft);
   const locked = !connection || !data || !!installing || loading || !!error || !!data?.blocked;
   const ready = !locked && card?.need === "ready" && !!binding && dialog === revision && !installed;
@@ -58,16 +63,15 @@ export function ComposeCard(props: CardProps) {
   if (managing === id && connection) {
     return <ComposeManager key={data?.instance || target} {...props} connection={connection} status={data} loading={loading} error={error} refresh={refresh} />;
   }
-  return <article className={styles.item} hidden={!!managing || (filtered && !installed)}>
+  return <article className={styles.item} hidden={!!managing || hidden}>
     <div className={styles.line}>
       <div className={styles.icon}><Icon size={24} /></div>
       <div>
         <Typography.Text strong>{app.name}</Typography.Text>
-        <div className={styles.meta}>{spec.database ? "数据库" : sync ? "配置同步" : "容器应用"} · Docker Compose</div>
+        <div className={styles.meta}>{meta}</div>
       </div>
       <div className={styles.status}>
-        {installer.busy ? <Tag color="processing">安装中</Tag> : card &&
-          <Tag color={data?.state === "healthy" ? "success" : data?.state === "unhealthy" ? "error" : "default"}>{card.label}</Tag>}
+        {label && <Tag color={color}>{label}</Tag>}
       </div>
     </div>
     <div className={styles.description}>{app.description}</div>
