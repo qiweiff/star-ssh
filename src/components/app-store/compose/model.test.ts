@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { SiteCertsWebsiteRecord } from "../../../types";
-import { composeCard, publicOrigin, websitesForTarget, type ComposeStatus } from "./model";
+import { composeCard, publicOrigin, retainedVolume, websitesForTarget, type ComposeStatus } from "./model";
 import { bindingFromDraft, draftBinding, endpoint, externalBinding, proxyTarget, sameBinding } from "./binding";
 
 const base: ComposeStatus = {
@@ -17,6 +17,20 @@ it("routes missing dependencies to Docker before offering a Compose installation
   expect(composeCard(base).button).toBe("安装");
   expect(composeCard({ ...base, retained: true }).button).toBe("重新安装");
   expect(composeCard({ ...base, installed: true, state: "healthy" })).toMatchObject({ button: "管理", label: "运行中" });
+});
+
+it("only offers deletion for a retained volume on a ready Docker host", () => {
+  const saved = { ...base, retained: true, volume: "starssh-compose-demo_data", instance: "a".repeat(32) };
+  expect(retainedVolume(saved)).toEqual({ type: "deleteVolume", instance: saved.instance, volume: saved.volume });
+  for (const change of [
+    { retained: false }, { instance: "" }, { volume: "" }, { installed: true }, { state: "stopped" },
+    { blocked: "root required" }, { engine: { ...base.engine, state: "stopped" } },
+  ] as const) {
+    expect(retainedVolume({ ...saved, ...change })).toBeUndefined();
+  }
+  const missing = { ...saved, state: "volumeMissing" } as const;
+  expect(composeCard(missing)).toMatchObject({ label: "数据卷缺失", button: "清理记录" });
+  expect(retainedVolume(missing)?.type).toBe("clearVolumeRecord");
 });
 
 it("accepts remote HTTPS root addresses and keeps custom ports", () => {

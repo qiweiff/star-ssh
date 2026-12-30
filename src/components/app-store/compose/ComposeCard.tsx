@@ -8,10 +8,11 @@ import { InstallProgress, useAppInstaller } from "../../InstallProgress";
 import type { CardProps } from "../AppStorePanel";
 import { cardBadge } from "../catalogFilters";
 import { InstallDialog } from "../InstallDialog";
-import { composeAction, composeCard, syncId, type ComposeProgress } from "./model";
+import { composeAction, composeCard, retainedVolume, syncId, type ComposeProgress } from "./model";
 import { bindingFromDraft, draftBinding } from "./binding";
 import { BindingFields } from "./BindingFields";
 import { ComposeManager } from "./ComposeManager";
+import { VolumeRemoval } from "./VolumeRemoval";
 import { databaseIcons } from "./database";
 import styles from "../AppStorePanel.module.css";
 import css from "./Compose.module.css";
@@ -33,15 +34,32 @@ export function ComposeCard(props: CardProps) {
     { refreshKey: `${refreshKey}:${revision}`, pollMs: managing === id && !installing ? 30000 : undefined });
   const installed = !!data?.installed;
   const card = data && composeCard(data);
+  const retained = data && retainedVolume(data);
+  const missing = data?.state === "volumeMissing";
   const { label, color } = cardBadge({
     busyLabel: installer.busy ? "安装中" : undefined, error, label: card?.label,
-    color: data?.state === "healthy" ? "success" : data?.state === "unhealthy" ? "error" : "default",
+    color: missing ? "warning" : data?.state === "healthy" ? "success" : data?.state === "unhealthy" ? "error" : "default",
   });
   useEffect(() => report(id, installed, label), [report, id, installed, label]);
   const binding = bindingFromDraft(draft);
   const locked = !connection || !data || !!installing || loading || !!error || !!data?.blocked;
-  const ready = !locked && card?.need === "ready" && !!binding && dialog === revision && !installed;
+  const ready = !locked && card?.need === "ready" && !!binding && dialog === revision && !installed && !missing;
   const version = data?.tag || spec.tag;
+
+  async function removeVolume(confirm: string) {
+    if (locked || !connection || !retained || confirm !== retained.volume) return;
+    setInstalling(id);
+    setIssue("");
+    try {
+      await composeAction(connection, id, revision, { type: retained.type, instance: retained.instance, confirm });
+      message.success(missing ? `已清理 ${app.name} 的保留记录` : `已删除数据卷 ${retained.volume}`);
+    } catch (e) {
+      setIssue(appErrorMessage(e));
+    } finally {
+      await refresh();
+      setInstalling(undefined);
+    }
+  }
 
   async function install() {
     if (!ready || !connection || !binding) return;
@@ -83,15 +101,21 @@ export function ComposeCard(props: CardProps) {
         <Button size="small" onClick={() => setDialog(revision)}>查看进度</Button>
       </> : loading && !data ? <InstallProgress step={{ stage: "checking" }} /> : <>
         <Typography.Text type="secondary">{version}</Typography.Text>
-        <Button disabled={locked} type={installed ? "default" : "primary"}
-          icon={installed || (card && card.need !== "ready") ? <ArrowUpRight size={15} /> : <Download size={15} />}
-          onClick={() => {
-            if (card?.need !== "ready") return openWorkspace("docker", true);
-            if (installed) return manage(id);
-            setDraft(draftBinding(spec.port, data?.binding));
-            setIssue("");
-            setDialog(revision);
-          }}>{card?.button || "安装"}</Button>
+        <Space wrap>
+          {retained && target && <VolumeRemoval
+            key={JSON.stringify([target, revision, retained.instance, retained.volume, retained.type])}
+            server={target} app={app} volume={retained.volume}
+            disabled={locked || !!dialog} recordOnly={missing} remove={removeVolume} />}
+          {!missing && <Button disabled={locked} type={installed ? "default" : "primary"}
+            icon={installed || (card && card.need !== "ready") ? <ArrowUpRight size={15} /> : <Download size={15} />}
+            onClick={() => {
+              if (card?.need !== "ready") return openWorkspace("docker", true);
+              if (installed) return manage(id);
+              setDraft(draftBinding(spec.port, data?.binding));
+              setIssue("");
+              setDialog(revision);
+            }}>{card?.button || "安装"}</Button>}
+        </Space>
       </>}
     </div>
     <InstallDialog installer={installer} open={dialog !== undefined} title={`安装 ${app.name}`} width={608}
@@ -104,7 +128,7 @@ export function ComposeCard(props: CardProps) {
             ? "使用原镜像版本、密码和数据卷。定时备份需重新启用。"
             : "镜像由目标服务器拉取，按已验签目录中的摘要校验。"}</Typography.Text>
           {spec.database && !data?.retained && <Typography.Text type="secondary">
-            服务器将生成随机密码。安装后在「概览与连接」中复制连接信息。
+            首次安装会生成随机密码，已有配置和密码将沿用。安装后可在「概览与连接」复制连接信息。
           </Typography.Text>}
         </div>
         <BindingFields id={id} port={spec.port} database={!!spec.database} value={draft} onChange={setDraft} disabled={installer.busy} />

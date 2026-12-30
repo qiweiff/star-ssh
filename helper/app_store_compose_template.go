@@ -33,6 +33,7 @@ type composeStoreRequest struct {
 		Previous  *composeBinding    `json:"previous,omitempty"`
 		Rollback  *composeRollback   `json:"rollback,omitempty"`
 		Instance  string             `json:"instance,omitempty"`
+		Confirm   string             `json:"confirm,omitempty"`
 		Operation *databaseOperation `json:"operation,omitempty"`
 	} `json:"request"`
 }
@@ -88,6 +89,16 @@ func readComposeStoreRequest(input io.Reader) (composeStoreRequest, error) {
 	}
 	a := r.Request
 	noBinding := a.Binding == nil && a.Previous == nil
+	if a.Type == "deleteVolume" || a.Type == "clearVolumeRecord" {
+		if noBinding && a.Operation == nil && a.Rollback == nil && composeInstance.MatchString(a.Instance) &&
+			a.Confirm == (composeDeployment{ID: r.ID}).volume() {
+			return r, nil
+		}
+		return r, errComposeInvalid
+	}
+	if a.Confirm != "" {
+		return r, errComposeInvalid
+	}
 	if a.Operation != nil {
 		if a.Type == "database" && r.Template.Database != "" && noBinding && a.Rollback == nil && composeInstance.MatchString(a.Instance) && a.Operation.valid(r.Template.Database) {
 			return r, nil

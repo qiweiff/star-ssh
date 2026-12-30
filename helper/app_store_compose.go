@@ -62,7 +62,9 @@ func composeDocker(ctx context.Context, dir string, args ...string) (string, err
 			cmd.Env = append(cmd.Env, v)
 		}
 	}
-	cmd.Env = append(cmd.Env, "COMPOSE_DISABLE_ENV_FILE=1", "DOCKER_CLI_HINTS=false")
+	// Keep ownership checks and mutations on the same local engine even if
+	// another shell changes the active Docker context between CLI calls.
+	cmd.Env = append(cmd.Env, "COMPOSE_DISABLE_ENV_FILE=1", "DOCKER_CLI_HINTS=false", "DOCKER_CONTEXT=default")
 	cmd.WaitDelay = 2 * time.Second
 	var out, stderr composeTail
 	cmd.Stdout = &out
@@ -210,16 +212,19 @@ func (d composeDeployment) inspectContainer(ctx context.Context, id string, rest
 	return c, nil
 }
 
+var errComposeVolumeMissing = errors.New("找不到原数据卷")
+
 // Never attach a foreign volume or join a pre-existing, unrelated network.
 func (d composeDeployment) checkResources(ctx context.Context, requireVolume bool) error {
-	for _, res := range []struct{ kind, name string }{{"volume", d.volume()}, {"network", d.project() + "_default"}} {
+	// Check the volume last so its ownership check immediately precedes removal.
+	for _, res := range []struct{ kind, name string }{{"network", d.project() + "_default"}, {"volume", d.volume()}} {
 		names, err := composeDocker(ctx, "", res.kind, "ls", "--filter", "name=^"+res.name+"$", "--format", "{{.Name}}")
 		if err != nil {
 			return err
 		}
 		if names == "" {
 			if res.kind == "volume" && requireVolume {
-				return fmt.Errorf("找不到原数据卷 %s，请先检查 Docker 或恢复备份", res.name)
+				return fmt.Errorf("%w %s，请先检查 Docker 或恢复备份", errComposeVolumeMissing, res.name)
 			}
 			continue
 		}
@@ -241,6 +246,57 @@ func (d composeDeployment) checkResources(ctx context.Context, requireVolume boo
 		if expected != actual {
 			return errComposeChanged
 		}
+	}
+	return nil
+}
+
+// Only an uninstalled deployment can relinquish its volume. The name supplied
+// by the client is confirmation only, never a Docker argument.
+func (d composeDeployment) removeRetainedVolume(ctx context.Context, dir string, r composeStoreRequest) error {
+	a := r.Request
+	if d.ID != r.ID || d.Provisioning || d.Instance != a.Instance || d.volume() != a.Confirm {
+		return errComposeChanged
+	}
+	if c, err := d.inspect(ctx); err != nil {
+		return err
+	} else if c.ID != "" {
+		return errors.New("应用仍有关联容器，请先在 Docker 工作区核对")
+	}
+	inUse, err := composeDocker(ctx, "", "ps", "-a", "--filter", "volume="+d.volume(), "--format", "{{.ID}}")
+	if err != nil {
+		return err
+	}
+	if inUse != "" {
+		return errors.New("数据卷仍被容器使用，请先在 Docker 工作区核对，包括已停止的容器")
+	}
+	current, retained, err := readComposeDeployment(dir, d.ID)
+	if err != nil || !retained || !reflect.DeepEqual(d, current) {
+		return errComposeChanged
+	}
+	err = d.checkResources(ctx, true)
+	switch a.Type {
+	case "deleteVolume":
+		if err != nil {
+			return err
+		}
+		// Docker also rejects a concurrent attachment. Never force or prune.
+		if _, err := composeDocker(ctx, "", "volume", "rm", d.volume()); err != nil {
+			return err
+		}
+	case "clearVolumeRecord":
+		// A previous removal may have been interrupted after Docker succeeded.
+		// A record-only confirmation can never delete a reappearing volume.
+		if err == nil {
+			return errComposeChanged
+		}
+		if !errors.Is(err, errComposeVolumeMissing) {
+			return err
+		}
+	default:
+		return errComposeInvalid
+	}
+	if err := os.Remove(filepath.Join(dir, "retained.json")); err != nil {
+		return fmt.Errorf("数据卷已不存在，清理保留记录失败，请刷新后重试：%w", err)
 	}
 	return nil
 }
@@ -365,6 +421,14 @@ func composeStoreCommand(input io.Reader) (composeStoreStatus, error) {
 	if read && !st.Installed && !retained {
 		return st, nil
 	}
+	if action == "deleteVolume" || action == "clearVolumeRecord" {
+		if !st.Retained {
+			return st, errComposeChanged
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		return st, d.removeRetainedVolume(ctx, st.Dir, r)
+	}
 	if !read && !create && (!st.Installed || r.Request.Instance != d.Instance) {
 		return st, errComposeChanged
 	}
@@ -383,6 +447,10 @@ func composeStoreCommand(input io.Reader) (composeStoreStatus, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	if err := d.checkResources(ctx, st.Retained || st.Installed); err != nil {
+		if read && st.Retained && errors.Is(err, errComposeVolumeMissing) {
+			st.State = "volumeMissing"
+			return st, nil
+		}
 		return st, err
 	}
 	if read && retained {
