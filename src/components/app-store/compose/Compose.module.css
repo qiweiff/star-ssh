@@ -50,6 +50,9 @@
 .port {
   width: 100%;
 }
+.dbSelect {
+  min-width: 168px;
+}
 .address {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(120px, 1fr);

@@ -11,6 +11,7 @@ import { composeAction, composeCard, syncId, type ComposeProgress } from "./mode
 import { bindingFromDraft, draftBinding } from "./binding";
 import { BindingFields } from "./BindingFields";
 import { ComposeManager } from "./ComposeManager";
+import { databaseIcons } from "./database";
 import styles from "../AppStorePanel.module.css";
 import css from "./Compose.module.css";
 
@@ -19,7 +20,7 @@ export function ComposeCard(props: CardProps) {
   const id = app.id;
   const spec = app.compose!;
   const sync = id === syncId;
-  const Icon = sync ? Cloud : Box;
+  const Icon = spec.database ? databaseIcons[spec.database] : sync ? Cloud : Box;
   const target = connection && connectionTarget(connection);
   const { message } = App.useApp();
   const installer = useAppInstaller();
@@ -62,7 +63,7 @@ export function ComposeCard(props: CardProps) {
       <div className={styles.icon}><Icon size={24} /></div>
       <div>
         <Typography.Text strong>{app.name}</Typography.Text>
-        <div className={styles.meta}>{sync ? "配置同步" : "容器应用"} · Docker Compose</div>
+        <div className={styles.meta}>{spec.database ? "数据库" : sync ? "配置同步" : "容器应用"} · Docker Compose</div>
       </div>
       <div className={styles.status}>
         {installer.busy ? <Tag color="processing">安装中</Tag> : card &&
@@ -94,10 +95,15 @@ export function ComposeCard(props: CardProps) {
       onOk={() => void install()} okButtonProps={{ disabled: !ready }} okText="安装并启动" cancelText="取消">
       <div className={styles.dialog}>
         <div className={css.recipe}>
-          <Space><Box size={16} /><Typography.Text strong>{spec.image}:{spec.tag}</Typography.Text></Space>
-          <Typography.Text type="secondary">镜像由目标服务器拉取，按已验签目录中的摘要校验。</Typography.Text>
+          <Space><Icon size={16} /><Typography.Text strong>{spec.image}:{version}</Typography.Text></Space>
+          <Typography.Text type="secondary">{spec.database && data?.retained
+            ? "使用原镜像版本、密码和数据卷。定时备份需重新启用。"
+            : "镜像由目标服务器拉取，按已验签目录中的摘要校验。"}</Typography.Text>
+          {spec.database && !data?.retained && <Typography.Text type="secondary">
+            服务器将生成随机密码。安装后在「概览与连接」中复制连接信息。
+          </Typography.Text>}
         </div>
-        <BindingFields id={id} port={spec.port} value={draft} onChange={setDraft} disabled={installer.busy} />
+        <BindingFields id={id} port={spec.port} database={!!spec.database} value={draft} onChange={setDraft} disabled={installer.busy} />
         <div className={css.recipe}>
           <Space><HardDrive size={16} /><Typography.Text strong>{data?.retained ? "复用保留的数据卷" : "独立数据卷"}</Typography.Text></Space>
           <Typography.Text type="secondary">starssh-{id}_data → {spec.dataPath}</Typography.Text>

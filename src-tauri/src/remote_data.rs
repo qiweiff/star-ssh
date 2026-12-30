@@ -171,17 +171,18 @@ pub(crate) async fn set_remote_data_dir(
     let change = plan_data_dir_change(&sftp, path).await?;
     let source = change.source.as_str();
     let switching_data = source != path && change.action != TargetAction::Initialize;
-    // Isolated service units bind their active release at a specific absolute path.
+    // Service units and database bind mounts reference a specific absolute path.
     if source != path {
+        let apps_dir = format!("{source}/{}", HELPER_DATA_LAYOUT.persistent["apps"]);
         let guard = exec_command(
             &session,
-            &crate::app_store::migration_guard(),
+            &crate::app_store::migration_guard(&apps_dir),
             COMMAND_TIMEOUT,
         )
         .await?;
         if guard.exit_status != Some(0) {
             return Err(
-                "应用商店仍有服务使用当前数据目录。请先在应用商店卸载并保留配置，迁移后再安装。".into(),
+                "应用商店仍有服务或数据库使用当前目录，停止后也会占用。请先备份，再卸载并保留数据，迁移后重新安装。".into(),
             );
         }
     }

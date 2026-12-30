@@ -4,10 +4,12 @@ import { withWebsiteUrl } from "../../../utils/siteWebsites";
 import { dockerRequirement, type DockerEngine } from "../../docker/engine";
 import type { StoreApp } from "../store";
 import type { Binding } from "./binding";
+import type { DatabaseOperation, DatabaseResult } from "./database";
 
 export const syncId = "compose-star-ssh-sync";
 export const registrationWarning = "服务开放注册，任何能访问的人都可以创建账号。请先限制访问来源。";
 export type ComposeStatus = {
+  database?: DatabaseResult;
   engine: DockerEngine;
   state: "missing" | "healthy" | "starting" | "unhealthy" | "stopped" | "none" | "pending";
   installed: boolean;
@@ -26,6 +28,7 @@ export type ComposeStatus = {
 
 export type Control = "start" | "stop" | "restart" | "uninstall" | "logs";
 type Request = { type: "status" } | { type: "install"; binding: Binding }
+  | { type: "database"; instance: string; operation: DatabaseOperation }
   | { type: Exclude<Control, "start" | "restart">; instance: string }
   | { type: "start" | "restart"; instance: string; previous: Binding }
   | { type: "recover"; instance: string; rollback: NonNullable<ComposeStatus["rollback"]> }

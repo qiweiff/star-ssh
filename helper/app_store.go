@@ -105,6 +105,9 @@ func parseStoreRequest(args []string) (storeRequest, error) {
 }
 
 func storeCommand(args []string, input io.Reader) (any, error) {
+	if len(args) == 3 && args[0] == "backup" {
+		return nil, scheduledDatabaseBackup(args[1], args[2])
+	}
 	if len(args) == 1 && args[0] == "compose" {
 		return composeStoreCommand(input)
 	}

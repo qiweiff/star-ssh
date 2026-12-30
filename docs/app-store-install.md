@@ -67,12 +67,25 @@ frp 使用[独立管理界面](../src/components/app-store/apps/frp/FrpManager.t
 签名目录第 5 版起支持单容器 HTTP 服务。以 [StarSSH Sync](../backend/README.md) 为例，在[应用目录](https://github.com/qiweiff/star-ssh-appstore/blob/main/catalog.json)中添加唯一的 `compose-…` ID、名称、说明、适配器 `docker-compose` 和 `compose` 对象。对象声明镜像名、版本、跨平台摘要、容器端口、容器数据目录、固定环境变量和健康检查路径。镜像必须包含 `wget`。环境变量会公开，禁止放入凭据。客户端支持该模板后，接入相同类型的应用只需更新目录。
 
 - **依赖检查**　[通用卡片](../src/components/app-store/compose/ComposeCard.tsx)根据 [dockerRequirement](../src/components/docker/engine.ts) 引导用户安装或启动 Docker、补装 Compose。部署需要 root 和当前服务器的默认本机 Docker 服务，查看状态不会自动安装依赖。
-- **安装**　[桌面端](../src-tauri/src/app_store/compose.rs)从已验签目录按应用 ID 和目录版本读取模板。远端 [helper](../helper/app_store_compose.go) 校验监听设置，按摘要拉取镜像，生成受限的 `compose.yaml`，再启动服务并等待容器内的 HTTP 健康检查。进度按阶段显示。
+- **安装**　[桌面端](../src-tauri/src/app_store/compose.rs)从已验签目录按应用 ID 和目录版本读取模板。远端 [helper](../helper/app_store_compose.go) 校验监听设置，按摘要拉取镜像，生成受限的 `compose.yaml`，再启动服务并等待容器内的健康检查。进度按阶段显示。
 - **监听方式**　模板只声明容器端口。首次安装默认「仅本机」(`127.0.0.1`)，适合服务器上的 Nginx。选「所有网卡」会绑定 `0.0.0.0`，选「指定 IP」可以绑定服务器已有的 IPv4 或 IPv6 地址。请先确认访问范围，避免直接暴露 HTTP 服务。选「不映射端口」时不发布宿主机端口，同一 Docker 网络里的反向代理可使用管理页显示的 `app:容器端口`。
 - **修改监听**　在「管理 → 修改监听」调整地址和端口。应用沿用原镜像和数据卷，运行中的服务会短暂中断，已停止的服务保持停止。已有网站的反向代理目标需自行核对。重建失败会尝试恢复原设置。若操作中断，刷新后核对原地址和目标地址，再确认恢复。
 - **管理**　每个应用在服务器上对应一个项目。编排位于远端数据目录下的 `star-ssh-apps/<id>`，持久数据位于 Docker 命名卷 `starssh-<id>_data`。迁移编排目录不会复制 Docker 卷。卸载会保留卷及归属记录，已有网站需单独处理。手动修改编排、替换容器或删除卷后先在 Docker 工作区核对，商店会拒绝覆盖异常资源。
 
 首次发布该适配器时，按 frp 的顺序签发目录并更新桌面端的离线 `seed.json`。旧客户端继续使用能通过验证的缓存或内置目录。
+
+## 管理数据库
+
+在「应用商店」中选择 Redis、MySQL 或 PostgreSQL。每台服务器上每种数据库可安装一个实例，需使用 root 和 Docker Compose。首次安装会生成独立的随机管理员密码。程序只管理由该商店安装的实例。
+
+1. **连接**　保留默认的「仅本机」，在「概览与连接」点击「开启 SSH 隧道」，将显示的本机地址填入数据库客户端。可以在「端口转发」中管理同一条规则。复制连接串会将密码写入剪贴板。选择「不映射端口」时只能从同一 Docker 网络连接。改动监听后请检查原转发规则。
+2. **授权**　在 MySQL 的「数据库与账号」或 PostgreSQL 的「数据库与角色」新建数据库，点击「授权」后保存一次性显示的密码。每个库可授权一个专用账号。停用只阻止新登录，重新授权会生成新密码。PostgreSQL 管理的权限覆盖该库的 `public` 模式。列表只显示以小写字母开头、由小写字母、数字和下划线组成、长度不超过 22 的非系统库，排除 `pg_` 前缀。
+3. **备份**　在「备份与恢复」立即备份，或设置每天的整点和保留份数。自动任务使用服务器时区和 `/etc/cron.d`，需确保 Cron 服务已启动并支持该目录。SQL 按列表中的库逐个备份。仅清理本次备份成功的库的旧自动副本。备份文件保存在编排目录的 `backups` 内，请另行下载到可信设备保存。
+4. **恢复**　从该实例的服务器备份列表选择文件。MySQL 和 PostgreSQL 恢复到新库，请单独授权并核对数据。MySQL 恢复存储过程和触发器后，请检查定义者和跨库引用。定时事件以注释保存在备份末尾，核对后按需手动创建，避免任务在原库和新库重复运行。Redis 使用 RDB，恢复会先备份当前数据并检查快照，随后停机替换全部数据。异常关机可能丢失上次快照后的写入。
+5. **调整配置**　表单和配置原文编辑相同的两项参数。应用时短暂重启，健康检查失败时尝试恢复原配置。Redis 可调整内存上限和快照间隔。MySQL 和 PostgreSQL 可调整连接数及缓冲区大小。
+6. **迁移或重装**　先备份并下载，再停止、卸载。卸载保留数据卷、配置、凭据和备份，移除定时任务。重装沿用原镜像摘要，需重新开启定时备份。迁移服务器数据目录前要卸载数据库，因为 Docker 挂载使用固定路径。迁移目录不会移动 Docker 数据卷。
+
+第 6 版签名目录引入数据库模板。将 `healthPath` 换成 `database`，保持 `environment` 为空对象。Rust 和 Go 根据[内置清单](../helper/store-databases.json)校验引擎、镜像和存储布局。容器以只读方式挂载由 helper 生成的 `runtime` 目录，父目录权限为 `0700`。数据库原生命令、健康检查、配置项和备份规则均在客户端及 helper 内实现，目录无权指定命令或挂载来源。
 
 ## 特殊安装包
 
@@ -84,6 +97,7 @@ Nginx 保留独立的来源选择界面，使用同一个 `InstallDialog` 和 `a
 
 - [前端测试](../src/components/app-store/CatalogInstaller.test.tsx) 用虚拟应用覆盖确认安装、收起弹窗和刷新，同时测试 Xray 草稿、分享和自定义配置保护。运行 `npm test -- src/components/app-store src/components/InstallProgress.test.tsx`。
 - 在 Linux 上运行 `go -C helper test -mod=readonly ./...`，覆盖单文件安装、证书隔离、草稿冲突和重启失败回滚。
+- 在隔离的 Linux Docker 测试机上，以 root 设置 `STARSSH_DATABASE_CATALOG` 为已审查的第 6 版或更新版 `catalog.json` 绝对路径，运行 `go -C helper test -count=1 -run TestDatabaseComposeIntegration -timeout 22m`。测试用独立项目和临时 Cron 目录验证数据读写、授权、备份恢复及保留数据重装，结束时清理测试容器和卷。
 - 在 `src-tauri` 运行 `cargo test --locked --lib app_store::`，用本机 HTTP 服务验证下载、缓存和校验失败。
 - 如需实测从 GitHub 下载，在测试进程中设置 `STARSSH_STORE_TEST_DOWNLOAD=1` 并运行 `cargo test --locked --lib -- --ignored app_store::smoke::signed_package_cache`。测试会验证本地签名目录指定的 Xray-core 安装包并复用临时缓存，不运行安装包。
 - 如有隔离的 OpenSSH `sftp-server`，将 `STAR_SSH_TEST_POSIX_SFTP_SERVER` 指向它的可执行文件，运行 `cargo test --locked --lib -- --include-ignored app_store::install::` 验证上传和失败清理。

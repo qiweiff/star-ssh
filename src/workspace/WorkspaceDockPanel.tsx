@@ -100,6 +100,7 @@ export function WorkspaceDockPanel({
   }
   if (panel === "app-store") {
     return <AppStorePanel
+      sessionId={ssh.status === "ready" ? ssh.sessionId : undefined}
       key={ssh.status === "ready" && helperReady ? "ready" : "offline"}
       connection={ssh.status === "ready" && helperReady ? ssh.connection : undefined}
       notice={helperNotice}

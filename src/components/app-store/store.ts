@@ -15,7 +15,8 @@ export type ComposeTemplate = {
   port: number;
   dataPath: string;
   environment: Record<string, string>;
-  healthPath: string;
+  healthPath?: string;
+  database?: "redis" | "mysql" | "postgres";
 };
 
 function localSpec(id: CatalogAppId) {

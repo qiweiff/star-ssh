@@ -1,0 +1,5 @@
+{
+  "compose-redis": { "engine": "redis", "port": 6379, "dataPath": "/data", "tagPattern": "^7\\.4\\.[0-9]+-alpine$" },
+  "compose-mysql": { "engine": "mysql", "port": 3306, "dataPath": "/var/lib/mysql", "tagPattern": "^8\\.4\\.[0-9]+(\\.[0-9]+)?$" },
+  "compose-postgres": { "engine": "postgres", "port": 5432, "dataPath": "/var/lib/postgresql/data", "tagPattern": "^17\\.[0-9]+-bookworm$" }
+}

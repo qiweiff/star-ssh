@@ -11,7 +11,7 @@ import (
 	"regexp"
 )
 
-// Recipes describe a single HTTP service. Neither Compose source nor host
+// Recipes describe a single service. Neither Compose source nor host
 // paths, shell fragments, Docker options or health commands cross the wire.
 type composeRecipe struct {
 	Image       string            `json:"image"`
@@ -20,18 +20,20 @@ type composeRecipe struct {
 	Port        uint16            `json:"port"`
 	DataPath    string            `json:"dataPath"`
 	Environment map[string]string `json:"environment"`
-	HealthPath  string            `json:"healthPath"`
+	HealthPath  string            `json:"healthPath,omitempty"`
+	Database    string            `json:"database,omitempty"`
 }
 
 type composeStoreRequest struct {
 	ID       string        `json:"id"`
 	Template composeRecipe `json:"template"`
 	Request  struct {
-		Type     string           `json:"type"`
-		Binding  *composeBinding  `json:"binding,omitempty"`
-		Previous *composeBinding  `json:"previous,omitempty"`
-		Rollback *composeRollback `json:"rollback,omitempty"`
-		Instance string           `json:"instance,omitempty"`
+		Type      string             `json:"type"`
+		Binding   *composeBinding    `json:"binding,omitempty"`
+		Previous  *composeBinding    `json:"previous,omitempty"`
+		Rollback  *composeRollback   `json:"rollback,omitempty"`
+		Instance  string             `json:"instance,omitempty"`
+		Operation *databaseOperation `json:"operation,omitempty"`
 	} `json:"request"`
 }
 
@@ -52,7 +54,13 @@ func (r composeRecipe) valid(id string) bool {
 	if !composeAppID.MatchString(id) || len(r.Image) > 150 || !composeImage.MatchString(r.Image) ||
 		!composeTag.MatchString(r.Tag) || r.Tag == "latest" || !composeDigest.MatchString(r.Digest) || r.Port == 0 ||
 		len(r.DataPath) > 150 || !composePath.MatchString(r.DataPath) || len(r.HealthPath) > 150 ||
-		!composePath.MatchString(r.HealthPath) || r.Environment == nil || len(r.Environment) > 32 {
+		r.Environment == nil || len(r.Environment) > 32 {
+		return false
+	}
+	if profile, ok := databaseProfiles[id]; ok {
+		return profile.matches(r)
+	}
+	if r.Database != "" || !composePath.MatchString(r.HealthPath) {
 		return false
 	}
 	for k, v := range r.Environment {
@@ -80,6 +88,12 @@ func readComposeStoreRequest(input io.Reader) (composeStoreRequest, error) {
 	}
 	a := r.Request
 	noBinding := a.Binding == nil && a.Previous == nil
+	if a.Operation != nil {
+		if a.Type == "database" && r.Template.Database != "" && noBinding && a.Rollback == nil && composeInstance.MatchString(a.Instance) && a.Operation.valid(r.Template.Database) {
+			return r, nil
+		}
+		return r, errComposeInvalid
+	}
 	if a.Rollback != nil {
 		if a.Type == "recover" && noBinding && composeInstance.MatchString(a.Instance) && a.Rollback.Binding.valid() && a.Rollback.Attempt.valid() {
 			return r, nil
@@ -133,7 +147,7 @@ func (d composeDeployment) render() ([]byte, error) {
 		return nil, errComposeInvalid
 	}
 	labels := map[string]string{composeOwner: d.Instance}
-	// JSON is valid Compose YAML. Use only a named volume, never a host bind.
+	// Database services additionally mount a fixed read-only credential/config directory.
 	service := map[string]any{
 		"image": r.Image + "@" + r.Digest, "restart": "unless-stopped", "labels": labels,
 		"environment": r.Environment,
@@ -142,6 +156,9 @@ func (d composeDeployment) render() ([]byte, error) {
 			"test":     []string{"CMD", "wget", "-q", "-O", "/dev/null", fmt.Sprintf("http://127.0.0.1:%d%s", r.Port, r.HealthPath)},
 			"interval": "15s", "timeout": "4s", "retries": 3, "start_period": "10s",
 		},
+	}
+	if r.Database != "" {
+		r.databaseService(service)
 	}
 	if d.Binding.Mode != "none" {
 		service["ports"] = []string{fmt.Sprintf("%s:%d", d.Binding.endpoint(), r.Port)}

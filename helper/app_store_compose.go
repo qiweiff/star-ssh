@@ -34,6 +34,7 @@ type composeStoreStatus struct {
 	Tag           string             `json:"tag,omitempty"`
 	State         string             `json:"state"`
 	Logs          string             `json:"logs,omitempty"`
+	Database      *databaseResult    `json:"database,omitempty"`
 }
 
 // Docker's progress display and container logs are unbounded. Keep a tail.
@@ -110,10 +111,27 @@ func (d composeDeployment) matchesPorts(bindings string, actual bool) bool {
 
 func (d composeDeployment) matchesRuntime(bindings, mounts string) bool {
 	var volumes []struct {
-		Type, Name, Destination string
-		RW                      bool
+		Type, Name, Destination, Source string
+		RW                              bool
 	}
-	if json.Unmarshal([]byte(mounts), &volumes) != nil || len(volumes) != 1 {
+	if json.Unmarshal([]byte(mounts), &volumes) != nil {
+		return false
+	}
+	if d.Template.Database != "" {
+		if len(volumes) != 2 {
+			return false
+		}
+		if volumes[0].Type == "bind" {
+			volumes[0], volumes[1] = volumes[1], volumes[0]
+		}
+		b := volumes[1]
+		base, err := managedDataDirectory(remoteDataDir(), dataLayout.Persistent.Apps, false)
+		if err != nil || b.Type != "bind" || b.RW || b.Destination != dbRuntime || b.Source != filepath.Join(base, d.ID, "runtime") {
+			return false
+		}
+		volumes = volumes[:1]
+	}
+	if len(volumes) != 1 {
 		return false
 	}
 	v := volumes[0]
@@ -250,6 +268,9 @@ func lockCompose(dir string) (*os.File, error) {
 func (d composeDeployment) waitReady(ctx context.Context) error {
 	engineProgress(90, "正在检查服务健康状态")
 	deadline := time.Now().Add(time.Minute)
+	if d.Template.Database != "" {
+		deadline = time.Now().Add(2 * time.Minute)
+	}
 	for {
 		c, err := d.inspect(ctx)
 		if err != nil {
@@ -335,6 +356,9 @@ func composeStoreCommand(input io.Reader) (composeStoreStatus, error) {
 		d.ID = r.ID
 	}
 	if previous.ID != "" {
+		if d.Template.Database != r.Template.Database {
+			return st, errComposeChanged
+		}
 		st.Binding, st.ContainerPort, st.Network = &previous.Binding, d.Template.Port, d.project()+"_default"
 	}
 	st.Tag, st.Volume, st.Instance = d.Template.Tag, d.volume(), d.Instance
@@ -348,6 +372,14 @@ func composeStoreCommand(input io.Reader) (composeStoreStatus, error) {
 	if read || action == "logs" {
 		timeout = 15 * time.Second
 	}
+	if action == "database" && r.Request.Operation.readOnly() {
+		timeout = 35 * time.Second
+	}
+	if action == "database" && r.Request.Operation.Kind == "scheduled" {
+		// Cron runs independently of the desktop. Each database gets its
+		// own deadline within this bounded nightly maintenance window.
+		timeout = 6 * time.Hour
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	if err := d.checkResources(ctx, st.Retained || st.Installed); err != nil {
@@ -355,6 +387,11 @@ func composeStoreCommand(input io.Reader) (composeStoreStatus, error) {
 	}
 	if read && retained {
 		return st, nil
+	}
+	if d.Template.Database != "" && !create && !read && action != "stop" && action != "logs" && action != "uninstall" {
+		if _, _, err := databaseFiles(st.Dir, d.Template.Database, false); err != nil {
+			return st, err
+		}
 	}
 	if d.Rollback != nil {
 		if read {
@@ -395,6 +432,13 @@ func composeStoreCommand(input io.Reader) (composeStoreStatus, error) {
 			return st, errors.New("尚未创建容器")
 		}
 		st.Logs, err = d.run(ctx, st.Dir, "logs", "--no-color", "--tail", "150", "app")
+		if d.Template.Database != "" {
+			st.Logs = dbPasswordPatternUnanchored.ReplaceAllString(st.Logs, "[已隐藏]")
+		}
+		return st, err
+	}
+	if action == "database" {
+		st.Database, err = d.databaseAction(ctx, st.Dir, c, *r.Request.Operation)
 		return st, err
 	}
 	file := filepath.Join(st.Dir, "compose.yaml")
@@ -409,7 +453,11 @@ func composeStoreCommand(input io.Reader) (composeStoreStatus, error) {
 		if retained && (d.Template.Image != r.Template.Image || d.Template.DataPath != r.Template.DataPath) {
 			return st, errors.New("保留数据与新模板不匹配，请先检查备份")
 		}
-		d.Template, d.Binding = r.Template, *r.Request.Binding
+		// Retained databases keep their exact image. Reinstall is not an upgrade.
+		if !retained || d.Template.Database == "" {
+			d.Template = r.Template
+		}
+		d.Binding = *r.Request.Binding
 		engineProgress(10, "正在检查监听设置")
 		if e := d.Binding.checkAvailable(composeBinding{}); e != nil {
 			return st, e
@@ -459,6 +507,11 @@ func composeStoreCommand(input io.Reader) (composeStoreStatus, error) {
 		if e = d.checkResources(ctx, true); e != nil {
 			return st, e
 		}
+		if d.Template.Database != "" {
+			if _, _, e = databaseFiles(st.Dir, d.Template.Database, !st.Retained); e != nil {
+				return st, e
+			}
+		}
 		now, keep, e = readComposeDeployment(st.Dir, r.ID)
 		if e != nil || keep != retained || !reflect.DeepEqual(previous, now) {
 			return st, errComposeChanged
@@ -485,6 +538,11 @@ func composeStoreCommand(input io.Reader) (composeStoreStatus, error) {
 	case "uninstall":
 		if c.Running {
 			return st, errors.New("请先停止应用再卸载")
+		}
+		if d.Template.Database != "" {
+			if e := d.setDatabaseSchedule(-1, 0); e != nil {
+				return st, e
+			}
 		}
 		// Never pass --volumes. A reinstall can reuse only the same owned volume.
 		if _, err = d.run(ctx, st.Dir, "down"); err == nil {

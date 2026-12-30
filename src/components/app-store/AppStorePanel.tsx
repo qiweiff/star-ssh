@@ -15,6 +15,7 @@ import { loadCatalog, type CatalogAppId, type StoreApp, type StoreProxy, type Wo
 import styles from "./AppStorePanel.module.css";
 
 type Props = {
+  sessionId?: string;
   connection?: ConnectionPayload;
   notice?: ReactNode;
   openWorkspace: (id: WorkspaceAppId, install: boolean, proxy?: StoreProxy) => void;
