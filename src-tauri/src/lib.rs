@@ -198,6 +198,7 @@ pub fn run() {
             programs::programs_action,
             app_store::app_store_catalog,
             app_store::app_store_action,
+            app_store::compose::app_store_compose,
             app_store::install::app_store_install,
             kill_star_ssh_process,
             list_remote_environment,

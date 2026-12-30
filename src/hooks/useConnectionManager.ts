@@ -52,6 +52,7 @@ export function useConnectionManager(
   const activeDraftKey = useRef<string | undefined>(undefined);
   const connectionDrafts = useRef(new Map<string, ConnectionDraft>());
   const [connectionManagerSection, setConnectionManagerSection] = useState<ConnectionManagerSection>("connections");
+  const [syncPrefill, setSyncPrefill] = useState<{ url: string }>();
   const [savedConnections, setSavedConnections] = useState<SavedConnection[]>([]);
   const latestConnectionRead = useRef<Promise<SavedConnection[]> | null>(null);
   const readScripts = useCallback(() => invoke<ScriptLibraryItem[]>("list_script_library"), []);
@@ -127,6 +128,15 @@ export function useConnectionManager(
     setConnectionManagerSection("sync");
     showConfiguration();
     refreshConnections();
+  }
+
+  function openStoreSync(url: string) {
+    if (sync.status) {
+      message.info("已登录同步账号。切换服务器前，请先在配置同步中退出当前账号。");
+    } else {
+      setSyncPrefill({ url });
+    }
+    openSyncSettings();
   }
 
   function openScriptManager() {
@@ -503,6 +513,8 @@ export function useConnectionManager(
   const pageProps: Omit<ComponentProps<typeof ConnectionManagerPage>, "updater"> = {
     active,
     activeSection: connectionManagerSection,
+    syncPrefill,
+    onSyncPrefilled: () => setSyncPrefill(undefined),
     preferences,
     onSectionChange: setConnectionManagerSection,
     refreshKey: customGroupsRefreshKey,
@@ -542,6 +554,7 @@ export function useConnectionManager(
     openConnectionManager,
     openNewConnectionPage,
     openSyncSettings,
+    openStoreSync,
     openScriptManager,
     scriptLibrary,
     editWorkspaceConnection,

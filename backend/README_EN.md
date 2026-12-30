@@ -10,6 +10,16 @@ Run one optional sync server for all your computers. Regular SSH and SFTP use do
 > [!WARNING]
 > **Registration stays open after the first signup. Anyone who can reach the service can create a separate account and consume server resources.** Restrict access to trusted devices with a VPN, firewall or reverse proxy before enabling remote access. HTTPS alone does not restrict registration.
 
+## Install from the StarSSH app store
+
+1. Connect to a trusted server as root and open **App Store → StarSSH Sync**. Follow the prompts if Docker or Compose is missing.
+2. Select a binding and choose **Install and start**. The default endpoint is `127.0.0.1:14403` on that server. You can also bind to all IPv4 interfaces, specify an IPv4 or IPv6 address, or skip publishing a host port. Registration is open, so restrict access to trusted clients. Open **Manage** once the health check passes.
+3. Enter your domain, open the HTTPS website form, select a certificate and save. If you skipped port publishing, use a reverse proxy on the Docker network shown under **Manage** and forward to `http://app:14403`. You can also enter an existing reverse proxy's HTTPS URL. Confirm the address and choose **Use this sync service** to prefill the sync settings. Register or sign in manually.
+
+Use **Manage → Edit binding** to change the address or port later. Recreating the container preserves its volume. Check your reverse proxy target and firewall rules after changing the binding.
+
+The app store uses a separate Docker volume named `starssh-compose-star-ssh-sync_data`. Stop the service before backing up the whole volume. Uninstalling preserves the volume for reuse. Existing manual deployments remain separate. The following instructions cover manual deployment.
+
 ## Docker Compose
 
 Download `compose.yaml` and `SHA256SUMS` from the [same release](https://github.com/qiweiff/star-ssh/releases/latest) into a dedicated directory. On Linux you can also run these commands.

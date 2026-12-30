@@ -1,5 +1,6 @@
 mod adapters;
 mod catalog;
+pub(crate) mod compose;
 mod registry;
 pub(crate) use registry::migration_guard;
 pub(crate) mod install;

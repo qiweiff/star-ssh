@@ -1,0 +1,111 @@
+import { useCallback, useEffect, useState } from "react";
+import { Alert, App, Button, Space, Tag, Typography } from "antd";
+import { ArrowUpRight, Box, Cloud, Download, HardDrive } from "lucide-react";
+import { connectionTarget } from "../../../utils/terminalSessions";
+import { appErrorMessage } from "../../../utils/errors";
+import { usePanelData } from "../../../hooks/usePanelData";
+import { InstallProgress, useAppInstaller } from "../../InstallProgress";
+import type { CardProps } from "../AppStorePanel";
+import { InstallDialog } from "../InstallDialog";
+import { composeAction, composeCard, syncId, type ComposeProgress } from "./model";
+import { bindingFromDraft, draftBinding } from "./binding";
+import { BindingFields } from "./BindingFields";
+import { ComposeManager } from "./ComposeManager";
+import styles from "../AppStorePanel.module.css";
+import css from "./Compose.module.css";
+
+export function ComposeCard(props: CardProps) {
+  const { app, connection, revision, refreshKey, installing, setInstalling, report, managing, manage, filtered, openWorkspace } = props;
+  const id = app.id;
+  const spec = app.compose!;
+  const sync = id === syncId;
+  const Icon = sync ? Cloud : Box;
+  const target = connection && connectionTarget(connection);
+  const { message } = App.useApp();
+  const installer = useAppInstaller();
+  const [draft, setDraft] = useState(() => draftBinding(spec.port));
+  const [dialog, setDialog] = useState<number>();
+  const [issue, setIssue] = useState("");
+  const read = useCallback(() => composeAction(connection!, id, revision, { type: "status" }), [connection, id, revision]);
+  const { data, loading, refresh, error } = usePanelData(target, read,
+    { refreshKey: `${refreshKey}:${revision}`, pollMs: managing === id && !installing ? 30000 : undefined });
+  const installed = !!data?.installed;
+  useEffect(() => report(id, installed), [report, id, installed]);
+  const card = data && composeCard(data);
+  const binding = bindingFromDraft(draft);
+  const locked = !connection || !data || !!installing || loading || !!error || !!data?.blocked;
+  const ready = !locked && card?.need === "ready" && !!binding && dialog === revision && !installed;
+  const version = data?.tag || spec.tag;
+
+  async function install() {
+    if (!ready || !connection || !binding) return;
+    setInstalling(id);
+    setIssue("");
+    try {
+      await installer.run<unknown, ComposeProgress>(
+        progress => composeAction(connection, id, revision, { type: "install", binding }, progress),
+        event => ({ stage: "custom", ...event }), refresh, { stage: "checking" });
+      setDialog(undefined);
+      message.success(`${app.name} 已安装，健康检查通过`);
+    } catch (e) {
+      setIssue(appErrorMessage(e));
+    } finally {
+      setInstalling(undefined);
+    }
+  }
+
+  if (managing === id && connection) {
+    return <ComposeManager key={data?.instance || target} {...props} connection={connection} status={data} loading={loading} error={error} refresh={refresh} />;
+  }
+  return <article className={styles.item} hidden={!!managing || (filtered && !installed)}>
+    <div className={styles.line}>
+      <div className={styles.icon}><Icon size={24} /></div>
+      <div>
+        <Typography.Text strong>{app.name}</Typography.Text>
+        <div className={styles.meta}>{sync ? "配置同步" : "容器应用"} · Docker Compose</div>
+      </div>
+      <div className={styles.status}>
+        {installer.busy ? <Tag color="processing">安装中</Tag> : card &&
+          <Tag color={data?.state === "healthy" ? "success" : data?.state === "unhealthy" ? "error" : "default"}>{card.label}</Tag>}
+      </div>
+    </div>
+    <div className={styles.description}>{app.description}</div>
+    {(error || data?.blocked) && <Alert type="warning" showIcon title={error || data?.blocked} />}
+    {issue && !dialog && <Alert type="error" showIcon title={issue} closable onClose={() => setIssue("")} />}
+    <div className={styles.foot}>
+      {installer.progress ? <>
+        <div className={styles.workspaceProgress}><InstallProgress step={installer.progress} /></div>
+        <Button size="small" onClick={() => setDialog(revision)}>查看进度</Button>
+      </> : loading && !data ? <InstallProgress step={{ stage: "checking" }} /> : <>
+        <Typography.Text type="secondary">{version}</Typography.Text>
+        <Button disabled={locked} type={installed ? "default" : "primary"}
+          icon={installed || (card && card.need !== "ready") ? <ArrowUpRight size={15} /> : <Download size={15} />}
+          onClick={() => {
+            if (card?.need !== "ready") return openWorkspace("docker", true);
+            if (installed) return manage(id);
+            setDraft(draftBinding(spec.port, data?.binding));
+            setIssue("");
+            setDialog(revision);
+          }}>{card?.button || "安装"}</Button>
+      </>}
+    </div>
+    <InstallDialog installer={installer} open={dialog !== undefined} title={`安装 ${app.name}`} width={608}
+      onCancel={() => setDialog(undefined)} onMinimize={() => setDialog(undefined)}
+      onOk={() => void install()} okButtonProps={{ disabled: !ready }} okText="安装并启动" cancelText="取消">
+      <div className={styles.dialog}>
+        <div className={css.recipe}>
+          <Space><Box size={16} /><Typography.Text strong>{spec.image}:{spec.tag}</Typography.Text></Space>
+          <Typography.Text type="secondary">镜像由目标服务器拉取，按已验签目录中的摘要校验。</Typography.Text>
+        </div>
+        <BindingFields id={id} port={spec.port} value={draft} onChange={setDraft} disabled={installer.busy} />
+        <div className={css.recipe}>
+          <Space><HardDrive size={16} /><Typography.Text strong>{data?.retained ? "复用保留的数据卷" : "独立数据卷"}</Typography.Text></Space>
+          <Typography.Text type="secondary">starssh-{id}_data → {spec.dataPath}</Typography.Text>
+          <Typography.Text type="secondary">随 Docker 启动，手动停止后保持停止。卸载保留数据卷。</Typography.Text>
+        </div>
+        {dialog !== revision && <Alert type="warning" title="应用目录已更新，请重新打开安装窗口。" />}
+        {(issue || error) && <Alert type="error" showIcon title={issue || error} />}
+      </div>
+    </InstallDialog>
+  </article>;
+}

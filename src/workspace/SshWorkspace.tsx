@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { Button, Dropdown, Spin, Tabs, Tooltip } from "antd";
 import { Info, Plus, RotateCw } from "lucide-react";
+import type { NginxRequest } from "../components/app-store/store";
 import { FileWorkspaceTabs } from "../components/FileWorkspaceTabs";
 import { WorkspaceFileEditor } from "../components/WorkspaceFileEditor";
 import { PanelDataError, PanelEmpty, PanelLoading } from "../components/PanelData";
@@ -63,7 +64,7 @@ type Props = {
   markDirtyEditor: () => () => void;
   connections: Pick<
     ReturnType<typeof useConnectionManager>,
-    "scriptLibrary" | "openScriptManager" | "editWorkspaceConnection" | "reopenConnectionForm"
+    "scriptLibrary" | "openScriptManager" | "editWorkspaceConnection" | "reopenConnectionForm" | "openStoreSync"
   >;
   menus: TabMenus;
 };
@@ -94,7 +95,7 @@ export function SshWorkspace({
   menus,
 }: Props) {
   const panels = useWorkspacePanels(tab, terminals, layout, updateLayout);
-  const [nginxRequest, setNginxRequest] = useState<{ install: boolean }>();
+  const [nginxRequest, setNginxRequest] = useState<NginxRequest>();
   const transferActions = {
     onCreateTransferTasks: (tasks: FileTransferTaskDraft[]) => transfers.createTransferTasksForTab(tab.id, tasks),
     onUpdateTransferTask: (id: string, patch: Partial<FileTransferTask>) => transfers.updateTransferTaskForTab(tab.id, id, patch),
@@ -211,8 +212,9 @@ export function SshWorkspace({
         panel={id}
         nginxRequest={nginxRequest}
         onNginxRequestHandled={() => setNginxRequest(undefined)}
-        openStoreWorkspace={(app, install) => {
-          if (app === "nginx") setNginxRequest({ install });
+        useSyncServer={connections.openStoreSync}
+        openStoreWorkspace={(app, install, proxy) => {
+          if (app === "nginx") setNginxRequest({ install, proxy });
           panels.update((state) => selectWorkspaceView(state, app === "nginx" ? "site-certs" : app));
         }}
         side={side}

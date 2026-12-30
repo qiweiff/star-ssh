@@ -7,24 +7,27 @@ import { connectionTarget } from "../../utils/terminalSessions";
 import type { ConnectionPayload } from "../../types";
 import { InstallProgress } from "../InstallProgress";
 import { CatalogInstaller } from "./CatalogInstaller";
+import { ComposeCard } from "./compose/ComposeCard";
 import { AppManager } from "./AppManager";
 import { useStoreProgress } from "./WorkspaceInstalls";
 import { definition, readCard } from "./registry";
-import { loadCatalog, type CatalogAppId, type StoreApp, type WorkspaceAppId } from "./store";
+import { loadCatalog, type CatalogAppId, type StoreApp, type StoreProxy, type WorkspaceAppId } from "./store";
 import styles from "./AppStorePanel.module.css";
 
 type Props = {
   connection?: ConnectionPayload;
   notice?: ReactNode;
-  openWorkspace: (id: WorkspaceAppId, install: boolean) => void;
+  openWorkspace: (id: WorkspaceAppId, install: boolean, proxy?: StoreProxy) => void;
+  useSyncServer?: (url: string) => void;
 };
 
-type CardProps = Props & {
+export type CardProps = Props & {
   app: StoreApp;
   revision: number;
   refreshKey: number;
-  installing?: CatalogAppId;
-  setInstalling: (id?: CatalogAppId) => void;
+  reloadCatalog: () => Promise<void>;
+  installing?: StoreApp["id"];
+  setInstalling: (id?: StoreApp["id"]) => void;
   filtered: boolean;
   managing?: string;
   manage: (id?: string) => void;
@@ -101,7 +104,7 @@ export function AppStorePanel(props: Props) {
   const active = useWorkspaceActive();
   const [tab, setTab] = useState("all");
   const [checking, setChecking] = useState(false);
-  const [installing, setInstalling] = useState<CatalogAppId>();
+  const [installing, setInstalling] = useState<StoreApp["id"]>();
   const [managing, manage] = useState<string>();
   const [refreshKey, bump] = useState(0);
   const [installed, setInstalled] = useState<Record<string, boolean>>({});
@@ -146,9 +149,12 @@ export function AppStorePanel(props: Props) {
       {listing && tab === "installed" && !count && <Empty description="当前服务器暂无已安装的商店应用" />}
     </>}
     <div className={opened ? undefined : styles.grid}>
-      {listing?.apps.map(app => <AppCard key={app.id} {...props} app={app} revision={listing.revision}
-        refreshKey={refreshKey} installing={installing} setInstalling={setInstalling}
-        filtered={tab === "installed"} managing={opened} manage={manage} report={report} />)}
+      {listing?.apps.map(app => {
+        const Card = app.compose ? ComposeCard : AppCard;
+        return <Card key={app.id} {...props} app={app} revision={listing.revision}
+          refreshKey={refreshKey} reloadCatalog={refresh} installing={installing} setInstalling={setInstalling}
+          filtered={tab === "installed"} managing={opened} manage={manage} report={report} />;
+      })}
     </div>
   </section>;
 }
