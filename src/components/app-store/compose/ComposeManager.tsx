@@ -1,6 +1,6 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { Alert, App, AutoComplete, Button, Space, Spin, Tag, Tooltip, Typography } from "antd";
-import { ArrowLeft, ArrowRight, Box, Boxes, Cloud, Globe2, Play, RefreshCw, RotateCw, ScrollText, Server, Settings2, Square, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Box, Boxes, Cloud, Play, RefreshCw, RotateCw, ScrollText, Server, Settings2, Square, Trash2 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { usePanelData } from "../../../hooks/usePanelData";
 import type { ConnectionPayload, SiteCertsNginxStatus, SiteCertsWebsiteRecord } from "../../../types";
@@ -10,6 +10,7 @@ import type { CardProps } from "../AppStorePanel";
 import { composeAction, composeCard, publicOrigin, registrationWarning, syncId, websitesForTarget, type ComposeStatus, type Control } from "./model";
 import { bindingFromDraft, bindingLabels, draftBinding, endpoint, externalBinding, proxyTarget, sameBinding, type Binding, type BindingDraft } from "./binding";
 import { BindingFields } from "./BindingFields";
+import { ComposeConnectionInfo } from "./ComposeConnectionInfo";
 import { databaseIcons } from "./database";
 import { DatabaseConsole } from "./DatabaseConsole";
 import styles from "../AppStorePanel.module.css";
@@ -46,16 +47,9 @@ function WebAccess({ connection, app, openWorkspace, useSyncServer, status, refr
   const label = install ? "安装 Nginx" : configured || !running ? "管理 Nginx" : "配置 HTTPS 网站";
   const canUse = !disabled && !loading && status.state === "healthy" && !!origin && (!configured || running);
   const url = origin ? new URL(origin) : undefined;
-  return <section className={css.box}>
-    <div className={css.heading}><Globe2 size={17} />{sync ? "连接同步服务" : "网站访问"}</div>
-    {!target && <>
-      <Typography.Text>未映射服务器端口。同一 Docker 网络中的反向代理可通过以下地址访问服务。</Typography.Text>
-      <dl className={css.facts}>
-        <dt>容器地址</dt><dd><Typography.Text copyable>app:{status.containerPort}</Typography.Text></dd>
-        <dt>容器网络</dt><dd><Typography.Text copyable>{status.network}</Typography.Text></dd>
-      </dl>
-    </>}
-    {(target || sync) && <div className={css.field}>
+  if (!target && !sync) return null;
+  return <>
+    <div className={css.field}>
       <label htmlFor="compose-server">{sync ? "同步服务器地址" : "HTTPS 地址"}</label>
       <AutoComplete id="compose-server" placeholder={sync ? "https://sync.example.com" : "https://app.example.com"}
         value={candidate} options={urls.map(value => ({ value }))} onChange={setInput} allowClear
@@ -66,7 +60,7 @@ function WebAccess({ connection, app, openWorkspace, useSyncServer, status, refr
           !target ? "已有容器反向代理时，填写它对外提供的 HTTPS 地址。" :
           "可用 Nginx 配置域名和证书，已有反向代理可直接填写地址。"}
       </Typography.Text>
-    </div>}
+    </div>
     {error && <Alert type="warning" showIcon title={`未能读取网站配置，${error}`} />}
     <Space wrap>
       {sync && <Button type="primary" disabled={!canUse || !useSyncServer} icon={<ArrowRight size={15} />}
@@ -76,7 +70,7 @@ function WebAccess({ connection, app, openWorkspace, useSyncServer, status, refr
     </Space>
     {sync && <Alert type="warning" showIcon title={externalBinding(binding)
       ? "此端口提供明文 HTTP，同步服务开放注册。请限制访问来源，并使用 HTTPS 连接。" : registrationWarning} />}
-  </section>;
+  </>;
 }
 
 export function ComposeManager(props: Props) {
@@ -95,6 +89,7 @@ export function ComposeManager(props: Props) {
   const locked = busy || !!error || !!status?.blocked || !status?.instance;
   const stopped = status?.state === "stopped";
   const binding = status?.binding;
+  const containerPort = status?.containerPort ?? app.compose!.port;
   const change = editor && bindingFromDraft(editor.value);
   const stale = editor && (!binding || !sameBinding(editor.previous, binding));
   const recovering = status?.state === "pending";
@@ -168,6 +163,36 @@ export function ComposeManager(props: Props) {
         : "现有连接会中断，数据将保留。", onOk: () => control(type, id),
     });
   }
+  function renderOverview(access: ReactNode) {
+    if (!status || !binding) return null;
+    return <div className={css.columns}>
+      <ComposeConnectionInfo binding={binding} containerPort={containerPort} network={status.network}>
+        {access}
+      </ComposeConnectionInfo>
+      <section className={css.box}>
+        <div className={css.runHeader}>
+          <div className={css.heading}><Server size={17} />运行信息</div>
+          <Button size="small" disabled={locked} icon={<Settings2 size={14} />}
+            onClick={() => setEditor({ previous: binding, value: draftBinding(containerPort, binding) })}>修改监听</Button>
+        </div>
+        <dl className={css.facts}>
+          <dt>监听方式</dt><dd>{bindingLabels[binding.mode]}</dd>
+          <dt>健康检查</dt><dd>{status.state === "healthy" ? "已通过" : card?.label}</dd>
+          <dt>数据卷</dt><dd><Typography.Text copyable>{status.volume}</Typography.Text></dd>
+          <dt>编排目录</dt><dd><Typography.Text copyable>{status.dir}</Typography.Text></dd>
+        </dl>
+        <div className={styles.foot}>
+          <Button icon={<ScrollText size={15} />} loading={pending === "logs"} disabled={locked} onClick={() => act("logs")}>
+            {logs === undefined ? "运行日志" : "刷新日志"}
+          </Button>
+          <Tooltip title={stopped ? "卸载时保留数据卷" : "请先停止服务再卸载"}>
+            <Button danger type="text" icon={<Trash2 size={15} />} disabled={locked || !stopped}
+              loading={pending === "uninstall"} onClick={() => act("uninstall")}>卸载</Button>
+          </Tooltip>
+        </div>
+      </section>
+    </div>;
+  }
   return <div className={styles.manager}>
     <header className={css.head}>
       <div className={styles.line}>
@@ -205,34 +230,11 @@ export function ComposeManager(props: Props) {
           <span>{engine ? "其他设备可能直接访问数据库，请限制来源。" : "其他设备可能直接通过明文 HTTP 访问。"}{app.id === syncId && registrationWarning}</span>}
       </div>}
       action={<Button disabled={locked} loading={pending === "recover"} onClick={() => act("recover")}>恢复原设置</Button>} />}
-    {status?.installed && binding && !recovering && <DatabaseConsole
-      engine={engine} app={app} connection={connection} status={status} sessionId={props.sessionId} binding={binding}
-      revision={revision} reload={reload} locked={locked} setBusy={setDatabaseBusy} refresh={refresh}
-      webAccess={!engine && <WebAccess key={endpoint(binding) ?? "none"} {...props} disabled={locked} status={status} reload={reload} />}>
-        <section className={css.box}>
-          <div className={css.runHeader}>
-            <div className={css.heading}><Server size={17} />运行信息</div>
-            <Button size="small" disabled={locked} icon={<Settings2 size={14} />}
-              onClick={() => setEditor({ previous: binding, value: draftBinding(status.containerPort!, binding) })}>修改监听</Button>
-          </div>
-          <dl className={css.facts}>
-            <dt>监听方式</dt><dd>{bindingLabels[binding.mode]}</dd>
-            {binding.mode !== "none" && <><dt>监听地址</dt><dd><Typography.Text copyable>{endpoint(binding)}</Typography.Text></dd></>}
-            <dt>健康检查</dt><dd>{status.state === "healthy" ? "已通过" : card?.label}</dd>
-            <dt>数据卷</dt><dd><Typography.Text copyable>{status.volume}</Typography.Text></dd>
-            <dt>编排目录</dt><dd><Typography.Text copyable>{status.dir}</Typography.Text></dd>
-          </dl>
-          <div className={styles.foot}>
-            <Button icon={<ScrollText size={15} />} loading={pending === "logs"} disabled={locked} onClick={() => act("logs")}>
-              {logs === undefined ? "运行日志" : "刷新日志"}
-            </Button>
-            <Tooltip title={stopped ? "卸载时保留数据卷" : "请先停止服务再卸载"}>
-              <Button danger type="text" icon={<Trash2 size={15} />} disabled={locked || !stopped}
-                loading={pending === "uninstall"} onClick={() => act("uninstall")}>卸载</Button>
-            </Tooltip>
-          </div>
-        </section>
-    </DatabaseConsole>}
+    {status?.installed && binding && !recovering && (engine
+      ? <DatabaseConsole engine={engine} app={app} connection={connection} status={status} sessionId={props.sessionId}
+          binding={binding} containerPort={containerPort} revision={revision} reload={reload} locked={locked}
+          setBusy={setDatabaseBusy} refresh={refresh} renderOverview={renderOverview} />
+      : renderOverview(<WebAccess key={endpoint(binding) ?? "none"} {...props} disabled={locked} status={status} reload={reload} />))}
     {status?.installed && binding && !recovering && logs !== undefined &&
       <section className={css.box}>
         <div className={styles.header}><Typography.Text strong>最近 150 行日志</Typography.Text>
@@ -248,7 +250,7 @@ export function ComposeManager(props: Props) {
           <Typography.Text type="secondary">当前监听</Typography.Text>
           <Typography.Text code>{endpoint(editor.previous) ?? "不映射端口"}</Typography.Text>
         </Space>
-        <BindingFields id={app.id} database={!!engine} port={status?.containerPort ?? app.compose!.port}
+        <BindingFields id={app.id} database={!!engine} port={containerPort}
           value={editor.value} onChange={value => setEditor({ ...editor, value, error: undefined })} disabled={saving} />
         <Typography.Text type="secondary">{stopped
           ? "保存后容器保持停止，数据卷不变。" : "保存后将重建容器，现有连接会短暂中断，数据卷不变。"}

@@ -83,6 +83,10 @@
   gap: 15px 24px;
   margin: 0;
 }
+.recipe .facts {
+  row-gap: 8px;
+  overflow-wrap: anywhere;
+}
 .facts dt {
   color: var(--app-text-muted);
 }

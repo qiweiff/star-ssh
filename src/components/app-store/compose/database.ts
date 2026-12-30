@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Database, DatabaseZap, Layers3 } from "lucide-react";
 import type { PortForwardRule } from "../../../types";
 import type { ComposeTemplate } from "../store";
-import { proxyTarget, type Binding } from "./binding";
+import { containerAddress, proxyTarget, type Binding } from "./binding";
 
 export type Engine = NonNullable<ComposeTemplate["database"]>;
 export const databaseIcons = { redis: Layers3, mysql: Database, postgres: DatabaseZap };
@@ -33,7 +33,7 @@ export function validDatabaseName(name: string) {
     !["mysql", "information_schema", "performance_schema", "sys", "postgres", "template0", "template1"].includes(name);
 }
 export function databaseAddress(binding: Binding, port: number) {
-  return proxyTarget(binding) ?? `app:${port}`;
+  return proxyTarget(binding) ?? containerAddress(port);
 }
 export function connectionUri(engine: Engine, address: string, password: string, name = "", username = admins[engine]) {
   const scheme = engine === "postgres" ? "postgresql" : engine;

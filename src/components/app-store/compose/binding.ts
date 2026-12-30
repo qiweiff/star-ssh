@@ -44,6 +44,10 @@ export function bindingHost(mode: Binding["mode"], ip = "") {
   return mode === "local" ? "127.0.0.1" : mode === "all" ? "0.0.0.0" : ip;
 }
 
+export function containerAddress(port: number) {
+  return `app:${port}`;
+}
+
 export function endpoint(b: Binding) {
   if (b.mode === "none") return;
   const host = bindingHost(b.mode, b.mode === "ip" ? b.ip : "");

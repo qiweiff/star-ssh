@@ -18,16 +18,16 @@ type Props = {
   app: StoreApp;
   connection: ConnectionPayload;
   sessionId?: string;
-  engine?: Engine;
+  engine: Engine;
   binding: Binding;
+  containerPort: number;
   status: ComposeStatus;
   revision: number;
   reload: number;
   locked: boolean;
   setBusy: (busy: boolean) => void;
   refresh: () => Promise<void>;
-  webAccess: ReactNode;
-  children: ReactNode;
+  renderOverview: (access: ReactNode) => ReactNode;
 };
 
 export type DatabaseActions = {
@@ -39,13 +39,8 @@ export type DatabaseActions = {
   confirm: (title: string, content: string, op: DatabaseOperation, danger?: boolean) => void;
 };
 
-export function DatabaseConsole(props: Props) {
-  if (!props.engine) return <div className={css.columns}>{props.webAccess}{props.children}</div>;
-  return <Console {...props} engine={props.engine} />;
-}
-
-function Console({ engine, app, sessionId, connection, binding, status, revision, locked, setBusy, reload, refresh, children }:
-  Props & { engine: Engine }) {
+export function DatabaseConsole({ engine, app, sessionId, connection, binding, containerPort, status, revision,
+  locked, setBusy, reload, refresh, renderOverview }: Props) {
   const [tab, setTab] = useState("overview");
   const [issue, setIssue] = useState("");
   const [pending, setPending] = useState("");
@@ -64,7 +59,7 @@ function Console({ engine, app, sessionId, connection, binding, status, revision
   const { data } = overview;
   const target = proxyTarget(binding);
   const forward = useDatabaseForward(sessionId, target, reload);
-  const address = forward.active?.listenAddr ?? databaseAddress(binding, status.containerPort!);
+  const address = forward.active?.listenAddr ?? databaseAddress(binding, containerPort);
 
   async function run(op: DatabaseOperation, copyAddress?: string) {
     if (locked || changing.current || !status.instance) return false;
@@ -119,10 +114,9 @@ function Console({ engine, app, sessionId, connection, binding, status, revision
     {pending && <Space><Spin size="small" />正在处理，请稍候…</Space>}
     {!data && overview.loading && <Spin />}
     {(issue || overview.error || data?.warning) && <Alert showIcon type="warning" title={issue || overview.error || data?.warning} />}
-    {tab === "overview" && <div className={css.columns}>
+    {tab === "overview" && renderOverview(
       <DatabaseAccess {...actions} sessionId={sessionId} target={target} address={address} forward={forward} />
-      {children}
-    </div>}
+    )}
     {tab === "databases" && data && <DatabaseList {...actions} />}
     {tab === "backups" && data && <DatabaseBackups {...actions} connection={connection} dir={status.dir} />}
     {tab === "settings" && data?.config && <DatabaseSettings {...actions} config={data.config} />}
