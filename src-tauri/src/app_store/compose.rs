@@ -17,7 +17,28 @@ pub(super) struct Template {
     port: u16,
     data_path: String,
     environment: BTreeMap<String, String>,
-    health_path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    health_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) database: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DatabaseProfile {
+    engine: String,
+    port: u16,
+    data_path: String,
+    tag_pattern: String,
+}
+
+static DATABASES: std::sync::LazyLock<BTreeMap<String, DatabaseProfile>> =
+    std::sync::LazyLock::new(|| {
+        serde_json::from_str(include_str!("../../../helper/store-databases.json")).unwrap()
+    });
+
+pub(super) fn database_ids() -> impl Iterator<Item = &'static str> {
+    DATABASES.keys().map(String::as_str)
 }
 
 impl Template {
@@ -35,7 +56,18 @@ impl Template {
             && matches(&self.digest, r"^sha256:[0-9a-f]{64}$")
             && self.port > 0
             && path(&self.data_path)
-            && path(&self.health_path)
+            && match DATABASES.get(id) {
+                Some(profile) => {
+                    self.database.as_ref() == Some(&profile.engine)
+                        && self.image == format!("docker.io/library/{}", profile.engine)
+                        && self.port == profile.port
+                        && self.data_path == profile.data_path
+                        && matches(&self.tag, &profile.tag_pattern)
+                        && self.health_path.is_none()
+                        && self.environment.is_empty()
+                }
+                None => self.database.is_none() && self.health_path.as_deref().is_some_and(path),
+            }
             && self.environment.len() <= 32
             && self.environment.iter().all(|(k, v)| {
                 matches(k, r"^[A-Z][A-Z0-9_]{0,63}$")
@@ -45,7 +77,7 @@ impl Template {
                 || (self.image == "ghcr.io/qiweiff/star-ssh-sync"
                     && self.port == 14403
                     && self.data_path == "/app/data"
-                    && self.health_path == "/health"
+                    && self.health_path.as_deref() == Some("/health")
                     && self.environment
                         == BTreeMap::from([
                             ("STAR_SSH_SYNC_ADDR".into(), ":14403".into()),
@@ -79,9 +111,30 @@ pub(crate) struct Rollback {
 }
 
 #[derive(Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) enum DatabaseOperation {
+    Overview {},
+    Password {},
+    Rotate {},
+    Create { name: String },
+    Drop { name: String },
+    Grant { name: String },
+    Revoke { name: String },
+    Backup { name: String },
+    Restore { file: String, name: String },
+    RemoveBackup { file: String },
+    Schedule { hour: i8, keep: u8 },
+    Configure { text: String, expected: String },
+}
+
+#[derive(Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) enum Request {
     Status,
+    Database {
+        instance: String,
+        operation: DatabaseOperation,
+    },
     Install {
         binding: Binding,
     },
@@ -126,7 +179,15 @@ pub(crate) async fn app_store_compose(
     let catalog = catalog::local(&cache_dir(&app)?)?;
     let template = catalog.template(&id, revision)?;
     let input = serde_json::json!({"id":id, "template":template, "request":request}).to_string();
-    let read = matches!(request, Request::Status | Request::Logs { .. });
+    let read = matches!(
+        request,
+        Request::Status
+            | Request::Logs { .. }
+            | Request::Database {
+                operation: DatabaseOperation::Overview {} | DatabaseOperation::Password {},
+                ..
+            }
+    );
     let params = SshConnectionParams::from(&connection);
     let session = connect_cached(&params).await?;
     let _guard = if read {

@@ -36,11 +36,18 @@ pub(super) fn archive_extension(id: &str) -> Result<&'static str, String> {
 
 // Include every locally supported service, even if the current signed
 // catalog is older or temporarily unavailable.
-pub(crate) fn migration_guard() -> String {
+pub(crate) fn migration_guard(apps_dir: &str) -> String {
     BUILTINS
         .values()
         .flat_map(|app| &app.services)
         .map(|name| format!("test ! -e /etc/systemd/system/star-ssh-{name}.service"))
+        // Docker keeps absolute bind sources even for stopped containers.
+        // Uninstalling leaves retained.json and removes compose.yaml.
+        .chain(super::compose::database_ids().map(|id| {
+            let path =
+                crate::helper_transfer::shell_escape_arg(&format!("{apps_dir}/{id}/compose.yaml"));
+            format!("test ! -e {path} && test ! -L {path}")
+        }))
         .collect::<Vec<_>>()
         .join(" && ")
 }
@@ -84,12 +91,17 @@ mod tests {
                             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
                 );
                 assert!(units.insert(name.as_str()));
-                assert!(migration_guard().contains(&format!("/star-ssh-{name}.service")));
+                assert!(migration_guard("/apps").contains(&format!("/star-ssh-{name}.service")));
             }
         }
         for name in ["xray", "frps", "frpc"] {
             assert!(units.contains(name));
         }
+        let guard = migration_guard("/var/lib/star-ssh/apps");
+        for id in ["compose-redis", "compose-mysql", "compose-postgres"] {
+            assert!(guard.contains(&format!("/var/lib/star-ssh/apps/{id}/compose.yaml")));
+        }
+        assert!(!guard.contains("retained.json") && !guard.contains("compose-star-ssh-sync"));
         assert_eq!(archive_extension("xray").unwrap(), "zip");
         assert_eq!(archive_extension("frp").unwrap(), "tar.gz");
         assert_eq!(archive_extension("tool-test").unwrap(), "bin");

@@ -10,6 +10,8 @@ import type { CardProps } from "../AppStorePanel";
 import { composeAction, composeCard, publicOrigin, registrationWarning, syncId, websitesForTarget, type ComposeStatus, type Control } from "./model";
 import { bindingFromDraft, bindingLabels, draftBinding, endpoint, externalBinding, proxyTarget, sameBinding, type Binding, type BindingDraft } from "./binding";
 import { BindingFields } from "./BindingFields";
+import { databaseIcons } from "./database";
+import { DatabaseConsole } from "./DatabaseConsole";
 import styles from "../AppStorePanel.module.css";
 import css from "./Compose.module.css";
 
@@ -86,8 +88,10 @@ export function ComposeManager(props: Props) {
   const [issue, setIssue] = useState("");
   const [logs, setLogs] = useState<string>();
   const [reload, setReload] = useState(0);
+  const [databaseBusy, setDatabaseBusy] = useState(false);
+  const engine = app.compose?.database;
   const card = status && composeCard(status);
-  const busy = !!pending || loading;
+  const busy = !!pending || loading || databaseBusy;
   const locked = busy || !!error || !!status?.blocked || !status?.instance;
   const stopped = status?.state === "stopped";
   const binding = status?.binding;
@@ -96,7 +100,7 @@ export function ComposeManager(props: Props) {
   const recovering = status?.state === "pending";
   const saving = pending === "rebind";
   const canSave = !locked && !stale && !recovering && !!editor && !!change && !sameBinding(editor.previous, change);
-  const Icon = app.id === syncId ? Cloud : Box;
+  const Icon = engine ? databaseIcons[engine] : app.id === syncId ? Cloud : Box;
   async function save() {
     if (!canSave || !editor || !change || !status?.instance) return;
     setPending("rebind");
@@ -146,7 +150,7 @@ export function ComposeManager(props: Props) {
         content: <div className={css.field}>
           <span>将重建容器并{rollback.running ? "启动服务" : "保持停止"}，数据卷不变。</span>
           <span>原设置　{endpoint(rollback.binding) ?? "不映射端口"}</span>
-          {externalBinding(rollback.binding) && <Alert showIcon type="warning" title={app.id === syncId
+          {externalBinding(rollback.binding) && <Alert showIcon type="warning" title={engine ? "其他设备可能直接访问数据库，请限制来源。" : app.id === syncId
             ? "同步服务开放注册，其他设备可能通过明文 HTTP 访问。请限制访问来源。"
             : "其他设备可能通过 HTTP 直接访问此服务，请检查访问权限。"} />}
         </div>,
@@ -159,7 +163,8 @@ export function ComposeManager(props: Props) {
     modal.confirm({
       title: `${label} ${app.name}？`, okText: label, cancelText: "取消",
       okButtonProps: { danger: type !== "restart" },
-      content: type === "uninstall" ? "将移除容器和应用网络，保留数据卷。已配置的网站需要单独处理。"
+      content: type === "uninstall" ? engine ? "将移除容器、应用网络和定时备份任务，保留数据卷、配置、密码和备份文件。请在端口转发中核对已有隧道。"
+        : "将移除容器和应用网络，保留数据卷。已配置的网站需要单独处理。"
         : "现有连接会中断，数据将保留。", onOk: () => control(type, id),
     });
   }
@@ -167,14 +172,14 @@ export function ComposeManager(props: Props) {
     <header className={css.head}>
       <div className={styles.line}>
         <Tooltip title="返回应用商店"><Button icon={<ArrowLeft size={16} />} aria-label="返回应用商店"
-          disabled={!!pending} onClick={() => manage()} /></Tooltip>
+          disabled={!!pending || databaseBusy} onClick={() => manage()} /></Tooltip>
         <div className={styles.icon}><Icon size={23} /></div>
         <div><Typography.Text strong className={css.name}>{app.name}</Typography.Text>
           <div className={styles.meta}>Docker Compose · {status?.tag || app.compose!.tag}</div></div>
         {card && <Tag color={status?.state === "healthy" ? "success" : status?.state === "unhealthy" ? "error" : "default"}>{card.label}</Tag>}
       </div>
       <Space wrap>
-        <Button icon={<RefreshCw size={14} />} loading={loading} disabled={!!pending}
+        <Button icon={<RefreshCw size={14} />} loading={loading} disabled={!!pending || databaseBusy}
           onClick={() => { setReload(x => x + 1); void props.reloadCatalog(); void refresh(); }}>刷新</Button>
         {status?.installed && !recovering && <>
           {!stopped && <Button icon={<RotateCw size={14} />} loading={pending === "restart"} disabled={locked} onClick={() => act("restart")}>重启</Button>}
@@ -197,12 +202,13 @@ export function ComposeManager(props: Props) {
         <span>原设置　{endpoint(status.rollback.binding) ?? "不映射端口"}　→　目标设置　{endpoint(status.rollback.attempt) ?? "不映射端口"}</span>
         <span>请核对当前生效的端口。若其他设备正在修改，请稍后刷新。若操作已中断，可恢复原设置。</span>
         {(externalBinding(status.rollback.binding) || externalBinding(status.rollback.attempt)) &&
-          <span>其他设备可能直接通过明文 HTTP 访问。{app.id === syncId && registrationWarning}</span>}
+          <span>{engine ? "其他设备可能直接访问数据库，请限制来源。" : "其他设备可能直接通过明文 HTTP 访问。"}{app.id === syncId && registrationWarning}</span>}
       </div>}
       action={<Button disabled={locked} loading={pending === "recover"} onClick={() => act("recover")}>恢复原设置</Button>} />}
-    {status?.installed && binding && !recovering && <>
-      <div className={css.columns}>
-        <WebAccess key={endpoint(binding) ?? "none"} {...props} disabled={locked} status={status} reload={reload} />
+    {status?.installed && binding && !recovering && <DatabaseConsole
+      engine={engine} app={app} connection={connection} status={status} sessionId={props.sessionId} binding={binding}
+      revision={revision} reload={reload} locked={locked} setBusy={setDatabaseBusy} refresh={refresh}
+      webAccess={!engine && <WebAccess key={endpoint(binding) ?? "none"} {...props} disabled={locked} status={status} reload={reload} />}>
         <section className={css.box}>
           <div className={css.runHeader}>
             <div className={css.heading}><Server size={17} />运行信息</div>
@@ -226,13 +232,13 @@ export function ComposeManager(props: Props) {
             </Tooltip>
           </div>
         </section>
-      </div>
-      {logs !== undefined && <section className={css.box}>
+    </DatabaseConsole>}
+    {status?.installed && binding && !recovering && logs !== undefined &&
+      <section className={css.box}>
         <div className={styles.header}><Typography.Text strong>最近 150 行日志</Typography.Text>
           <Button size="small" onClick={() => setLogs(undefined)}>收起</Button></div>
         <pre className={styles.log}>{logs}</pre>
       </section>}
-    </>}
     {editor && <ScopedModal title="修改监听设置" width={608} open onCancel={() => setEditor(undefined)}
       onOk={() => void save()} okText={stopped ? "保存设置" : "保存并重建"} cancelText="取消"
       okButtonProps={{ disabled: !canSave }} confirmLoading={saving} cancelButtonProps={{ disabled: saving }}
@@ -242,11 +248,12 @@ export function ComposeManager(props: Props) {
           <Typography.Text type="secondary">当前监听</Typography.Text>
           <Typography.Text code>{endpoint(editor.previous) ?? "不映射端口"}</Typography.Text>
         </Space>
-        <BindingFields id={app.id} port={status?.containerPort ?? app.compose!.port}
+        <BindingFields id={app.id} database={!!engine} port={status?.containerPort ?? app.compose!.port}
           value={editor.value} onChange={value => setEditor({ ...editor, value, error: undefined })} disabled={saving} />
         <Typography.Text type="secondary">{stopped
           ? "保存后容器保持停止，数据卷不变。" : "保存后将重建容器，现有连接会短暂中断，数据卷不变。"}
-          {change && proxyTarget(editor.previous) !== proxyTarget(change) && "已有反向代理需手动更新后端地址。"}
+          {change && proxyTarget(editor.previous) !== proxyTarget(change) && (engine
+            ? "请在「端口转发」中关闭旧隧道，再按新地址建立连接。" : "已有反向代理需手动更新后端地址。")}
         </Typography.Text>
         {saving && <Space><Spin size="small" />正在应用监听设置…</Space>}
         {editor.error && <Alert showIcon type="error" title={editor.error} />}

@@ -17,16 +17,18 @@ type Props = {
   value: BindingDraft;
   onChange: (value: BindingDraft) => void;
   disabled?: boolean;
+  database?: boolean;
 };
 
-export function BindingFields({ id, port, value, onChange, disabled }: Props) {
+export function BindingFields({ id, port, value, onChange, disabled, database }: Props) {
   const { mode, ip } = value;
   const sync = id === syncId;
   const external = externalBinding(value);
   const badIP = mode === "ip" && !!ip && !bindingFromDraft({ ...value, port: 1 });
   const badPort = !value.port || !Number.isInteger(value.port) || value.port < 1 || value.port > 65535;
   const warning = external
-    ? sync ? "同步服务开放注册。其他设备可能通过明文 HTTP 访问，请限制来源并使用 HTTPS。"
+    ? database ? "其他设备可能直接访问数据库。请限制来源并配置传输保护，或改用仅本机和 SSH 隧道。"
+      : sync ? "同步服务开放注册。其他设备可能通过明文 HTTP 访问，请限制来源并使用 HTTPS。"
       : "其他设备可能通过 HTTP 直接访问此服务，请检查防火墙和访问权限。"
     : sync ? registrationWarning : "";
   return <>
@@ -55,7 +57,7 @@ export function BindingFields({ id, port, value, onChange, disabled }: Props) {
       </div>
       <Typography.Text type={badIP || badPort ? "danger" : "secondary"}>
         {badIP ? "请输入有效的单个 IP 地址，不含端口、掩码或方括号。" : badPort ? "请输入 1 到 65535 之间的整数端口。" :
-          mode === "local" ? "仅限服务器本机访问，适合通过 Nginx 配置 HTTPS。" :
+          mode === "local" ? database ? "仅限服务器本机访问。安装后可一键开启 SSH 隧道，在电脑上连接数据库。" : "仅限服务器本机访问，适合通过 Nginx 配置 HTTPS。" :
           mode === "all" ? "监听服务器的所有 IPv4 网卡，包括公网和内网。" :
           "填写这台服务器已有的网卡地址，例如内网或 VPN 地址。"}
       </Typography.Text>

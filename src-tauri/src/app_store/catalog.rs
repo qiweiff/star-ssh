@@ -107,6 +107,7 @@ fn validate(doc: &Catalog) -> Result<(), String> {
         }
         if let Some(template) = &app.compose {
             if doc.revision < 5
+                || (template.database.is_some() && doc.revision < 6)
                 || app.adapter != "docker-compose"
                 || app.repository.is_some()
                 || !app.releases.is_empty()
@@ -357,6 +358,80 @@ mod tests {
         assert!(validate(&doc).is_err());
         item["compose"]["privileged"] = true.into();
         assert!(serde_json::from_value::<Application>(item).is_err());
+    }
+
+    #[test]
+    fn database_templates_require_local_profiles_and_revision_six() {
+        use serde_json::json;
+        let mut doc = verify(SEED).unwrap();
+        doc.apps.retain(|app| app.compose.is_none());
+        for (engine, tag, port, data) in [
+            ("redis", "7.4.12-alpine", 6379, "/data"),
+            ("mysql", "8.4.13.1", 3306, "/var/lib/mysql"),
+            (
+                "postgres",
+                "17.12-bookworm",
+                5432,
+                "/var/lib/postgresql/data",
+            ),
+        ] {
+            let id = format!("compose-{engine}");
+            let item = json!({
+                "id": id, "adapter":"docker-compose", "name":engine, "description":"Database",
+                "compose": {"database":engine, "image":format!("docker.io/library/{engine}"),
+                    "tag":tag, "port":port, "dataPath":data, "environment":{},
+                    "digest":format!("sha256:{}", "a".repeat(64))}
+            });
+            doc.apps.push(serde_json::from_value(item.clone()).unwrap());
+            doc.revision = 5;
+            assert!(validate(&doc).is_err());
+            doc.revision = 6;
+            validate(&doc).unwrap();
+            assert!(doc.template(&id, 6).is_ok());
+            for (field, invalid) in [
+                ("database", json!("unknown")),
+                ("tag", json!("next")),
+                ("port", json!(80)),
+                ("image", json!("docker.io/example/custom")),
+                ("healthPath", json!("/health")),
+                ("dataPath", json!("/tmp")),
+                ("environment", json!({"PASSWORD":"secret"})),
+            ] {
+                let mut changed = item.clone();
+                changed["compose"][field] = invalid;
+                *doc.apps.last_mut().unwrap() = serde_json::from_value(changed).unwrap();
+                assert!(validate(&doc).is_err(), "{field}");
+            }
+            doc.apps.pop();
+        }
+    }
+
+    #[test]
+    fn database_requests_only_allow_structured_operations() {
+        use super::super::compose::Request;
+        use serde_json::json;
+        let request = |op| json!({"type":"database", "instance":"abcd", "operation":op});
+        for op in [
+            json!({"kind":"overview"}),
+            json!({"kind":"password"}),
+            json!({"kind":"configure","text":"updated","expected":"initial"}),
+            json!({"kind":"backup","name":""}),
+            json!({"kind":"schedule","hour":-1,"keep":0}),
+            json!({"kind":"removeBackup","file":"file.rdb"}),
+        ] {
+            let input = request(op);
+            let parsed: Request = serde_json::from_value(input.clone()).unwrap();
+            assert_eq!(serde_json::to_value(parsed).unwrap(), input);
+        }
+        for op in [
+            json!({"kind":"scheduled"}),
+            json!({"kind":"sql","text":"SELECT 1"}),
+            json!({"kind":"password","file":"/tmp"}),
+            json!({"kind":"restore","name":"sample"}),
+            json!({"kind":"create","name":"demo","command":"ignored"}),
+        ] {
+            assert!(serde_json::from_value::<Request>(request(op)).is_err());
+        }
     }
 
     #[test]
