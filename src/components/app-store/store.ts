@@ -5,6 +5,18 @@ import manifest from "../../../helper/store-apps.json";
 export type BuiltinId = keyof typeof manifest;
 export type WorkspaceAppId = { [K in BuiltinId]: typeof manifest[K] extends { github: unknown } ? never : K }[BuiltinId];
 export type CatalogAppId = Exclude<BuiltinId, WorkspaceAppId> | `tool-${string}`;
+export type ComposeAppId = `compose-${string}`;
+export type StoreProxy = { target: string; domain: string; httpsPort: number };
+export type NginxRequest = { install: boolean; proxy?: StoreProxy };
+export type ComposeTemplate = {
+  image: string;
+  tag: string;
+  digest: string;
+  port: number;
+  dataPath: string;
+  environment: Record<string, string>;
+  healthPath: string;
+};
 
 function localSpec(id: CatalogAppId) {
   return Object.prototype.hasOwnProperty.call(manifest, id) ? manifest[id as BuiltinId] : undefined;
@@ -20,7 +32,8 @@ export function requiresStop(id: CatalogAppId) {
 }
 
 export type StoreApp = {
-  id: CatalogAppId | WorkspaceAppId;
+  id: CatalogAppId | WorkspaceAppId | ComposeAppId;
+  compose?: ComposeTemplate;
   name: string;
   description: string;
   repository?: string;

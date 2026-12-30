@@ -67,10 +67,11 @@ import { PanelTabs } from "./PanelTabs";
 import { withWebsiteUrl } from "../utils/siteWebsites";
 import { usePanelData } from "../hooks/usePanelData";
 import { PanelData } from "./PanelData";
+import type { NginxRequest, StoreProxy } from "./app-store/store";
 import { useScopedModal } from "../utils/tabScopedModal";
 
 type SiteCertsPanelProps = {
-  nginxRequest?: { install: boolean };
+  nginxRequest?: NginxRequest;
   onNginxRequestHandled?: () => void;
   connection?: ConnectionPayload;
   remoteUnavailable?: ReactNode;
@@ -186,16 +187,21 @@ export function SiteCertsPanel({
   const { refresh: loadCas } = ca;
   const { refresh: loadStatus, setData: setStatus } = nginx;
   useEffect(() => {
-    if (!nginxRequest) return;
+    if (!nginxRequest || (nginxRequest.proxy && !connection)) return;
     onNginxRequestHandled?.();
     if (websiteSettings) {
       message.warning("请先保存或退出当前网站设置，再打开 Nginx 管理。");
       return;
     }
+    if (nginxRequest.proxy) {
+      setActiveTool("websites");
+      openCreateWebsiteSettings(nginxRequest.proxy);
+      return;
+    }
     setActiveTool("nginx");
     setInstallerOpen(nginxRequest.install);
     void loadStatus();
-  }, [nginxRequest, onNginxRequestHandled, loadStatus, message, websiteSettings]);
+  }, [nginxRequest, onNginxRequestHandled, loadStatus, message, websiteSettings, connection]);
   const { refresh: loadCertRecords, setData: setCertRecords } = certs;
   const { refresh: loadWebsites, setData: setWebsites } = websiteList;
   const { setData: setTrustStatus } = trust;
@@ -911,9 +917,9 @@ export function SiteCertsPanel({
     setWebsiteSettings(null);
   }
 
-  function openCreateWebsiteSettings() {
+  function openCreateWebsiteSettings(proxy?: StoreProxy) {
     setWebsiteSaveError(null);
-    const domain = connection?.host || "";
+    const domain = proxy ? proxy.domain : connection?.host || "";
     const name = defaultNameFromHost(domain);
     websiteForm.setFieldsValue({
       name,
@@ -921,13 +927,13 @@ export function SiteCertsPanel({
       type: "proxy",
       backendMode: "direct",
       backendProtocol: "http",
-      directTarget: "127.0.0.1:3000",
+      directTarget: proxy?.target ?? "127.0.0.1:3000",
       upstreamName: undefined,
       staticRoot: undefined,
       httpEnabled: false,
       httpPort: undefined,
       httpsEnabled: true,
-      httpsPort: 8443,
+      httpsPort: proxy?.httpsPort ?? 8443,
       nginxOptions: {},
       certId: undefined,
     });
@@ -1226,7 +1232,7 @@ export function SiteCertsPanel({
                   websites={websites}
                   action={action}
                   onReloadNginx={() => void controlNginx("reload")}
-                  onCreateWebsite={openCreateWebsiteSettings}
+                  onCreateWebsite={() => openCreateWebsiteSettings()}
                   onRefreshWebsites={() => void loadWebsites()}
                   onConfigureWebsite={openWebsiteConfiguration}
                   onDeleteWebsite={(website) => void deleteWebsite(website)}

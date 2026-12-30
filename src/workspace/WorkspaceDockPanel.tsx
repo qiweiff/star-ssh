@@ -1,8 +1,8 @@
 import { App } from "antd";
 import type { ReactNode } from "react";
 import { CronPanel } from "../components/CronPanel";
-import { AppStorePanel } from "../components/app-store/AppStorePanel";
-import type { WorkspaceAppId } from "../components/app-store/store";
+import { AppStorePanel, type CardProps } from "../components/app-store/AppStorePanel";
+import type { NginxRequest } from "../components/app-store/store";
 import { DockerPanel } from "../components/DockerPanel";
 import { EnvironmentManagerPanel } from "../components/EnvironmentManagerPanel";
 import { HostManagerPanel } from "../components/HostManagerPanel";
@@ -35,8 +35,9 @@ import {
 
 type Props = {
   panel: DockPanelKey;
-  openStoreWorkspace: (id: WorkspaceAppId, install: boolean) => void;
-  nginxRequest?: { install: boolean };
+  openStoreWorkspace: CardProps["openWorkspace"];
+  useSyncServer: (url: string) => void;
+  nginxRequest?: NginxRequest;
   onNginxRequestHandled: () => void;
   side: DockSide;
   ssh: WorkspaceSsh;
@@ -59,6 +60,7 @@ type Props = {
 export function WorkspaceDockPanel({
   panel,
   openStoreWorkspace,
+  useSyncServer,
   nginxRequest,
   onNginxRequestHandled,
   side,
@@ -102,6 +104,7 @@ export function WorkspaceDockPanel({
       connection={ssh.status === "ready" && helperReady ? ssh.connection : undefined}
       notice={helperNotice}
       openWorkspace={openStoreWorkspace}
+      useSyncServer={useSyncServer}
     />;
   }
   if (panel === "site-certs") {

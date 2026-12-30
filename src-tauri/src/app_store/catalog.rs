@@ -42,6 +42,8 @@ struct Application {
     name: String,
     description: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    compose: Option<super::compose::Template>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     repository: Option<String>,
     #[serde(default)]
     releases: Vec<Release>,
@@ -102,6 +104,17 @@ fn validate(doc: &Catalog) -> Result<(), String> {
             s.trim().is_empty() || s.chars().count() > 140 || s.chars().any(char::is_control)
         }) {
             return Err(INVALID.into());
+        }
+        if let Some(template) = &app.compose {
+            if doc.revision < 5
+                || app.adapter != "docker-compose"
+                || app.repository.is_some()
+                || !app.releases.is_empty()
+                || !template.valid(&app.id)
+            {
+                return Err(INVALID.into());
+            }
+            continue;
         }
         if let Some(builtin) = BUILTINS.get(&app.id) {
             if doc.revision < builtin.since
@@ -225,6 +238,21 @@ pub(super) async fn listing(dir: &Path, refresh: bool) -> Result<Listing, String
 }
 
 impl Catalog {
+    pub(super) fn template(
+        &self,
+        id: &str,
+        revision: u64,
+    ) -> Result<&super::compose::Template, String> {
+        if self.revision != revision {
+            return Err("应用目录已更新，请刷新后重试".into());
+        }
+        self.apps
+            .iter()
+            .find(|app| app.id == id)
+            .and_then(|app| app.compose.as_ref())
+            .ok_or_else(|| "此应用不在已验证的 Compose 目录中".into())
+    }
+
     pub(super) fn allows(&self, id: &str) -> bool {
         self.apps
             .iter()
@@ -291,10 +319,103 @@ pub(super) fn package(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compose_templates_are_pinned_to_the_verified_revision() {
+        let mut doc = verify(SEED).unwrap();
+        doc.apps.retain(|app| app.compose.is_none());
+        let id = "compose-demo";
+        let mut item = serde_json::json!({
+            "id": id, "adapter": "docker-compose", "name": "Sample", "description": "Service",
+            "compose": { "image": "docker.io/example/demo", "tag": "1.0.1",
+               "digest": format!("sha256:{}", "a".repeat(64)), "port": 8080, "dataPath": "/data",
+               "environment":{"MODE":"testing"}, "healthPath":"/health" }
+        });
+        doc.apps.push(serde_json::from_value(item.clone()).unwrap());
+        doc.revision = 4;
+        assert!(validate(&doc).is_err());
+        doc.revision = 5;
+        validate(&doc).unwrap();
+        assert!(doc.template(id, 5).is_ok());
+        assert!(doc.template(id, 4).is_err());
+        assert!(doc.template("nginx", 5).is_err());
+        assert!(!doc.allows(id));
+        assert!(doc.source(id, "1.0.1", "amd64").is_err());
+        for (field, invalid) in [
+            ("tag", "latest"),
+            ("dataPath", "/../etc"),
+            ("digest", "abc"),
+            ("image", "example.com/org/service"),
+        ] {
+            let mut changed = item.clone();
+            changed["compose"][field] = invalid.into();
+            *doc.apps.last_mut().unwrap() = serde_json::from_value(changed).unwrap();
+            assert!(validate(&doc).is_err());
+        }
+        item["id"] = "compose-star-ssh-sync".into();
+        *doc.apps.last_mut().unwrap() = serde_json::from_value(item.clone()).unwrap();
+        assert!(validate(&doc).is_err());
+        item["compose"]["privileged"] = true.into();
+        assert!(serde_json::from_value::<Application>(item).is_err());
+    }
+
+    #[test]
+    fn compose_request_accepts_only_typed_host_bindings() {
+        use super::super::compose::Request;
+        use serde_json::json;
+        let request = json!({"type":"install","binding":{"mode":"local","port":14403}});
+        for b in [
+            json!({"mode":"local","port":14403}),
+            json!({"mode":"all","port":65535}),
+            json!({"mode":"ip","ip":"192.0.2.1","port":9000}),
+            json!({"mode":"ip","ip":"::1","port":9000}),
+            json!({"mode":"none"}),
+        ] {
+            let install = json!({"type":"install","binding":b});
+            let update = json!({"type":"rebind","binding":b,"instance":"abcd","previous":request["binding"]});
+            let start = json!({"type":"start","instance":"abcd","previous":b});
+            let restart = json!({"type":"restart","instance":"abcd","previous":b});
+            let recover = json!({"type":"recover","instance":"abcd","rollback":{"binding":b,"attempt":{"mode":"none"},"running":true}});
+            for input in [install, update, start, restart, recover] {
+                let parsed: Request = serde_json::from_value(input.clone()).unwrap();
+                assert_eq!(serde_json::to_value(parsed).unwrap(), input);
+            }
+        }
+        for invalid in [
+            json!({"mode":"none","port":80}),
+            json!({"mode":"local","port":0}),
+            json!({"mode":"all","port":65536}),
+            json!({"mode":"ip","ip":"invalid","port":80}),
+            json!({"mode":"raw","ports":["80:80"]}),
+            json!({"mode":"local","port":80,"ip":"0.0.0.0"}),
+        ] {
+            assert!(
+                serde_json::from_value::<Request>(json!({"type":"install","binding":invalid}))
+                    .is_err()
+            );
+        }
+        assert!(serde_json::from_value::<Request>(
+            json!({"type":"rebind","instance":"abcd","binding":{"mode":"none"}})
+        )
+        .is_err());
+        for action in ["start", "restart", "recover"] {
+            assert!(
+                serde_json::from_value::<Request>(json!({"type":action,"instance":"abcd"}))
+                    .is_err()
+            );
+        }
+        for key in ["image", "command", "template", "instance"] {
+            let mut changed = request.clone();
+            changed[key] = "ignored".into();
+            assert!(serde_json::from_value::<Request>(changed).is_err());
+        }
+    }
+
     #[test]
     fn docker_is_a_workspace_entry_only_from_revision_four() {
         let mut doc = verify(SEED).unwrap();
-        doc.apps.retain(|app| app.id != "docker");
+        doc.apps
+            .retain(|app| app.id != "docker" && app.compose.is_none());
         doc.revision = 3;
         validate(&doc).unwrap();
         doc.revision = 4;

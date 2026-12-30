@@ -1,0 +1,88 @@
+.head, .heading, .runHeader {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.head, .runHeader {
+  justify-content: space-between;
+}
+.head {
+  padding-block: 12px 18px;
+  border-bottom: 1px solid var(--app-border-soft);
+}
+.heading, .name {
+  font-weight: 600;
+  font-size: 16px;
+}
+.heading svg {
+  color: var(--app-accent);
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 410px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.box, .recipe, .field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.recipe, .field {
+  gap: 8px;
+}
+.box, .recipe {
+  background: var(--app-panel-soft);
+  border-radius: var(--app-radius);
+  border: 1px solid var(--app-border-soft);
+}
+.box {
+  padding: 20px;
+  gap: 18px;
+}
+.recipe {
+  padding: 14px 16px;
+}
+.field label {
+  font-weight: 500;
+}
+.port {
+  width: 100%;
+}
+.address {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(120px, 1fr);
+  gap: 14px;
+}
+.modes :global(.ant-segmented-item-label) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-block: 5px;
+}
+.modes :global(.ant-segmented-item-icon) {
+  display: flex;
+}
+@media (max-width: 540px) {
+  .modes :global(.ant-segmented-group) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-items: stretch;
+  }
+  .address {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 15px 24px;
+  margin: 0;
+}
+.facts dt {
+  color: var(--app-text-muted);
+}
+.facts dd {
+  margin: 0;
+}

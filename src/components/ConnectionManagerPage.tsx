@@ -64,6 +64,8 @@ type ConnectionManagerPageProps = {
   onRenameGroup: (oldName: string, newName: string) => Promise<string[]>;
   onSaveScripts: (scripts: ScriptLibraryItem[]) => void | Promise<void>;
   sync: ConfigSync;
+  syncPrefill?: { url: string };
+  onSyncPrefilled?: () => void;
 };
 
 export type { ConnectionManagerSection } from "./connection-manager/SettingsLayout";
@@ -105,6 +107,8 @@ export function ConnectionManagerPage({
   onRenameGroup,
   onSaveScripts,
   sync,
+  syncPrefill,
+  onSyncPrefilled,
 }: ConnectionManagerPageProps) {
   const { message } = AntApp.useApp();
   const modal = useScopedModal();
@@ -520,7 +524,8 @@ export function ConnectionManagerPage({
           ) : activeSection === "keys" ? (
             <KeyLibraryPanel active={active} />
           ) : activeSection === "sync" ? (
-            <SyncSettingsPanel sync={sync} onOpenSecurity={() => setSecurityFor(account)} />
+            <SyncSettingsPanel sync={sync} onOpenSecurity={() => setSecurityFor(account)}
+              prefill={syncPrefill} onPrefilled={onSyncPrefilled} />
           ) : activeSection === "mcp" ? (
             <McpSettingsPanel
               active={active}

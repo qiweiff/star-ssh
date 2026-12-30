@@ -1,6 +1,6 @@
 import { Alert, App, Button, Divider, Form, Input, List, Popconfirm, QRCode, Space, Typography } from "antd";
 import { ChevronRight, Globe, History, Layers, LogOut, RefreshCw, ShieldCheck, UserRound } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { type ConfigSync, type Credentials, type SyncStatus, serverKey } from "../hooks/useConfigSync";
 import { usePanelData } from "../hooks/usePanelData";
 import { qrCodeColors } from "../theme/palettes";
@@ -17,12 +17,24 @@ type ConflictDetail = {
 };
 type Setup = { ticket: string; uri: string; secret: string };
 
-export function SyncSettingsPanel({ sync, onOpenSecurity }: { sync: ConfigSync; onOpenSecurity: () => void }) {
+export function SyncSettingsPanel({ sync, onOpenSecurity, prefill, onPrefilled }: {
+  sync: ConfigSync; onOpenSecurity: () => void; prefill?: { url: string }; onPrefilled?: () => void;
+}) {
   const { message } = App.useApp();
   const [form] = Form.useForm<Credentials>();
   const [needsCode, setNeedsCode] = useState(false);
   const [working, setWorking] = useState(false);
   const s = sync.status;
+  useEffect(() => {
+    if (!prefill) return;
+    if (!s) {
+      // Never forward credentials entered for a different server.
+      form.resetFields();
+      form.setFieldValue("server", prefill.url);
+      setNeedsCode(false);
+    }
+    onPrefilled?.();
+  }, [prefill, s, form, onPrefilled]);
   async function perform(task: () => Promise<void>) {
     setWorking(true);
     try {

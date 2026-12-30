@@ -5,6 +5,7 @@
 | 应用形态 | 需要改动的位置 | 用户能做什么 |
 | --- | --- | --- |
 | 单文件 Linux 工具 | [独立应用仓库](https://github.com/qiweiff/star-ssh-appstore) 的签名目录 | 安装、切换版本、复制路径、卸载 |
+| 单容器 HTTP 服务 | 在签名目录中声明 `docker-compose` 模板 | 安装、检查健康状态、启停、查看日志、配置 HTTPS 网站、保留数据卸载 |
 | 一个或多个系统服务 | [本地清单](../helper/store-apps.json)、原生适配器和[前端注册表](../src/components/app-store/registry.ts) | 服务状态、启停、开机启动、日志、JSON 配置，可附加专用标签页 |
 | 已有工作区的应用 | 注册表中的工作区入口，例如 Nginx、Docker | 继续使用原有的管理面板 |
 
@@ -61,9 +62,17 @@ frp 使用[独立管理界面](../src/components/app-store/apps/frp/FrpManager.t
 - **已有环境**　已停止的本机 systemd 服务可手动启动。官方 APT 版 Engine 可在「编排」补装 Compose。其他发行方式请使用原安装渠道补装。权限不足时请切换到已授权的账号。遇到软件包冲突时请先核对原环境，StarSSH 不会自动删除冲突包。
 - **中断或失败**　先点「重新检测」。APT 安装可能已经部分完成，软件源、配置和已安装的包可能保留。请按提示核对服务器状态后再重试。
 
-### 给后续应用检查依赖
+## 接入 Docker Compose 应用
 
-目录第 4 版起，`docker-engine` 只提供工作区入口，不携带命令或安装包。按 frp 相同的发布顺序更新已签名的离线目录。未来的 Compose 应用可以调用 [readDockerEngine 和 dockerRequirement](../src/components/docker/engine.ts)，把所需能力设为 `compose`。返回 `ready` 时才可继续，`install`、`start` 或 `compose` 引导用户进入 Docker 工作区确认操作，`blocked` 显示原因。读取状态不会自动安装依赖。部署时仍需在服务器上重新核对状态。
+签名目录第 5 版起支持单容器 HTTP 服务。以 [StarSSH Sync](../backend/README.md) 为例，在[应用目录](https://github.com/qiweiff/star-ssh-appstore/blob/main/catalog.json)中添加唯一的 `compose-…` ID、名称、说明、适配器 `docker-compose` 和 `compose` 对象。对象声明镜像名、版本、跨平台摘要、容器端口、容器数据目录、固定环境变量和健康检查路径。镜像必须包含 `wget`。环境变量会公开，禁止放入凭据。客户端支持该模板后，接入相同类型的应用只需更新目录。
+
+- **依赖检查**　[通用卡片](../src/components/app-store/compose/ComposeCard.tsx)根据 [dockerRequirement](../src/components/docker/engine.ts) 引导用户安装或启动 Docker、补装 Compose。部署需要 root 和当前服务器的默认本机 Docker 服务，查看状态不会自动安装依赖。
+- **安装**　[桌面端](../src-tauri/src/app_store/compose.rs)从已验签目录按应用 ID 和目录版本读取模板。远端 [helper](../helper/app_store_compose.go) 校验监听设置，按摘要拉取镜像，生成受限的 `compose.yaml`，再启动服务并等待容器内的 HTTP 健康检查。进度按阶段显示。
+- **监听方式**　模板只声明容器端口。首次安装默认「仅本机」(`127.0.0.1`)，适合服务器上的 Nginx。选「所有网卡」会绑定 `0.0.0.0`，选「指定 IP」可以绑定服务器已有的 IPv4 或 IPv6 地址。请先确认访问范围，避免直接暴露 HTTP 服务。选「不映射端口」时不发布宿主机端口，同一 Docker 网络里的反向代理可使用管理页显示的 `app:容器端口`。
+- **修改监听**　在「管理 → 修改监听」调整地址和端口。应用沿用原镜像和数据卷，运行中的服务会短暂中断，已停止的服务保持停止。已有网站的反向代理目标需自行核对。重建失败会尝试恢复原设置。若操作中断，刷新后核对原地址和目标地址，再确认恢复。
+- **管理**　每个应用在服务器上对应一个项目。编排位于远端数据目录下的 `star-ssh-apps/<id>`，持久数据位于 Docker 命名卷 `starssh-<id>_data`。迁移编排目录不会复制 Docker 卷。卸载会保留卷及归属记录，已有网站需单独处理。手动修改编排、替换容器或删除卷后先在 Docker 工作区核对，商店会拒绝覆盖异常资源。
+
+首次发布该适配器时，按 frp 的顺序签发目录并更新桌面端的离线 `seed.json`。旧客户端继续使用能通过验证的缓存或内置目录。
 
 ## 特殊安装包
 

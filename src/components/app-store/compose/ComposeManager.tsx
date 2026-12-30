@@ -1,0 +1,258 @@
+import { useCallback, useState } from "react";
+import { Alert, App, AutoComplete, Button, Space, Spin, Tag, Tooltip, Typography } from "antd";
+import { ArrowLeft, ArrowRight, Box, Boxes, Cloud, Globe2, Play, RefreshCw, RotateCw, ScrollText, Server, Settings2, Square, Trash2 } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
+import { usePanelData } from "../../../hooks/usePanelData";
+import type { ConnectionPayload, SiteCertsNginxStatus, SiteCertsWebsiteRecord } from "../../../types";
+import { appErrorMessage } from "../../../utils/errors";
+import { ScopedModal, useScopedModal } from "../../../utils/tabScopedModal";
+import type { CardProps } from "../AppStorePanel";
+import { composeAction, composeCard, publicOrigin, registrationWarning, syncId, websitesForTarget, type ComposeStatus, type Control } from "./model";
+import { bindingFromDraft, bindingLabels, draftBinding, endpoint, externalBinding, proxyTarget, sameBinding, type Binding, type BindingDraft } from "./binding";
+import { BindingFields } from "./BindingFields";
+import styles from "../AppStorePanel.module.css";
+import css from "./Compose.module.css";
+
+type Props = CardProps & {
+  connection: ConnectionPayload;
+  status?: ComposeStatus;
+  refresh: () => Promise<void>;
+  loading: boolean;
+  error?: string;
+};
+
+function WebAccess({ connection, app, openWorkspace, useSyncServer, status, refreshKey, reload, disabled }: Props & {
+  status: ComposeStatus; disabled: boolean; reload: number;
+}) {
+  const binding = status.binding!;
+  const target = proxyTarget(binding);
+  const sync = app.id === syncId;
+  const [input, setInput] = useState<string>();
+  const read = useCallback(async () => {
+    const request = { connection };
+    const nginx = await invoke<SiteCertsNginxStatus>("site_certs_nginx_status", { request });
+    const sites = nginx.installed ? await invoke<SiteCertsWebsiteRecord[]>("site_certs_website_list", { request }) : [];
+    return { nginx, urls: websitesForTarget(sites, target!) };
+  }, [connection, target]);
+  const { data, loading, error } = usePanelData(target ? connection : undefined, read, { refreshKey: `${refreshKey}:${reload}` });
+  const urls = !loading && !error ? data?.urls ?? [] : [];
+  const candidate = input ?? (urls.length === 1 ? urls[0] : "");
+  const origin = publicOrigin(candidate);
+  const configured = !!origin && urls.includes(origin);
+  const install = data?.nginx.installed === false;
+  const running = !error && !!data?.nginx.running;
+  const label = install ? "安装 Nginx" : configured || !running ? "管理 Nginx" : "配置 HTTPS 网站";
+  const canUse = !disabled && !loading && status.state === "healthy" && !!origin && (!configured || running);
+  const url = origin ? new URL(origin) : undefined;
+  return <section className={css.box}>
+    <div className={css.heading}><Globe2 size={17} />{sync ? "连接同步服务" : "网站访问"}</div>
+    {!target && <>
+      <Typography.Text>未映射服务器端口。同一 Docker 网络中的反向代理可通过以下地址访问服务。</Typography.Text>
+      <dl className={css.facts}>
+        <dt>容器地址</dt><dd><Typography.Text copyable>app:{status.containerPort}</Typography.Text></dd>
+        <dt>容器网络</dt><dd><Typography.Text copyable>{status.network}</Typography.Text></dd>
+      </dl>
+    </>}
+    {(target || sync) && <div className={css.field}>
+      <label htmlFor="compose-server">{sync ? "同步服务器地址" : "HTTPS 地址"}</label>
+      <AutoComplete id="compose-server" placeholder={sync ? "https://sync.example.com" : "https://app.example.com"}
+        value={candidate} options={urls.map(value => ({ value }))} onChange={setInput} allowClear
+        status={candidate && !origin ? "error" : undefined} />
+      <Typography.Text type="secondary">
+        {candidate && !origin ? "请填写可从本机访问的 HTTPS 根地址，不含路径、账号和参数。" :
+          configured ? running ? "已匹配此服务器上的 HTTPS 反向代理，请核对域名。" : "网站已配置，请先启动 Nginx。" :
+          !target ? "已有容器反向代理时，填写它对外提供的 HTTPS 地址。" :
+          "可用 Nginx 配置域名和证书，已有反向代理可直接填写地址。"}
+      </Typography.Text>
+    </div>}
+    {error && <Alert type="warning" showIcon title={`未能读取网站配置，${error}`} />}
+    <Space wrap>
+      {sync && <Button type="primary" disabled={!canUse || !useSyncServer} icon={<ArrowRight size={15} />}
+        onClick={() => { if (origin) useSyncServer?.(origin); }}>使用此同步服务</Button>}
+      {target && <Button disabled={disabled} loading={loading} onClick={() => openWorkspace("nginx", install,
+        running && !configured ? { target, domain: url?.hostname ?? "", httpsPort: Number(url?.port) || 443 } : undefined)}>{label}</Button>}
+    </Space>
+    {sync && <Alert type="warning" showIcon title={externalBinding(binding)
+      ? "此端口提供明文 HTTP，同步服务开放注册。请限制访问来源，并使用 HTTPS 连接。" : registrationWarning} />}
+  </section>;
+}
+
+export function ComposeManager(props: Props) {
+  const { connection, app, manage, status, loading, error, refresh, revision, openWorkspace } = props;
+  const modal = useScopedModal();
+  const { message } = App.useApp();
+  const [pending, setPending] = useState<Control | "rebind" | "recover">();
+  const [editor, setEditor] = useState<{ previous: Binding; value: BindingDraft; error?: string }>();
+  const [issue, setIssue] = useState("");
+  const [logs, setLogs] = useState<string>();
+  const [reload, setReload] = useState(0);
+  const card = status && composeCard(status);
+  const busy = !!pending || loading;
+  const locked = busy || !!error || !!status?.blocked || !status?.instance;
+  const stopped = status?.state === "stopped";
+  const binding = status?.binding;
+  const change = editor && bindingFromDraft(editor.value);
+  const stale = editor && (!binding || !sameBinding(editor.previous, binding));
+  const recovering = status?.state === "pending";
+  const saving = pending === "rebind";
+  const canSave = !locked && !stale && !recovering && !!editor && !!change && !sameBinding(editor.previous, change);
+  const Icon = app.id === syncId ? Cloud : Box;
+  async function save() {
+    if (!canSave || !editor || !change || !status?.instance) return;
+    setPending("rebind");
+    setIssue("");
+    try {
+      await composeAction(connection, app.id, revision, {
+        type: "rebind", instance: status.instance, previous: editor.previous, binding: change,
+      });
+      setLogs(undefined);
+      setEditor(undefined);
+      message.success("监听设置已更新");
+    } catch (e) {
+      setEditor({ ...editor, error: appErrorMessage(e) });
+    } finally {
+      await refresh();
+      setPending(undefined);
+    }
+  }
+  async function control(type: Control | "recover", instance: string) {
+    setIssue("");
+    setPending(type);
+    try {
+      const result = await composeAction(connection, app.id, revision,
+        type === "recover" ? { type, instance, rollback: status!.rollback! }
+        : type === "start" || type === "restart" ? { type, instance, previous: status!.binding! }
+        : { type, instance });
+      if (type === "logs") setLogs(result.logs || "暂无运行日志");
+      else {
+        await refresh();
+        setLogs(undefined);
+        if (type === "uninstall") manage();
+      }
+    } catch (e) {
+      setIssue(appErrorMessage(e));
+      await refresh();
+    } finally { setPending(undefined); }
+  }
+  function act(type: Control | "recover") {
+    const id = status?.instance;
+    if (!id || locked) return;
+    if ((type === "start" || type === "restart") && !status.binding) return;
+    if (type === "recover") {
+      const rollback = status?.rollback;
+      if (!rollback) return;
+      modal.confirm({
+        title: "恢复原监听设置？", okText: "确认恢复", cancelText: "取消",
+        content: <div className={css.field}>
+          <span>将重建容器并{rollback.running ? "启动服务" : "保持停止"}，数据卷不变。</span>
+          <span>原设置　{endpoint(rollback.binding) ?? "不映射端口"}</span>
+          {externalBinding(rollback.binding) && <Alert showIcon type="warning" title={app.id === syncId
+            ? "同步服务开放注册，其他设备可能通过明文 HTTP 访问。请限制访问来源。"
+            : "其他设备可能通过 HTTP 直接访问此服务，请检查访问权限。"} />}
+        </div>,
+        onOk: () => control(type, id),
+      });
+      return;
+    }
+    if (type === "logs" || type === "start") return void control(type, id);
+    const label = { restart: "重启", stop: "停止", uninstall: "卸载" }[type];
+    modal.confirm({
+      title: `${label} ${app.name}？`, okText: label, cancelText: "取消",
+      okButtonProps: { danger: type !== "restart" },
+      content: type === "uninstall" ? "将移除容器和应用网络，保留数据卷。已配置的网站需要单独处理。"
+        : "现有连接会中断，数据将保留。", onOk: () => control(type, id),
+    });
+  }
+  return <div className={styles.manager}>
+    <header className={css.head}>
+      <div className={styles.line}>
+        <Tooltip title="返回应用商店"><Button icon={<ArrowLeft size={16} />} aria-label="返回应用商店"
+          disabled={!!pending} onClick={() => manage()} /></Tooltip>
+        <div className={styles.icon}><Icon size={23} /></div>
+        <div><Typography.Text strong className={css.name}>{app.name}</Typography.Text>
+          <div className={styles.meta}>Docker Compose · {status?.tag || app.compose!.tag}</div></div>
+        {card && <Tag color={status?.state === "healthy" ? "success" : status?.state === "unhealthy" ? "error" : "default"}>{card.label}</Tag>}
+      </div>
+      <Space wrap>
+        <Button icon={<RefreshCw size={14} />} loading={loading} disabled={!!pending}
+          onClick={() => { setReload(x => x + 1); void props.reloadCatalog(); void refresh(); }}>刷新</Button>
+        {status?.installed && !recovering && <>
+          {!stopped && <Button icon={<RotateCw size={14} />} loading={pending === "restart"} disabled={locked} onClick={() => act("restart")}>重启</Button>}
+          <Button type={stopped ? "primary" : "default"} danger={!stopped} icon={stopped ? <Play size={14} /> : <Square size={14} />}
+            loading={pending === "stop" || pending === "start"} disabled={locked} onClick={() => act(stopped ? "start" : "stop")}>
+            {stopped ? "启动" : "停止"}
+          </Button>
+        </>}
+      </Space>
+    </header>
+    {(issue || error || status?.blocked) && <Alert type="error" showIcon title={issue || error || status?.blocked} />}
+    {!status && loading && <Spin />}
+    {card && card.need !== "ready" &&
+      <Alert type="warning" showIcon title={status?.engine.blocked || "请先检查 Docker 和 Compose。"}
+        action={<Button onClick={() => openWorkspace("docker", true)}>{card.button}</Button>} />}
+    {status && card?.need === "ready" && !status.installed && !status.blocked &&
+      <Alert type="info" title="当前未安装，请返回应用商店。" />}
+    {recovering && status?.rollback && !saving && <Alert showIcon type="warning" title="上次修改监听设置尚未完成"
+      description={<div className={css.field}>
+        <span>原设置　{endpoint(status.rollback.binding) ?? "不映射端口"}　→　目标设置　{endpoint(status.rollback.attempt) ?? "不映射端口"}</span>
+        <span>请核对当前生效的端口。若其他设备正在修改，请稍后刷新。若操作已中断，可恢复原设置。</span>
+        {(externalBinding(status.rollback.binding) || externalBinding(status.rollback.attempt)) &&
+          <span>其他设备可能直接通过明文 HTTP 访问。{app.id === syncId && registrationWarning}</span>}
+      </div>}
+      action={<Button disabled={locked} loading={pending === "recover"} onClick={() => act("recover")}>恢复原设置</Button>} />}
+    {status?.installed && binding && !recovering && <>
+      <div className={css.columns}>
+        <WebAccess key={endpoint(binding) ?? "none"} {...props} disabled={locked} status={status} reload={reload} />
+        <section className={css.box}>
+          <div className={css.runHeader}>
+            <div className={css.heading}><Server size={17} />运行信息</div>
+            <Button size="small" disabled={locked} icon={<Settings2 size={14} />}
+              onClick={() => setEditor({ previous: binding, value: draftBinding(status.containerPort!, binding) })}>修改监听</Button>
+          </div>
+          <dl className={css.facts}>
+            <dt>监听方式</dt><dd>{bindingLabels[binding.mode]}</dd>
+            {binding.mode !== "none" && <><dt>监听地址</dt><dd><Typography.Text copyable>{endpoint(binding)}</Typography.Text></dd></>}
+            <dt>健康检查</dt><dd>{status.state === "healthy" ? "已通过" : card?.label}</dd>
+            <dt>数据卷</dt><dd><Typography.Text copyable>{status.volume}</Typography.Text></dd>
+            <dt>编排目录</dt><dd><Typography.Text copyable>{status.dir}</Typography.Text></dd>
+          </dl>
+          <div className={styles.foot}>
+            <Button icon={<ScrollText size={15} />} loading={pending === "logs"} disabled={locked} onClick={() => act("logs")}>
+              {logs === undefined ? "运行日志" : "刷新日志"}
+            </Button>
+            <Tooltip title={stopped ? "卸载时保留数据卷" : "请先停止服务再卸载"}>
+              <Button danger type="text" icon={<Trash2 size={15} />} disabled={locked || !stopped}
+                loading={pending === "uninstall"} onClick={() => act("uninstall")}>卸载</Button>
+            </Tooltip>
+          </div>
+        </section>
+      </div>
+      {logs !== undefined && <section className={css.box}>
+        <div className={styles.header}><Typography.Text strong>最近 150 行日志</Typography.Text>
+          <Button size="small" onClick={() => setLogs(undefined)}>收起</Button></div>
+        <pre className={styles.log}>{logs}</pre>
+      </section>}
+    </>}
+    {editor && <ScopedModal title="修改监听设置" width={608} open onCancel={() => setEditor(undefined)}
+      onOk={() => void save()} okText={stopped ? "保存设置" : "保存并重建"} cancelText="取消"
+      okButtonProps={{ disabled: !canSave }} confirmLoading={saving} cancelButtonProps={{ disabled: saving }}
+      mask={{ closable: !saving }} keyboard={!saving} closable={!saving}>
+      <div className={styles.dialog}>
+        <Space wrap><Boxes size={16} /><Typography.Text strong>{app.name}</Typography.Text>
+          <Typography.Text type="secondary">当前监听</Typography.Text>
+          <Typography.Text code>{endpoint(editor.previous) ?? "不映射端口"}</Typography.Text>
+        </Space>
+        <BindingFields id={app.id} port={status?.containerPort ?? app.compose!.port}
+          value={editor.value} onChange={value => setEditor({ ...editor, value, error: undefined })} disabled={saving} />
+        <Typography.Text type="secondary">{stopped
+          ? "保存后容器保持停止，数据卷不变。" : "保存后将重建容器，现有连接会短暂中断，数据卷不变。"}
+          {change && proxyTarget(editor.previous) !== proxyTarget(change) && "已有反向代理需手动更新后端地址。"}
+        </Typography.Text>
+        {saving && <Space><Spin size="small" />正在应用监听设置…</Space>}
+        {editor.error && <Alert showIcon type="error" title={editor.error} />}
+        {!saving && (recovering || stale || error) && <Alert showIcon type="warning"
+          title={error || "监听状态已变化，请关闭窗口并刷新。"} />}
+      </div>
+    </ScopedModal>}
+  </div>;
+}
