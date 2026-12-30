@@ -69,6 +69,7 @@ frp 使用[独立管理界面](../src/components/app-store/apps/frp/FrpManager.t
 - **依赖检查**　[通用卡片](../src/components/app-store/compose/ComposeCard.tsx)根据 [dockerRequirement](../src/components/docker/engine.ts) 引导用户安装或启动 Docker、补装 Compose。部署需要 root 和当前服务器的默认本机 Docker 服务，查看状态不会自动安装依赖。
 - **安装**　[桌面端](../src-tauri/src/app_store/compose.rs)从已验签目录按应用 ID 和目录版本读取模板。远端 [helper](../helper/app_store_compose.go) 校验监听设置，按摘要拉取镜像，生成受限的 `compose.yaml`，再启动服务并等待容器内的健康检查。进度按阶段显示。
 - **监听方式**　模板只声明容器端口。首次安装默认「仅本机」(`127.0.0.1`)，适合服务器上的 Nginx。选「所有网卡」会绑定 `0.0.0.0`，选「指定 IP」可以绑定服务器已有的 IPv4 或 IPv6 地址。请先确认访问范围，避免直接暴露 HTTP 服务。选「不映射端口」时不发布宿主机端口，同一 Docker 网络里的反向代理可使用管理页显示的 `app:容器端口`。
+- **连接信息**　[Compose 管理页](../src/components/app-store/compose/ComposeManager.tsx)为所有应用商店中的 Compose 模板显示[连接信息](../src/components/app-store/compose/ComposeConnectionInfo.tsx)。可分别复制容器地址、Docker 网络名称和已配置的宿主机映射。选择「所有网卡」时，服务器本机可使用 `127.0.0.1`，其他设备要将 `0.0.0.0` 换成可访问的服务器 IP。新增同类模板即可复用，应用特有的操作放在通用地址下方。
 - **修改监听**　在「管理 → 修改监听」调整地址和端口。应用沿用原镜像和数据卷，运行中的服务会短暂中断，已停止的服务保持停止。已有网站的反向代理目标需自行核对。重建失败会尝试恢复原设置。若操作中断，刷新后核对原地址和目标地址，再确认恢复。
 - **管理**　每个应用在服务器上对应一个项目。编排位于远端数据目录下的 `star-ssh-apps/<id>`，持久数据位于 Docker 命名卷 `starssh-<id>_data`。迁移编排目录不会复制 Docker 卷。卸载会保留卷及归属记录，已有网站需单独处理。手动修改编排、替换容器或删除卷后先在 Docker 工作区核对，商店会拒绝覆盖异常资源。
 

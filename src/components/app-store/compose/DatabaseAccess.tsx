@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Alert, App, Button, Input, Space, Table, Tag, Tooltip, Typography } from "antd";
-import { Cable, Database, KeyRound, Link2, Plus, Unplug } from "lucide-react";
+import { Database, KeyRound, Link2, Plus, Unplug } from "lucide-react";
 import { usePanelData } from "../../../hooks/usePanelData";
 import { appErrorMessage } from "../../../utils/errors";
 import { ScopedModal } from "../../../utils/tabScopedModal";
@@ -30,24 +30,19 @@ export function DatabaseAccess({ engine, locked, ready, run, confirm, data, targ
       message.error(appErrorMessage(e));
     } finally { setChanging(false); }
   }
-  return <section className={css.box}>
-    <div className={css.runHeader}>
-      <div className={css.heading}><Cable size={17} />连接信息</div>
-      {target && <Button type={active ? "default" : "primary"} icon={active ? <Unplug size={15}/> : <Link2 size={15}/>}
+  return <>
+    {target && <div className={css.runHeader}>
+      {active ? <Space wrap>
+        <Typography.Text type="secondary">本机连接地址</Typography.Text>
+        <Typography.Text strong copyable={{ tooltips: ["复制本机连接地址", "已复制"] }}>{address}</Typography.Text>
+        <Tooltip title="也可在「端口转发」中管理此隧道"><Tag color="success">隧道已开启</Tag></Tooltip>
+      </Space> : <Typography.Text type="secondary">开启 SSH 隧道后，可在本机连接数据库。</Typography.Text>}
+      <Button type={active ? "default" : "primary"} icon={active ? <Unplug size={15}/> : <Link2 size={15}/>}
         loading={changing} disabled={!sessionId || forward.loading || (!active && (!ready || locked))} onClick={toggle}>
         {active ? "关闭隧道" : "开启 SSH 隧道"}
-      </Button>}
-    </div>
+      </Button>
+    </div>}
     {forward.error && <Alert showIcon type="warning" title={forward.error} />}
-    <div className={css.recipe}>
-      <Space wrap>
-        <Typography.Text type="secondary">{active ? "本机连接地址" : target ? "服务器端地址" : "容器网络地址"}</Typography.Text>
-        {active && <Tag color="success">隧道已开启</Tag>}
-      </Space>
-      <Typography.Text strong copyable>{address}</Typography.Text>
-      <Typography.Text type="secondary">{active ? "在本机数据库客户端填写此地址。转发规则也可在「端口转发」中管理。"
-        : target ? "开启隧道后可从本机连接，系统会自动分配空闲端口。" : "仅同一 Docker 网络可用。要从本机连接，请先修改监听方式。"}</Typography.Text>
-    </div>
     <dl className={css.facts}>
       <dt>管理员</dt><dd>{admins[engine]}</dd>
       <dt>客户端连接</dt><dd>{ready ? data?.connections ?? "—" : "—"}</dd>
@@ -55,13 +50,13 @@ export function DatabaseAccess({ engine, locked, ready, run, confirm, data, targ
     </dl>
     <Space wrap>
       <Button disabled={locked} icon={<KeyRound size={15} />} onClick={() => void run({ kind: "password" })}>复制密码</Button>
-      <Tooltip title="连接串包含管理员密码，请妥善保管">
+      <Tooltip title={`连接串使用 ${address}，包含管理员密码，请妥善保管`}>
         <Button disabled={locked || changing} onClick={() => void run({ kind: "password" }, address)}>复制连接串</Button>
       </Tooltip>
       {engine === "redis" && <Button danger type="text" disabled={!ready || locked}
         onClick={() => confirm("重置 Redis 密码？", "将生成新密码并重启服务。原密码立即失效，请更新使用此实例的客户端。", { kind: "rotate" }, true)}>重置密码</Button>}
     </Space>
-  </section>;
+  </>;
 }
 
 export const nameHint = "使用 1 至 22 位小写字母、数字和下划线，以字母开头，避开系统库名。";

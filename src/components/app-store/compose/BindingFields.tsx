@@ -1,6 +1,6 @@
 import { Alert, Input, InputNumber, Segmented, Typography } from "antd";
 import { Boxes, Globe2, LockKeyhole, Monitor, Network } from "lucide-react";
-import { bindingFromDraft, bindingHost, bindingLabels, externalBinding, type BindingDraft } from "./binding";
+import { bindingFromDraft, bindingHost, bindingLabels, containerAddress, externalBinding, type BindingDraft } from "./binding";
 import { registrationWarning, syncId } from "./model";
 import css from "./Compose.module.css";
 
@@ -39,7 +39,7 @@ export function BindingFields({ id, port, value, onChange, disabled, database }:
     </div>
     {mode === "none" ? <div className={css.recipe}>
       <Typography.Text strong>仅容器网络访问</Typography.Text>
-      <Typography.Text type="secondary">同一 Docker 网络中的容器可通过 app:{port} 访问，服务器不开放端口。</Typography.Text>
+      <Typography.Text type="secondary">同一 Docker 网络中的容器可通过 {containerAddress(port)} 访问，服务器不开放端口。</Typography.Text>
     </div> : <div className={css.field}>
       <div className={css.address}>
         <div className={css.field}>
