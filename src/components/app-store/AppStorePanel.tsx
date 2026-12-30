@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Alert, Button, Empty, Space, Tabs, Tag, Typography } from "antd";
-import { ArrowUpRight, Download, RefreshCw, ShieldCheck } from "lucide-react";
+import { Alert, Button, Empty, Input, Select, Space, Tabs, Tag, Tooltip, Typography } from "antd";
+import { ArrowUpRight, Download, RefreshCw, RotateCcw, Search, ShieldCheck } from "lucide-react";
 import { usePanelData } from "../../hooks/usePanelData";
 import { useWorkspaceActive } from "../../utils/workspaceActivity";
 import { connectionTarget } from "../../utils/terminalSessions";
@@ -11,6 +11,7 @@ import { ComposeCard } from "./compose/ComposeCard";
 import { AppManager } from "./AppManager";
 import { useStoreProgress } from "./WorkspaceInstalls";
 import { definition, readCard } from "./registry";
+import { cardBadge, emptyFilters, filterCatalog, type CardState } from "./catalogFilters";
 import { loadCatalog, type CatalogAppId, type StoreApp, type StoreProxy, type WorkspaceAppId } from "./store";
 import styles from "./AppStorePanel.module.css";
 
@@ -29,14 +30,15 @@ export type CardProps = Props & {
   reloadCatalog: () => Promise<void>;
   installing?: StoreApp["id"];
   setInstalling: (id?: StoreApp["id"]) => void;
-  filtered: boolean;
+  meta: string;
+  hidden: boolean;
   managing?: string;
   manage: (id?: string) => void;
-  report: (id: string, installed: boolean) => void;
+  report: (id: string, installed: boolean, label?: string) => void;
 };
 
 function AppCard({ app, revision, connection, openWorkspace, refreshKey, installing, setInstalling,
-  filtered, managing, manage, report }: CardProps) {
+  meta, hidden, managing, manage, report }: CardProps) {
   const id = app.id;
   const entry = definition(id);
   const Icon = entry.icon;
@@ -47,7 +49,12 @@ function AppCard({ app, revision, connection, openWorkspace, refreshKey, install
   // While a workspace action is running the status probe is paused. Its owner
   // knows whether this is a fresh install or work on an existing installation.
   const installed = progress?.installed ?? !!data?.installed;
-  useEffect(() => report(id, installed), [id, installed, report]);
+  const busyLabel = progress ? "进行中" : installing === id ? (installed ? "切换中" : "安装中") : undefined;
+  const { label, color } = cardBadge({
+    busyLabel, error, label: data?.label,
+    color: data?.running ? "success" : data?.label === "启动失败" ? "error" : "default",
+  });
+  useEffect(() => report(id, installed, label), [id, installed, label, report]);
   const status = data?.status;
   const blocked = !!installing || loading || !!error;
   const nativeId = id as CatalogAppId;
@@ -57,17 +64,15 @@ function AppCard({ app, revision, connection, openWorkspace, refreshKey, install
       refresh={refresh} loading={loading} error={error} close={() => manage()} />;
   }
   // Keep the installer and its progress channel alive while filtering the list.
-  return <article className={styles.item} hidden={!!managing || (filtered && !installed)}>
+  return <article className={styles.item} hidden={!!managing || hidden}>
     <div className={styles.line}>
       <div className={styles.icon}><Icon size={24} /></div>
       <div>
         <Typography.Text strong>{app.name}</Typography.Text>
-        <div className={styles.meta}>{entry.category} · 原生安装</div>
+        <div className={styles.meta}>{meta}</div>
       </div>
       <div className={styles.status}>
-        {progress ? <Tag color="processing">进行中</Tag> :
-          installing === id ? <Tag color="processing">{installed ? "切换中" : "安装中"}</Tag> :
-          data && <Tag color={data.running ? "success" : data.label === "启动失败" ? "error" : "default"}>{data.label}</Tag>}
+        {label && <Tag color={color}>{label}</Tag>}
       </div>
     </div>
     <div className={styles.description}>{app.description}</div>
@@ -101,6 +106,10 @@ function AppCard({ app, revision, connection, openWorkspace, refreshKey, install
 const localCatalog = () => loadCatalog(false);
 const onlineCatalog = () => loadCatalog(true);
 
+function choices(all: string, values: Set<string>) {
+  return [{ value: "", label: all }, ...Array.from(values, value => ({ value, label: value }))];
+}
+
 export function AppStorePanel(props: Props) {
   const active = useWorkspaceActive();
   const [tab, setTab] = useState("all");
@@ -108,9 +117,10 @@ export function AppStorePanel(props: Props) {
   const [installing, setInstalling] = useState<StoreApp["id"]>();
   const [managing, manage] = useState<string>();
   const [refreshKey, bump] = useState(0);
-  const [installed, setInstalled] = useState<Record<string, boolean>>({});
-  const report = useCallback((id: string, value: boolean) => {
-    setInstalled(old => old[id] === value ? old : { ...old, [id]: value });
+  const [filters, setFilters] = useState(emptyFilters);
+  const [states, setStates] = useState<Record<string, CardState>>({});
+  const report = useCallback((id: string, installed: boolean, label?: string) => {
+    setStates(old => old[id]?.installed === installed && old[id]?.label === label ? old : { ...old, [id]: { installed, label } });
   }, []);
   const catalog = usePanelData("store", localCatalog);
   const { refresh, data: listing } = catalog;
@@ -129,15 +139,34 @@ export function AppStorePanel(props: Props) {
     if (active && !wasActive.current && !installing) bump(k => k + 1);
     wasActive.current = active;
   }, [active, installing]);
-  const count = listing?.apps.filter(a => installed[a.id]).length ?? 0;
+  const installedOnly = tab === "installed";
+  const { cards, installedCount, matches, pending, categories, methods, statuses } =
+    filterCatalog(listing?.apps ?? [], states, filters, installedOnly);
+  const filtered = !!(filters.query.trim() || filters.category || filters.method || filters.status);
   const opened = props.connection && listing?.apps.some(a => a.id === managing) ? managing : undefined;
   return <section className={styles.panel}>
     {!opened && <>
       <header className={styles.header}>
         <Tabs activeKey={tab} onChange={setTab} items={[
           { key: "all", label: "全部应用" },
-          { key: "installed", label: props.connection ? `已安装 (${count})` : "已安装", disabled: !props.connection },
+          { key: "installed", label: props.connection ? `已安装 (${installedCount})` : "已安装", disabled: !props.connection },
         ]} />
+        <div className={styles.filters} role="search" aria-label="应用商店">
+          <Input className={styles.search} prefix={<Search size={15} aria-hidden="true" />}
+            placeholder="搜索名称、分类或描述" aria-label="搜索应用" allowClear autoComplete="off"
+            value={filters.query} onChange={e => setFilters({ ...filters, query: e.target.value })}
+            suffix={<span className={styles.meta} role="status">{filtered && !pending ? `${matches} 项` : ""}</span>} />
+          <Select className={styles.category} aria-label="筛选应用分类" options={choices("全部分类", categories)}
+            value={filters.category} onChange={category => setFilters({ ...filters, category })} />
+          <Select className={styles.method} aria-label="筛选安装方式" options={choices("全部安装方式", methods)}
+            value={filters.method} onChange={method => setFilters({ ...filters, method })} />
+          <Select className={styles.state} aria-label="筛选应用状态" options={choices("全部状态", statuses)}
+            disabled={!props.connection} value={filters.status} onChange={status => setFilters({ ...filters, status })} />
+          <Tooltip title="重置搜索和筛选">
+            <Button aria-label="重置搜索和筛选" type="text" icon={<RotateCcw size={15} />}
+              disabled={!filtered} onClick={() => setFilters(emptyFilters)} />
+          </Tooltip>
+        </div>
         <Space wrap>
           {listing && <span className={styles.verified}><ShieldCheck size={15} /> 已验签 · 目录 #{listing.revision}</span>}
           <Button icon={<RefreshCw size={15} />} disabled={!!installing} loading={checking || catalog.loading}
@@ -147,14 +176,18 @@ export function AppStorePanel(props: Props) {
       {!props.connection && props.notice}
       {catalog.error && <Alert type="error" showIcon title={catalog.error} />}
       {listing?.warning && <Alert type="warning" showIcon title={listing.warning} />}
-      {listing && tab === "installed" && !count && <Empty description="当前服务器暂无已安装的商店应用" />}
+      {listing && !matches && (pending ? <Typography.Text type="secondary">正在检查应用状态…</Typography.Text> :
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={filtered ? "没有匹配的应用" :
+          installedOnly ? "当前服务器暂无已安装的商店应用" : "应用目录为空"}>
+          {filtered && <Button onClick={() => setFilters(emptyFilters)}>清空搜索和筛选</Button>}
+        </Empty>)}
     </>}
     <div className={opened ? undefined : styles.grid}>
-      {listing?.apps.map(app => {
+      {listing && cards.map(({ app, meta, hidden }) => {
         const Card = app.compose ? ComposeCard : AppCard;
         return <Card key={app.id} {...props} app={app} revision={listing.revision}
           refreshKey={refreshKey} reloadCatalog={refresh} installing={installing} setInstalling={setInstalling}
-          filtered={tab === "installed"} managing={opened} manage={manage} report={report} />;
+          meta={meta} hidden={hidden} managing={opened} manage={manage} report={report} />;
       })}
     </div>
   </section>;
