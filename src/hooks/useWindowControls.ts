@@ -1,13 +1,37 @@
 import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { emit } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { Modal } from "antd";
+import { getWorkbenchTheme } from "../theme/appearance";
+
+function signalWorkbenchReady() {
+  void emit("workbench-ready", getWorkbenchTheme().colors.bg)
+    .catch((error) => console.warn("Could not signal window readiness", error));
+}
 
 export function useWindowControls(modal: ReturnType<typeof Modal.useModal>[0], persist: () => void) {
   const persistWorkspaceRef = useRef(persist);
   persistWorkspaceRef.current = persist;
   const closeConfirmedRef = useRef(false);
   const closeModalOpenRef = useRef(false);
+
+  useEffect(() => {
+    // Allow a themed workspace frame to paint. Some hidden WebViews suspend frame callbacks.
+    if (document.hidden) return signalWorkbenchReady();
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(show); });
+    const timeout = setTimeout(show, 180);
+    function cancel() {
+      cancelAnimationFrame(frame);
+      clearTimeout(timeout);
+    }
+    function show() {
+      cancel();
+      signalWorkbenchReady();
+    }
+    return cancel;
+  }, []);
+
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;

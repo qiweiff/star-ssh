@@ -106,7 +106,7 @@ use ssh_management::{
     ssh_management_revoke_key, ssh_management_scan_login_rules, ssh_management_set_password_policy,
     ssh_management_verify_key,
 };
-use tauri::Manager;
+use tauri::{Listener, Manager};
 use tmux::{
     tmux_list, tmux_session_create, tmux_window_create, tmux_window_kill, tmux_window_rename,
     tmux_window_select,
@@ -115,6 +115,28 @@ use tmux::{
 #[tauri::command]
 fn force_exit_app(app: tauri::AppHandle) {
     app.exit(0);
+}
+
+fn show_when_ready(window: tauri::WebviewWindow) {
+    let (ready, received) = tokio::sync::oneshot::channel::<tauri::window::Color>();
+    let listener = window.once("workbench-ready", move |event| {
+        if let Ok(color) = serde_json::from_str(event.payload()) {
+            let _ = ready.send(color);
+        }
+    });
+    tauri::async_runtime::spawn(async move {
+        // A failed or slow WebView must not leave an invisible app running forever.
+        let timeout = std::time::Duration::from_secs(5);
+        if let Ok(Ok(color)) = tokio::time::timeout(timeout, received).await {
+            if let Err(error) = window.set_background_color(Some(color)) {
+                eprintln!("Could not set the startup background: {error}");
+            }
+        }
+        window.unlisten(listener);
+        if let Err(error) = window.show() {
+            eprintln!("Could not show the main window: {error}");
+        }
+    });
 }
 
 #[cfg(debug_assertions)]
@@ -157,6 +179,9 @@ pub fn run() {
 
     builder
         .setup(|app| {
+            if let Some(window) = app.get_webview_window("main") {
+                show_when_ready(window);
+            }
             let data_dir = paths::ensure_data_dir(app.handle()).map_err(std::io::Error::other)?;
             if let Err(error) = config_sync::recover_on_start(&data_dir) {
                 eprintln!("Could not recover configuration sync: {error}");
