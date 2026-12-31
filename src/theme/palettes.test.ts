@@ -59,6 +59,16 @@ describe.each(themes)("$label", (theme) => {
     }
   });
 
+  it("keeps file icons visible on normal, hovered and selected rows", () => {
+    const c = theme.colors;
+    for (const [name, color] of Object.entries(c)) {
+      if (!name.startsWith("file-")) continue;
+      for (const surface of ["panel", "panel-soft", "panel-raised", "hover", "accent-soft"] as const) {
+        expect(contrast(color, c[surface]), `${name} on ${surface}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
   it("keeps text and semantic button states readable", () => {
     const c = theme.colors;
     for (const surface of ["panel", "panel-soft", "panel-raised"] as const) {

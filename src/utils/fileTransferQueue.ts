@@ -28,14 +28,10 @@ export async function planLocalUploads(paths: string[]): Promise<LocalUploadWalk
   });
 }
 
-export type QueuedTransferJob = {
-  direction: "upload" | "download";
-  name: string;
-  sourcePath: string;
-  targetPath: string;
-  totalBytes?: number;
-  retry?: () => void;
-};
+export type QueuedTransferJob = Pick<
+  FileTransferTaskDraft,
+  "direction" | "name" | "kind" | "sourcePath" | "targetPath" | "totalBytes" | "retry"
+>;
 
 export async function runQueuedFileTransfers(options: {
   jobs: QueuedTransferJob[];
@@ -50,13 +46,9 @@ export async function runQueuedFileTransfers(options: {
 
   const taskIds = createTasks(
     jobs.map((job) => ({
-      direction: job.direction,
-      name: job.name,
-      sourcePath: job.sourcePath,
-      targetPath: job.targetPath,
+      ...job,
       totalBytes: job.totalBytes ?? 0,
       status: "queued",
-      retry: job.retry,
     })),
   );
 
@@ -110,6 +102,7 @@ export function localUploadJobs(
     return {
       direction: "upload",
       name: entry.name,
+      kind: "file",
       sourcePath: entry.path,
       targetPath,
       totalBytes: entry.size,

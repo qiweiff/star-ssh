@@ -38,6 +38,7 @@ export function useFileTransfers(activeTabIdRef: RefObject<string>) {
               id: payload.taskId,
               direction: "download",
               name: payload.name,
+              kind: "file",
               sourcePath: payload.sourcePath,
               targetPath: "资源管理器粘贴",
               transferredBytes: 0,

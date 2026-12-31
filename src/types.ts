@@ -237,6 +237,7 @@ export type FileTransferTask = {
   id: string;
   direction: "upload" | "download";
   name: string;
+  kind: RemoteFileKind;
   sourcePath: string;
   targetPath: string;
   transferredBytes: number;
