@@ -13,7 +13,7 @@
   min-width: 0;
 }
 
-.remote-path-input .ant-btn {
+.remote-path-input .ant-btn-icon-only {
   width: 38px;
   padding-inline: 0;
 }

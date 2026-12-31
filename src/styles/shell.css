@@ -361,7 +361,7 @@
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   height: 100%;
   min-height: 0;
   overflow: hidden;
@@ -370,7 +370,7 @@
 
 .workspace-sidebar-view,
 .ssh-workspace-split {
-  grid-area: 2 / 1;
+  grid-area: 3 / 1;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -411,6 +411,120 @@
   color: var(--app-text);
   font-size: 14px;
   font-weight: 600;
+}
+
+.workspace-directory {
+  grid-area: 2 / 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 12px 2px;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--app-accent) 30%, var(--app-panel));
+  border-radius: calc(var(--app-radius) + 4px);
+  background: color-mix(in srgb, var(--app-accent) 9%, var(--app-panel));
+  color: var(--app-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.workspace-directory-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: calc(var(--app-radius) + 4px);
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+}
+
+.workspace-directory-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.workspace-directory-copy strong,
+.workspace-directory-title label {
+  flex: none;
+  color: var(--app-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.workspace-directory-title {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.workspace-directory-title span {
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--app-border);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.workspace-directory-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.workspace-directory-fields {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px 14px;
+}
+
+.workspace-directory-fields .remote-path-field {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.workspace-directory-fields .ant-input {
+  font-family: var(--app-mono);
+}
+
+.workspace-directory-fields [role="alert"] {
+  grid-column: 1 / -1;
+  max-height: 4.5em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--app-danger);
+}
+
+.workspace-directory-hint {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+@media (max-width: 800px), (max-height: 500px) {
+  .workspace-directory {
+    gap: 8px;
+    margin: 6px 8px 0;
+    padding: 8px 10px;
+  }
+
+  .workspace-directory-fields {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-height: 500px) {
+  .workspace-directory-description {
+    display: none;
+  }
+
+  .workspace-directory-icon {
+    width: 30px;
+    height: 30px;
+  }
 }
 
 .workspace-sidebar-body {
