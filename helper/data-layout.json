@@ -5,7 +5,8 @@
     "nginx": "nginx",
     "websites": "websites",
     "programs": "programs",
-    "apps": "star-ssh-apps"
+    "apps": "star-ssh-apps",
+    "clusters": "clusters"
   },
   "runtime": {
     "nginxConfigLock": "nginx-config.lock",

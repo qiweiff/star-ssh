@@ -1,6 +1,7 @@
 mod ai_ssh;
 mod app_store;
 mod app_update;
+mod clusters;
 mod conditional_write;
 mod config_sync;
 mod connection_file;
@@ -221,6 +222,7 @@ pub fn run() {
             get_star_ssh_overview,
             get_star_ssh_process_list,
             programs::programs_action,
+            clusters::cluster_action,
             app_store::app_store_catalog,
             app_store::app_store_action,
             app_store::compose::app_store_compose,

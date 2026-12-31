@@ -183,6 +183,9 @@ func changeCertAccount(action string, a certAccount) ([]certAccountInfo, error) 
 					return nil, fmt.Errorf("证书「%s」仍在使用此账户", r.Name)
 				}
 			}
+			if err := checkPendingAccountReferences(a.ID); err != nil {
+				return nil, err
+			}
 			if old.Kind == "acme" {
 				path := acmeAccountPath(acmeCA{ID: old.Provider, AccountID: a.ID}, false)
 				if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -238,4 +241,35 @@ func changeCertAccount(action string, a certAccount) ([]certAccountInfo, error) 
 		return nil, err
 	}
 	return listCertAccounts()
+}
+
+// Caller holds the certificate lock. Both grants and finalizations are
+// persisted under that same lock before any certificate record may exist.
+func checkPendingAccountReferences(id string) error {
+	for _, dir := range []string{finalizationDir(), filepath.Join(remoteDataDir(), dataLayout.Persistent.Clusters)} {
+		entries, err := os.ReadDir(dir)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			if !strings.HasSuffix(entry.Name(), ".json") {
+				continue
+			}
+			var refs struct{ ACMEProfile, DNSProfile string }
+			data, _, err := readRegularFile(filepath.Join(dir, entry.Name()))
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if err != nil || json.Unmarshal(data, &refs) != nil {
+				return errors.New("无法核对待签发订单或集群授权，请先检查配置文件")
+			}
+			if refs.ACMEProfile == id || refs.DNSProfile == id {
+				return errors.New("待确认的签发订单或集群域名授权仍在使用此账户")
+			}
+		}
+	}
+	return nil
 }

@@ -1,6 +1,7 @@
 import { App } from "antd";
 import type { ReactNode } from "react";
 import { CronPanel } from "../components/CronPanel";
+import { ClustersPanel } from "../components/clusters/ClustersPanel";
 import { AppStorePanel, type CardProps } from "../components/app-store/AppStorePanel";
 import type { NginxRequest } from "../components/app-store/store";
 import { DockerPanel } from "../components/DockerPanel";
@@ -154,6 +155,8 @@ export function WorkspaceDockPanel({
       return helperReady ? <ProcessManagerPanel connection={connection} /> : helperNotice;
     case "programs":
       return helperReady ? <ProgramsPanel connection={connection} /> : helperNotice;
+    case "clusters":
+      return helperReady ? <ClustersPanel key={sessionId} sessionId={sessionId} connection={connection} tabs={terminalTabs} /> : helperNotice;
     case "tmux":
       return (
         <TmuxPanel
