@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { useStoreMenuGuard } from "../storeMenu";
 import { Alert, App, Button, Input, Space, Table, Tag, Tooltip, Typography } from "antd";
 import { Database, KeyRound, Link2, Plus, Unplug } from "lucide-react";
 import { usePanelData } from "../../../hooks/usePanelData";
@@ -20,6 +21,7 @@ export function DatabaseAccess({ engine, locked, ready, run, confirm, data, read
 }) {
   const { message } = App.useApp();
   const [changing, setChanging] = useState(false);
+  useStoreMenuGuard(changing);
   const active = forward.active;
   async function toggle() {
     if (!sessionId || !target) return;

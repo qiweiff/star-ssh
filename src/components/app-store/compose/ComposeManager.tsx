@@ -1,18 +1,19 @@
 import { LoadingStatus, PanelLoading } from "../../Loading";
 import { useCallback, useState, type ReactNode } from "react";
 import { Alert, App, AutoComplete, Button, Space, Tag, Tooltip, Typography } from "antd";
-import { ArrowLeft, ArrowRight, Box, Boxes, Cloud, Play, RefreshCw, RotateCw, ScrollText, Server, Settings2, Square, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Boxes, Play, RefreshCw, RotateCw, ScrollText, Server, Settings2, Square, Trash2 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { usePanelData } from "../../../hooks/usePanelData";
 import type { ConnectionPayload, SiteCertsNginxStatus, SiteCertsWebsiteRecord } from "../../../types";
 import { appErrorMessage } from "../../../utils/errors";
 import { ScopedModal, useScopedModal } from "../../../utils/tabScopedModal";
 import type { CardProps } from "../AppStorePanel";
+import { useStoreMenuGuard } from "../storeMenu";
 import { composeAction, composeCard, publicOrigin, registrationWarning, syncId, websitesForTarget, type ComposeStatus, type Control } from "./model";
 import { bindingFromDraft, bindingLabels, draftBinding, endpoint, externalBinding, proxyTarget, sameBinding, type Binding, type BindingDraft } from "./binding";
 import { BindingFields } from "./BindingFields";
 import { ComposeConnectionInfo } from "./ComposeConnectionInfo";
-import { databaseIcons } from "./database";
+import { storeIcon } from "../registry";
 import { DatabaseConsole } from "./DatabaseConsole";
 import styles from "../AppStorePanel.module.css";
 import css from "./Compose.module.css";
@@ -43,6 +44,7 @@ function WebAccess({ connection, app, openWorkspace, useSyncServer, status, refr
   const candidate = input ?? (urls.length === 1 ? urls[0] : "");
   const origin = publicOrigin(candidate);
   const configured = !!origin && urls.includes(origin);
+  useStoreMenuGuard(false, !!input?.trim() && !configured);
   const install = data?.nginx.installed === false;
   const running = !error && !!data?.nginx.running;
   const label = install ? "安装 Nginx" : configured || !running ? "管理 Nginx" : "配置 HTTPS 网站";
@@ -84,6 +86,7 @@ export function ComposeManager(props: Props) {
   const [logs, setLogs] = useState<string>();
   const [reload, setReload] = useState(0);
   const [databaseBusy, setDatabaseBusy] = useState(false);
+  useStoreMenuGuard(!!pending || databaseBusy);
   const engine = app.compose?.database;
   const card = status && composeCard(status);
   const busy = !!pending || loading || databaseBusy;
@@ -96,7 +99,7 @@ export function ComposeManager(props: Props) {
   const recovering = status?.state === "pending";
   const saving = pending === "rebind";
   const canSave = !locked && !stale && !recovering && !!editor && !!change && !sameBinding(editor.previous, change);
-  const Icon = engine ? databaseIcons[engine] : app.id === syncId ? Cloud : Box;
+  const Icon = storeIcon(app);
   async function save() {
     if (!canSave || !editor || !change || !status?.instance) return;
     setPending("rebind");

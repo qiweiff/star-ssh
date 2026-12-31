@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useStoreMenuGuard } from "../storeMenu";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Alert, App, Button, Input, InputNumber, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
@@ -20,6 +21,7 @@ export function DatabaseBackups({ data, connection, dir, engine, locked, ready, 
   const [restore, setRestore] = useState<Backup>();
   const [name, setName] = useState("");
   const [downloading, setDownloading] = useState("");
+  useStoreMenuGuard(!!downloading);
   const [schedule, setSchedule] = useState<{ hour: number; keep: number | null }>();
   const { message } = App.useApp();
   const names = data?.databases?.map(row => row.name) ?? [];

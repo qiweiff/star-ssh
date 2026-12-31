@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowDownToLine, Container, Globe2, Network, Package, Split, Waypoints, type LucideIcon } from "lucide-react";
+import { ArrowDownToLine, Box, Cloud, Container, Globe2, Network, Package, Split, Waypoints, type LucideIcon } from "lucide-react";
+import { databaseIcons } from "./compose/database";
+import { syncId } from "./compose/model";
 import type { ComponentType } from "react";
 import type { ConnectionPayload, SiteCertsNginxStatus } from "../../types";
 import { packageLabel, packageAction, type BuiltinId, type CatalogAppId, type PackageStatus, type StoreApp, type WorkspaceAppId } from "./store";
@@ -104,6 +106,12 @@ const frp: AppDefinition = {
 const registry = { nginx, xray, frp, docker } satisfies Record<BuiltinId, AppDefinition | WorkspaceDefinition>;
 export function definition(id: StoreApp["id"]) {
   return Object.prototype.hasOwnProperty.call(registry, id) ? registry[id as keyof typeof registry] : tool;
+}
+
+export function storeIcon(app: StoreApp) {
+  if (!app.compose) return definition(app.id).icon;
+  if (app.compose.database) return databaseIcons[app.compose.database];
+  return app.id === syncId ? Cloud : Box;
 }
 
 export async function readCard(connection: ConnectionPayload, id: StoreApp["id"]) {

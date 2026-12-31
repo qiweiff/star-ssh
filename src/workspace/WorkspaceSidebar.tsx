@@ -1,37 +1,28 @@
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { Button, ConfigProvider, Dropdown, Tabs } from "antd";
+import { useState, type ReactNode } from "react";
+import { Button, ConfigProvider, Tabs } from "antd";
+import { ArrowLeft, ShieldAlert } from "lucide-react";
 import { WorkspaceInstalls } from "../components/app-store/WorkspaceInstalls";
-import { Activity, ArrowLeft, ChevronDown, ChevronUp, Columns2, Container, LayoutDashboard, MonitorCog, Network, SquarePlay, ShieldAlert, ShieldCheck, Store, Workflow } from "lucide-react";
+import { StoreMenuContext, useWorkspaceStore } from "../components/app-store/storeMenu";
+import { pageLabels } from "./menuEntries";
+import { WorkspaceMenu } from "./WorkspaceMenu";
 import type { PendingAuthenticationAction } from "../hooks/useSshAuthentication";
 import { warningButtonTheme } from "../theme/antd";
 import { WorkspaceActivity } from "../utils/workspaceActivity";
 import {
   dockPanelLabels,
   WORKSPACE_SIDEBAR_SYSTEM_KEYS,
-  WORKSPACE_SIDEBAR_TOOL_KEYS,
   type DockPanelKey,
   type SidebarSystemKey,
 } from "../utils/workspaceTabs";
 import type { WorkspaceNavigation, WorkspaceSidebarView } from "./layout";
 
-const sidebarViews = ["workspace", ...WORKSPACE_SIDEBAR_TOOL_KEYS, "system"] as const;
-const sidebarLabels = { workspace: "工作区", system: "系统", ...dockPanelLabels };
-const sidebarIcons = {
-  workspace: Columns2,
-  overview: LayoutDashboard,
-  processes: Activity,
-  programs: SquarePlay,
-  "app-store": Store,
-  clusters: Workflow,
-  "port-forwards": Network,
-  "site-certs": ShieldCheck,
-  docker: Container,
-  system: MonitorCog,
-};
-
 type Props = {
+  menuScope: string;
+  serverName: string;
   navigation: WorkspaceNavigation;
   rootActive: boolean;
+  storeReady: boolean;
+  openNginx: () => void;
   pendingAuthentication?: PendingAuthenticationAction;
   connectionAction: ReactNode;
   editorAction: ReactNode;
@@ -41,8 +32,12 @@ type Props = {
 };
 
 export function WorkspaceSidebar({
+  menuScope,
+  serverName,
   navigation,
   rootActive,
+  storeReady,
+  openNginx,
   pendingAuthentication,
   connectionAction,
   editorAction,
@@ -50,89 +45,34 @@ export function WorkspaceSidebar({
   onSelectSystemPage,
   renderPanel,
 }: Props) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const hoverTimer = useRef<number>(undefined);
+  const [inspect, setInspect] = useState(false);
   const { view, opened, systemPage } = navigation;
   const returnPage = view === "workspace" ? navigation.previousPage : undefined;
-  const pageLabel = sidebarLabels[view];
-  const menuExpanded = rootActive && menuOpen;
-  const MenuChevron = menuExpanded ? ChevronUp : ChevronDown;
-
-  useEffect(() => {
-    if (!rootActive) setMenuOpen(false);
-    return () => window.clearTimeout(hoverTimer.current);
-  }, [rootActive]);
-
-  function setMenuVisibility(open: boolean, delayMs = 0) {
-    window.clearTimeout(hoverTimer.current);
-    if (delayMs) {
-      hoverTimer.current = window.setTimeout(() => setMenuOpen(open), delayMs);
-    } else {
-      setMenuOpen(open);
-    }
-  }
-
-  // Pointer events from the portaled menu also reach its heading.
-  function hoverMenu(event: PointerEvent, open: boolean) {
-    if (event.pointerType !== "touch") setMenuVisibility(open, open ? 150 : 100);
-  }
-
-  function selectView(next: WorkspaceSidebarView) {
-    setMenuVisibility(false);
-    onSelect(next);
-  }
+  const store = useWorkspaceStore(view !== "app-store", !rootActive || view === "site-certs" || view === "docker");
+  const current = store.state?.apps.find(app => app.id === store.state?.current);
+  const pageLabel = view === "app-store" && current ? current.name : pageLabels[view];
+  // The menu shares the store's mounted cards, even before the first visit to the store.
+  const preview = storeReady && inspect;
+  const pages = storeReady && (inspect || store.state) && !opened.includes("app-store")
+    ? [...opened, "app-store" as const] : opened;
+  const showStore = () => onSelect("app-store");
 
   return (
-    <>
+    <StoreMenuContext.Provider value={store.bridge}>
       <header className="workspace-sidebar-header">
         <nav className="workspace-sidebar-navigation" aria-label="工作区页面">
-          <h2 onPointerEnter={(event) => hoverMenu(event, true)} onPointerLeave={(event) => hoverMenu(event, false)}>
-            <Dropdown
-              trigger={["click"]}
-              placement="bottomLeft"
-              open={menuExpanded}
-              onOpenChange={(open) => setMenuVisibility(open)}
-              getPopupContainer={(trigger) => trigger.closest<HTMLElement>(".ssh-workspace") ?? document.body}
-              styles={{ root: { minWidth: 152, zIndex: 40 } }}
-              menu={{
-                selectable: true,
-                selectedKeys: [view],
-                items: sidebarViews.map((key) => {
-                  const Icon = sidebarIcons[key];
-                  return {
-                    key,
-                    label: sidebarLabels[key],
-                    icon: <Icon size={16} aria-hidden="true" />,
-                    onClick: () => selectView(key),
-                  };
-                }),
-              }}
-            >
-              <Button
-                className="workspace-sidebar-trigger"
-                icon={<MenuChevron size={16} aria-hidden="true" />}
-                iconPlacement="end"
-                aria-label={`${pageLabel}，切换工作区页面`}
-                aria-haspopup="menu"
-                aria-expanded={menuExpanded}
-                onClickCapture={(event) => {
-                  // A click following hover should keep the menu open.
-                  if (menuExpanded) {
-                    window.clearTimeout(hoverTimer.current);
-                    event.stopPropagation();
-                  }
-                }}
-              >
-                {pageLabel}
-              </Button>
-            </Dropdown>
-          </h2>
+          <WorkspaceMenu key={menuScope} scope={menuScope} serverName={serverName}
+            view={view} systemPage={systemPage} active={rootActive} ready={storeReady}
+            store={store.state} inspect={setInspect}
+            onPage={page => page === "app-store" ? store.enter(undefined, showStore) : onSelect(page)}
+            onSystem={onSelectSystemPage}
+            onApp={app => app.id === "nginx" ? openNginx() : store.enter(app.id, showStore)} />
           {returnPage && (
             <Button
               icon={<ArrowLeft size={15} aria-hidden="true" />}
-              onClick={() => selectView(returnPage)}
+              onClick={() => onSelect(returnPage)}
             >
-              返回 {dockPanelLabels[returnPage === "system" ? systemPage : returnPage]}
+              返回 {returnPage === "app-store" && current ? current.name : dockPanelLabels[returnPage === "system" ? systemPage : returnPage]}
             </Button>
           )}
         </nav>
@@ -155,7 +95,7 @@ export function WorkspaceSidebar({
       </header>
       <section className="workspace-sidebar-view" aria-label={pageLabel} hidden={view === "workspace"}>
         <div className="workspace-sidebar-body">
-          <WorkspaceInstalls>{opened.map((key) => (
+          <WorkspaceInstalls>{pages.map((key) => (
             <div key={key} className="workspace-sidebar-page" hidden={view !== key}>
               {key === "system" ? (
                 <Tabs
@@ -176,12 +116,12 @@ export function WorkspaceSidebar({
                   }}
                 />
               ) : (
-                <WorkspaceActivity active={rootActive && view === key}>{renderPanel(key)}</WorkspaceActivity>
+                <WorkspaceActivity active={rootActive && (view === key || (key === "app-store" && preview))}>{renderPanel(key)}</WorkspaceActivity>
               )}
             </div>
           ))}</WorkspaceInstalls>
         </div>
       </section>
-    </>
+    </StoreMenuContext.Provider>
   );
 }

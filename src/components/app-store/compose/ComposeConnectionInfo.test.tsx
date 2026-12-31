@@ -12,7 +12,7 @@ const demo: StoreApp = { id: "compose-demo", name: "Demo", description: "", rele
 
 function overview(app: StoreApp, binding: Binding) {
   const noop = () => {};
-  return renderToStaticMarkup(<ComposeManager app={app} revision={1} refreshKey={0} loading={false}
+  return renderToStaticMarkup(<ComposeManager app={app} revision={1} refreshKey={0} preview={false} loading={false}
     connection={{ host: "example.test" } as ConnectionPayload} meta="" hidden={false}
     refresh={async () => {}} reloadCatalog={async () => {}} report={noop} manage={noop} openWorkspace={noop} setInstalling={noop}
     status={{

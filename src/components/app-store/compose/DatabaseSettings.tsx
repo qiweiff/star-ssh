@@ -3,6 +3,7 @@ import { Alert, Button, Input, InputNumber, Segmented, Space, Typography } from 
 import { Settings2 } from "lucide-react";
 import { databaseFields, parseSettings } from "./database";
 import type { DatabaseActions } from "./DatabaseConsole";
+import { useStoreMenuGuard } from "../storeMenu";
 import css from "./Compose.module.css";
 
 export function DatabaseSettings({ engine, config, locked, ready, confirm }: DatabaseActions & { config: string }) {
@@ -11,6 +12,7 @@ export function DatabaseSettings({ engine, config, locked, ready, confirm }: Dat
   const [draft, edit] = useState<{ original: string; text: string }>();
   const fields = databaseFields(engine);
   const saved = draft?.text.trim() === config.trim();
+  useStoreMenuGuard(false, !!draft && !saved);
   const text = saved ? config : draft?.text ?? config;
   const parsed = parseSettings(engine, text);
   const stale = draft && draft.original !== config && !saved;

@@ -38,7 +38,9 @@
 - 菜单由 `src/workspace/SshWorkspace.tsx` 的 `renderSide` 渲染。点击走 `useWorkspacePanels.openItem`，面板归属和排序由 `src/workspace/layout.ts` 的 `placePanel` 更新。
 - 左侧主功能依次是文件管理器、脚本库和 Tmux。
 - 右侧主功能是终端。右侧菜单的脚本库保留在分隔线下方。
-- SSH 工作区左上角的悬浮页面菜单由 `src/workspace/WorkspaceSidebar.tsx` 渲染，支持点击或悬停打开。第一项「工作区」显示文件和终端分栏，后面依次是概览、进程管理器、程序运行、应用商店、集群、端口转发、证书/网站、Docker 和系统。「系统」下依次是 SSH 管理、服务器设置、Cron、host 管理器和环境变量五个标签页。
+- SSH 工作区左上角的菜单由 `src/workspace/WorkspaceMenu.tsx` 渲染，支持点击或悬停打开。首项「工作区」固定，初始常用项依次是概览、应用商店、证书/网站、Docker 和系统。其他功能和当前服务器已安装应用在「更多」中侧开。「系统」仍可直达五个标签页。
+- 偏好设置的默认菜单与每台服务器的自定义菜单共用 `src/workspace/WorkspaceMenuEditor.tsx`。`src/workspace/menuPreferences.ts` 在本机按已保存连接 ID 区分，临时连接按账号、主机和端口区分。恢复默认会删除该连接的单独设置，使其继续跟随默认菜单。
+- 菜单与应用商店共用 `AppStorePanel` 的已验签目录和卡片状态。应用走已有管理入口，Docker 复用工作区，Nginx 打开证书/网站。新增带编辑或执行状态的管理页应使用 `useStoreMenuGuard` 保护未保存内容和进行中的操作。
 
 ## UI 名词对照表
 

@@ -2,6 +2,7 @@ import { Button, Switch, Tooltip } from "antd";
 import { CircleHelp } from "lucide-react";
 import type { AppPreferences } from "../../hooks/useAppPreferences";
 import { ThemePicker } from "../../theme/ThemePicker";
+import { DefaultMenuSetting } from "./DefaultMenuSetting";
 import { SettingsPage } from "./SettingsLayout";
 
 export type PreferencesPanelProps = {
@@ -78,6 +79,7 @@ export function PreferencesPanel({ values, saving, onChange }: PreferencesPanelP
   return (
     <SettingsPage section="preferences">
       <ThemePicker />
+      <DefaultMenuSetting />
       <h2 className="preference-group-title">启动与通知</h2>
       {settings.map(renderSetting)}
       <h2 className="preference-group-title">服务器指纹</h2>

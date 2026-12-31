@@ -20,6 +20,15 @@ export function writeStoredValue(key: string, value: unknown): boolean {
   }
 }
 
+export function removeStoredValue(key: string): boolean {
+  try {
+    localStorage.removeItem(`${STORAGE_PREFIX}${key}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function connectionStorageKey(
   prefix: string,
   connection: { host: string; port: number; username: string },
