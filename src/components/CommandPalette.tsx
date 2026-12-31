@@ -10,6 +10,7 @@ type Props = {
   openKeyLibrary: () => void;
   openSyncSettings: () => void;
   openScriptManager: () => void;
+  openScriptLibrary?: () => void;
   openPreferences: () => void;
   reconnect?: () => void;
   openWorkspacePanel: (key: (typeof panelCommandKeys)[number]) => void;
@@ -20,11 +21,13 @@ export function CommandPalette({
   openKeyLibrary,
   openSyncSettings,
   openScriptManager,
+  openScriptLibrary,
   openPreferences,
   reconnect,
   openWorkspacePanel,
 }: Props) {
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [restoreFocus, setRestoreFocus] = useState(true);
   const [commandQuery, setCommandQuery] = useState("");
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
   useEffect(() => {
@@ -32,6 +35,7 @@ export function CommandPalette({
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "p") {
         event.preventDefault();
         setCommandQuery("");
+        setRestoreFocus(true);
         setCommandPaletteOpen(true);
         return;
       }
@@ -51,6 +55,7 @@ export function CommandPalette({
     { label: "打开连接管理", keywords: "ssh server host", run: openConnectionManager },
     { label: "打开密钥库", keywords: "ssh key public private 公钥 私钥", run: openKeyLibrary },
     { label: "打开同步设置", keywords: "sync backup", run: openSyncSettings },
+    ...(openScriptLibrary ? [{ label: "打开脚本库", keywords: "scripts terminal", run: openScriptLibrary }] : []),
     { label: "管理脚本库", keywords: "script command", run: openScriptManager },
     { label: "切换颜色主题", keywords: "theme color appearance 外观 配色 偏好", run: openPreferences },
     ...(reconnect ? [{
@@ -78,6 +83,8 @@ export function CommandPalette({
   );
 
   function runCommand(action: (typeof commandActions)[number]) {
+    // Restoring xterm focus would send the picker’s navigation keys to SSH.
+    setRestoreFocus(action.run !== openScriptLibrary);
     setCommandPaletteOpen(false);
     action.run();
   }
@@ -90,6 +97,7 @@ export function CommandPalette({
         footer={null}
         width={560}
         destroyOnHidden
+        focusable={{ focusTriggerAfterClose: restoreFocus }}
         onCancel={() => setCommandPaletteOpen(false)}
       >
         <Input

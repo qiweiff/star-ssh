@@ -120,7 +120,7 @@
   position: absolute;
   z-index: 3;
   top: 8px;
-  right: 196px;
+  right: 260px;
   width: min(280px, calc(100% - 20px));
 }
 
@@ -128,7 +128,7 @@
   right: 56px;
 }
 
-@container terminal (max-width: 480px) {
+@container terminal (max-width: 550px) {
   .terminal-search-bar,
   .terminal-card.tools-collapsed .terminal-search-bar {
     top: 48px;

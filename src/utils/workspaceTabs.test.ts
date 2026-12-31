@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   clampWorkspaceFilePanelWidth,
   isWorkspaceAddKey,
-  scriptTargetTerminalPaneId,
+  isTabDockPanelKey,
   WORKSPACE_SIDEBAR_SYSTEM_KEYS,
   WORKSPACE_SIDEBAR_TOOL_KEYS,
   workspaceAddMenuItems,
@@ -12,17 +12,13 @@ import {
 } from "./workspaceTabs";
 
 describe("workspaceAddMenuItems", () => {
-  it("keeps scripts as the second left primary item", () => {
-    const items = workspaceAddMenuItems("left");
-    expect(items[0]).toMatchObject({ key: "files" });
-    expect(items[1]).toMatchObject({ key: "scripts" });
-  });
-
-  it("keeps scripts below the divider on the right", () => {
-    const items = workspaceAddMenuItems("right");
-    const divider = items.findIndex((item) => "type" in item);
-    const scripts = items.findIndex((item) => "key" in item && item.key === "scripts");
-    expect(scripts).toBeGreaterThan(divider);
+  it("keeps the primary groups and leaves scripts to the terminal toolbar", () => {
+    const keys = (side: "left" | "right") => workspaceAddMenuItems(side).map((item) =>
+      "key" in item ? item.key : item.type);
+    expect(keys("left")).toEqual(["files", "tmux", "divider", "terminal"]);
+    expect(keys("right")).toEqual(["terminal", "divider", "files", "tmux"]);
+    expect(isWorkspaceAddKey("scripts")).toBe(false);
+    expect(isTabDockPanelKey("scripts")).toBe(false);
   });
 
   it("reserves the sidebar pages for the sidebar on both sides", () => {
@@ -81,42 +77,5 @@ describe("workspaceFullscreenAfterOpeningSide", () => {
 describe("clampWorkspaceFilePanelWidth", () => {
   it("reserves the other panel minimum width", () => {
     expect(clampWorkspaceFilePanelWidth(900, 1000, "left", 300, 420)).toBe(572);
-  });
-});
-
-describe("scriptTargetTerminalPaneId", () => {
-  const terminalPaneIds = ["terminal-left", "terminal-right"];
-
-  it("targets the visible terminal opposite a left-side script library", () => {
-    expect(
-      scriptTargetTerminalPaneId(
-        "left",
-        "scripts",
-        "terminal-right",
-        terminalPaneIds,
-      ),
-    ).toBe("terminal-right");
-  });
-
-  it("targets the visible terminal opposite a right-side script library", () => {
-    expect(
-      scriptTargetTerminalPaneId(
-        "right",
-        "terminal-left",
-        "dock:scripts:tab-1",
-        terminalPaneIds,
-      ),
-    ).toBe("terminal-left");
-  });
-
-  it("does not fall back to another terminal when the visible tab is not a terminal", () => {
-    expect(
-      scriptTargetTerminalPaneId(
-        "left",
-        "scripts",
-        "dock:docker:tab-1",
-        terminalPaneIds,
-      ),
-    ).toBeNull();
   });
 });

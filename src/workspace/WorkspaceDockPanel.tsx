@@ -1,4 +1,3 @@
-import { App } from "antd";
 import type { ReactNode } from "react";
 import { CronPanel } from "../components/CronPanel";
 import { ClustersPanel } from "../components/clusters/ClustersPanel";
@@ -11,23 +10,19 @@ import { OverviewPanel } from "../components/overview/OverviewPanel";
 import { PortForwardPanel } from "../components/PortForwardPanel";
 import { ProcessManagerPanel } from "../components/ProcessManagerPanel";
 import { ProgramsPanel } from "../components/ProgramsPanel";
-import { ScriptLibraryPanel } from "../components/ScriptLibraryPanel";
 import { ServerSettingsPanel } from "../components/ServerSettingsPanel";
 import { SiteCertsPanel } from "../components/SiteCertsPanel";
 import { SshManagementPanel } from "../components/SshManagementPanel";
 import { TmuxPanel } from "../components/TmuxPanel";
-import type { PanelDataStatus } from "../hooks/usePanelData";
 import type {
   ConnectionPayload,
   RemoteEditorAfterSave,
   RemoteFileEntry,
-  ScriptLibraryItem,
-  TerminalPane,
   TerminalTab,
   TmuxSessionInfo,
 } from "../types";
 import type { WorkspaceSsh } from "../utils/workspaceReadiness";
-import type { DockPanelKey, DockSide } from "../utils/workspaceTabs";
+import type { DockPanelKey } from "../utils/workspaceTabs";
 import {
   ENVIRONMENT_RELOAD_COMMAND,
   shellSingleQuote,
@@ -40,15 +35,10 @@ type Props = {
   useSyncServer: (url: string) => void;
   nginxRequest?: NginxRequest;
   onNginxRequestHandled: () => void;
-  side: DockSide;
   ssh: WorkspaceSsh;
   sshNotice: ReactNode;
   helperReady: boolean;
   helperNotice: ReactNode;
-  scriptTarget?: TerminalPane;
-  scripts: PanelDataStatus<ScriptLibraryItem[]>;
-  openScriptManager: () => void;
-  sendScript: (paneId: string, content: string) => Promise<void>;
   openFile: (file: RemoteFileEntry, afterSave?: RemoteEditorAfterSave) => void;
   openPath: (path: string) => void;
   openCommand: (title: string, command: string) => void;
@@ -64,15 +54,10 @@ export function WorkspaceDockPanel({
   useSyncServer,
   nginxRequest,
   onNginxRequestHandled,
-  side,
   ssh,
   sshNotice,
   helperReady,
   helperNotice,
-  scriptTarget,
-  scripts,
-  openScriptManager,
-  sendScript,
   openFile,
   openPath,
   openCommand,
@@ -81,24 +66,7 @@ export function WorkspaceDockPanel({
   sendActive,
   editConnection,
 }: Props) {
-  const { message } = App.useApp();
   const installTmux = () => openCommand("安装 tmux", TMUX_INSTALL_COMMAND);
-  if (panel === "scripts") {
-    return (
-      <ScriptLibraryPanel
-        mode="use"
-        side={side}
-        state={scripts}
-        connected={Boolean(scriptTarget?.sessionId)}
-        onOpenManager={openScriptManager}
-        onUseScript={(script) => {
-          if (!scriptTarget?.sessionId) return;
-          message.success(`正在执行脚本：${script.name}`);
-          void sendScript(scriptTarget.id, script.content).catch((error) => message.error(String(error)));
-        }}
-      />
-    );
-  }
   if (panel === "app-store") {
     return <AppStorePanel
       sessionId={ssh.status === "ready" ? ssh.sessionId : undefined}

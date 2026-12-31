@@ -36,8 +36,8 @@
 - 左右工作区“添加面板”下拉菜单按主次分组，不是单纯全局排序。分隔线上方是当前侧的主功能，分隔线下方是另一侧或次要功能。
 - 菜单定义在 `src/utils/workspaceTabs.ts`：`LEFT_PRIMARY_ADD_KEYS` 控制左侧上半部分，`RIGHT_PRIMARY_ADD_KEYS` 控制右侧上半部分，`workspaceAddMenuItems` 负责生成上下分组。
 - 菜单由 `src/workspace/SshWorkspace.tsx` 的 `renderSide` 渲染。点击走 `useWorkspacePanels.openItem`，面板归属和排序由 `src/workspace/layout.ts` 的 `placePanel` 更新。
-- 左侧主功能依次是文件管理器、脚本库和 Tmux。
-- 右侧主功能是终端。右侧菜单的脚本库保留在分隔线下方。
+- 左侧主功能依次是文件管理器和 Tmux。右侧主功能是终端。
+- 「脚本库」在终端工具栏的搜索按钮左侧，命令面板的「打开脚本库」使用同一浮窗。浮窗绑定当前终端，不占工作区面板，关闭或切换终端后收起。常用脚本仅在本机保存 ID。
 - SSH 工作区左上角的菜单由 `src/workspace/WorkspaceMenu.tsx` 渲染，支持点击或悬停打开。首项「工作区」固定，初始常用项依次是概览、应用商店、证书/网站、Docker 和系统。其他功能和当前服务器已安装应用在「更多」中侧开。「系统」仍可直达五个标签页。
 - 偏好设置的默认菜单与每台服务器的自定义菜单共用 `src/workspace/WorkspaceMenuEditor.tsx`。`src/workspace/menuPreferences.ts` 在本机按已保存连接 ID 区分，临时连接按账号、主机和端口区分。恢复默认会删除该连接的单独设置，使其继续跟随默认菜单。
 - 菜单与应用商店共用 `AppStorePanel` 的已验签目录和卡片状态。应用走已有管理入口，Docker 复用工作区，Nginx 打开证书/网站。新增带编辑或执行状态的管理页应使用 `useStoreMenuGuard` 保护未保存内容和进行中的操作。
@@ -56,7 +56,7 @@
 | 配置中心 | 点击左上角的 StarSSH 标签打开的页面 | `src/App.tsx`、`src/components/ConnectionManagerPage.tsx`、表单在 `src/components/connection-manager/`，数据和操作在 `src/hooks/useConnectionManager.ts` | `ConnectionManagerPage`、`connection-manager`、`openConnectionManager` |
 | 密钥库、SSH 管理 | 配置中心管理本机 SSH 密钥对，系统下按服务器和登录账号管理公钥授权 | `src/components/ssh-keys/`、`src/components/SshManagementPanel.tsx`、`src-tauri/src/ssh_management.rs`、`src-tauri/src/ssh_management/` | `KeyLibraryPanel`、`ServerGrants`、`ssh_management_local_keys`、`ssh_management_authorized_keys` |
 | 配置同步 | 自动双向同步、账号和双重验证 | `src/components/SyncSettingsPanel.tsx`、`src/hooks/useConfigSync.ts`、`src-tauri/src/config_sync/`、`backend/internal/syncv3/` | `SyncSettingsPanel`、`SyncScheduler`、`sync_action` |
-| 脚本库 | 脚本库面板 / 脚本库管理 | `src/components/ScriptLibraryPanel.tsx`、菜单定义在 `src/utils/workspaceTabs.ts`、数据命令在 `src-tauri/src/saved_connections.rs` | `ScriptLibraryPanel`、`list_script_library`、`save_script_library`、`_scripts.json` |
+| 脚本库 | 终端工具栏 / 脚本库面板 / 脚本库管理 | `src/components/TerminalPanel.tsx`、`src/components/TerminalScriptLibrary.tsx`、`src/components/ScriptLibraryPanel.tsx`、数据命令在 `src-tauri/src/saved_connections.rs` | `TerminalScriptLibrary`、`ScriptLibraryPanel`、`list_script_library`、`save_script_library`、`_scripts.json` |
 | 终端 | xterm 终端面板 / SSH 会话 Pane | `src/components/TerminalPanel.tsx`、状态逻辑在 `src/hooks/useTerminalTabs.ts`、后端命令在 `src-tauri/src/session.rs` | `TerminalPanel`、`useTerminalTabs`、`ssh_write`、`terminalPanes` |
 | 任务、传输任务 | 文件传输悬浮面板（文件标签页右下角的悬浮按钮+面板，不再是工作区面板） | `src/components/FileTransferDock.tsx`、入口在 `src/components/FileWorkspaceTabs.tsx`、任务状态在 `src/hooks/useFileTransfers.ts`，上传下载在 `src/utils/fileTransferActions.ts` | `FileTransferDock`、`transferTasksByTabId`、`file-transfer-progress`、`file-transfer-dock` |
 | host 管理器 | hosts 文件管理面板 | `src/components/HostManagerPanel.tsx` | `HostManagerPanel`、`host-manager-panel` |

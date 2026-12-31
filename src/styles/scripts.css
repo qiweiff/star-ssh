@@ -66,53 +66,194 @@
   font-family: var(--app-mono);
 }
 
-.script-library-panel {
+.terminal-script-popup.ant-popover-container {
+  padding: 0;
+}
+
+.terminal-script-library {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  height: 100%;
-  min-height: 0;
-  padding: 14px;
+  width: min(354px, calc(100vw - 28px));
+  color: var(--app-text);
 }
 
-.script-library-panel-header h5.ant-typography {
-  margin: 0 0 2px;
-}
-
-.script-library-panel-actions {
+.terminal-script-header,
+.terminal-script-actions,
+.terminal-script-target {
   display: flex;
-  gap: 8px;
+  align-items: center;
 }
 
-.script-library-panel-left .script-library-panel-actions {
-  justify-content: flex-start;
+.terminal-script-header,
+.terminal-script-actions {
+  gap: 7px;
 }
 
-.script-library-panel-right .script-library-panel-actions {
-  justify-content: flex-end;
-  margin-top: auto;
+.terminal-script-header {
+  padding: 8px 10px 8px 14px;
+  border-bottom: 1px solid var(--app-border-soft);
 }
 
-.script-library-list {
+.terminal-script-header > strong,
+.terminal-script-actions > .ant-btn-link {
+  margin-right: auto;
+}
+
+.terminal-script-header > svg,
+.terminal-script-target > svg {
+  flex: none;
+  color: var(--app-accent);
+}
+
+.terminal-script-body {
   min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
 }
 
-.script-library-list .ant-list-item {
-  align-items: flex-start;
-  border-block-end-color: var(--app-border-soft);
-  gap: 8px;
-  padding: 10px 0;
+.terminal-script-list,
+.terminal-script-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.script-library-list-meta {
-  max-width: 100%;
+.terminal-script-list {
+  gap: 1px;
 }
 
-.script-library-list-meta .ant-typography {
-  display: block;
-  max-height: 58px;
-  max-width: 100%;
+.terminal-script-item,
+.terminal-script-favorite.ant-checkbox-wrapper {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 9px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--app-radius);
+  color: var(--app-text);
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.terminal-script-item:hover,
+.terminal-script-favorite.ant-checkbox-wrapper:hover {
+  background: var(--app-hover);
+}
+
+.terminal-script-item[aria-pressed="true"],
+.ant-btn.terminal-script-trigger-active {
+  color: var(--app-accent);
+  background: var(--app-accent-soft);
+}
+
+.terminal-script-item[aria-pressed="true"] {
+  box-shadow: inset 3px 0 var(--app-accent);
+}
+
+.terminal-script-item > svg {
+  flex: none;
+}
+
+.terminal-script-item > span:first-of-type {
+  margin-right: auto;
+}
+
+.terminal-script-item > code,
+.terminal-script-item > span:nth-of-type(2) {
+  font-size: 12px;
+  max-width: 52%;
+  white-space: nowrap;
+}
+
+.terminal-script-item > code {
+  font-family: var(--app-mono);
+}
+
+.terminal-script-item:not([aria-pressed="true"]) :is(code, svg, span:nth-of-type(2)),
+.terminal-script-detail > span {
+  color: var(--app-text-muted);
+}
+
+.terminal-script-item > :is(span, code),
+.terminal-script-target > :is(span, strong) {
+  min-width: 0;
   overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.terminal-script-detail {
+  gap: 7px;
+  padding: 0 7px 7px;
+  overflow-wrap: anywhere;
+}
+
+.terminal-script-detail .terminal-script-back {
+  justify-self: start;
+  color: var(--app-accent);
+  padding-inline: 0;
+}
+
+.terminal-script-detail pre {
+  margin: 0;
+  border-radius: var(--app-radius);
+  padding: 9px 11px;
+  font-family: var(--app-mono);
+  background: var(--app-panel);
+  border: 1px solid var(--app-border-soft);
   white-space: pre-wrap;
+  user-select: text;
+}
+
+.terminal-script-actions {
+  flex: none;
+  padding: 10px 13px;
+  background: var(--app-panel-soft);
+  border-top: 1px solid var(--app-border-soft);
+  border-radius: 0 0 var(--app-radius) var(--app-radius);
+}
+
+.terminal-script-target {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  gap: 5px;
+  color: var(--app-text-muted);
+}
+
+.terminal-script-target > strong {
+  font-weight: 500;
+  color: var(--app-text);
+}
+
+.terminal-script-draft {
+  position: absolute;
+  z-index: 4;
+  inset: auto 8px 6px;
+  max-height: calc(100% - 12px);
+  overflow: auto;
+  background: var(--app-panel-raised);
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
+  padding: 8px;
+}
+
+.terminal-script-draft .ant-input {
+  font-family: var(--app-mono);
+}
+
+.terminal-script-draft-label {
+  color: var(--app-accent);
+  font-size: 12px;
+}
+
+.terminal-script-draft .terminal-script-actions {
+  background: transparent;
+  padding: 8px 0 0;
+  border: 0;
 }

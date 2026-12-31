@@ -539,7 +539,6 @@ export function ConnectionManagerPage({
             <AboutPanel updater={updater} />
           ) : (
             <ScriptLibraryPanel
-              mode="manage"
               state={scriptLibraryState}
               saving={scriptsSaving}
               onSaveScripts={onSaveScripts}

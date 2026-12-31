@@ -129,7 +129,7 @@ const script: ScriptLibraryItem = { id: "a", name: "Demo", content: "old", descr
 function scriptManager(data = [script]) {
   const state = { data, loaded: true, loading: false, refresh: async () => {} };
   const save = vi.fn();
-  const render = () => hookDriver.render(() => ScriptLibraryPanel({ mode: "manage", state, onSaveScripts: save }));
+  const render = () => hookDriver.render(() => ScriptLibraryPanel({ state, onSaveScripts: save }));
   const table = element<{
     dataSource: ScriptLibraryItem[];
     columns: { render: (value: undefined, row: ScriptLibraryItem, index: number) => ReactNode }[];

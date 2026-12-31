@@ -27,6 +27,18 @@ export type StoredTerminalWorkspace = {
   }>;
 };
 
+// Name default shells once, so closing or dragging a tab never renumbers the others.
+export function numberDefaultTerminals<T extends { title: string }>(panes: T[]): T[] {
+  if (!panes.some((pane) => pane.title === ".")) return panes;
+  const used = new Set(panes.map((pane) => pane.title));
+  let next = 2;
+  return panes.map((pane) => {
+    if (pane.title !== ".") return pane;
+    while (used.has(`终端 ${next}`)) next++;
+    return { ...pane, title: `终端 ${next++}` };
+  });
+}
+
 export function terminalWorkspaceSnapshot(activeTabId: string, tabs: TerminalTab[]): StoredTerminalWorkspace {
   return {
     activeTabId,
@@ -70,7 +82,7 @@ export function restoreTerminalWorkspace(
       connection,
       connectionId: tab.connectionId,
       activeTerminalPaneId: tab.activeTerminalPaneId,
-      terminalPanes: tab.terminalPanes.map(({ id, title, path, pathTarget }) => ({
+      terminalPanes: numberDefaultTerminals(tab.terminalPanes).map(({ id, title, path, pathTarget }) => ({
         id,
         title,
         // Keep the original endpoint even if another pane reconnects first.

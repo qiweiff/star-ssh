@@ -686,6 +686,10 @@
   max-width: 260px;
 }
 
+:is(.workspace-tabs, .file-workspace-tabs) > .ant-tabs-nav .ant-tabs-tab:has([data-terminal-pane-id]) {
+  min-width: 100px;
+}
+
 .command-palette-list {
   max-height: 420px;
   margin-top: 10px;
