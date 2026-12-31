@@ -35,6 +35,7 @@ type managedCertRequest struct {
 	Settings         certificateSettings `json:"settings"`
 	Token            string              `json:"cloudflareToken"`
 	OrderID          string              `json:"orderId"`
+	clusterID        string
 }
 
 type managedCertResult struct {
@@ -282,23 +283,38 @@ func issueManagedLocked(ctx context.Context, req managedCertRequest, previous Ce
 	if err != nil {
 		return r, nil, err
 	}
-	order, err := managedOrder(ctx, client, ca, req)
-	if err != nil {
-		return r, nil, annotateACMEIssueError(ca, err)
-	}
-	if s.Method == "http" {
-		err = authorizeHTTPOrder(ctx, client, order, req.Name, req.HTTPPort, ca.Title)
-	} else {
-		var manual *manualChallenge
-		manual, err = authorizeManagedDNS(ctx, client, order, req, dns, token, &r.DeployError)
-		if manual != nil || err != nil {
-			return r, manual, err
-		}
-	}
+	path := finalizationPath(req.Name)
+	current, err := currentCertificateDigest(req.Name)
 	if err != nil {
 		return r, nil, err
 	}
-	certPEM, keyPEM, _, err := finalizeACMEOrder(ctx, client, order, domains, ca.Title, s.KeyType)
+	identity := pendingFinalization{Account: string(client.KID), Directory: ca.DirectoryURL, Method: s.Method,
+		KeyType: s.KeyType, Hosts: domains, Previous: current, DNSProfile: s.DNSAccountID, ACMEProfile: s.ACMEAccountID, ClusterID: req.clusterID}
+	pending, err := loadFinalization(req.Name, identity)
+	if err != nil {
+		return r, nil, err
+	}
+	if pending == nil {
+		order, err := managedOrder(ctx, client, ca, req)
+		if err != nil {
+			return r, nil, annotateACMEIssueError(ca, err)
+		}
+		if s.Method == "http" {
+			err = authorizeHTTPOrder(ctx, client, order, req.Name, req.HTTPPort, ca.Title)
+		} else {
+			var manual *manualChallenge
+			manual, err = authorizeManagedDNS(ctx, client, order, req, dns, token, &r.DeployError)
+			if manual != nil || err != nil {
+				return r, manual, err
+			}
+		}
+		if err != nil {
+			return r, nil, err
+		}
+		identity.Order = order.URI
+		pending = &identity
+	}
+	certPEM, keyPEM, err := pending.finish(ctx, client, path)
 	if err != nil {
 		return r, nil, annotateACMEIssueError(ca, err)
 	}
@@ -319,9 +335,17 @@ func issueManagedLocked(ctx context.Context, req managedCertRequest, previous Ce
 		r.IssuedAt = r.UpdatedAt
 	}
 	r.CaCertPath = filepath.Join(dir, "ca.crt")
+	pending.Issued = certificateDigest(certPEM)
+	r.IssuedDigest = pending.Issued
+	if err := pending.save(path); err != nil {
+		return r, nil, err
+	}
 	writeACMEProgress("save", "保存并部署证书", "更新远端证书文件")
 	if err := deployManagedCertificate(mustNginxPaths(), r, certPEM, keyPEM, token); err != nil {
 		return r, nil, err
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		r.DeployError = "证书已签发，未能清理本次签发记录"
 	}
 	if s.Method == "manual" {
 		_ = os.Remove(manualOrderPath(req.Name))

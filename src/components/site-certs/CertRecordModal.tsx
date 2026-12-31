@@ -62,7 +62,7 @@ export function CertRecordModal({
   const autoRenewSaving = action === `auto-renew:${record.id}`;
   const reissuing = action === `issue-cert:${record.id}`;
   const busy = deleting || autoRenewSaving || reissuing || renewalForm.saving;
-  const [activeTab, setActiveTab] = useState(kind === "external" ? "details" : "renew");
+  const [activeTab, setActiveTab] = useState(kind === "external" || kind === "cluster" ? "details" : "renew");
   const standaloneDelete = mode === "delete";
   const deleteContent = (
     <DeleteCertificate record={record} deleting={deleting} onDelete={onDelete} onCancel={standaloneDelete ? onClose : undefined} />
@@ -133,7 +133,8 @@ export function CertRecordModal({
               ) : <Typography.Text type="secondary">{renewable ? "手动 DNS 需要在续期时重新添加 TXT 记录。如需自动续期，请切换到自动 DNS 或 HTTP 验证并重新签发。" : "此证书不支持自动续期。"}</Typography.Text>,
             },
             { key: "delete", label: "删除", children: deleteContent },
-          ].map((tab) => ({ ...tab, disabled: (busy || checking) && tab.key !== activeTab }))}
+          ].filter((tab) => kind !== "cluster" || tab.key === "details" || tab.key === "delete")
+            .map((tab) => ({ ...tab, disabled: (busy || checking) && tab.key !== activeTab }))}
         />
       )}
     </Modal>
@@ -150,7 +151,7 @@ function CertDetails({ record, status, checking, onCheck }: {
   return (
     <div className={styles.details}>
       <div className="site-certs-meta-grid">
-        <SiteCertMeta label="证书名称" value={record.name} />
+        <SiteCertMeta label="证书名称" value={record.clusterSource || record.name} />
         <SiteCertMeta label="域名" value={certRecordDomains(record)} />
         <SiteCertMeta label="证书颁发机构" value={certRecordIssuer(record)} />
         <SiteCertMeta label="验证方式" value={certVerificationLabel(record)} />
@@ -166,7 +167,7 @@ function CertDetails({ record, status, checking, onCheck }: {
         )}
       </div>
       <Space size={8} wrap>
-        <RemoteCertStatusBadge status={status} checkCa={kind !== "external" && kind !== "cloudflareOrigin"} />
+        <RemoteCertStatusBadge status={status} checkCa={kind === "public" || kind === "selfSigned"} />
         <Button
           size="small"
           aria-label="校验"
@@ -205,7 +206,7 @@ function DeleteCertificate({
   const [deleteFiles, setDeleteFiles] = useState(false);
   return (
     <div className={styles.details}>
-      <Typography.Text>确定删除证书「{record.name}」？默认仅删除 StarSSH 中的证书记录，保留远端证书文件。</Typography.Text>
+      <Typography.Text>{record.certType === "cluster" ? "请先在集群中停止向本机分发，否则下次同步会恢复副本。删除集群副本需要同时删除文件。" : `确定删除证书「${record.name}」？默认仅删除 StarSSH 中的证书记录，保留远端证书文件。`}</Typography.Text>
       <Checkbox checked={deleteFiles} disabled={deleting} onChange={(event) => setDeleteFiles(event.target.checked)}>
         是否删除证书文件
       </Checkbox>
@@ -222,7 +223,7 @@ function DeleteCertificate({
       )}
       <div className="site-certs-issue-footer">
         {onCancel && <Button onClick={onCancel} disabled={deleting}>取消</Button>}
-        <Button danger type="primary" loading={deleting} onClick={() => onDelete(deleteFiles)}>
+        <Button danger type="primary" loading={deleting} disabled={record.certType === "cluster" && !deleteFiles} onClick={() => onDelete(deleteFiles)}>
           {deleteFiles ? "删除文件和记录" : "删除记录"}
         </Button>
       </div>

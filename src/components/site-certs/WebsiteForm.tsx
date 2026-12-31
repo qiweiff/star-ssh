@@ -390,7 +390,7 @@ function HttpsEntryFields({
               placeholder="证书"
               options={certRecords.map((record) => ({
                 value: record.id,
-                label: `${certMatchesDomains(record, domainList) ? "匹配 - " : ""}${record.name} [${certKindLabel(record)}]${record.hosts.length ? ` (${record.hosts.join(", ")})` : ""}`,
+                label: `${certMatchesDomains(record, domainList) ? "匹配 - " : ""}${record.clusterSource || record.name} [${certKindLabel(record)}]${record.hosts.length ? ` (${record.hosts.join(", ")})` : ""}`,
               }))}
             />
           </Form.Item>
@@ -491,6 +491,7 @@ function certHostMatchesDomain(host: string, domain: string) {
 
 function certKindLabel(record: SiteCertsCertRecord) {
   const kind = record.certType;
+  if (kind === "cluster") return `集群分发 · ${record.name.slice(8, 16)}`;
   if (kind === "external") {
     return "外部";
   }

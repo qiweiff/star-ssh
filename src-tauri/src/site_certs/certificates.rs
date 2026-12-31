@@ -83,6 +83,8 @@ pub(crate) struct IssuedCertRecord {
     pub(crate) ca_cert_path: String,
     pub(crate) cert_type: String,
     #[serde(default)]
+    pub(crate) cluster_source: String,
+    #[serde(default)]
     pub(crate) expires_at: Option<u64>,
     pub(crate) issued_at: u64,
     pub(crate) updated_at: u64,
@@ -127,6 +129,8 @@ struct RemoteIssuedCertRecord {
     cert_path: String,
     ca_cert_path: String,
     cert_type: String,
+    #[serde(default)]
+    cluster_source: String,
     expires_at: Option<u64>,
     issued_at: u64,
     updated_at: u64,
@@ -320,6 +324,7 @@ pub(crate) async fn site_certs_cert_issue(
             cert_path,
             ca_cert_path,
             cert_type: "selfSigned".to_string(),
+            cluster_source: String::new(),
             expires_at,
             issued_at: now,
             updated_at: now,
@@ -519,7 +524,7 @@ pub(crate) async fn site_certs_cert_remote_status(
 ) -> Result<CertStatusResult, String> {
     let arguments = if matches!(
         request.record.cert_type.as_str(),
-        "external" | "cloudflareOrigin"
+        "external" | "cloudflareOrigin" | "cluster"
     ) {
         format!(
             "status --cert-path {} --key-path {}",
@@ -650,6 +655,7 @@ fn remote_cert_record_to_issued(
         cert_path: record.cert_path,
         ca_cert_path: record.ca_cert_path,
         cert_type: record.cert_type,
+        cluster_source: record.cluster_source,
         expires_at: record.expires_at,
         issued_at: record.issued_at,
         updated_at: record.updated_at,

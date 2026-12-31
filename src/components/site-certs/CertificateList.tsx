@@ -43,6 +43,7 @@ export function CertificateList({
             onChange={setFilter}
             options={[
               { value: "all", label: "全部证书" },
+              { value: "cluster", label: "集群证书" },
               { value: "public", label: "公网证书" },
               { value: "cloudflareOrigin", label: "Cloudflare 源站证书" },
               { value: "selfSigned", label: "自签证书" },

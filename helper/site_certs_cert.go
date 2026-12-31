@@ -59,6 +59,8 @@ type CertRecord struct {
 	CertPath           string               `json:"certPath"`
 	CaCertPath         string               `json:"caCertPath"`
 	CertType           string               `json:"certType"`
+	ClusterSource      string               `json:"clusterSource,omitempty"`
+	IssuedDigest       string               `json:"issuedDigest,omitempty"`
 	ExpiresAt          *uint64              `json:"expiresAt,omitempty"`
 	IssuedAt           uint64               `json:"issuedAt"`
 	UpdatedAt          uint64               `json:"updatedAt"`
@@ -104,6 +106,9 @@ func handleSiteCertsCert(args []string) {
 			fail(2, err.Error())
 		}
 		result, err := issueManagedCertificate(req)
+		if err == nil && result.Manual == nil {
+			notifyClusterCert(req.Name)
+		}
 		writeSiteCertsResult(result, err)
 	case "list":
 		records, err := listCertRecords()
@@ -116,6 +121,9 @@ func handleSiteCertsCert(args []string) {
 		record, err := certRecordFromFlags(args[1:])
 		if err == nil {
 			err = replaceCertRecord(record)
+		}
+		if err == nil {
+			notifyClusterCert(record.Name)
 		}
 		writeSiteCertsResult(record, err)
 	case "external-save":
@@ -141,12 +149,21 @@ func handleSiteCertsCert(args []string) {
 	case "issue-public":
 		writeACMEProgress("lock", "启动申请进程", "远端 helper 已开始执行 issue-public")
 		result, err := issuePublicCertificateFromFlags(args[1:])
+		if err == nil {
+			notifyClusterCert(flagValue(args[1:], "--name"))
+		}
 		writeSiteCertsResult(result, err)
 	case "issue-origin":
 		result, err := issueOriginCertificateFromFlags(args[1:])
+		if err == nil {
+			notifyClusterCert(flagValue(args[1:], "--name"))
+		}
 		writeSiteCertsResult(result, err)
 	case "issue-dns":
 		result, err := issueCloudflareDNSCertificateFromFlags(args[1:])
+		if err == nil {
+			notifyClusterCert(flagValue(args[1:], "--name"))
+		}
 		writeSiteCertsResult(result, err)
 	case "cloudflare-token-verify":
 		err := verifyCloudflareTokenFromFlags(args[1:])
@@ -157,12 +174,29 @@ func handleSiteCertsCert(args []string) {
 			fail(2, "missing --name")
 		}
 		result, err := renewPublicCertificate(name, flagBool(args[1:], "--force"))
+		if err == nil {
+			notifyClusterCert(name)
+		}
 		writeSiteCertsResult(result, err)
 	case "renew-due":
+		if len(args) == 2 && args[1] == "--scheduled" {
+			log, err := openRenewalLog()
+			if err == nil {
+				defer log.Close()
+				os.Stdout = log
+				os.Stderr = log
+			}
+		}
 		result, err := renewDuePublicCertificates()
+		if syncErr := reconcileClusters(); syncErr != nil {
+			err = errors.Join(err, syncErr)
+		}
 		writeSiteCertsResult(result, err)
 	case "auto-renew-save":
 		result, err := saveAutoRenewConfig(args[1:])
+		if err == nil {
+			notifyClusterCert(result.Name)
+		}
 		writeSiteCertsResult(result, err)
 	case "auto-renew-install":
 		err := installAutoRenewTask()
@@ -338,6 +372,9 @@ func deleteCertDir(certDir string) (CertStatusResult, error) {
 		return certStatus(certDir), err
 	}
 	defer lock.Close()
+	if err := checkClusterSourceReferences(filepath.Base(cleanCertDir)); err != nil {
+		return certStatus(cleanCertDir), err
+	}
 	paths := mustNginxPaths()
 	nginxLock, err := lockNginxConfig(paths)
 	if err != nil {
@@ -366,7 +403,7 @@ func certRecordFromFlags(args []string) (CertRecord, error) {
 		return CertRecord{}, fmt.Errorf("missing --hosts")
 	}
 	certType := flagValue(args, "--cert-type")
-	if !validCertType(certType) {
+	if !validCertType(certType) || certType == "cluster" {
 		return CertRecord{}, fmt.Errorf("invalid certificate type %q", certType)
 	}
 	issuedAt, err := parseUintFlag(args, "--issued-at")
@@ -502,7 +539,7 @@ func certRecordPath(name string) string {
 
 func validCertType(kind string) bool {
 	switch kind {
-	case "selfSigned", "public", cloudflareOriginCertType, "external":
+	case "selfSigned", "public", cloudflareOriginCertType, "external", "cluster":
 		return true
 	default:
 		return false
@@ -553,6 +590,9 @@ func replaceCertRecord(record CertRecord) error {
 	}
 	defer lock.Close()
 	if record.CertType == "external" {
+		if err := checkClusterSourceReferences(record.Name); err != nil {
+			return err
+		}
 		if err := checkXrayCertificateReferences(filepath.Dir(certRecordPath(record.Name))); err != nil {
 			return err
 		}
@@ -566,6 +606,12 @@ func deleteCertRecord(name string) error {
 		return err
 	}
 	defer lock.Close()
+	if r, err := readCertRecord(name); err == nil && r.CertType == "cluster" {
+		return errors.New("请先停止分发，再同时删除集群副本的文件和记录")
+	}
+	if err := checkClusterSourceReferences(sanitizeSiteCertsName(name)); err != nil {
+		return err
+	}
 	if err := checkXrayCertificateReferences(filepath.Dir(certRecordPath(name))); err != nil {
 		return err
 	}

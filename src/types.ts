@@ -652,7 +652,8 @@ export type SiteCertsCertIssueResult = {
   keyPath: string;
   certPath: string;
   caCertPath: string;
-  certType: "public" | "cloudflareOrigin" | "selfSigned" | "external";
+  certType: "public" | "cloudflareOrigin" | "selfSigned" | "external" | "cluster";
+  clusterSource?: string;
   expiresAt?: number;
   issuedAt: number;
   updatedAt: number;

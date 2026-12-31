@@ -94,6 +94,12 @@ func main() {
 	}
 
 	switch os.Args[1] {
+	case "cluster":
+		result, err := clusterCommand(os.Args[2:], os.Stdin)
+		if err != nil {
+			fail(1, err.Error())
+		}
+		writeJSON(result)
 	case "docker":
 		handleDocker(os.Args[2:])
 	case "site-certs":

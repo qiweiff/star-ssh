@@ -18,7 +18,7 @@ const defaultRemoteDataDir = "/var/lib/star-ssh"
 var dataLayoutJSON []byte
 
 type helperDataLayout struct {
-	Persistent struct{ ACME, Certs, Nginx, Websites, Programs, Apps string }
+	Persistent struct{ ACME, Certs, Nginx, Websites, Programs, Apps, Clusters string }
 	Runtime    struct{ NginxConfigLock, CloudflareOriginLock string }
 }
 

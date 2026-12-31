@@ -184,6 +184,7 @@ export function certRecordDomains(record: SiteCertsCertRecord) {
 
 export function certRecordIssuer(record: SiteCertsCertRecord) {
   const kind = record.certType;
+  if (kind === "cluster") return "集群分发";
   if (kind === "external") return "外部证书";
   if (kind === "selfSigned") return "自签证书";
   return managedCertIssuer(managedCertIssuerId(record)).title;

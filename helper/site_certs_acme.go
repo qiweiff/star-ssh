@@ -1181,9 +1181,14 @@ func installAutoRenewTask() error {
 	if os.Geteuid() != 0 {
 		return fmt.Errorf("安装自动续期任务需要 root 权限")
 	}
-	content := fmt.Sprintf("SHELL=/bin/sh\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n17 3 * * * root %s site-certs cert renew-due >> %s 2>&1\n",
-		helperBinPath(),
-		filepath.Join(remoteDataDir(), dataLayout.Persistent.ACME, "renew.log"),
-	)
-	return os.WriteFile("/etc/cron.d/star-ssh-cert-renew", []byte(content), 0o644)
+	content := fmt.Sprintf("SHELL=/bin/sh\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n17 3 * * * root %s site-certs cert renew-due --scheduled\n", helperBinPath())
+	return writeAtomicFile("/etc/cron.d/star-ssh-cert-renew", []byte(content), 0o644)
+}
+
+func openRenewalLog() (*os.File, error) {
+	dir, err := managedDataDirectory(remoteDataDir(), dataLayout.Persistent.ACME, true)
+	if err != nil {
+		return nil, err
+	}
+	return os.OpenFile(filepath.Join(dir, "renew.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND|syscall.O_NOFOLLOW, 0600)
 }
