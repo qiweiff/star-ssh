@@ -19,6 +19,9 @@ const placements: MenuProps["builtinPlacements"] = {
   rightTop: { points: ["cl", "cr"], offset: [8, 0], targetOffset: [0, 48], overflow: { adjustX: true, shiftY: true } },
 };
 const container = (trigger: HTMLElement) => trigger.closest<HTMLElement>(".ssh-workspace") ?? document.body;
+// Ant caches hidden dropdowns. Keep each flyout inside its parent during the exit animation.
+const submenuContainer = (trigger: HTMLElement) =>
+  trigger.closest<HTMLElement>(`.${styles.popup}, .${styles.flyout}`) ?? container(trigger);
 type Props = {
   scope: string;
   serverName: string;
@@ -39,6 +42,7 @@ export function WorkspaceMenu({ scope, serverName, view, systemPage, active, rea
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState(false);
   const [groups, setGroups] = useState<string[]>([]);
+  const heading = useRef<HTMLHeadingElement>(null);
   const hoverTimer = useRef<number>(undefined);
   const expanded = active && open && !editing;
   const Chevron = expanded ? ChevronUp : ChevronDown;
@@ -62,6 +66,21 @@ export function WorkspaceMenu({ scope, serverName, view, systemPage, active, rea
     setOpen(next);
     if (!next) setGroups([]);
   }
+
+  useEffect(() => {
+    if (!expanded) return;
+    // Hover leaves focus in xterm, which consumes Escape before Dropdown can handle it.
+    const workspace = heading.current?.closest<HTMLElement>(".ssh-workspace");
+    function dismiss(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+      if (!(event.target instanceof Element && event.target.closest(".terminal-output"))) return;
+      event.preventDefault();
+      event.stopPropagation();
+      visibility(false);
+    }
+    workspace?.addEventListener("keydown", dismiss, true);
+    return () => workspace?.removeEventListener("keydown", dismiss, true);
+  }, [expanded]);
 
   function hover(event: PointerEvent, next: boolean) {
     if (event.pointerType !== "touch") visibility(next, next ? 150 : 180);
@@ -132,12 +151,12 @@ export function WorkspaceMenu({ scope, serverName, view, systemPage, active, rea
       onClick: () => { visibility(false); setEditing(true); } },
   ];
   return <>
-    <h2 onPointerEnter={event => hover(event, true)} onPointerLeave={event => hover(event, false)}>
+    <h2 ref={heading} onPointerEnter={event => hover(event, true)} onPointerLeave={event => hover(event, false)}>
       <Dropdown trigger={["click"]} placement="bottomLeft" open={expanded} onOpenChange={value => visibility(value)}
-        getPopupContainer={container}
+        getPopupContainer={container} destroyOnHidden
         classNames={{ root: styles.popup }} styles={{ root: { minWidth: 192, zIndex: 40 } }}
         menu={{ items, selectable: true, selectedKeys: [view === "system" ? systemPage : selected],
-          builtinPlacements: placements, getPopupContainer: container,
+          builtinPlacements: placements, getPopupContainer: submenuContainer,
           openKeys: groups, onOpenChange: setGroups, subMenuOpenDelay: 0.16, subMenuCloseDelay: 0.22 }}>
         <Button className="workspace-sidebar-trigger" icon={<Chevron size={16} aria-hidden="true" />} iconPlacement="end"
           aria-label={`${label}，切换工作区页面`} aria-haspopup="menu" aria-expanded={expanded}
