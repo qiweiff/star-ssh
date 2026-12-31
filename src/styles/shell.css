@@ -441,6 +441,7 @@
   --workspace-split-progress: calc(1 - max(var(--workspace-collapse-left), var(--workspace-collapse-right)));
   position: relative;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns:
     minmax(0, calc(var(--workspace-split-left) * var(--workspace-split-progress) + 100% * var(--workspace-collapse-right)))
     calc(var(--workspace-resizer-width) * var(--workspace-split-progress))
@@ -486,13 +487,16 @@
 
 .ssh-workspace-split > .file-workspace-tabs {
   --workspace-panel-collapse: var(--workspace-collapse-left);
+  grid-column: 1;
 }
 
 .ssh-workspace-split > .workspace-tabs {
   --workspace-panel-collapse: var(--workspace-collapse-right);
+  grid-column: 3;
 }
 
 .ssh-workspace-split > .workspace-tab-group {
+  grid-row: 1 / -1;
   padding-inline: calc(8px * (1 - var(--workspace-panel-collapse)));
   opacity: calc(1 - var(--workspace-panel-collapse));
 }
@@ -505,6 +509,7 @@
 
 .workspace-resizer {
   position: relative;
+  grid-area: 1 / 2 / -1;
   z-index: 1;
   width: var(--workspace-resizer-width);
   height: 100%;

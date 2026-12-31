@@ -545,6 +545,11 @@
   cursor: default;
 }
 
+.ssh-workspace-split:is(.has-editor-right, .has-editor-left) .file-manager .ant-table-row > .ant-table-cell {
+  border-bottom-color: transparent;
+  padding-block: 4px;
+}
+
 .file-name-cell span {
   overflow: hidden;
   text-overflow: ellipsis;

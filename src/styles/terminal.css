@@ -60,6 +60,30 @@
   height: 100%;
 }
 
+.terminal-output .xterm .xterm-viewport {
+  background-color: var(--app-panel);
+}
+
+.below-editor .terminal-card {
+  border: 0;
+  padding: 3px 6px 0;
+}
+
+.below-editor .terminal-search-bar {
+  right: 10px;
+  top: 4px;
+}
+
+.workspace-terminal-tools {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+
+.terminal-inline-actions .ant-btn {
+  color: var(--app-text-muted);
+}
+
 .terminal-output .composition-view {
   background: var(--app-panel-raised);
   color: var(--app-text);

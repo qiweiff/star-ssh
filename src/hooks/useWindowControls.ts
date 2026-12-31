@@ -10,7 +10,11 @@ function signalWorkbenchReady() {
     .catch((error) => console.warn("Could not signal window readiness", error));
 }
 
-export function useWindowControls(modal: ReturnType<typeof Modal.useModal>[0], persist: () => void) {
+export function useWindowControls(
+  modal: ReturnType<typeof Modal.useModal>[0],
+  persist: () => void,
+  dirtyEditorTabs: ReadonlySet<string>,
+) {
   const persistWorkspaceRef = useRef(persist);
   persistWorkspaceRef.current = persist;
   const closeConfirmedRef = useRef(false);
@@ -64,10 +68,13 @@ export function useWindowControls(modal: ReturnType<typeof Modal.useModal>[0], p
       return;
     }
     closeModalOpenRef.current = true;
+    const unsaved = dirtyEditorTabs.size;
     modal.confirm({
-      title: "关闭 star-ssh？",
-      content: "当前窗口将关闭，已连接的 SSH 会话也会断开。",
-      okText: "关闭",
+      title: "关闭 StarSSH？",
+      content: unsaved
+        ? `${unsaved} 个标签页有未保存的修改。关闭后将丢失这些修改，并断开 SSH 会话。`
+        : "当前窗口将关闭，已连接的 SSH 会话也会断开。",
+      okText: unsaved ? "放弃修改并关闭" : "关闭",
       cancelText: "取消",
       okButtonProps: { danger: true },
       afterClose: () => {

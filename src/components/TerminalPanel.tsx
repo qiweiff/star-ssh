@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { TerminalOutput } from "../utils/terminalOutput";
 import { registerWorkspaceShortcuts } from "../utils/workspaceShortcuts";
@@ -5,6 +6,8 @@ import { useWorkspaceActive } from "../utils/workspaceActivity";
 import { needsPasteConfirmation } from "../utils/terminalPaste";
 import { registerTerminalFileDrop } from "../utils/remoteFileDrag";
 import { terminalPathArguments } from "../workspace/terminalCommands";
+import { terminalFileLinks } from "../workspace/terminalLinks";
+import type { RemoteFilePosition } from "../types";
 import { App as AntApp, Button, Input, Space, Tooltip } from "antd";
 import {
   ArrowDown,
@@ -25,13 +28,15 @@ import "@xterm/xterm/css/xterm.css";
 import { copyTextToClipboard } from "../utils/clipboard";
 import { useScopedModal } from "../utils/tabScopedModal";
 import { getWorkbenchTheme, useWorkbenchTheme } from "../theme/appearance";
-import { monoFont } from "../theme/palettes";
+import { workspaceFont } from "../theme/palettes";
 
 type TerminalPanelProps = {
   connected: boolean;
   focusRequest?: number;
   output: TerminalOutput;
   helperStatus?: ReactNode;
+  toolsHost?: HTMLElement | null;
+  onOpenLocation?: (location: RemoteFilePosition) => void;
   onSend: (data: string) => void | Promise<void>;
   onInterrupt: () => void | Promise<void>;
   onActivate: () => void;
@@ -43,6 +48,8 @@ export function TerminalPanel({
   focusRequest,
   output,
   helperStatus,
+  toolsHost,
+  onOpenLocation,
   onSend,
   onInterrupt,
   onActivate,
@@ -61,6 +68,8 @@ export function TerminalPanel({
   activeRef.current = active;
   const onActivateRef = useRef(onActivate);
   onActivateRef.current = onActivate;
+  const openLocationRef = useRef(onOpenLocation);
+  openLocationRef.current = onOpenLocation;
   const pasteRef = useRef<(text: string) => void>(() => {});
   const pastePendingRef = useRef(false);
   const connectedRef = useRef(connected);
@@ -134,8 +143,7 @@ export function TerminalPanel({
       convertEol: false,
       cursorBlink: true,
       cursorStyle: "block",
-      fontFamily: monoFont,
-      fontSize: 14,
+      ...workspaceFont,
       lineHeight: 1.35,
       scrollback: 5000,
       minimumContrastRatio: 4.5,
@@ -147,6 +155,16 @@ export function TerminalPanel({
 
     terminal.loadAddon(fitAddon);
     terminal.loadAddon(searchAddon);
+    disposables.push(terminal.registerLinkProvider({
+      provideLinks(y, callback) {
+        const line = terminal.buffer.active.getLine(y - 1);
+        callback(line && connectedRef.current && openLocationRef.current
+          ? terminalFileLinks(line, y, (location) => {
+              if (activeRef.current && connectedRef.current) openLocationRef.current?.(location);
+            })
+          : undefined);
+      },
+    }));
     terminal.open(container);
     if (activeRef.current) terminal.focus();
     terminalRef.current = terminal;
@@ -384,65 +402,74 @@ export function TerminalPanel({
 
   const toggleToolsLabel = toolsCollapsed ? "展开终端工具栏" : "收起终端工具栏";
 
+  const actions = (
+    <Space className={toolsHost ? "terminal-inline-actions" : "terminal-floating-actions"} size={toolsHost ? 2 : 8}>
+      {!toolsCollapsed && (
+        <>
+          <Tooltip title="搜索 Ctrl+F">
+            <Button
+              type={toolsHost ? "text" : "default"}
+              size="small"
+              aria-label="搜索"
+              onClick={() => setSearchVisible((v) => !v)}
+            >
+              <Search size={16} />
+            </Button>
+          </Tooltip>
+          <Tooltip title="复制选中">
+            <Button
+              type={toolsHost ? "text" : "default"}
+              size="small"
+              aria-label="复制选中"
+              onClick={() => void copySelection()}
+            >
+              <Copy size={16} />
+            </Button>
+          </Tooltip>
+          <Tooltip title="粘贴到终端">
+            <Button
+              type={toolsHost ? "text" : "default"}
+              size="small"
+              aria-label="粘贴到终端"
+              disabled={!connected}
+              onClick={() => void pasteToTerminal()}
+            >
+              <ClipboardPaste size={16} />
+            </Button>
+          </Tooltip>
+          <Tooltip title="中断 Ctrl+C">
+            <Button
+              type={toolsHost ? "text" : "default"}
+              size="small"
+              aria-label="中断 Ctrl+C"
+              disabled={!connected}
+              onClick={() => void sendInterrupt()}
+            >
+              <OctagonX size={16} />
+            </Button>
+          </Tooltip>
+        </>
+      )}
+      <Tooltip title={toggleToolsLabel}>
+        <Button
+          type={toolsHost ? "text" : "default"}
+          size="small"
+          aria-label={toggleToolsLabel}
+          aria-expanded={!toolsCollapsed}
+          icon={toolsCollapsed ? <ChevronsLeft size={16} /> : <ChevronsRight size={16} />}
+          onClick={() => {
+            if (!toolsCollapsed && searchVisible) closeSearch();
+            setToolsCollapsed(!toolsCollapsed);
+          }}
+        />
+      </Tooltip>
+    </Space>
+  );
+
   return (
     <div className="terminal-pane" ref={paneRef}>
       <section className={`terminal-card${toolsCollapsed ? " tools-collapsed" : ""}`}>
-        <Space className="terminal-floating-actions">
-          {!toolsCollapsed && (
-            <>
-              <Tooltip title="搜索 Ctrl+F">
-                <Button
-                  size="small"
-                  aria-label="搜索"
-                  onClick={() => setSearchVisible((v) => !v)}
-                >
-                  <Search size={16} />
-                </Button>
-              </Tooltip>
-              <Tooltip title="复制选中">
-                <Button
-                  size="small"
-                  aria-label="复制选中"
-                  onClick={() => void copySelection()}
-                >
-                  <Copy size={16} />
-                </Button>
-              </Tooltip>
-              <Tooltip title="粘贴到终端">
-                <Button
-                  size="small"
-                  aria-label="粘贴到终端"
-                  disabled={!connected}
-                  onClick={() => void pasteToTerminal()}
-                >
-                  <ClipboardPaste size={16} />
-                </Button>
-              </Tooltip>
-              <Tooltip title="中断 Ctrl+C">
-                <Button
-                  size="small"
-                  aria-label="中断 Ctrl+C"
-                  disabled={!connected}
-                  onClick={() => void sendInterrupt()}
-                >
-                  <OctagonX size={16} />
-                </Button>
-              </Tooltip>
-            </>
-          )}
-          <Tooltip title={toggleToolsLabel}>
-            <Button
-              size="small"
-              aria-label={toggleToolsLabel}
-              aria-expanded={!toolsCollapsed}
-              icon={toolsCollapsed ? <ChevronsLeft size={16} /> : <ChevronsRight size={16} />}
-              onClick={() => {
-                if (!toolsCollapsed && searchVisible) closeSearch();
-                setToolsCollapsed(!toolsCollapsed);
-              }}
-            />
-          </Tooltip>
-        </Space>
+        {toolsHost ? createPortal(actions, toolsHost) : actions}
 
         {helperStatus && <div className="terminal-helper-status">{helperStatus}</div>}
 

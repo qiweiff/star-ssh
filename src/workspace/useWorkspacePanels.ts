@@ -1,14 +1,17 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { App } from "antd";
+import { invoke } from "@tauri-apps/api/core";
 import type { TerminalTabs } from "../hooks/useTerminalTabs";
 import type { UpdateLayout } from "../hooks/useWorkspaceLayout";
-import type { RemoteEditorOpenRequest, RemoteFileEntry, TerminalTab, TmuxSessionInfo } from "../types";
+import type { RemoteEditorOpenRequest, RemoteFileEntry, RemoteFileList, RemoteFilePosition, TerminalTab, TmuxSessionInfo } from "../types";
+import { parentRemotePath } from "../utils/remoteFiles";
 import { type DockSide, type WorkspaceAddKey, filePanelTabKey } from "../utils/workspaceTabs";
 import {
   activatePanel,
   orderKey,
   placePanel,
   removePanel,
+  showWorkspaceEditor,
   type DropPosition,
   type WorkspaceLayout,
   type WorkspacePanel,
@@ -38,6 +41,8 @@ export function useWorkspacePanels(
   );
   const nextFileId = useRef(firstFileId);
   const nextRequestId = useRef(0);
+  const currentTarget = useRef(tab.target);
+  currentTarget.current = tab.target;
   const [editorRequest, setEditorRequest] = useState<RemoteEditorOpenRequest>();
   const [pathRequests, setPathRequests] = useState<Record<string, { id: number; path: string }>>({});
 
@@ -86,14 +91,41 @@ export function useWorkspacePanels(
     else if (key === "terminal") addTerminal(side, ".");
     else place({ kind: "dock", id: key }, side);
   }
-  function openFile(file: RemoteFileEntry, options?: Pick<RemoteEditorOpenRequest, "afterSave" | "sourceDirectory">) {
+  function openFile(file: RemoteFileEntry, options?: Pick<RemoteEditorOpenRequest, "afterSave" | "position">) {
+    update((state) => showWorkspaceEditor(state, state.navigation.editor));
     setEditorRequest({ ...options, file, id: ++nextRequestId.current });
+  }
+  async function openLocation(position: RemoteFilePosition) {
+    const { connection, target } = tab;
+    if (!connection) return;
+    const id = ++nextRequestId.current;
+    const current = () => mounted.current && id === nextRequestId.current && target === currentTarget.current;
+    try {
+      // Use the same size and type checks as a double click in the file manager.
+      const list = await invoke<RemoteFileList>("file_list", {
+        request: { connection, path: parentRemotePath(position.path) },
+      });
+      if (!current()) return;
+      const file = list.items.find((entry) => entry.path === position.path && entry.kind === "file");
+      if (file) openFile(file, { position });
+      else message.warning("未找到可打开的远程文件 " + position.path);
+    } catch (error) {
+      if (current()) message.error(String(error));
+    }
+  }
+  function requestPath(key: string, path: string) {
+    const request = { id: ++nextRequestId.current, path };
+    setPathRequests((items) => ({ ...items, [key]: request }));
   }
   function openPath(path: string) {
     const key = addFile("left");
     update((state) => ({ ...state, expandedFile: undefined }));
-    const request = { id: ++nextRequestId.current, path };
-    setPathRequests((items) => ({ ...items, [key]: request }));
+    requestPath(key, path);
+  }
+  function revealFolder(path: string) {
+    const key = filePanelTabKey();
+    update((state) => activatePanel({ ...state, expandedFile: undefined }, state.fileSide, key));
+    if (layout.snapshots[key]?.path !== path || !layout.snapshots[key]?.loaded) requestPath(key, path);
   }
   function clearPathRequest(key: string, id?: number) {
     setPathRequests((items) => {
@@ -202,6 +234,8 @@ export function useWorkspacePanels(
     activate,
     openItem,
     openFile,
+    openLocation,
+    revealFolder,
     openPath,
     openCommand,
     openTmux,

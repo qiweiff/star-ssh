@@ -366,12 +366,6 @@ export function LocalFileExchangePanel({
     return paste(targetDir, () => loadRemote(remotePathRef.current));
   }
 
-  async function deleteRemoteItem(file: RemoteFileEntry) {
-    await invoke("file_delete", {
-      request: { connection, path: file.path, isDirectory: file.kind === "directory" },
-    });
-  }
-
   function confirmDeleteRemoteItems(files: RemoteFileEntry[]) {
     if (!connection || files.length === 0) {
       return;
@@ -386,7 +380,7 @@ export function LocalFileExchangePanel({
         const deleted: RemoteFileEntry[] = [];
         try {
           for (const file of files) {
-            await deleteRemoteItem(file);
+            await runRemoteFileAction({ connection, type: "delete", file, value: "" });
             deleted.push(file);
           }
           message.success("已删除");

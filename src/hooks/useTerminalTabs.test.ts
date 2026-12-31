@@ -134,6 +134,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("protects unsaved files when closing disconnected SSH tabs", async () => {
+  options.modal.confirm.mockClear();
+  hook.dirtyEditorTabs.add("tab-2");
+  const closed = vi.fn();
+  await hook.closeTabs(["tab-2"], closed);
+  expect(closed).not.toHaveBeenCalled();
+  expect(options.modal.confirm).toHaveBeenCalledWith(expect.objectContaining({ okText: "放弃修改并关闭" }));
+  await options.modal.confirm.mock.calls[0][0].onOk();
+  expect(closed).toHaveBeenCalledWith(["tab-2"]);
+});
+
 it("reuses pending and attached tmux terminals, then releases them on detach and SSH close", async () => {
   vi.stubGlobal("requestAnimationFrame", (cb: () => void) => setTimeout(cb, 1));
   const target = "mock@mock:22";

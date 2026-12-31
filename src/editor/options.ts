@@ -1,16 +1,22 @@
 import type { editor } from "monaco-editor";
-import { monoFont } from "../theme/palettes";
+import { workspaceFont } from "../theme/palettes";
 
 export const remoteEditorOptions: editor.IStandaloneEditorConstructionOptions = {
   automaticLayout: true,
   bracketPairColorization: { enabled: true },
   cursorBlinking: "smooth",
+  cursorWidth: 2,
   detectIndentation: true,
-  fontFamily: monoFont,
+  ...workspaceFont,
   fontLigatures: false,
-  fontSize: 13,
+  lineHeight: 22,
+  lineNumbersMinChars: 3,
+  padding: { top: 10, bottom: 10 },
   formatOnPaste: true,
-  minimap: { enabled: true },
+  minimap: { enabled: false },
+  overviewRulerBorder: false,
+  scrollbar: { verticalScrollbarSize: 9, horizontalScrollbarSize: 9, useShadows: false },
+  stickyScroll: { enabled: false },
   renderLineHighlight: "all",
   scrollBeyondLastLine: false,
   smoothScrolling: true,

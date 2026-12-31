@@ -2,6 +2,28 @@ import { invoke } from "@tauri-apps/api/core";
 import type { ConnectionPayload, RemoteFileEntry } from "../types";
 import { joinRemotePath, normalizeRemotePath, parentRemotePath } from "./remoteFiles";
 
+// File panes and editors can live in different tabs for the same account.
+type FileChangeListener = (file: RemoteFileEntry, newPath?: string) => void;
+const fileListeners = new Map<string, Set<FileChangeListener>>();
+
+export function remoteFileTarget({ host, port, username }: ConnectionPayload) {
+  return JSON.stringify([host, port, username]);
+}
+
+export function observeRemoteFileChanges(target: string, listener: FileChangeListener) {
+  const listeners = fileListeners.get(target) ?? new Set<FileChangeListener>();
+  fileListeners.set(target, listeners);
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) fileListeners.delete(target);
+  };
+}
+
+export function notifyRemoteFileChange(connection: ConnectionPayload, file: RemoteFileEntry, newPath?: string) {
+  fileListeners.get(remoteFileTarget(connection))?.forEach((listener) => listener(file, newPath));
+}
+
 export type RemoteFileActionType =
   | "createFolder"
   | "createFile"
@@ -81,6 +103,7 @@ export async function runRemoteFileAction({
         newPath,
       },
     });
+    notifyRemoteFileChange(connection, file, newPath);
     return { message: "已重命名", newPath };
   }
 
@@ -91,5 +114,6 @@ export async function runRemoteFileAction({
       isDirectory: file.kind === "directory",
     },
   });
+  notifyRemoteFileChange(connection, file);
   return { message: "已删除" };
 }
