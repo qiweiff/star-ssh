@@ -226,10 +226,6 @@
   padding: 0 8px;
 }
 
-.remote-path-row .file-type-icon-loading {
-  background: var(--app-border);
-}
-
 .remote-path-row-name {
   min-width: 0;
   overflow: hidden;

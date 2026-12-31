@@ -24,6 +24,7 @@ it("keeps the chosen download path for a failed task and its retry", async () =>
   expect(message.error).toHaveBeenCalledWith("下载失败");
   created[0].retry!();
   await vi.waitFor(() => expect(message.success).toHaveBeenCalledWith("下载完成"));
+  expect(created.map((task) => task.kind)).toEqual(["file", "file"]);
   expect(ipc.save).toHaveBeenCalledTimes(1);
   expect(ipc.invoke).toHaveBeenLastCalledWith("file_download", {
     request: {
@@ -33,4 +34,18 @@ it("keeps the chosen download path for a failed task and its retry", async () =>
       remotePath: "/var/log/app.log",
     },
   });
+});
+
+it("keeps the remote entry kind when creating a directory download task", async () => {
+  const created: FileTransferTaskDraft[] = [];
+  const actions = fileTransferActions({
+    connection: { host: "test.local" } as ConnectionPayload,
+    message: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
+    updateTask: vi.fn(),
+    createTasks: (tasks) => tasks.map((task) => String(created.push(task))),
+  });
+  await actions.downloadToDirectory([
+    { kind: "directory", name: "conf.d", path: "/etc/nginx/conf.d", size: 0, permissions: "755" },
+  ], "C:/downloads");
+  expect(created).toMatchObject([{ kind: "directory", name: "conf.d" }]);
 });

@@ -86,6 +86,7 @@ export function fileTransferActions({
       const jobs = entries.map(({ file, targetPath }) => ({
         direction: "download" as const,
         name: file.name,
+        kind: file.kind,
         sourcePath: file.path,
         targetPath,
         retry: retryDownloads ? () => void download([{ file, targetPath }]) : undefined,

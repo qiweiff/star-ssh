@@ -354,14 +354,10 @@
 }
 
 .file-type-icon {
+  display: block;
   flex: 0 0 auto;
   width: 18px;
   height: 18px;
-}
-
-.file-type-icon-loading {
-  border-radius: var(--app-radius);
-  background: var(--app-scrollbar);
 }
 
 .file-row-content {

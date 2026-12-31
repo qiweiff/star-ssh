@@ -151,7 +151,7 @@ function TransferTaskRow({
   return (
     <div className="file-transfer-dock-item">
       <span className="file-transfer-dock-item-icon">
-        <FileTypeIcon file={{ kind: "file", name: task.name }} />
+        <FileTypeIcon file={task} />
       </span>
       <div className="file-transfer-dock-item-main">
         <div className="file-transfer-dock-item-title">

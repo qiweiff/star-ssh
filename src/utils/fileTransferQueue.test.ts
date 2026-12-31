@@ -10,6 +10,7 @@ function job(name: string): QueuedTransferJob {
   return {
     direction: "upload",
     name,
+    kind: "file",
     sourcePath: `/local/${name}`,
     targetPath: `/remote/${name}`,
   };
@@ -135,6 +136,7 @@ describe("localUploadJobs", () => {
 
     expect(jobs[0]).toMatchObject({
       name: "a.jpg",
+      kind: "file",
       sourcePath: "C:\\photos\\vacation\\a.jpg",
       targetPath: "/home/user/photos/vacation/a.jpg",
       totalBytes: 12,
