@@ -34,7 +34,7 @@ export function WorkspaceEditorControls({ summary, layout, fileLabel, lowerLabel
   return (
     <div className="workspace-view-controls" role="group" aria-label="工作区布局">
       {workspace && (
-        <Tooltip title={fileAction}>
+        <Tooltip title={fileAction} placement="bottom">
           <Button type="text" size="small" aria-label={fileAction} aria-pressed={files}
             disabled={files && !editor && !lower}
             icon={<FileIcon size={15} />} onClick={() => update((state) => ({
@@ -46,7 +46,7 @@ export function WorkspaceEditorControls({ summary, layout, fileLabel, lowerLabel
           </Button>
         </Tooltip>
       )}
-      <Tooltip title={editorTip}>
+      <Tooltip title={editorTip} placement="bottom">
         <Button type="text" size="small" aria-label={editorAction} aria-pressed={editor} disabled={!count}
           icon={<SquarePen size={15} />} onClick={() => update((state) => editor
             ? { ...state, navigation: { ...state.navigation, editor: undefined } }
@@ -56,7 +56,7 @@ export function WorkspaceEditorControls({ summary, layout, fileLabel, lowerLabel
         </Button>
       </Tooltip>
       {workspace && (
-        <Tooltip title={lowerAction}>
+        <Tooltip title={lowerAction} placement="bottom">
           <Button type="text" size="small" aria-label={lowerAction} aria-pressed={lower}
             disabled={lower && !editor && !files}
             icon={<SquareTerminal size={15} />} onClick={() => update((state) => {
