@@ -24,6 +24,7 @@ type Props = {
   storeReady: boolean;
   openNginx: () => void;
   pendingAuthentication?: PendingAuthenticationAction;
+  directoryAction?: ReactNode;
   connectionAction: ReactNode;
   editorAction: ReactNode;
   onSelect: (view: WorkspaceSidebarView) => void;
@@ -39,6 +40,7 @@ export function WorkspaceSidebar({
   storeReady,
   openNginx,
   pendingAuthentication,
+  directoryAction,
   connectionAction,
   editorAction,
   onSelect,
@@ -67,6 +69,7 @@ export function WorkspaceSidebar({
             onPage={page => page === "app-store" ? store.enter(undefined, showStore) : onSelect(page)}
             onSystem={onSelectSystemPage}
             onApp={app => app.id === "nginx" ? openNginx() : store.enter(app.id, showStore)} />
+          {directoryAction}
           {returnPage && (
             <Button
               icon={<ArrowLeft size={15} aria-hidden="true" />}

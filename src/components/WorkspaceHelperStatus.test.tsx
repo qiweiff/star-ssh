@@ -1,14 +1,15 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import type { ConnectionPayload, HelperSetup } from "../types";
+import type { HelperSetup } from "../types";
 import { WorkspaceHelperStatus, WorkspaceHelperWaiting } from "./WorkspaceHelperStatus";
 
 function renderNotice(setup: HelperSetup, inline: boolean) {
   const noop = () => {};
   return renderToStaticMarkup(
     <WorkspaceHelperWaiting setup={setup} inline={inline}>
-      <WorkspaceHelperStatus connection={{ host: "example.test" } as ConnectionPayload}
-        setup={setup} onStop={noop} onRetry={noop} onConfigured={noop} />
+      {setup.status !== "needs-directory" && (
+        <WorkspaceHelperStatus setup={setup} onStop={noop} onRetry={noop} />
+      )}
     </WorkspaceHelperWaiting>,
   );
 }
@@ -29,4 +30,14 @@ it("keeps the retry action separate from long helper error details", () => {
   expect(error).toMatch(/重\s*试/);
   expect(error).toContain('class="workspace-helper-detail">连接中断');
   expect(error).not.toContain('role="progressbar"');
+});
+
+it("points blocked panels to the workspace prompt without another form or spinner", () => {
+  const html = renderNotice({
+    status: "needs-directory",
+    info: { configured: false, path: "", suggestedPath: "/srv/data", pointerPath: "/srv/pointer" },
+  }, false);
+  expect(html).toContain("请先在工作区顶部设置远端数据目录");
+  expect(html).not.toContain("<button");
+  expect(html).not.toContain('role="progressbar"');
 });

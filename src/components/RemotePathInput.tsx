@@ -10,7 +10,7 @@ import { PanelLoading } from "./Loading";
 import { App as AntApp, Button, Input, Space, Tooltip } from "antd";
 import type { InputRef } from "antd";
 import { ScopedModal as Modal } from "../utils/tabScopedModal";
-import { FolderOpen, FolderPlus } from "lucide-react";
+import { Folder, FolderOpen, FolderPlus } from "lucide-react";
 import type {
   ConnectionPayload,
   RemoteFileEntry,
@@ -37,6 +37,7 @@ type RemotePathInputProps = {
   onChange?: (value: string) => void;
   connection?: ConnectionPayload;
   mode?: RemotePathMode;
+  singleLine?: boolean;
   placeholder?: string;
   disabled?: boolean;
   accept?: string[];
@@ -56,6 +57,7 @@ export function RemotePathInput({
   onChange,
   connection,
   mode = "directory",
+  singleLine = false,
   placeholder,
   disabled,
   accept,
@@ -113,7 +115,7 @@ export function RemotePathInput({
   }, [fileManagerPath, homePath]);
 
   const showFileManagerChip =
-    Boolean(fileManagerPath) && fileManagerPath !== value?.trim();
+    !singleLine && Boolean(fileManagerPath) && fileManagerPath !== value?.trim();
 
   const loadDirectory = useCallback(
     async (path: string, selectName?: string, silent = false) => {
@@ -397,6 +399,7 @@ export function RemotePathInput({
         <Input
           id={id}
           name="remote-path"
+          prefix={singleLine && mode === "directory" ? <Folder size={15} aria-hidden="true" /> : undefined}
           value={value}
           status={status}
           disabled={disabled}
@@ -412,7 +415,9 @@ export function RemotePathInput({
             aria-label="浏览远端路径"
             icon={<FolderOpen size={14} />}
             onClick={() => void openPicker()}
-          />
+          >
+            {singleLine ? "浏览" : null}
+          </Button>
         </Tooltip>
       </Space.Compact>
       {showFileManagerChip ? (

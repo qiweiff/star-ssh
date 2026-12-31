@@ -1,14 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { Button, Tooltip } from "antd";
-import type { ConnectionPayload, HelperSetup } from "../types";
+import type { HelperSetup } from "../types";
 import { ScopedModal } from "../utils/tabScopedModal";
 import { ProgressTrack } from "./TaskProgress";
-import { RemoteDataDirModal } from "./RemoteDataDirModal";
 
 const setupLabels: Record<HelperSetup["status"], string> = {
   installing: "正在准备 star-ssh-helper",
   "checking-directory": "正在检查远端数据目录",
-  "needs-directory": "等待设置远端数据目录",
+  "needs-directory": "请先在工作区顶部设置远端数据目录。",
   stopped: "已停止等待 helper",
   incompatible: "版本不兼容，helper 已禁用",
   failed: "helper 准备失败",
@@ -61,19 +60,14 @@ export function WorkspaceHelperIncompatibleModal({
 }
 
 export function WorkspaceHelperStatus({
-  connection,
   setup,
   onStop,
   onRetry,
-  onConfigured,
 }: {
-  connection: ConnectionPayload;
-  setup: HelperSetup;
+  setup: Exclude<HelperSetup, { status: "needs-directory" }>;
   onStop: () => void;
   onRetry: () => void;
-  onConfigured: () => void;
 }) {
-  const [editingSetup, setEditingSetup] = useState<HelperSetup>();
   if (setup.status === "ready") return null;
 
   const preparing = isPreparing(setup);
@@ -85,20 +79,6 @@ export function WorkspaceHelperStatus({
       {preparing && <Button size="small" onClick={onStop}>停止等待</Button>}
       {(setup.status === "failed" || setup.status === "stopped") && (
         <Button size="small" onClick={onRetry}>重试</Button>
-      )}
-      {setup.status === "needs-directory" && (
-        <Button size="small" onClick={() => setEditingSetup(setup)}>设置目录</Button>
-      )}
-      {setup.status === "needs-directory" && editingSetup === setup && (
-        <RemoteDataDirModal
-          connection={connection}
-          info={setup.info}
-          onConfigured={() => {
-            setEditingSetup(undefined);
-            onConfigured();
-          }}
-          onCancel={() => setEditingSetup(undefined)}
-        />
       )}
     </div>
   );

@@ -1,15 +1,10 @@
-import { useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { Alert, App as AntApp, Typography } from "antd";
-import type { ConnectionPayload, RemoteDataDirInfo } from "../types";
+import { Alert, Typography } from "antd";
+import { useRemoteDataDirForm, type RemoteDataDirFormProps } from "../hooks/useRemoteDataDirForm";
 import { RemotePathInput } from "./RemotePathInput";
 import { ScopedModal as Modal } from "../utils/tabScopedModal";
 
-type RemoteDataDirModalProps = {
-  connection: ConnectionPayload;
-  info: RemoteDataDirInfo;
+type RemoteDataDirModalProps = RemoteDataDirFormProps & {
   mode?: "setup" | "change";
-  onConfigured: (info: RemoteDataDirInfo) => void;
   onCancel?: () => void;
 };
 
@@ -20,34 +15,8 @@ export function RemoteDataDirModal({
   onConfigured,
   onCancel,
 }: RemoteDataDirModalProps) {
-  const { message } = AntApp.useApp();
   const changing = mode === "change";
-  const [path, setPath] = useState(
-    (changing ? info.path : info.suggestedPath) || "/var/lib/star-ssh",
-  );
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
-
-  async function submit() {
-    const nextPath = path.trim();
-    if (!nextPath) {
-      message.warning("请确认远端数据目录");
-      return;
-    }
-    setSaving(true);
-    setSaveError("");
-    try {
-      const result = await invoke<RemoteDataDirInfo & { migrated: boolean }>("set_remote_data_dir", {
-        request: { connection, path: nextPath },
-      });
-      message.success(result.migrated ? "数据目录已迁移" : "数据目录已更新");
-      onConfigured(result);
-    } catch (error) {
-      setSaveError(String(error));
-    } finally {
-      setSaving(false);
-    }
-  }
+  const { path, changePath, saving, saveError, submit } = useRemoteDataDirForm({ connection, info, onConfigured }, mode);
 
   return (
     <Modal
@@ -75,10 +44,7 @@ export function RemoteDataDirModal({
           mode="directory"
           value={path}
           disabled={saving}
-          onChange={(value) => {
-            setPath(value);
-            setSaveError("");
-          }}
+          onChange={changePath}
         />
       </div>
       {saveError && <Alert type="error" showIcon title={saveError} />}

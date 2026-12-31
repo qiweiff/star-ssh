@@ -52,6 +52,7 @@ import { useWorkspacePanels } from "./useWorkspacePanels";
 import { useWorkspaceSize } from "./useWorkspaceSize";
 import { WorkspaceDockPanel } from "./WorkspaceDockPanel";
 import { serverMenuScope } from "./menuPreferences";
+import { useRemoteDataDirPrompt } from "./RemoteDataDirBanner";
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
 import { EditorDivider } from "./EditorDivider";
 import { WorkspaceEditorControls, type EditorSummary } from "./WorkspaceEditorControls";
@@ -188,14 +189,19 @@ export function SshWorkspace({
 
   const { ssh, helper } = workspaceReadiness(tab);
   const setup = helper.status === "setup" ? helper.setup : undefined;
+  const serverName = tab.connection?.name || tab.title;
+  const directory = useRemoteDataDirPrompt(ssh.status === "ready" && setup?.status === "needs-directory" ? {
+    connection: ssh.connection,
+    serverName,
+    info: setup.info,
+    onConfigured: () => terminals.completeHelperSetup(tab.id, setup),
+  } : undefined);
   const helperStatus =
-    ssh.status === "ready" && helper.status === "setup" ? (
+    ssh.status === "ready" && setup && setup.status !== "needs-directory" ? (
       <WorkspaceHelperStatus
-        setup={helper.setup}
-        connection={ssh.connection}
-        onStop={() => terminals.stopHelperSetup(tab.id, helper.setup)}
+        setup={setup}
+        onStop={() => terminals.stopHelperSetup(tab.id, setup)}
         onRetry={() => void terminals.prepareStarSshHelper(tab.id)}
-        onConfigured={() => terminals.completeHelperSetup(tab.id, helper.setup)}
       />
     ) : undefined;
   const visibleTerminals = (["right", "left"] as const).flatMap((side) => {
@@ -233,6 +239,7 @@ export function SshWorkspace({
       case "pending":
         return workspaceMessage("正在准备 star-ssh-helper", "loading", inline);
       case "setup":
+        if (inline && directory.banner) return undefined;
         return (
           <WorkspaceHelperWaiting setup={helper.setup} inline={inline}>
             {!helperStatusPane && helperStatus}
@@ -495,7 +502,8 @@ export function SshWorkspace({
         )}
         <WorkspaceSidebar
           menuScope={serverMenuScope(tab)}
-          serverName={tab.connection?.name || tab.title}
+          serverName={serverName}
+          directoryAction={directory.action}
           navigation={layout.navigation}
           rootActive={rootActive}
           storeReady={helper.status === "ready"}
@@ -515,6 +523,7 @@ export function SshWorkspace({
           onSelectSystemPage={(page) => panels.update((state) => selectWorkspaceSystemPage(state, page))}
           renderPanel={(key) => renderDockPanel(key, "left")}
         />
+        {directory.banner}
         <div
           ref={size.element}
           className={classes.filter(Boolean).join(" ")}
