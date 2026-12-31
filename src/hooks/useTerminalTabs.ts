@@ -98,6 +98,7 @@ export function useTerminalTabs({
   );
   const workspaceRestoredRef = useRef(false);
   const tabsRef = useRef<TerminalTab[]>([]);
+  const dirtyEditorTabs = useRef(new Set<string>()).current;
   const [tabs, setTabsState] = useState<TerminalTab[]>([]);
   const [activeTabId, setActiveTabIdState] = useState("");
   const activeTabIdRef = useRef(activeTabId);
@@ -331,12 +332,17 @@ export function useTerminalTabs({
         onClosed?.(ids);
       }
     }
-    if (!connectedTabs.length) return close();
+    const unsaved = ids.filter((id) => dirtyEditorTabs.has(id)).length;
+    if (!connectedTabs.length && !unsaved) return close();
 
     modal.confirm({
-      title: "断开连接？",
-      content: `您将断开 ${connectedTabs.length} 个连接并关闭 ${closeTargets.length} 个标签页。`,
-      okText: "断开并关闭",
+      title: unsaved ? "关闭含未保存修改的标签页？" : "断开连接？",
+      content: [
+        `将关闭 ${ids.length} 个标签页。`,
+        connectedTabs.length ? `将断开 ${connectedTabs.length} 个连接。` : "",
+        unsaved ? `其中 ${unsaved} 个标签页有未保存的修改，关闭后将丢失。` : "",
+      ].join(""),
+      okText: unsaved ? "放弃修改并关闭" : "断开并关闭",
       cancelText: "取消",
       okButtonProps: { danger: true },
       onOk: close,
@@ -929,6 +935,7 @@ export function useTerminalTabs({
     activeTab,
     activeTabId,
     closeTabs,
+    dirtyEditorTabs,
     closeTerminalPane,
     completeHelperSetup,
     connect,

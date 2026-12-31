@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import type { ThemeRegistration, ThemeRegistrationResolved } from "@shikijs/core";
 import type { ITheme } from "@xterm/xterm";
 import graphiteSyntax from "@shikijs/themes/github-dark-default";
+import duskSyntax from "@shikijs/themes/one-dark-pro";
 import oceanSyntax from "@shikijs/themes/nord";
 import irisSyntax from "@shikijs/themes/rose-pine-moon";
 import paperSyntax from "@shikijs/themes/github-light-default";
@@ -21,6 +22,7 @@ type Palette = {
 
 export const uiFont = '"Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif';
 export const monoFont = '"Cascadia Mono", "SFMono-Regular", Consolas, "Microsoft YaHei Mono", "Noto Sans Mono CJK SC", "Microsoft YaHei", monospace';
+export const workspaceFont = { fontFamily: monoFont, fontSize: 14 };
 export const controlRadius = 4;
 // Machine-readable artwork keeps a fixed contrast on every surface.
 export const qrCodeColors = { color: "#000000", bgColor: "#ffffff" };
@@ -117,8 +119,11 @@ function defineTheme(id: string, label: string, syntax: ThemeRegistration, p: Pa
       "editor.foreground": p.text,
       "editorCursor.foreground": p.accent,
       "editor.selectionBackground": p.accent + "48",
-      "editor.lineHighlightBackground": colors.hover,
-      "editorLineNumber.foreground": colors["text-dim"],
+      "editor.lineHighlightBackground": mix(p.surface, p.text, 0.045),
+      "editor.lineHighlightBorder": p.surface + "00",
+      "editorIndentGuide.background1": mix(p.surface, p.text, 0.11),
+      "editorIndentGuide.activeBackground1": mix(p.surface, p.accent, 0.5),
+      "editorLineNumber.foreground": mix(p.surface, p.text, dark ? 0.55 : 0.67),
       "editorLineNumber.activeForeground": p.text,
       "editorWidget.background": colors["panel-raised"],
       "editorWidget.border": colors.border,
@@ -133,6 +138,20 @@ export const themes = [
   defineTheme("graphite", "石墨", graphiteSyntax, {
     chrome: "#191c20", sidebar: "#23272d", surface: "#1d2025", text: "#e6e9ed",
     accent: "#83b8ff", success: "#84cf9b", warning: "#e9bf78", danger: "#ff9794",
+  }),
+  defineTheme("dusk", "暮蓝", {
+    ...duskSyntax,
+    tokenColors: [
+      ...duskSyntax.tokenColors ?? [],
+      { scope: ["keyword", "storage"], settings: { foreground: "#e8a574" } },
+      { scope: ["keyword.directive.nginx", "entity.name.function"], settings: { foreground: "#85bfee" } },
+      { scope: ["constant.numeric", "constant.language"], settings: { foreground: "#c4a1df" } },
+      { scope: "string", settings: { foreground: "#91cbaa" } },
+      { scope: "comment", settings: { foreground: "#919aaa", fontStyle: "italic" } },
+    ],
+  }, {
+    chrome: "#151820", sidebar: "#20252f", surface: "#1a1e27", text: "#d7dce5",
+    accent: "#88b9f5", success: "#8ad5ad", warning: "#efc181", danger: "#ff9a94",
   }),
   defineTheme("ocean", "深海", oceanSyntax, {
     chrome: "#10232d", sidebar: "#1c333e", surface: "#152b36", text: "#def0f2",

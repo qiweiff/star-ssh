@@ -102,7 +102,7 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
     terminalTabs.persistWorkspace();
     workspace.persistWorkspaceLayout();
   }
-  const frame = useWindowControls(modal, persistWorkspace);
+  const frame = useWindowControls(modal, persistWorkspace, terminalTabs.dirtyEditorTabs);
   const transferring = Object.values(transfers.transferTasksByTabId).some((tasks) =>
     tasks.some((task) => task.status === "running" || task.status === "queued"),
   );

@@ -1,9 +1,10 @@
-import { useCallback, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { LoadingIcon } from "../components/Loading";
 import { Button, Dropdown, Tabs, Tooltip } from "antd";
 import { Info, Plus, RotateCw } from "lucide-react";
 import type { NginxRequest, StoreProxy, WorkspaceAppId } from "../components/app-store/store";
 import { FileWorkspaceTabs } from "../components/FileWorkspaceTabs";
+import { connectionTarget } from "../utils/terminalSessions";
 import { WorkspaceFileEditor } from "../components/WorkspaceFileEditor";
 import { PanelDataError, PanelEmpty, PanelLoading } from "../components/PanelData";
 import { TerminalPanel } from "../components/TerminalPanel";
@@ -41,6 +42,7 @@ import {
   panelsOnSide,
   selectWorkspaceSystemPage,
   selectWorkspaceView,
+  showWorkspaceEditor,
   type WorkspaceLayout,
   type WorkspacePanel,
 } from "./layout";
@@ -51,6 +53,8 @@ import { useWorkspaceSize } from "./useWorkspaceSize";
 import { WorkspaceDockPanel } from "./WorkspaceDockPanel";
 import { serverMenuScope } from "./menuPreferences";
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
+import { EditorDivider } from "./EditorDivider";
+import { WorkspaceEditorControls, type EditorSummary } from "./WorkspaceEditorControls";
 
 type Props = {
   tab: TerminalTab;
@@ -97,6 +101,26 @@ export function SshWorkspace({
   menus,
 }: Props) {
   const panels = useWorkspacePanels(tab, terminals, layout, updateLayout);
+  const [editor, setEditor] = useState<EditorSummary>({ count: 0, dirty: false });
+  const { dirtyEditorTabs } = terminals;
+  const registerDraft = useCallback(() => {
+    dirtyEditorTabs.add(tab.id);
+    const clear = markDirtyEditor();
+    return () => {
+      dirtyEditorTabs.delete(tab.id);
+      clear();
+    };
+  }, [dirtyEditorTabs, markDirtyEditor, tab.id]);
+  const beforeMaximize = useRef<"expanded" | "split">("split");
+  const [terminalTools, setTerminalTools] = useState<HTMLDivElement | null>(null);
+  const editorChanged = useCallback((summary: EditorSummary) => {
+    setEditor(summary);
+    if (!summary.count) {
+      updateLayout(tab.id, (state) => state.navigation.editor
+        ? { ...state, navigation: { ...state.navigation, editor: undefined } }
+        : state);
+    }
+  }, [tab.id, updateLayout]);
   const [nginxRequest, setNginxRequest] = useState<NginxRequest>();
   const transferActions = {
     onCreateTransferTasks: (tasks: FileTransferTaskDraft[]) => transfers.createTransferTasksForTab(tab.id, tasks),
@@ -126,6 +150,13 @@ export function SshWorkspace({
   };
   const fileSide = expandedFileSide(layout);
   const expanded = Boolean(layout.expandedFile);
+  // Opening a file, jumping from the terminal and closing file exchange all
+  // leave expanded mode. Restore its width only on that transition.
+  const expandedSide = useRef<DockSide | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!expanded && expandedSide.current) size.expand(false, expandedSide.current, min.left, min.right);
+    expandedSide.current = expanded ? fileSide : undefined;
+  }, [expanded, fileSide, size.expand, min.left, min.right]);
   const width = clampWorkspaceFilePanelWidth(
     filePanelWidth,
     size.workspaceWidth,
@@ -134,13 +165,19 @@ export function SshWorkspace({
     min.right,
   );
   const fullscreen = size.fullscreen;
+  const editorSide = layout.fileSide === "left" ? "right" : "left";
+  const mode = editor.count ? layout.navigation.editor : undefined;
+  const editorVisible = Boolean(mode) && fullscreen !== layout.fileSide;
+  const editorSplit = editorVisible && mode === "split";
+  const hiddenByEditor = (side: DockSide) =>
+    mode === "focus" || (side === editorSide && mode === "expanded");
   const split = workspaceSplitWidths(fileSide, expanded, min.left, min.right);
   const leftWidth = fileSide === "left" ? width : (size.workspaceWidth ?? 0) - width - WORKSPACE_RESIZER_WIDTH;
   const dividerPercent = fullscreen === "right" ? 0 : fullscreen === "left" ? 100 :
     size.workspaceWidth ? Math.min(100, Math.max(0, Math.round(leftWidth / size.workspaceWidth * 100))) : 50;
   const panelActive = (side: DockSide, key: string) =>
     isWorkspacePanelActive({
-      rootActive: rootActive && splitVisible,
+      rootActive: rootActive && splitVisible && !hiddenByEditor(side),
       side,
       key,
       activeKey: active[side],
@@ -250,6 +287,9 @@ export function SshWorkspace({
         return (
           <TerminalPanel
             connected={Boolean(pane.sessionId)}
+            toolsHost={editorSplit && side === editorSide && active[side] === pane.id ? terminalTools : null}
+            onOpenLocation={pane.connection && connectionTarget(pane.connection) === tab.target
+              ? panels.openLocation : undefined}
             focusRequest={pane.focusRequest}
             output={pane.output}
             helperStatus={helperStatusPane === pane.id ? helperStatus : undefined}
@@ -275,8 +315,8 @@ export function SshWorkspace({
             persistConnectionPath={panel.id === undefined}
             expanded={layout.expandedFile === key}
             onExpandedChange={(expand) => {
-              size.expand(
-                expand,
+              if (expand) size.expand(
+                true,
                 side,
                 side === "left" ? workspaceTabMinWidth(key, tab.id) : min.left,
                 side === "right" ? workspaceTabMinWidth(key, tab.id) : min.right,
@@ -289,7 +329,7 @@ export function SshWorkspace({
             onRemoveTransferTask={(id) => transfers.removeTransferTask(tab.id, id)}
             onCancelTransferTask={(id) => void transfers.cancelTransferTask(tab.id, id)}
             onOpenTerminal={panels.openTerminal}
-            onOpenFile={(file, sourceDirectory) => panels.openFile(file, { sourceDirectory })}
+            onOpenFile={(file) => panels.openFile(file)}
           />
         );
     }
@@ -330,6 +370,7 @@ export function SshWorkspace({
 
   function renderSide(side: DockSide) {
     const left = side === "left";
+    const belowEditor = side === editorSide && editorSplit;
     const items = sides[side].map((panel) => {
       const key = panelKey(panel, tab.id, side);
       const order = orderKey(panel);
@@ -368,8 +409,8 @@ export function SshWorkspace({
     });
     return (
       <Tabs
-        className={`workspace-tab-group ${left ? "file-workspace-tabs" : "workspace-tabs"}`}
-        inert={Boolean(fullscreen && fullscreen !== side)}
+        className={`workspace-tab-group ${left ? "file-workspace-tabs" : "workspace-tabs"}${belowEditor ? " below-editor" : ""}`}
+        inert={hiddenByEditor(side) || Boolean(fullscreen && fullscreen !== side)}
         type="editable-card"
         hideAdd
         activeKey={active[side]}
@@ -395,23 +436,26 @@ export function SshWorkspace({
         }}
         tabBarExtraContent={{
           right: (
-            <Dropdown
-              trigger={["click"]}
-              menu={{
-                items: workspaceAddMenuItems(side),
-                onClick: ({ key }) => {
-                  if (isWorkspaceAddKey(key)) panels.openItem(side, key);
-                },
-              }}
-            >
-              <Button
-                className={left ? "file-workspace-add-tab" : "workspace-add-tab"}
-                size="small"
-                type="text"
-                icon={<Plus size={15} />}
-                aria-label={left ? "打开左侧标签页" : "打开右侧标签页"}
-              />
-            </Dropdown>
+            <>
+              {belowEditor && <div className="workspace-terminal-tools" ref={setTerminalTools} />}
+              <Dropdown
+                trigger={["click"]}
+                menu={{
+                  items: workspaceAddMenuItems(side),
+                  onClick: ({ key }) => {
+                    if (isWorkspaceAddKey(key)) panels.openItem(side, key);
+                  },
+                }}
+              >
+                <Button
+                  className={left ? "file-workspace-add-tab" : "workspace-add-tab"}
+                  size="small"
+                  type="text"
+                  icon={<Plus size={15} />}
+                  aria-label={left ? "打开左侧标签页" : "打开右侧标签页"}
+                />
+              </Dropdown>
+            </>
           ),
         }}
       />
@@ -422,6 +466,9 @@ export function SshWorkspace({
     "ssh-workspace-split",
     size.resizing && "is-resizing",
     fullscreen && `is-workspace-fullscreen-${fullscreen}`,
+    editorVisible && `has-editor-${editorSide}`,
+    editorSplit && "has-editor-split",
+    mode === "focus" && "is-editor-focus",
   ];
   const restoreLabel = fullscreen === "right" ? "向右拖动以恢复左侧面板"
     : fullscreen === "left" ? "向左拖动以恢复右侧面板" : undefined;
@@ -456,15 +503,12 @@ export function SshWorkspace({
           pendingAuthentication={pendingAuthentication}
           connectionAction={connectionAction}
           editorAction={
-            <WorkspaceFileEditor
-              active={rootActive}
-              markDirtyEditor={markDirtyEditor}
-              connected={ssh.status === "ready"}
-              connection={tab.connection}
-              editorOpenRequest={panels.editorRequest}
-              onEditorOpenRequestHandled={panels.clearEditorRequest}
-              onOpenTerminal={panels.openTerminal}
-              {...transferActions}
+            <WorkspaceEditorControls
+              summary={editor}
+              layout={layout}
+              update={panels.update}
+              fileLabel={active[layout.fileSide]?.startsWith("files") ? "文件" : layout.fileSide === "left" ? "左栏" : "右栏"}
+              lowerLabel={panes.has(active[editorSide] ?? "") ? "终端" : editorVisible ? "下栏" : editorSide === "left" ? "左栏" : "右栏"}
             />
           }
           onSelect={(view) => panels.update((state) => selectWorkspaceView(state, view))}
@@ -498,6 +542,23 @@ export function SshWorkspace({
             />
           </Tooltip>
           {renderSide("right")}
+          <WorkspaceFileEditor
+            active={rootActive && splitVisible && editorVisible}
+            visible={editorVisible}
+            maximized={mode === "focus"}
+            onMaximize={() => {
+              if (mode !== "focus") beforeMaximize.current = mode ?? "split";
+              panels.update((state) => showWorkspaceEditor(state, mode === "focus" ? beforeMaximize.current : "focus"));
+            }}
+            onSummaryChange={editorChanged}
+            markDirtyEditor={registerDraft}
+            connected={ssh.status === "ready"}
+            connection={tab.connection}
+            editorOpenRequest={panels.editorRequest}
+            onEditorOpenRequestHandled={panels.clearEditorRequest}
+            onOpenFolder={panels.revealFolder}
+          />
+          <EditorDivider visible={editorSplit} />
         </div>
       </WorkspaceContainerProvider>
       <div className="workspace-modal-layer" ref={modalLayer} />

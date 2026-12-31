@@ -11,8 +11,8 @@ vi.mock("@tauri-apps/api/window", () => ({
 }));
 vi.mock("../utils/appStorage", () => ({ readStoredValue: () => "paper" }));
 
-const modal = {} as Parameters<typeof useWindowControls>[0];
-const render = () => hookDriver.render(() => useWindowControls(modal, vi.fn()));
+const modal = { confirm: vi.fn() } as unknown as Parameters<typeof useWindowControls>[0];
+const render = (drafts = new Set<string>()) => hookDriver.render(() => useWindowControls(modal, vi.fn(), drafts));
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -26,6 +26,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
   vi.clearAllMocks();
+});
+
+it("warns about drafts created after the window opened", () => {
+  const drafts = new Set<string>();
+  const frame = render(drafts);
+  drafts.add("tab-1");
+  frame.onClose();
+  expect(modal.confirm).toHaveBeenCalledWith(expect.objectContaining({ okText: "放弃修改并关闭" }));
 });
 
 it("allows a themed frame to paint before revealing the workspace once", () => {

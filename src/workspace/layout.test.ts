@@ -10,6 +10,7 @@ import {
   removePanel,
   selectWorkspaceSystemPage,
   selectWorkspaceView,
+  showWorkspaceEditor,
 } from "./layout";
 import { decodeLayout, encodeLayout } from "./layoutStorage";
 
@@ -19,6 +20,18 @@ const docs = { kind: "files", id: "file-3" } as const;
 const dock = { kind: "dock", id: "scripts" } as const;
 
 describe("workspace layout", () => {
+  it("reveals new bottom panels and keeps editor state local to the current SSH tab", () => {
+    const editing = showWorkspaceEditor(defaultLayout, "expanded");
+    expect(activatePanel(editing, "right", panes[0]).navigation.editor).toBe("split");
+    expect(activatePanel(editing, "left", "files").navigation.editor).toBe("expanded");
+    const full = showWorkspaceEditor(editing, "focus");
+    expect(activatePanel(full, "left", "files").navigation.editor).toBe("split");
+    expect(decodeLayout(encodeLayout({ tab: full })).tab.navigation.editor).toBeUndefined();
+    const mirrored = showWorkspaceEditor({ ...editing, fileSide: "right", fullscreen: "right" }, "expanded");
+    expect(mirrored.fullscreen).toBeUndefined();
+    expect(activatePanel(mirrored, "left", panes[0]).navigation.editor).toBe("split");
+  });
+
   it("remembers the page just left through the menu, even after revisiting an already open page", () => {
     const docker = selectWorkspaceView(defaultLayout, "docker");
     const processes = selectWorkspaceView(docker, "processes");

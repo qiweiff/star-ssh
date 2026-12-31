@@ -46,7 +46,7 @@
 
 | 用户常说 | 代码/专业名词 | 主要路径 | 定位关键词 |
 | --- | --- | --- | --- |
-| 编辑器、类似 VS Code 的编辑器 | 每个 SSH 标签共享的远程文件编辑器，可从工作区标题栏最右端重新打开 | `src/components/WorkspaceFileEditor.tsx`、`src/components/RemoteEditorWorkspace.tsx`、`src/components/RemoteFileEditor.tsx`、`src/editor/*`、样式在 `src/styles/editor.css` | `WorkspaceFileEditor`、`RemoteEditorWorkspace`、`RemoteFileEditor`、`monaco` |
+| 编辑器、类似 VS Code 的编辑器 | 每个 SSH 标签共享一个 Monaco 编辑器，默认在终端上方。标题栏切换面板，分隔线调整高度 | `src/components/WorkspaceFileEditor.tsx`、`src/components/RemoteEditorWorkspace.tsx`、`src/components/RemoteFileEditor.tsx`、`src/workspace/WorkspaceEditorControls.tsx`、`src/editor/*`、样式在 `src/styles/editor.css` | `WorkspaceFileEditor`、`RemoteEditorWorkspace`、`RemoteFileEditor`、`EditorDivider`、`monaco` |
 | 证书/网站、网站/证书 | 证书网站面板 | `src/components/SiteCertsPanel.tsx`、`src/components/SiteCertsSections.tsx`、`src/components/site-certs/*`、样式在 `src/styles/site-certs.css` | `SiteCertsPanel`、`site-certs`、`site-certs-panel` |
 | 文件管理器 | 文件工作区 / 远程文件管理器 | `src/components/FileWorkspaceTabs.tsx`、`src/components/RemoteFileManager.tsx`、`src/components/RemoteFileActionPanel.tsx`、样式在 `src/styles/files.css` | `FileWorkspaceTabs`、`RemoteFileManager`、`file-workspace-tabs`、`file-action-panel` |
 | 左上角 StarSSH 标签 | StarSSH 标签固定在首位，不能拖动或关闭。没有 SSH 标签时直接显示配置中心 | `src/App.tsx`，样式在 `src/styles/shell.css` | `configuration-tab`、`terminal-tabs` |

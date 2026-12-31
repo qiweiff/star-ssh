@@ -12,7 +12,6 @@ import type {
   FileTransferTask,
   FileTransferTaskDraft,
   RemoteFileEntry,
-  RemoteFileList,
 } from "../types";
 
 type FileWorkspaceTabsProps = {
@@ -33,7 +32,7 @@ type FileWorkspaceTabsProps = {
   onRemoveTransferTask: (id: string) => void;
   onCancelTransferTask: (id: string) => void;
   onOpenTerminal: (path: string) => void;
-  onOpenFile: (file: RemoteFileEntry, directory?: RemoteFileList) => void;
+  onOpenFile: (file: RemoteFileEntry) => void;
 };
 
 export function FileWorkspaceTabs({
@@ -56,7 +55,6 @@ export function FileWorkspaceTabs({
   onOpenTerminal,
   onOpenFile,
 }: FileWorkspaceTabsProps) {
-  const lastOpenPathRequestIdRef = useRef<number | null>(null);
   const [transferDockOpen, setTransferDockOpen] = useState(false);
   const [transferDockCollapsed, setTransferDockCollapsed] = useState(false);
   const knownTransferTaskIdsRef = useRef<Set<string>>(new Set());
@@ -74,17 +72,6 @@ export function FileWorkspaceTabs({
       setTransferDockCollapsed(false);
     }
   }, [transferTasks]);
-
-  useEffect(() => {
-    if (!openPathRequest) {
-      return;
-    }
-    if (lastOpenPathRequestIdRef.current === openPathRequest.id) {
-      return;
-    }
-    lastOpenPathRequestIdRef.current = openPathRequest.id;
-    onExpandedChange(false);
-  }, [openPathRequest, onExpandedChange]);
 
   const exchangeAction = (
     <Tooltip title={expanded ? "收起文件交换" : "展开文件交换"}>

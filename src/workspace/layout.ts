@@ -14,8 +14,10 @@ import {
 
 type WorkspaceSidebarPage = SidebarToolKey | "system";
 export type WorkspaceSidebarView = WorkspaceSidebarPage | "workspace";
+export type EditorMode = "split" | "expanded" | "focus";
 export type WorkspaceNavigation = {
   view: WorkspaceSidebarView;
+  editor?: EditorMode;
   systemPage: SidebarSystemKey;
   opened: readonly WorkspaceSidebarPage[];
   previousPage?: WorkspaceSidebarPage;
@@ -138,10 +140,25 @@ export function selectWorkspaceSystemPage(layout: WorkspaceLayout, systemPage: S
 }
 
 export function activatePanel(layout: WorkspaceLayout, side: DockSide, key: string): WorkspaceLayout {
+  const next = selectWorkspaceView(layout, "workspace");
+  const { editor } = next.navigation;
+  // Opening a terminal, Tmux session or file panel must reveal its destination.
+  const reveal = editor === "focus" || (editor === "expanded" && side !== layout.fileSide);
   return {
-    ...selectWorkspaceView(layout, "workspace"),
+    ...next,
+    navigation: reveal ? { ...next.navigation, editor: "split" } : next.navigation,
     active: { ...layout.active, [side]: key },
     fullscreen: workspaceFullscreenAfterOpeningSide(layout.fullscreen, side),
+  };
+}
+
+export function showWorkspaceEditor(layout: WorkspaceLayout, mode: EditorMode = "split"): WorkspaceLayout {
+  const next = selectWorkspaceView(layout, "workspace");
+  return {
+    ...next,
+    expandedFile: undefined,
+    fullscreen: next.fullscreen === next.fileSide ? undefined : next.fullscreen,
+    navigation: { ...next.navigation, editor: mode },
   };
 }
 

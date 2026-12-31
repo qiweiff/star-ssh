@@ -105,11 +105,15 @@ export function languageForFile(nameOrPath: string, content?: string) {
   const normalizedPath = nameOrPath.replace(/\\/g, "/").toLowerCase();
   const basename = normalizedPath.slice(normalizedPath.lastIndexOf("/") + 1);
   const extension = basename.includes(".") ? basename.split(".").pop() ?? "" : "";
+  const byName = Object.prototype.hasOwnProperty.call(filenameLanguages, basename) ? filenameLanguages[basename] : undefined;
+  const byExtension = Object.prototype.hasOwnProperty.call(extensionLanguages, extension) ? extensionLanguages[extension] : undefined;
 
   return (
+    byName ??
+    // A script or README can live next to server configuration files.
+    (extension !== "conf" ? byExtension : undefined) ??
     languageForPath(normalizedPath) ??
-    filenameLanguages[basename] ??
-    extensionLanguages[extension] ??
+    byExtension ??
     languageForContent(content) ??
     "plaintext"
   );

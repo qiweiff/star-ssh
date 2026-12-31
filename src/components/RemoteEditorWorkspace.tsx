@@ -1,47 +1,11 @@
-import { lazy, Suspense, useEffect, useRef, useState, type MouseEvent } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import {
-  Button,
-  Dropdown,
-  Tooltip,
-  Typography,
-} from "antd";
-import {
-  AlertTriangle,
-  ChevronDown,
-  ChevronRight,
-  Circle,
-  RefreshCw,
-  X,
-} from "lucide-react";
-import { LoadingIcon, PanelLoading } from "./Loading";
-import { languageForFile } from "../editor/languages";
-import type { ConnectionPayload, RemoteEditorAfterSave, RemoteFileEntry } from "../types";
-import {
-  dropUploadTargetFromEntry,
-  isPointInsideElement,
-  pathFromDragPoint,
-  visibleDropRowPath,
-  type DropUploadTarget,
-} from "../utils/dragDrop";
-import { remoteFileActionInitialValue } from "../utils/remoteFileActions";
-import { finishRemoteFileDrag, startRemoteFileDrag } from "../utils/remoteFileDrag";
-import { parentRemotePath } from "../utils/remoteFiles";
-import {
-  clampFloatingPanelPosition,
-  type RemoteFileNode,
-  type VisibleRemoteFileNode,
-} from "../utils/remoteFileTree";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Button, Tooltip } from "antd";
+import { AlertTriangle, Circle, FolderOpen, Maximize2, Minimize2, Save, X } from "lucide-react";
+import { PanelLoading } from "./Loading";
 import { FileTypeIcon } from "./FileTypeIcon";
-import {
-  RemoteFileActionPanel,
-  type FileActionPanelState,
-  type FileActionType,
-} from "./RemoteFileActionPanel";
-import { remoteFileMenuItems } from "./RemoteFileContextMenuItems";
-import { useRemoteFileProperties } from "./RemoteFileProperties";
-import { clickSelection } from "../utils/selection";
-import { copyTextToClipboard } from "../utils/clipboard";
+import { languageForFile } from "../editor/languages";
+import type { RemoteEditorAfterSave, RemoteFileEntry, RemoteFilePosition } from "../types";
+import { parentRemotePath } from "../utils/remoteFiles";
 
 const RemoteFileEditor = lazy(() =>
   import("./RemoteFileEditor").then((module) => ({ default: module.RemoteFileEditor })),
@@ -57,538 +21,164 @@ export type RemoteEditorFile = {
   canForceRead?: boolean;
   forceReadAfterConfirm?: boolean;
   readOnly?: boolean;
+  detached?: boolean;
   notice?: string;
   detail?: string;
   afterSave?: RemoteEditorAfterSave;
 };
 
+export type EditorPosition = { lineNumber: number; column: number; eol: string; bom: boolean };
+
 type RemoteEditorWorkspaceProps = {
-  connection?: ConnectionPayload;
+  active: boolean;
+  connected: boolean;
+  focusRequest: number;
+  targetPosition?: RemoteFilePosition;
+  maximized: boolean;
+  onMaximize: () => void;
   files: RemoteEditorFile[];
   activePath: string;
-  folderPath: string;
-  folderFiles: VisibleRemoteFileNode[];
-  expandedFolderPaths: string[];
   onActiveChange: (path: string) => void;
   onChange: (path: string, content: string) => void;
   onClose: (path: string) => void;
   onContinueLargeFile: (path: string) => void;
   onForceRead: (path: string) => void;
-  onDownloadFile: (file: RemoteFileEntry) => void;
-  onFileAction: (
-    type: FileActionType,
-    file: RemoteFileEntry,
-    value: string,
-  ) => void;
-  onOpenFile: (file: RemoteFileEntry) => void;
-  onOpenTerminal: (file: RemoteFileEntry) => void;
-  onQuickDownloadFile: (file: RemoteFileEntry) => void;
-  onRefreshFolder: () => void;
-  onEnterFolder: (file: RemoteFileNode) => void;
-  onToggleFolder: (file: RemoteFileNode) => void;
-  onUploadLocalPaths: (paths: string[], targetDir: string) => void;
+  onOpenFolder: (path: string) => void;
   onProblemsChange: (path: string, count: number) => void;
   onSave: (path: string) => void;
 };
 
-export function RemoteEditorWorkspace({
-  connection,
-  files,
-  activePath,
-  folderPath,
-  folderFiles,
-  expandedFolderPaths,
-  onActiveChange,
-  onChange,
-  onClose,
-  onContinueLargeFile,
-  onForceRead,
-  onDownloadFile,
-  onFileAction,
-  onOpenFile,
-  onOpenTerminal,
-  onQuickDownloadFile,
-  onRefreshFolder,
-  onEnterFolder,
-  onToggleFolder,
-  onUploadLocalPaths,
-  onProblemsChange,
-  onSave,
-}: RemoteEditorWorkspaceProps) {
-  const { openProperties, propertiesPopover } = useRemoteFileProperties(connection, onRefreshFolder);
-  const workspaceRef = useRef<HTMLElement | null>(null);
-  const dragClearTimerRef = useRef<number | null>(null);
-  const dropUploadTargetRef = useRef<string | null>(null);
-  const remoteDragActiveRef = useRef(false);
-  const [actionPanel, setActionPanel] = useState<FileActionPanelState | null>(
-    null,
-  );
-  const [actionValue, setActionValue] = useState("");
-  const [contextPoint, setContextPoint] = useState({ x: 0, y: 0 });
-  const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
-  const [lastSelectedPath, setLastSelectedPath] = useState<string | null>(null);
-  const [dropUploadTarget, setDropUploadTarget] =
-    useState<DropUploadTarget | null>(null);
-  const activeFile =
-    files.find((item) => item.file.path === activePath) ?? files[0];
-  const currentFolder =
-    folderPath || commonParent(files.map((item) => item.file.path));
-  const selectedFiles = folderFiles.filter((file) =>
-    selectedPaths.includes(file.path),
-  );
-
+function EditorTabs({ active, files, activePath, onActiveChange, onClose }: RemoteEditorWorkspaceProps) {
+  const tab = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    function clearDragTimer() {
-      if (dragClearTimerRef.current !== null) {
-        window.clearTimeout(dragClearTimerRef.current);
-        dragClearTimerRef.current = null;
-      }
-    }
-    function updateDropTarget(x: number, y: number) {
-      const target = resolveDropUploadTarget(x, y);
-      dropUploadTargetRef.current = target.targetDir;
-      setDropUploadTarget(target);
-    }
-    function resetDragTimer() {
-      clearDragTimer();
-      dragClearTimerRef.current = window.setTimeout(() => {
-        dropUploadTargetRef.current = null;
-        setDropUploadTarget(null);
-        dragClearTimerRef.current = null;
-      }, 900);
-    }
-    function clearDragState() {
-      clearDragTimer();
-      dropUploadTargetRef.current = null;
-      setDropUploadTarget(null);
-    }
-    void getCurrentWindow()
-      .onDragDropEvent((event) => {
-        if (disposed) {
-          return;
-        }
-
-        const payload = event.payload;
-        if (remoteDragActiveRef.current) {
-          clearDragState();
-          return;
-        }
-        if (payload.type === "leave") {
-          clearDragState();
-          return;
-        }
-        if (payload.type === "enter" || payload.type === "over") {
-          const inside = isPointInsideWorkspace(
-            payload.position.x,
-            payload.position.y,
-          );
-          if (inside) {
-            updateDropTarget(payload.position.x, payload.position.y);
-            resetDragTimer();
-          } else {
-            clearDragState();
-          }
-          return;
-        }
-        if (payload.type === "drop") {
-          const inside = isPointInsideWorkspace(
-            payload.position.x,
-            payload.position.y,
-          );
-          const targetPath =
-            dropUploadTargetRef.current ??
-            resolveDropUploadTarget(payload.position.x, payload.position.y)
-              .targetDir;
-          clearDragState();
-          if (inside && payload.paths.length > 0) {
-            onUploadLocalPaths(payload.paths, targetPath);
-          }
-        }
-      })
-      .then((unsubscribe) => {
-        if (disposed) {
-          unsubscribe();
-          return;
-        }
-        unlisten = unsubscribe;
-      });
-    window.addEventListener("blur", clearDragState);
-    window.addEventListener("dragend", clearDragState);
-    window.addEventListener("drop", clearDragState);
-    document.addEventListener("visibilitychange", clearDragState);
-
-    return () => {
-      disposed = true;
-      clearDragState();
-      window.removeEventListener("blur", clearDragState);
-      window.removeEventListener("dragend", clearDragState);
-      window.removeEventListener("drop", clearDragState);
-      document.removeEventListener("visibilitychange", clearDragState);
-      unlisten?.();
-    };
-  }, [currentFolder, folderFiles, onUploadLocalPaths]);
-
-  function openEntryFromMenu(file: RemoteFileNode) {
-    if (file.kind === "directory") {
-      onEnterFolder(file);
-      return;
-    }
-    onOpenFile(file);
+    if (active) tab.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [active, activePath, files.length]);
+  const names = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const { file } of files) {
+    if (names.has(file.name)) duplicates.add(file.name);
+    names.add(file.name);
   }
-
-  function openActionPanel(type: FileActionType, file: RemoteFileNode) {
-    const position = clampFloatingPanelPosition(contextPoint.x, contextPoint.y);
-    setActionValue(remoteFileActionInitialValue(type, file));
-    setActionPanel({ type, file, x: position.x, y: position.y });
-  }
-
-  function contextMenuItems(file: VisibleRemoteFileNode) {
-    if (selectedPaths.includes(file.path) && selectedFiles.length > 1) {
-      return remoteFileMenuItems({
-        onDownload: () => selectedFiles.forEach((item) => onDownloadFile(item)),
-        onCopyPath: () =>
-          void copyTextToClipboard(
-            selectedFiles.map((item) => item.path).join("\n"),
-          ),
-        onCopyName: () =>
-          void copyTextToClipboard(
-            selectedFiles.map((item) => item.name).join("\n"),
-          ),
-        onDelete: () =>
-          selectedFiles.forEach((item) => onFileAction("delete", item, "")),
-      }, selectedFiles.length);
-    }
-
-    return remoteFileMenuItems({
-      onOpen: () => openEntryFromMenu(file),
-      onOpenTerminal: () => onOpenTerminal(file),
-      onCreateFolder: () => openActionPanel("createFolder", file),
-      onCreateFile: () => openActionPanel("createFile", file),
-      onProperties: () => openProperties(file, contextPoint),
-      onChmod: () => openProperties(file, contextPoint, "permissions"),
-      onDownload: () => onDownloadFile(file),
-      onCopyPath: () => void copyTextToClipboard(file.path),
-      onCopyName: () => void copyTextToClipboard(file.name),
-      onRename: () => openActionPanel("rename", file),
-      onDelete: () => openActionPanel("delete", file),
-    });
-  }
-
-  function submitActionPanel() {
-    if (!actionPanel) {
-      return;
-    }
-    onFileAction(actionPanel.type, actionPanel.file, actionValue);
-    setActionPanel(null);
-  }
-
-  function selectFolderFile(file: VisibleRemoteFileNode, event: MouseEvent) {
-    const next = clickSelection(
-      folderFiles,
-      selectedPaths,
-      lastSelectedPath,
-      file.path,
-      event,
-    );
-    setSelectedPaths(next.selectedPaths);
-    setLastSelectedPath(next.lastSelectedPath);
-  }
-
-  function handleFolderFileClick(
-    file: VisibleRemoteFileNode,
-    event: MouseEvent,
-  ) {
-    if (event.shiftKey || event.ctrlKey || event.metaKey) {
-      selectFolderFile(file, event);
-      return;
-    }
-
-    setSelectedPaths([file.path]);
-    setLastSelectedPath(file.path);
-    if (file.kind === "file" || file.kind === "symlink") {
-      onOpenFile(file);
-    }
-  }
-
-  function handleFolderFileDoubleClick(
-    file: VisibleRemoteFileNode,
-    event: { preventDefault: () => void },
-  ) {
-    event.preventDefault();
-    if (file.kind === "directory") {
-      onToggleFolder(file);
-    }
-  }
-
-  function isPointInsideWorkspace(x: number, y: number) {
-    return isPointInsideElement(workspaceRef.current, x, y);
-  }
-
-  function resolveDropUploadTarget(x: number, y: number): DropUploadTarget {
-    const path = pathFromDragPoint(
-      workspaceRef.current,
-      "[data-editor-file-path]",
-      "editorFilePath",
-      x,
-      y,
-    );
-    const file = path
-      ? folderFiles.find((item) => item.path === path)
-      : undefined;
-    return dropUploadTargetFromEntry(file, currentFolder);
-  }
-
-  const dropRowPath = visibleDropRowPath(dropUploadTarget, folderFiles);
 
   return (
-    <section ref={workspaceRef} className="remote-editor-workspace">
-      <aside className="remote-editor-sidebar">
-        <div className="remote-editor-sidebar-title">资源管理器</div>
-        <div className="remote-editor-sidebar-section">打开的编辑器</div>
-        <div className="remote-editor-open-list">
-          {files.map((item) => (
-            <button
-              key={item.file.path}
-              className={`remote-editor-open-item ${item.file.path === activeFile.file.path ? "is-active" : ""}`}
-              onClick={() => onActiveChange(item.file.path)}
-            >
-              <FileTypeIcon file={{ kind: "file", name: item.file.name }} />
-              <span className={item.problemCount > 0 ? "is-error" : undefined}>
-                {item.file.name}
-              </span>
-              {item.problemCount > 0 ? (
-                <span className="remote-editor-problem-badge">
-                  {item.problemCount}
-                </span>
-              ) : null}
-              {item.content !== item.savedContent && item.state === "ready" ? (
-                <Circle size={8} fill="currentColor" />
-              ) : null}
-            </button>
-          ))}
-        </div>
-        <div className="remote-editor-sidebar-section remote-editor-folder-heading">
-          <span>远程目录</span>
-          <Tooltip title="刷新">
-            <button
-              className="remote-editor-refresh-button"
-              type="button"
-              onClick={onRefreshFolder}
-              aria-label="刷新远程目录"
-            >
-              <RefreshCw size={13} />
-            </button>
-          </Tooltip>
-        </div>
-        <Typography.Text className="remote-editor-root" ellipsis>
-          {currentFolder}
-        </Typography.Text>
-        <div className="remote-editor-folder-list">
-          {folderFiles.length > 0 ? (
-            folderFiles.map((file) => {
-              const isActive = file.path === activeFile.file.path;
-              return (
-                <Dropdown
-                  key={file.path}
-                  trigger={["contextMenu"]}
-                  autoAdjustOverflow
-                  getPopupContainer={() => document.body}
-                  overlayClassName="remote-file-context-menu"
-                  menu={{ items: contextMenuItems(file) }}
-                >
-                  <div
-                    className={`remote-editor-folder-item ${isActive ? "is-active" : ""} ${selectedPaths.includes(file.path) ? "is-selected" : ""} ${dropRowPath === file.path ? "is-drop-target" : ""}`}
-                    style={{ paddingLeft: 18 + file.depth * 16 }}
-                    data-editor-file-path={file.path}
-                    role="treeitem"
-                    tabIndex={0}
-                    aria-expanded={
-                      file.kind === "directory"
-                        ? expandedFolderPaths.includes(file.path)
-                        : undefined
-                    }
-                    onContextMenu={(event) => {
-                      setContextPoint({ x: event.clientX, y: event.clientY });
-                    }}
-                    onClick={(event) => handleFolderFileClick(file, event)}
-                    onDoubleClick={(event) =>
-                      handleFolderFileDoubleClick(file, event)
-                    }
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        if (file.kind === "directory") {
-                          onToggleFolder(file);
-                        } else if (
-                          file.kind === "file" ||
-                          file.kind === "symlink"
-                        ) {
-                          onOpenFile(file);
-                        }
-                      }
-                    }}
-                    draggable
-                    onDragStart={(event) => {
-                      remoteDragActiveRef.current = true;
-                      setDropUploadTarget(null);
-                      dropUploadTargetRef.current = null;
-                      startRemoteFileDrag(event, file.path, selectedFiles);
-                    }}
-                    onDragEnd={(event) => {
-                      remoteDragActiveRef.current = false;
-                      setDropUploadTarget(null);
-                      dropUploadTargetRef.current = null;
-                      finishRemoteFileDrag(event, workspaceRef.current, () => onQuickDownloadFile(file));
-                    }}
-                  >
-                    {file.kind === "directory" ? (
-                      <button
-                        type="button"
-                        className="remote-editor-tree-toggle"
-                        aria-label={
-                          expandedFolderPaths.includes(file.path)
-                            ? "收起文件夹"
-                            : "展开文件夹"
-                        }
-                        onClick={(event) => {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          onToggleFolder(file);
-                        }}
-                      >
-                        {file.loadingChildren ? (
-                          <LoadingIcon size={13} />
-                        ) : expandedFolderPaths.includes(file.path) ? (
-                          <ChevronDown size={13} />
-                        ) : (
-                          <ChevronRight size={13} />
-                        )}
-                      </button>
-                    ) : (
-                      <span className="remote-editor-tree-spacer" />
-                    )}
-                    <FileTypeIcon
-                      file={file}
-                      open={expandedFolderPaths.includes(file.path)}
-                    />
-                    <span>{file.name}</span>
-                  </div>
-                </Dropdown>
-              );
-            })
-          ) : (
-            <div className="remote-editor-empty">暂无文件</div>
-          )}
-        </div>
-      </aside>
-
-      <div className="remote-editor-main">
-        <div className="remote-editor-tabs-bar">
-          <div className="remote-editor-tabs">
-            {files.map((item) => {
-              const dirty = item.content !== item.savedContent;
-              const active = item.file.path === activeFile.file.path;
-              return (
-                <button
-                  key={item.file.path}
-                  className={`remote-editor-tab ${active ? "is-active" : ""}`}
-                  onClick={() => onActiveChange(item.file.path)}
-                >
-                  <FileTypeIcon file={{ kind: "file", name: item.file.name }} />
-                  <span
-                    className={item.problemCount > 0 ? "is-error" : undefined}
-                  >
-                    {item.file.name}
-                  </span>
-                  {item.problemCount > 0 ? (
-                    <span className="remote-editor-problem-badge">
-                      {item.problemCount}
-                    </span>
-                  ) : null}
-                  {dirty && item.state === "ready" ? (
-                    <Circle size={8} fill="currentColor" />
-                  ) : null}
-                  <Tooltip title="关闭">
-                    <span
-                      className="remote-editor-tab-close"
-                      role="button"
-                      tabIndex={0}
-                      onMouseDown={(event) => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                      }}
-                      onClick={(event) => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        onClose(item.file.path);
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          onClose(item.file.path);
-                        }
-                      }}
-                    >
-                      <X size={13} />
-                    </span>
-                  </Tooltip>
-                </button>
-              );
-            })}
+    <nav className="remote-editor-tabs" aria-label="已打开的文件"
+      onWheel={(event) => {
+        if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+        event.currentTarget.scrollLeft += event.deltaY;
+      }}>
+      {files.map(({ file, content, savedContent, problemCount, saving }) => {
+        const selected = activePath === file.path;
+        const dirty = content !== savedContent;
+        return (
+          <div key={file.path} ref={selected ? tab : undefined}
+            className={`remote-editor-tab${selected ? " is-active" : ""}`}>
+            <Tooltip title={file.path}>
+              <button type="button" className="remote-editor-tab-label" aria-current={selected ? "page" : undefined}
+                onClick={() => onActiveChange(file.path)}>
+                <FileTypeIcon file={file} />
+                <span className={problemCount ? "is-error" : undefined}>{file.name}</span>
+                {duplicates.has(file.name) && <small>{parentRemotePath(file.path)}</small>}
+                {problemCount > 0 && <b className="remote-editor-problems">{problemCount}</b>}
+              </button>
+            </Tooltip>
+            <Tooltip title={dirty ? "关闭文件（有未保存修改）" : "关闭文件"}>
+              <button type="button" className="remote-editor-tab-close" aria-label={"关闭 " + file.name}
+                disabled={saving} onClick={() => onClose(file.path)}>
+                {dirty && <Circle className="remote-editor-dirty" size={8} fill="currentColor" />}
+                <X size={13} />
+              </button>
+            </Tooltip>
           </div>
-        </div>
+        );
+      })}
+    </nav>
+  );
+}
 
-        <div className="remote-editor-breadcrumb">
-          <Typography.Text ellipsis>{activeFile.file.path}</Typography.Text>
-          <span>
-            {activeFile.state === "ready"
-              ? `${languageForFile(activeFile.file.path, activeFile.content)}${
-                  activeFile.readOnly ? " · 只读" : ""
-                }${activeFile.saving ? " · 保存中" : ""}`
-              : statusLabel(activeFile)}
-          </span>
-        </div>
+export function RemoteEditorWorkspace(props: RemoteEditorWorkspaceProps) {
+  const { active, files, activePath, connected, maximized, focusRequest, onMaximize, onOpenFolder, onSave } = props;
+  const current = files.find(({ file }) => file.path === activePath)!;
+  const ready = current.state === "ready";
+  const dirty = current.content !== current.savedContent;
+  const [position, setPosition] = useState<EditorPosition>();
+  const maximizeLabel = maximized ? "还原编辑器" : "最大化编辑器";
+  const language = languageForFile(activePath, current.content);
+  const container = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // Keep keyboard focus here while the remote read and Monaco's lazy import finish.
+    if (active && !container.current?.contains(document.activeElement)) {
+      container.current?.focus({ preventScroll: true });
+    }
+  }, [active, activePath, focusRequest]);
 
-        <div className="remote-editor-body">
-          {activeFile.state === "ready" ? (
+  return (
+    <section ref={container} tabIndex={-1} className="remote-editor-workspace" aria-label="远程文件编辑器">
+      <div className="remote-editor-tabs-bar">
+        <EditorTabs {...props} />
+        {ready && !current.readOnly && (
+          <Tooltip placement="bottom" title={connected ? "保存 (Ctrl+S)" : "请重连后保存"}>
+            <Button type={dirty ? "primary" : "text"} size="small" icon={<Save size={14} />}
+              disabled={!connected || current.saving} loading={current.saving} onClick={() => onSave(activePath)}>
+              {current.saving ? "保存中" : dirty ? "保存" : "已保存"}
+            </Button>
+          </Tooltip>
+        )}
+        <Tooltip placement="bottomRight" title={maximizeLabel}>
+          <Button type="text" size="small" icon={maximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+            onClick={onMaximize} aria-label={maximizeLabel} />
+        </Tooltip>
+      </div>
+      <div className="remote-editor-body">
+        {files.some((entry) => entry.state === "ready") && (
+          <div className="remote-editor-monaco" hidden={!ready}>
             <Suspense fallback={<RemoteEditorLoading />}>
               <RemoteFileEditor
-                key={activeFile.file.path}
-                file={activeFile.file}
-                content={activeFile.content}
-                readOnly={Boolean(activeFile.readOnly)}
-                onChange={(content) => onChange(activeFile.file.path, content)}
-                onProblemsChange={(count) =>
-                  onProblemsChange(activeFile.file.path, count)
-                }
-                onSave={() => onSave(activeFile.file.path)}
+                active={active && ready}
+                files={files}
+                file={ready ? current : undefined}
+                language={language}
+                focusRequest={focusRequest}
+                targetPosition={props.targetPosition}
+                onChange={props.onChange}
+                onPosition={setPosition}
+                onProblemsChange={props.onProblemsChange}
               />
             </Suspense>
-          ) : (
-            <RemoteEditorNotice
-              file={activeFile}
-              onContinue={() => onContinueLargeFile(activeFile.file.path)}
-              onForceRead={() => onForceRead(activeFile.file.path)}
-            />
-          )}
-        </div>
+          </div>
+        )}
+        {!ready && (
+          <RemoteEditorNotice file={current}
+            onContinue={() => props.onContinueLargeFile(activePath)}
+            onForceRead={() => props.onForceRead(activePath)} />
+        )}
       </div>
-      {propertiesPopover}
-      {actionPanel ? (
-        <RemoteFileActionPanel
-          panel={actionPanel}
-          value={actionValue}
-          onValueChange={setActionValue}
-          onCancel={() => setActionPanel(null)}
-          onSubmit={submitActionPanel}
-        />
-      ) : null}
+      <footer className="remote-editor-status">
+        <Tooltip title={activePath + " · 打开所在目录"}>
+          <button type="button" onClick={() => onOpenFolder(parentRemotePath(activePath))} disabled={!connected}>
+            <FolderOpen size={13} /><span>{activePath}</span>
+          </button>
+        </Tooltip>
+        {!connected && <strong>连接已断开，修改已保留</strong>}
+        {current.readOnly && <strong>{current.detached ? "原路径已失效，请复制草稿后关闭" : "只读"}</strong>}
+        {ready && position && (
+          <>
+            <span>行 {position.lineNumber}，列 {position.column}</span>
+            <span className="editor-encoding">{position.bom ? "UTF-8 BOM" : "UTF-8"}</span>
+            <span className="editor-encoding">{position.eol}</span>
+          </>
+        )}
+        <span>{ready ? (languageLabels[language] ?? language) : statusLabel(current)}</span>
+      </footer>
     </section>
   );
 }
+
+const languageLabels: Record<string, string> = {
+  nginx: "Nginx", plaintext: "纯文本", shellscript: "Shell", typescript: "TypeScript",
+  javascript: "JavaScript", json: "JSON", jsonc: "JSONC", yaml: "YAML", docker: "Dockerfile",
+  markdown: "Markdown", html: "HTML", css: "CSS", ini: "INI", sql: "SQL", toml: "TOML",
+  go: "Go", python: "Python", rust: "Rust", xml: "XML", "ssh-config": "SSH Config",
+};
 
 function RemoteEditorLoading() {
   return <PanelLoading label="正在加载编辑器" layout="editor" />;
@@ -636,27 +226,4 @@ function statusLabel(file: RemoteEditorFile) {
     return "大文件";
   }
   return "不可编辑";
-}
-
-function commonParent(paths: string[]) {
-  if (paths.length === 0) {
-    return "/";
-  }
-
-  const firstParts = parentRemotePath(paths[0]).split("/").filter(Boolean);
-  let end = firstParts.length;
-  for (const path of paths.slice(1)) {
-    const parts = parentRemotePath(path).split("/").filter(Boolean);
-    end = firstDifferentIndex(firstParts, parts, end);
-  }
-
-  return `/${firstParts.slice(0, end).join("/")}` || "/";
-}
-
-function firstDifferentIndex(left: string[], right: string[], limit: number) {
-  let index = 0;
-  while (index < limit && left[index] === right[index]) {
-    index += 1;
-  }
-  return index;
 }

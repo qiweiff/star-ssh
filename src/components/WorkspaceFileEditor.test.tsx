@@ -11,10 +11,11 @@ vi.mock("react", async (importOriginal) => ({
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: ipc.invoke }));
 vi.mock("antd", () => ({ App: { useApp: () => ({ message: { error: ipc.error, success: vi.fn() } }) }, Button: "button", Tooltip: "tooltip" }));
-vi.mock("../utils/tabScopedModal", () => ({ ScopedModal: "modal", useScopedModal: () => ({ confirm: ipc.confirm }) }));
+vi.mock("../utils/tabScopedModal", () => ({ useScopedModal: () => ({ confirm: ipc.confirm }) }));
 vi.mock("../utils/workspaceShortcuts", () => ({ registerWorkspaceShortcuts: () => () => {} }));
 vi.mock("./RemoteEditorWorkspace", () => ({ RemoteEditorWorkspace: "editor-workspace" }));
 import { WorkspaceFileEditor } from "./WorkspaceFileEditor";
+import { runRemoteFileAction } from "../utils/remoteFileActions";
 
 type Node = ReactElement<Record<string, unknown>>;
 let props: ComponentProps<typeof WorkspaceFileEditor>;
@@ -61,17 +62,13 @@ async function settle() {
   render();
 }
 
-function closeWindow() {
-  (nodeOfType("modal").props.onCancel as (event: object) => void)({ stopPropagation() {} });
-  vi.runOnlyPendingTimers();
+function setVisible(visible: boolean) {
+  props = { ...props, active: visible, visible };
   render();
 }
 
-function reopen() {
-  const button = findNode(tree, (node) => node.props["aria-label"] === "重新打开编辑器");
-  expect(button).toBeDefined();
-  (button!.props.onClick as () => void)();
-  render();
+function dock() {
+  return findNode(tree, (node) => node.props.className === "workspace-editor");
 }
 
 beforeEach(() => {
@@ -96,8 +93,7 @@ beforeEach(() => {
     },
     editorOpenRequest: { id: 1, file: firstFile },
     onEditorOpenRequestHandled: vi.fn(),
-    onCreateTransferTasks: vi.fn(), onUpdateTransferTask: vi.fn(),
-    onOpenTerminal: vi.fn(),
+    visible: true, maximized: false, onMaximize: vi.fn(), onOpenFolder: vi.fn(), onSummaryChange: vi.fn(),
   };
 });
 
@@ -107,7 +103,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("retains tabs, active file and unsaved contents when closing and reopening the window", async () => {
+it("retains tabs, active file and unsaved contents when collapsing and restoring the editor", async () => {
   const clean = vi.fn();
   props.markDirtyEditor = vi.fn(() => clean);
   render();
@@ -119,15 +115,15 @@ it("retains tabs, active file and unsaved contents when closing and reopening th
   editor().onActiveChange(firstFile.path);
   editor().onChange(firstFile.path, "unsaved draft");
   render();
-  closeWindow();
+  setVisible(false);
 
-  expect(nodeOfType("modal").props.open).toBe(false);
-  expect(nodeOfType("modal").props.destroyOnHidden).not.toBe(true);
+  expect(dock()?.props.hidden).toBe(true);
+  expect(props.onSummaryChange).toHaveBeenLastCalledWith({ count: 2, dirty: true });
   expect(ipc.confirm).not.toHaveBeenCalled();
   expect(editor().files.map((item) => item.file.path)).toEqual(["/first.txt", "/second.txt"]);
 
-  reopen();
-  expect(nodeOfType("modal").props.open).toBe(true);
+  setVisible(true);
+  expect(dock()?.props.hidden).toBe(false);
   expect(editor().activePath).toBe(firstFile.path);
   expect(editor().files[0]).toMatchObject({ content: "unsaved draft", savedContent: "saved" });
   expect(props.markDirtyEditor).toHaveBeenCalledOnce();
@@ -138,63 +134,36 @@ it("retains tabs, active file and unsaved contents when closing and reopening th
   expect(ipc.invoke.mock.calls.filter(([command]) => command === "file_open_text")).toHaveLength(2);
 });
 
-it("keeps the window closed when an in-flight file load completes, then reuses its result", async () => {
+it("keeps the pane collapsed when an in-flight file load completes, then reuses its result", async () => {
   let complete!: (result: unknown) => void;
   ipc.invoke.mockImplementation((command: string) => command === "file_open_text"
     ? new Promise((resolve) => { complete = resolve; })
     : Promise.resolve({ path: "/", items: [] }));
   render();
-  closeWindow();
+  setVisible(false);
   complete({ isText: true, content: "loaded in background" });
   await settle();
 
-  expect(nodeOfType("modal").props.open).toBe(false);
-  reopen();
+  expect(dock()?.props.hidden).toBe(true);
+  setVisible(true);
   expect(editor().files[0]).toMatchObject({ state: "ready", content: "loaded in background" });
   expect(ipc.invoke.mock.calls.filter(([command]) => command === "file_open_text")).toHaveLength(1);
 });
 
-it("shows the requested file's directory when an external action reopens an existing tab", async () => {
-  const draftFile = { ...firstFile, path: "/srv/first.txt" };
-  const configFile = { ...firstFile, name: "site.conf", path: "/srv/nginx/conf.d/site.conf" };
-  let listConfigDirectory!: (result: unknown) => void;
-  ipc.invoke.mockImplementation((command, { request }) => {
-    if (command === "file_open_text") {
-      return Promise.resolve({ isText: true, content: "saved" });
-    }
-    if (command === "file_list" && request.path === "/srv") {
-      return Promise.resolve({ path: "/srv", items: [draftFile] });
-    }
-    if (command === "file_list" && request.path === "/srv/nginx/conf.d") {
-      return new Promise((resolve) => { listConfigDirectory = resolve; });
-    }
-    throw new Error(`Unexpected request ${command} ${request.path}`);
-  });
-  props.editorOpenRequest = { id: 1, file: draftFile, sourceDirectory: { path: "/srv", items: [draftFile] } };
+it("reopens a draft from another page without listing a second directory or losing the save hook", async () => {
   render();
   await settle();
-  editor().onChange(draftFile.path, "unsaved draft");
-  editor().onOpenFile(configFile);
-  await settle();
-  expect(editor().activePath).toBe(configFile.path);
-  expect(editor().folderPath).toBe("/srv");
-  closeWindow();
-
+  editor().onChange(firstFile.path, "unsaved draft");
+  setVisible(false);
   const afterSave = vi.fn();
-  props = { ...props, editorOpenRequest: { id: 2, file: configFile, afterSave } };
-  render();
-
-  expect(nodeOfType("modal").props.open).toBe(true);
-  expect(editor().activePath).toBe(configFile.path);
-  expect(editor().folderPath).toBe("/srv/nginx/conf.d");
-  expect(editor().folderFiles).toEqual([]);
-  expect(editor().files[0]).toMatchObject({ content: "unsaved draft" });
-  expect(editor().files[1].afterSave).toBe(afterSave);
-  expect(ipc.invoke.mock.calls.filter(([command]) => command === "file_open_text")).toHaveLength(2);
-
-  listConfigDirectory({ path: "/srv/nginx/conf.d", items: [configFile] });
+  props = { ...props, editorOpenRequest: { id: 2, file: firstFile, afterSave } };
+  setVisible(true);
+  expect(editor().files[0]).toMatchObject({ content: "unsaved draft", afterSave });
+  expect(ipc.invoke.mock.calls.map(([cmd]) => cmd)).toEqual(["file_open_text"]);
+  ipc.invoke.mockResolvedValueOnce(undefined);
+  editor().onSave(firstFile.path);
   await settle();
-  expect(editor().folderFiles.map((file) => file.path)).toEqual([configFile.path]);
+  expect(afterSave).toHaveBeenCalledWith(firstFile);
 });
 
 it("keeps the externally opened file active when an earlier read completes", async () => {
@@ -222,7 +191,6 @@ it("keeps the externally opened file active when an earlier read completes", asy
   await settle();
 
   expect(editor().activePath).toBe(configFile.path);
-  expect(editor().folderPath).toBe("/srv/nginx/conf.d");
   expect(editor().files.map(({ content }) => content)).toEqual(["earlier file", "nginx config"]);
 });
 
@@ -238,8 +206,8 @@ it("still confirms explicitly closing an unsaved file and removes it only on con
   ipc.confirm.mock.calls[0][0].onOk();
   vi.runOnlyPendingTimers();
   render();
-  expect(nodeOfType("modal").props.open).toBe(false);
-  expect(findNode(tree, (node) => node.type === "editor-workspace")).toBeUndefined();
+  expect(dock()).toBeUndefined();
+  expect(props.onSummaryChange).toHaveBeenLastCalledWith({ count: 0, dirty: false });
 });
 
 it("isolates editor buffers when the workspace switches to another server", async () => {
@@ -247,33 +215,32 @@ it("isolates editor buffers when the workspace switches to another server", asyn
   await settle();
   editor().onChange(firstFile.path, "one.test draft");
   render();
-  closeWindow();
+  setVisible(false);
   props = { ...props, connection: { ...props.connection!, host: "two.test" }, editorOpenRequest: undefined };
   render();
-  expect(nodeOfType("modal").props.open).toBe(false);
-  expect(findNode(tree, (node) => node.type === "editor-workspace")).toBeUndefined();
+  expect(dock()).toBeUndefined();
+  expect(props.onSummaryChange).toHaveBeenLastCalledWith({ count: 0, dirty: false });
 });
 
 it("shares one draft across file panels and restores it when the SSH tab becomes active", async () => {
   const file = { ...firstFile, path: "/srv/config/first.txt" };
-  props.editorOpenRequest = { id: 1, file, sourceDirectory: { path: "/srv", items: [] } };
+  props.editorOpenRequest = { id: 1, file };
   render();
   await settle();
   editor().onChange(file.path, "shared draft");
-  closeWindow();
+  setVisible(false);
 
-  props.editorOpenRequest = { id: 2, file, sourceDirectory: { path: "/srv/config", items: [file] } };
+  props.editorOpenRequest = { id: 2, file };
   render();
   expect(editor().files).toHaveLength(1);
   expect(editor().files[0].content).toBe("shared draft");
-  expect(editor().folderPath).toBe("/srv/config");
-  expect(editor().folderFiles.map((entry) => entry.path)).toEqual([file.path]);
+  expect(editor().focusRequest).toBe(2);
   props.active = false;
   render();
-  expect(nodeOfType("modal").props.open).toBe(false);
+  expect(dock()?.props.inert).toBe(true);
   props.active = true;
   render();
-  expect(nodeOfType("modal").props.open).toBe(true);
+  expect(dock()?.props.inert).toBe(false);
   expect(ipc.invoke.mock.calls.map(([command]) => command)).toEqual(["file_open_text"]);
 });
 
@@ -331,4 +298,116 @@ it("retains edits typed during a save and reports write errors without offering 
   expect(ipc.error).toHaveBeenCalledWith("permission denied");
   expect(ipc.confirm).not.toHaveBeenCalled();
   expect(editor().files[0].savedContent).toBe("submitted");
+});
+
+it("keeps a disconnected draft for the same server and saves after reconnecting", async () => {
+  render();
+  await settle();
+  editor().onChange(firstFile.path, "draft");
+  props.connected = false;
+  render();
+  editor().onSave(firstFile.path);
+  expect(ipc.error).toHaveBeenCalledWith(expect.stringContaining("连接已断开"));
+  expect(ipc.invoke).toHaveBeenCalledTimes(1);
+  props.connected = true;
+  render();
+  expect(editor().files[0].content).toBe("draft");
+  ipc.invoke.mockResolvedValueOnce(undefined);
+  editor().onSave(firstFile.path);
+  await settle();
+  expect(editor().files[0].savedContent).toBe("draft");
+});
+
+it("ignores a late failed force-read after its tab was closed", async () => {
+  ipc.invoke.mockResolvedValueOnce({ isText: false, reason: "binary" });
+  render();
+  await settle();
+  let fail!: (error: Error) => void;
+  ipc.invoke.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+  editor().onForceRead(firstFile.path);
+  render();
+  editor().onClose(firstFile.path);
+  render();
+  fail(new Error("offline"));
+  await settle();
+  expect(dock()).toBeUndefined();
+});
+
+it("opens a terminal location in the existing draft without a second read", async () => {
+  const afterSave = vi.fn();
+  props.editorOpenRequest = { id: 1, file: firstFile, afterSave };
+  render();
+  await settle();
+  editor().onChange(firstFile.path, "draft");
+  const position = { path: firstFile.path, lineNumber: 3, column: 2 };
+  props.editorOpenRequest = { id: 2, file: firstFile, position };
+  render();
+  expect(editor().targetPosition).toEqual(position);
+  expect(editor().files[0].afterSave).toBe(afterSave);
+  expect(editor().files[0].content).toBe("draft");
+  expect(ipc.invoke).toHaveBeenCalledOnce();
+});
+
+it("keeps the draft when reconnecting to the same account with another authentication method", async () => {
+  render();
+  await settle();
+  editor().onChange(firstFile.path, "draft");
+  props.connection = { ...props.connection!, authType: "privateKey" };
+  render();
+  expect(editor().files[0].content).toBe("draft");
+});
+
+it("follows a renamed directory and saves its draft only to the new path", async () => {
+  const file = { ...firstFile, path: "/old/first.txt" };
+  props.editorOpenRequest = { id: 1, file };
+  render();
+  await settle();
+  editor().onChange(file.path, "draft");
+  render();
+  ipc.invoke.mockResolvedValue(undefined);
+  const directory = { ...file, path: "/old", name: "old", kind: "directory" } as const;
+  await runRemoteFileAction({ connection: props.connection!, type: "rename", file: directory, value: "new" });
+  render();
+  expect(editor().activePath).toBe("/new/first.txt");
+  editor().onSave(editor().activePath);
+  await settle();
+  expect(ipc.invoke).toHaveBeenLastCalledWith("file_write", {
+    request: expect.objectContaining({ path: "/new/first.txt", content: "draft", expectedContent: "saved" }),
+  });
+});
+
+it("retains a deleted draft for copying without allowing a stale write", async () => {
+  render();
+  await settle();
+  editor().onChange(firstFile.path, "draft");
+  render();
+  ipc.invoke.mockResolvedValue(undefined);
+  const remove = { type: "delete", file: firstFile, value: "" } as const;
+  await runRemoteFileAction({ ...remove, connection: { ...props.connection!, username: "someone" } });
+  render();
+  expect(editor().files[0].readOnly).toBeFalsy();
+  await runRemoteFileAction({ ...remove, connection: props.connection! });
+  render();
+  expect(editor().files[0]).toMatchObject({ content: "draft", detached: true, readOnly: true });
+  editor().onSave(firstFile.path);
+  expect(ipc.invoke).toHaveBeenLastCalledWith("file_delete", expect.anything());
+  editor().onClose(firstFile.path);
+  ipc.confirm.mock.calls[0][0].onOk();
+  render();
+  expect(dock()).toBeUndefined();
+});
+
+it("does not discard a different server's draft when an old confirmation completes", async () => {
+  render();
+  await settle();
+  editor().onChange(firstFile.path, "old draft");
+  editor().onClose(firstFile.path);
+  const confirm = ipc.confirm.mock.calls[0][0];
+  props = { ...props, connection: { ...props.connection!, host: "two.test" }, editorOpenRequest: { id: 2, file: firstFile } };
+  render();
+  await settle();
+  editor().onChange(firstFile.path, "new draft");
+  confirm.onOk();
+  render();
+  expect(editor().files[0].content).toBe("new draft");
 });

@@ -4,6 +4,7 @@ import type { HookAPI } from "antd/es/modal/useModal";
 import { useEffect, useRef, useState } from "react";
 import type { ConnectionPayload, RemoteFileEntry, RemoteFileList } from "../types";
 import { copyRemoteFilesToOsClipboard } from "./osClipboard";
+import { notifyRemoteFileChange } from "./remoteFileActions";
 import { isRemotePathInside, joinRemotePath, parentRemotePath } from "./remoteFiles";
 
 export type RemoteClipboardState = {
@@ -130,6 +131,7 @@ export async function pasteRemoteClipboardItems({
       const warning = await invoke<string | null>("file_rename", {
         request: { connection, oldPath: sourceFile.path, newPath: targetPath, overwrite: resolution === "overwrite" },
       });
+      notifyRemoteFileChange(connection, sourceFile, targetPath);
       if (warning) onWarning(warning);
     }
     onComplete(sourceFile);

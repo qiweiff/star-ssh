@@ -179,11 +179,13 @@ export type RemoteFileList = {
   items: RemoteFileEntry[];
 };
 
+export type RemoteFilePosition = { path: string; lineNumber: number; column: number };
+
 export type RemoteEditorOpenRequest = {
   id: number;
   file: RemoteFileEntry;
   afterSave?: RemoteEditorAfterSave;
-  sourceDirectory?: RemoteFileList;
+  position?: RemoteFilePosition;
 };
 
 export type LocalFileEntry = {

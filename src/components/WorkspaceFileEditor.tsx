@@ -1,21 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { registerWorkspaceShortcuts } from "../utils/workspaceShortcuts";
 import { invoke } from "@tauri-apps/api/core";
-import { App as AntApp, Button, Tooltip } from "antd";
-import { ScopedModal as Modal, useScopedModal } from "../utils/tabScopedModal";
-import { Edit3, Save } from "lucide-react";
+import { App as AntApp } from "antd";
+import { useScopedModal } from "../utils/tabScopedModal";
+import type { EditorSummary } from "../workspace/WorkspaceEditorControls";
 import {
   RemoteEditorWorkspace,
   type RemoteEditorFile,
 } from "./RemoteEditorWorkspace";
 import type {
   ConnectionPayload,
-  FileTransferTask,
-  FileTransferTaskDraft,
   RemoteEditorAfterSave,
   RemoteEditorOpenRequest,
   RemoteFileEntry,
-  RemoteFileList,
+  RemoteFilePosition,
   RemoteFileTextContent,
   RemoteFileTextProbe,
 } from "../types";
@@ -23,36 +21,13 @@ import {
   fileWriteErrorMessage,
   isFileWriteConflict,
   isRemotePathAffectedByFile,
-  runRemoteFileAction,
+  observeRemoteFileChanges,
+  remoteFileTarget,
 } from "../utils/remoteFileActions";
-import { fileTransferActions } from "../utils/fileTransferActions";
-import {
-  formatRemoteFileSize,
-  isRemotePathInside,
-  parentRemotePath,
-  remotePathsEqual,
-} from "../utils/remoteFiles";
-import {
-  flattenVisibleFiles,
-  hydrateExpandedFileNodes,
-  mergeFileNodes,
-  replaceDirectoryListing,
-  retainExistingExpandedPaths,
-  sortedExpandedDirectoryPaths,
-  terminalPathFor,
-  toFileNodes,
-  updateFileNode,
-  type RemoteFileNode,
-} from "../utils/remoteFileTree";
-import type { FileActionType } from "./RemoteFileActionPanel";
+import { formatRemoteFileSize } from "../utils/remoteFiles";
 
 const LARGE_EDITOR_FILE_BYTES = 5 * 1024 * 1024;
 type EditorState = RemoteEditorFile["state"];
-type EditorSelection = {
-  path: string;
-  directory?: { path: string; items?: RemoteFileEntry[] };
-};
-
 type WorkspaceFileEditorProps = {
   active: boolean;
   markDirtyEditor?: () => () => void;
@@ -60,9 +35,11 @@ type WorkspaceFileEditorProps = {
   connection?: ConnectionPayload;
   editorOpenRequest?: RemoteEditorOpenRequest;
   onEditorOpenRequestHandled: (id: number) => void;
-  onCreateTransferTasks: (tasks: FileTransferTaskDraft[]) => string[];
-  onUpdateTransferTask: (id: string, patch: Partial<FileTransferTask>) => void;
-  onOpenTerminal: (path: string) => void;
+  visible: boolean;
+  maximized: boolean;
+  onMaximize: () => void;
+  onOpenFolder: (path: string) => void;
+  onSummaryChange: (summary: EditorSummary) => void;
 };
 
 export function WorkspaceFileEditor({
@@ -72,9 +49,11 @@ export function WorkspaceFileEditor({
   connection,
   editorOpenRequest,
   onEditorOpenRequestHandled,
-  onCreateTransferTasks,
-  onUpdateTransferTask,
-  onOpenTerminal,
+  visible,
+  maximized,
+  onMaximize,
+  onOpenFolder,
+  onSummaryChange,
 }: WorkspaceFileEditorProps) {
   const { message } = AntApp.useApp();
   const modal = useScopedModal();
@@ -88,20 +67,13 @@ export function WorkspaceFileEditor({
   useEffect(() => {
     if (hasUnsavedFiles) return markDirtyEditor?.();
   }, [hasUnsavedFiles, markDirtyEditor]);
-  const [editorVisible, setEditorVisible] = useState(false);
-  const [editorSelection, setEditorSelection] = useState<EditorSelection | null>(
-    null,
-  );
-  const [editorFolderPath, setEditorFolderPath] = useState("");
-  const [pendingEditorFolderPath, setPendingEditorFolderPath] = useState<
-    string | null
-  >(null);
-  const [editorFolderFiles, setEditorFolderFiles] = useState<RemoteFileNode[]>(
-    [],
-  );
-  const [editorExpandedFolders, setEditorExpandedFolders] = useState<string[]>(
-    [],
-  );
+  const [selectedPath, setSelectedPath] = useState("");
+  const [focusRequest, setFocusRequest] = useState(0);
+  const [position, setPosition] = useState<RemoteFilePosition>();
+  useEffect(() => {
+    onSummaryChange({ count: editorFiles.length, dirty: hasUnsavedFiles });
+  }, [editorFiles.length, hasUnsavedFiles, onSummaryChange]);
+
   const editorLoadTokensRef = useRef(new Map<string, number>());
   const editorLoadSequenceRef = useRef(0);
   const handledEditorRequestIdRef = useRef<number | null>(null);
@@ -110,38 +82,22 @@ export function WorkspaceFileEditor({
     (path: string, expectedContent?: string) => Promise<void>
   >(async () => {});
   const activeEditorPathRef = useRef("");
-  const editorFolderPathRef = useRef("");
-  const editorFolderFilesRef = useRef<RemoteFileNode[]>([]);
-  const editorExpandedFoldersRef = useRef<string[]>([]);
-  const connectionKey = connection
-    ? [
-        connection.host,
-        connection.port,
-        connection.username,
-        connection.authType,
-      ].join("\u0000")
-    : "";
+  const connectionKey = connection ? remoteFileTarget(connection) : "";
 
   useEffect(() => {
     editorFilesRef.current = [];
     setEditorFiles([]);
-    setEditorVisible(false);
-    setEditorSelection(null);
-    setEditorFolderPath("");
-    setPendingEditorFolderPath(null);
-    setEditorFolderFiles([]);
-    setEditorExpandedFolders([]);
+    setSelectedPath("");
     editorLoadTokensRef.current.clear();
     handledEditorRequestIdRef.current = null;
+    const unsubscribe = connectionKey ? observeRemoteFileChanges(connectionKey, handleFileChange) : undefined;
     return () => {
+      unsubscribe?.();
       editorLoadTokensRef.current.clear();
     };
   }, [connectionKey]);
 
   editorFilesRef.current = editorFiles;
-  editorFolderPathRef.current = editorFolderPath;
-  editorFolderFilesRef.current = editorFolderFiles;
-  editorExpandedFoldersRef.current = editorExpandedFolders;
 
   useEffect(() => {
     if (!editorOpenRequest) {
@@ -151,23 +107,25 @@ export function WorkspaceFileEditor({
       return;
     }
     handledEditorRequestIdRef.current = editorOpenRequest.id;
-    const { file, afterSave, sourceDirectory } = editorOpenRequest;
-    void openEditor(file, afterSave, sourceDirectory ?? { path: parentRemotePath(file.path) });
+    const { file, afterSave, id } = editorOpenRequest;
+    setFocusRequest(id);
+    setPosition(editorOpenRequest.position);
+    void openEditor(file, afterSave, !!editorOpenRequest.position);
     onEditorOpenRequestHandled(editorOpenRequest.id);
   }, [editorOpenRequest?.id, onEditorOpenRequestHandled]);
 
   async function openEditor(
     file: RemoteFileEntry,
     afterSave?: RemoteEditorAfterSave,
-    directory?: EditorSelection["directory"],
+    jumpToLocation = false,
   ) {
     if (!connection) {
       return;
     }
 
-    setEditorVisible(true);
-    setEditorSelection({ path: file.path, directory });
+    setSelectedPath(file.path);
     if (editorFilesRef.current.some((item) => item.file.path === file.path)) {
+      if (jumpToLocation) return;
       setEditorFiles((items) =>
         items.map((item) =>
           item.file.path === file.path ? { ...item, afterSave } : item,
@@ -292,7 +250,6 @@ export function WorkspaceFileEditor({
   async function readEditorFile(
     file: RemoteFileEntry,
     afterSave?: RemoteEditorAfterSave,
-    loadToken = nextEditorLoadToken(file.path),
     readOnly = false,
   ) {
     if (!connection) {
@@ -300,10 +257,19 @@ export function WorkspaceFileEditor({
       return;
     }
 
+    const loadToken = nextEditorLoadToken(file.path);
     openLoadingEditor(file, afterSave);
-    const content = await invoke<string>("file_read", {
-      request: { connection, path: file.path },
-    });
+    let content: string;
+    try {
+      content = await invoke<string>("file_read", {
+        request: { connection, path: file.path },
+      });
+    } catch (error) {
+      if (isCurrentEditorLoad(file.path, loadToken)) {
+        openBlockedEditor(file, "打开文件失败。", String(error), afterSave, readOnly);
+      }
+      return;
+    }
     if (!isCurrentEditorLoad(file.path, loadToken)) {
       return;
     }
@@ -352,18 +318,6 @@ export function WorkspaceFileEditor({
     return nextToken;
   }
 
-  function invalidateEditorLoad(path: string) {
-    nextEditorLoadToken(path);
-  }
-
-  function invalidateEditorLoadsAffectedByFile(file: RemoteFileEntry) {
-    for (const path of editorLoadTokensRef.current.keys()) {
-      if (isRemotePathAffectedByFile(file, path)) {
-        invalidateEditorLoad(path);
-      }
-    }
-  }
-
   function isCurrentEditorLoad(path: string, token: number) {
     return editorLoadTokensRef.current.get(path) === token;
   }
@@ -374,28 +328,7 @@ export function WorkspaceFileEditor({
       return;
     }
 
-    try {
-      await readEditorFile(
-        editor.file,
-        editor.afterSave,
-        undefined,
-        Boolean(editor.forceReadAfterConfirm),
-      );
-    } catch (error) {
-      setEditorFiles((items) =>
-        items.map((item) =>
-          item.file.path === path
-            ? {
-                ...item,
-                state: "blocked",
-                notice: "打开文件失败。",
-                detail: String(error),
-                canForceRead: Boolean(item.forceReadAfterConfirm),
-              }
-            : item,
-        ),
-      );
-    }
+    await readEditorFile(editor.file, editor.afterSave, editor.forceReadAfterConfirm);
   }
 
   async function forceReadEditorFile(path: string) {
@@ -409,17 +342,7 @@ export function WorkspaceFileEditor({
       return;
     }
 
-    try {
-      await readEditorFile(editor.file, editor.afterSave, undefined, true);
-    } catch (error) {
-      openBlockedEditor(
-        editor.file,
-        "打开文件失败。",
-        String(error),
-        editor.afterSave,
-        true,
-      );
-    }
+    await readEditorFile(editor.file, editor.afterSave, true);
   }
 
   function patchEditorFile(
@@ -503,22 +426,41 @@ export function WorkspaceFileEditor({
     }
   }
 
+  function handleFileChange(file: RemoteFileEntry, newPath?: string) {
+    for (const item of editorFilesRef.current) {
+      const path = item.file.path;
+      if (item.detached || !isRemotePathAffectedByFile(file, path)) continue;
+      const next = newPath && newPath + path.slice(file.path.length);
+      if (next === path) continue;
+      // Invalidate pending reads, writes and overwrite dialogs tied to the old path.
+      editorLoadTokensRef.current.delete(path);
+      if (item.state === "ready" && next && !editorFilesRef.current.some((entry) => entry.file.path === next)) {
+        nextEditorLoadToken(next);
+        patchEditorFile(path, {
+          file: { ...item.file, path: next, name: next.slice(next.lastIndexOf("/") + 1) },
+          saving: false,
+        });
+        setSelectedPath((selected) => selected === path ? next : selected);
+      } else if (item.saving || item.content !== item.savedContent) {
+        nextEditorLoadToken(path);
+        patchEditorFile(path, { detached: true, readOnly: true, saving: false });
+      } else {
+        applyCloseEditor(path);
+      }
+    }
+  }
+
   function applyCloseEditor(path: string) {
-    invalidateEditorLoad(path);
+    editorLoadTokensRef.current.delete(path);
+    const index = editorFilesRef.current.findIndex((item) => item.file.path === path);
     const remaining = editorFilesRef.current.filter(
       (item) => item.file.path !== path,
     );
     editorFilesRef.current = remaining;
     setEditorFiles(remaining);
-    if (remaining.length === 0) {
-      setEditorVisible(false);
-    }
-    setEditorSelection((selection) => {
-      if (selection?.path !== path) {
-        return selection;
-      }
-      const nextPath = remaining[remaining.length - 1]?.file.path;
-      return nextPath ? { path: nextPath } : null;
+    setSelectedPath((current) => {
+      if (current !== path) return current;
+      return (remaining[index] ?? remaining[remaining.length - 1])?.file.path ?? "";
     });
   }
 
@@ -530,414 +472,59 @@ export function WorkspaceFileEditor({
       return;
     }
 
-    const close = () => {
-      const remainingCount = editorFilesRef.current.filter(
-        (item) => item.file.path !== path,
-      ).length;
-      if (remainingCount === 0) {
-        deferEditorClose(() => applyCloseEditor(path));
-        return;
-      }
-      applyCloseEditor(path);
-    };
-
+    if (editor.saving) return;
     if (editor.state !== "ready" || editor.content === editor.savedContent) {
-      close();
+      applyCloseEditor(path);
       return;
     }
 
+    const token = editorLoadTokensRef.current.get(path);
     modal.confirm({
       title: "关闭未保存文件？",
       content: editor.file.path,
-      okText: "关闭",
+      okText: "放弃修改",
+      okButtonProps: { danger: true },
       cancelText: "取消",
-      onOk: close,
+      onOk: () => {
+        if (token !== undefined && isCurrentEditorLoad(path, token)) applyCloseEditor(path);
+      },
     });
   }
 
-  function closeEditorWorkspace() {
-    deferEditorClose(() => setEditorVisible(false));
-  }
-
-  const hasEditorFiles = editorFiles.length > 0;
-  const editorOpen = editorVisible && hasEditorFiles;
-  const activePath = editorSelection?.path ?? editorFiles[0]?.file.path ?? "";
-  const activeEditor =
-    editorFiles.find((item) => item.file.path === activePath) ?? editorFiles[0];
-  const activeEditorDirty =
-    activeEditor !== undefined &&
-    activeEditor.state === "ready" &&
-    activeEditor.content !== activeEditor.savedContent;
-
+  const activeEditor = editorFiles.find((item) => item.file.path === selectedPath) ?? editorFiles[0];
+  const activePath = activeEditor?.file.path ?? "";
   saveEditorRef.current = saveEditor;
   activeEditorPathRef.current = activePath;
 
-  useEffect(() => {
-    if (!editorOpen) return;
-    return registerWorkspaceShortcuts({
-      element: () =>
-        editorContainerRef.current?.querySelector<HTMLElement>(".ant-modal") ??
-        (editorContainerRef.current?.firstElementChild as HTMLElement | null),
-      enabled: () => activeRef.current,
-      handlers: {
-        save: () => {
-          void saveEditorRef.current(activeEditorPathRef.current);
-        },
-      },
-    });
-  }, [editorOpen]);
+  useEffect(() => registerWorkspaceShortcuts({
+    element: () => editorContainerRef.current,
+    enabled: () => activeRef.current,
+    handlers: {
+      save: () => void saveEditorRef.current(activeEditorPathRef.current),
+    },
+  }), []);
 
-  useEffect(() => {
-    if (!connection || !activePath) {
-      setEditorFolderPath("");
-      setPendingEditorFolderPath(null);
-      setEditorFolderFiles([]);
-      setEditorExpandedFolders([]);
-      return;
-    }
-
-    const currentRoot = editorFolderPathRef.current;
-    const directory = editorSelection?.directory;
-    const folderPath = directory?.path ?? parentRemotePath(activePath);
-    if (currentRoot && (directory ? remotePathsEqual(folderPath, currentRoot) : isRemotePathInside(activePath, currentRoot))) {
-      setPendingEditorFolderPath(null);
-      return;
-    }
-
-    let cancelled = false;
-
-    function applyEditorFolderListing(
-      listPath: string,
-      items: RemoteFileEntry[],
-    ) {
-      const reuseTree = remotePathsEqual(editorFolderPathRef.current, listPath);
-      setEditorFolderPath(listPath);
-      setPendingEditorFolderPath(null);
-      if (reuseTree) {
-        const next = mergeFileNodes(editorFolderFilesRef.current, items);
-        setEditorFolderFiles(next);
-        setEditorExpandedFolders((keys) =>
-          retainExistingExpandedPaths(next, keys),
-        );
-        return;
-      }
-      setEditorFolderFiles(toFileNodes(items));
-      setEditorExpandedFolders([]);
-    }
-
-    if (directory?.items) {
-      applyEditorFolderListing(directory.path, directory.items);
-      return;
-    }
-
-    async function loadEditorFolder() {
-      try {
-        const result = await invoke<RemoteFileList>("file_list", {
-          request: { connection, path: folderPath },
-        });
-        if (!cancelled) {
-          applyEditorFolderListing(result.path, result.items);
-        }
-      } catch {
-        if (!cancelled) {
-          setEditorFolderPath(folderPath);
-          setPendingEditorFolderPath(null);
-          setEditorFolderFiles([]);
-          setEditorExpandedFolders([]);
-        }
-      }
-    }
-
-    setPendingEditorFolderPath(folderPath);
-    void loadEditorFolder();
-    return () => {
-      cancelled = true;
-    };
-  }, [activePath, connectionKey, editorSelection]);
-
-  async function refreshEditorFolder() {
-    if (!connection || !activePath) {
-      return;
-    }
-
-    const folderPath = parentRemotePath(activePath);
-    try {
-      const result = await invoke<RemoteFileList>("file_list", {
-        request: { connection, path: folderPath },
-      });
-      let next = mergeFileNodes(editorFolderFilesRef.current, result.items);
-      next = await hydrateExpandedFileNodes(
-        next,
-        sortedExpandedDirectoryPaths(editorExpandedFoldersRef.current),
-        async (directoryPath) => {
-          if (remotePathsEqual(directoryPath, result.path)) {
-            return undefined;
-          }
-          const childResult = await invoke<RemoteFileList>("file_list", {
-            request: { connection, path: directoryPath },
-          });
-          return childResult.items;
-        },
-      );
-      setEditorFolderPath(result.path);
-      setEditorFolderFiles(next);
-      setEditorExpandedFolders((keys) =>
-        retainExistingExpandedPaths(next, keys),
-      );
-    } catch (error) {
-      message.error(String(error));
-    }
-  }
-
-  const transfers = fileTransferActions({
-    connection, createTasks: onCreateTransferTasks, updateTask: onUpdateTransferTask, message,
-    afterUpload: refreshEditorFolder, retryDownloads: false,
-  });
-
-  async function submitEditorFileAction(
-    type: FileActionType,
-    file: RemoteFileEntry,
-    value: string,
-  ) {
-    if (!connection) {
-      message.error("连接不可用");
-      return;
-    }
-
-    try {
-      const result = await runRemoteFileAction({
-        connection,
-        type,
-        file,
-        value,
-      });
-      if (!result) {
-        return;
-      }
-
-      if (type === "rename" && result.newPath) {
-        const newPath = result.newPath;
-        const newName = result.newPath.slice(
-          result.newPath.lastIndexOf("/") + 1,
-        );
-        setEditorFiles((items) =>
-          items.map((item) =>
-            item.file.path === file.path
-              ? {
-                  ...item,
-                  file: { ...item.file, name: newName, path: newPath },
-                }
-              : item,
-          ),
-        );
-        setEditorSelection((selection) =>
-          selection?.path === file.path
-            ? { ...selection, path: newPath }
-            : selection,
-        );
-      } else if (type === "delete") {
-        // Large files can still have a text probe/read in flight here. Invalidate
-        // those requests before removing the tabs so a late result cannot restore
-        // a file (or a child of a deleted directory) that no longer exists.
-        invalidateEditorLoadsAffectedByFile(file);
-        setEditorFiles((items) =>
-          items.filter(
-            (item) => !isRemotePathAffectedByFile(file, item.file.path),
-          ),
-        );
-        setEditorSelection((selection) =>
-          selection && isRemotePathAffectedByFile(file, selection.path)
-            ? null
-            : selection,
-        );
-      }
-
-      message.success(result.message);
-      await refreshEditorFolder();
-    } catch (error) {
-      message.error(String(error));
-    }
-  }
-
-  async function enterEditorFolder(file: RemoteFileNode) {
-    if (file.kind !== "directory" || !connection) {
-      return;
-    }
-
-    try {
-      const result = await invoke<RemoteFileList>("file_list", {
-        request: { connection, path: file.path },
-      });
-      setEditorFolderPath(result.path);
-      setEditorFolderFiles(toFileNodes(result.items));
-      setEditorExpandedFolders([]);
-    } catch (error) {
-      message.error(String(error));
-    }
-  }
-
-  async function toggleEditorFolder(file: RemoteFileNode) {
-    if (file.kind !== "directory" || !connection) {
-      return;
-    }
-
-    const isExpanded = editorExpandedFoldersRef.current.includes(file.path);
-    if (isExpanded) {
-      setEditorExpandedFolders((keys) =>
-        keys.filter((key) => key !== file.path),
-      );
-      return;
-    }
-
-    setEditorExpandedFolders((keys) => [...keys, file.path]);
-    if (file.childNodes) {
-      return;
-    }
-
-    setEditorFolderFiles((items) =>
-      updateFileNode(items, file.path, (item) => ({
-        ...item,
-        loadingChildren: true,
-      })),
-    );
-    try {
-      const result = await invoke<RemoteFileList>("file_list", {
-        request: { connection, path: file.path },
-      });
-      setEditorFolderFiles((items) =>
-        replaceDirectoryListing(items, file.path, result.items),
-      );
-    } catch (error) {
-      message.error(String(error));
-      setEditorFolderFiles((items) =>
-        updateFileNode(items, file.path, (item) => ({
-          ...item,
-          loadingChildren: false,
-        })),
-      );
-    }
-  }
-
+  if (!activeEditor) return null;
   return (
-    <>
-      {hasEditorFiles && (
-        <Tooltip title={`重新打开编辑器 · ${editorFiles.length} 个文件${hasUnsavedFiles ? " · 有未保存修改" : ""}`}>
-          <Button
-            size="small"
-            icon={<Edit3 size={15} />}
-            aria-label="重新打开编辑器"
-            aria-haspopup="dialog"
-            onClick={() => setEditorVisible(true)}
-          >
-            编辑器
-          </Button>
-        </Tooltip>
-      )}
-
-      <Modal
-        className="remote-editor-modal"
-        // Keep Monaco mounted while hidden to retain cursor, scroll and undo history.
-        modalRender={(node) => (
-          <div ref={editorContainerRef} className="remote-editor-mount">
-            {node}
-          </div>
-        )}
-        rootClassName="remote-editor-modal-root"
-        wrapClassName="remote-editor-modal-wrap"
-        title={
-          <div className="remote-editor-modal-title">
-            {!connected ? <span>连接已断开，未保存修改已保留</span> : null}
-            <Tooltip title="远程编辑器">
-              <Edit3 size={16} />
-            </Tooltip>
-            {activeEditor?.state === "ready" && !activeEditor.readOnly ? (
-              <Tooltip title="保存 (Ctrl+S)">
-                <Button
-                  type={
-                    activeEditorDirty || activeEditor.saving
-                      ? "primary"
-                      : "default"
-                  }
-                  size="small"
-                  icon={<Save size={14} />}
-                  loading={activeEditor.saving}
-                  disabled={activeEditor.saving || !connected}
-                  onClick={() => {
-                    void saveEditor(activeEditor.file.path);
-                  }}
-                >
-                  {activeEditor.saving
-                    ? "保存中"
-                    : activeEditorDirty
-                      ? "保存"
-                      : "已保存"}
-                </Button>
-              </Tooltip>
-            ) : null}
-          </div>
-        }
-        closable={{ "aria-label": "关闭编辑器（保留编辑状态）" }}
-        open={editorOpen && active}
-        afterOpenChange={(open) => {
-          if (open) {
-            editorContainerRef.current
-              ?.querySelector<HTMLElement>(".monaco-editor [role='textbox']")
-              ?.focus();
-          }
-        }}
-        width="auto"
-        centered={false}
-        footer={null}
-        onCancel={(event) => {
-          event?.stopPropagation?.();
-          closeEditorWorkspace();
-        }}
-      >
-        {hasEditorFiles ? (
-          <div className="remote-editor-shell">
-            <RemoteEditorWorkspace
-              connection={editorOpen && active ? connection : undefined}
-              files={editorFiles}
-              activePath={activePath}
-              folderPath={pendingEditorFolderPath ?? editorFolderPath}
-              folderFiles={
-                pendingEditorFolderPath
-                  ? []
-                  : flattenVisibleFiles(editorFolderFiles, editorExpandedFolders)
-              }
-              expandedFolderPaths={
-                pendingEditorFolderPath ? [] : editorExpandedFolders
-              }
-              onActiveChange={(path) => {
-                if (path !== activePath) setEditorSelection({ path });
-              }}
-              onChange={updateEditorContent}
-              onClose={closeEditor}
-              onContinueLargeFile={(path) => void continueLargeEditorFile(path)}
-              onForceRead={(path) => void forceReadEditorFile(path)}
-              onDownloadFile={(file) => void transfers.chooseDownload([file])}
-              onFileAction={(type, file, value) =>
-                void submitEditorFileAction(type, file, value)
-              }
-              onOpenFile={(file) => void openEditor(file)}
-              onOpenTerminal={(file) => onOpenTerminal(terminalPathFor(file))}
-              onQuickDownloadFile={(file) => void transfers.quickDownload(file)}
-              onRefreshFolder={() => void refreshEditorFolder()}
-              onEnterFolder={(file) => void enterEditorFolder(file)}
-              onToggleFolder={(file) => void toggleEditorFolder(file)}
-              onUploadLocalPaths={(paths, targetDir) =>
-                void transfers.upload(paths, targetDir)
-              }
-              onProblemsChange={updateEditorProblems}
-              onSave={(path) => void saveEditor(path)}
-            />
-          </div>
-        ) : null}
-      </Modal>
-    </>
+    <div className="workspace-editor" ref={editorContainerRef} hidden={!visible} inert={!active}>
+      <RemoteEditorWorkspace
+        active={active}
+        connected={connected}
+        focusRequest={focusRequest}
+        targetPosition={position}
+        maximized={maximized}
+        onMaximize={onMaximize}
+        files={editorFiles}
+        activePath={activePath}
+        onActiveChange={setSelectedPath}
+        onChange={updateEditorContent}
+        onClose={closeEditor}
+        onContinueLargeFile={(path) => void continueLargeEditorFile(path)}
+        onForceRead={(path) => void forceReadEditorFile(path)}
+        onOpenFolder={onOpenFolder}
+        onProblemsChange={updateEditorProblems}
+        onSave={(path) => void saveEditor(path)}
+      />
+    </div>
   );
-}
-
-function deferEditorClose(apply: () => void) {
-  window.setTimeout(apply, 0);
 }

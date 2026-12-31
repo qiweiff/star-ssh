@@ -100,7 +100,7 @@ type RemoteFileManagerProps = {
   onStateSnapshotChange?: (snapshot: RemoteFileManagerSnapshot) => void;
   persistConnectionPath?: boolean;
   onOpenTerminal?: (path: string) => void;
-  onOpenFile?: (file: RemoteFileEntry, directory: RemoteFileList) => void;
+  onOpenFile?: (file: RemoteFileEntry) => void;
   onCreateTransferTasks: (tasks: FileTransferTaskDraft[]) => string[];
   onUpdateTransferTask: (id: string, patch: Partial<FileTransferTask>) => void;
   extraToolbarActions?: ReactNode;
@@ -761,20 +761,13 @@ export function RemoteFileManager({
     await refreshDirectoryNode(file.path);
   }
 
-  function openFile(file: RemoteFileEntry) {
-    onOpenFile?.(file, {
-      path,
-      items: files.map(({ childNodes, loadingChildren, ...entry }) => entry),
-    });
-  }
-
   async function openEntry(file: RemoteFileNode) {
     if (file.kind === "directory") {
       await toggleFolder(file);
       return;
     }
 
-    openFile(file);
+    onOpenFile?.(file);
   }
 
   async function openFromMenu(file: RemoteFileNode) {
@@ -783,7 +776,7 @@ export function RemoteFileManager({
       return;
     }
 
-    openFile(file);
+    onOpenFile?.(file);
   }
 
   async function uploadFile() {
