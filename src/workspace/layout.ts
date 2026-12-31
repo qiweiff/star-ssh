@@ -18,6 +18,7 @@ export type EditorMode = "split" | "expanded" | "focus";
 export type WorkspaceNavigation = {
   view: WorkspaceSidebarView;
   editor?: EditorMode;
+  scriptPaneId?: string;
   systemPage: SidebarSystemKey;
   opened: readonly WorkspaceSidebarPage[];
   previousPage?: WorkspaceSidebarPage;
@@ -212,6 +213,17 @@ export function placePanel(
     next.order[side] = insertAtDrop(before, key, position.targetKey, position.after);
   }
   return next;
+}
+
+export function showScriptLibrary(layout: WorkspaceLayout, paneId: string) {
+  const side = layout.leftPaneIds.includes(paneId) ? "left" : "right";
+  const next = activatePanel({ ...layout, expandedFile: undefined }, side, paneId);
+  return { ...next, navigation: { ...next.navigation, scriptPaneId: paneId } };
+}
+
+export function hideScriptLibrary(layout: WorkspaceLayout, paneId: string) {
+  if (layout.navigation.scriptPaneId !== paneId) return layout;
+  return { ...layout, navigation: { ...layout.navigation, scriptPaneId: undefined } };
 }
 
 export function removePanel(layout: WorkspaceLayout, tabId: string, panel: WorkspacePanel): WorkspaceLayout {

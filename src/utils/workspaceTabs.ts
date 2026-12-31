@@ -1,5 +1,4 @@
 export const dockPanelLabels = {
-  scripts: "脚本库",
   hosts: "host管理器",
   environment: "环境变量",
   "ssh-management": "SSH 管理",
@@ -37,12 +36,11 @@ const WORKSPACE_EDGE_SNAP_DISTANCE = 24;
 const WORKSPACE_TAB_MIN_WIDTHS: Record<WorkspaceAddKey, number> = {
   files: 300,
   terminal: 420,
-  scripts: 360,
   tmux: 360,
 };
 
 const LEFT_PRIMARY_ADD_KEYS: readonly WorkspaceAddKey[] = [
-  "files", "scripts", "tmux",
+  "files", "tmux",
 ];
 const RIGHT_PRIMARY_ADD_KEYS: readonly WorkspaceAddKey[] = [
   "terminal",
@@ -116,26 +114,14 @@ export function workspaceAddMenuItems(primarySide: DockSide) {
   return primarySide === "left" ? [...left, divider, ...right] : [...right, divider, ...left];
 }
 
-export function scriptTargetTerminalPaneId(
-  scriptSide: DockSide,
-  leftActiveKey: string | undefined,
-  rightActiveKey: string | undefined,
-  terminalPaneIds: readonly string[],
-) {
-  const targetActiveKey = scriptSide === "left" ? rightActiveKey : leftActiveKey;
-  return targetActiveKey && terminalPaneIds.includes(targetActiveKey)
-    ? targetActiveKey
-    : null;
-}
-
 export function workspaceTabMinWidth(tabKey: string | undefined, tabId: string) {
-  const addKey = workspaceAddKeyFromTabKey(tabKey, tabId);
-  return addKey
-    ? WORKSPACE_TAB_MIN_WIDTHS[addKey]
+  const kind = workspaceTabKind(tabKey, tabId);
+  return kind
+    ? WORKSPACE_TAB_MIN_WIDTHS[kind]
     : WORKSPACE_TAB_MIN_WIDTHS.terminal;
 }
 
-function workspaceAddKeyFromTabKey(
+function workspaceTabKind(
   tabKey: string | undefined,
   tabId: string,
 ): WorkspaceAddKey | null {

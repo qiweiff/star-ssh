@@ -4,12 +4,14 @@ import {
   activePanelKey,
   defaultLayout,
   expandedFileSide,
+  hideScriptLibrary,
   orderKey,
   panelsOnSide,
   placePanel,
   removePanel,
   selectWorkspaceSystemPage,
   selectWorkspaceView,
+  showScriptLibrary,
   showWorkspaceEditor,
 } from "./layout";
 import { decodeLayout, encodeLayout } from "./layoutStorage";
@@ -17,9 +19,30 @@ import { decodeLayout, encodeLayout } from "./layoutStorage";
 const tab = "tab-2";
 const panes = ["pane-2", "pane-3"];
 const docs = { kind: "files", id: "file-3" } as const;
-const dock = { kind: "dock", id: "scripts" } as const;
+const dock = { kind: "dock", id: "tmux" } as const;
 
 describe("workspace layout", () => {
+  it("opens scripts on the requested terminal without replacing the other side or persisting the popup", () => {
+    const editing = showWorkspaceEditor(defaultLayout, "expanded");
+    const next = showScriptLibrary({ ...editing, fullscreen: "right" }, "pane-3");
+    expect(next.active).toEqual({ right: "pane-3" });
+    expect(next.fullscreen).toBe("right");
+    expect(next.navigation).toMatchObject({ editor: "split", scriptPaneId: "pane-3" });
+    expect(next.docks).toEqual(defaultLayout.docks);
+    expect(decodeLayout(encodeLayout({ [tab]: next }))[tab].navigation.scriptPaneId).toBeUndefined();
+    const left = showScriptLibrary({ ...next, leftPaneIds: ["pane-2"] }, "pane-2");
+    expect(left.active).toEqual({ left: "pane-2", right: "pane-3" });
+    expect(hideScriptLibrary(left, "pane-3")).toBe(left);
+    expect(hideScriptLibrary(left, "pane-2").navigation.scriptPaneId).toBeUndefined();
+  });
+
+  it("ignores obsolete script panels in saved workspaces", () => {
+    const saved = { ...defaultLayout, docks: { left: ["tmux", "scripts"], right: [] }, active: { left: "scripts" } };
+    const restored = decodeLayout({ [tab]: saved })[tab];
+    expect(restored.docks.left).toEqual(["tmux"]);
+    expect(activePanelKey(restored, "left", panelsOnSide(restored, panes, "left"), tab, "pane-2", panes)).toBe("files");
+  });
+
   it("reveals new bottom panels and keeps editor state local to the current SSH tab", () => {
     const editing = showWorkspaceEditor(defaultLayout, "expanded");
     expect(activatePanel(editing, "right", panes[0]).navigation.editor).toBe("split");
@@ -83,7 +106,7 @@ describe("workspace layout", () => {
       "terminal:pane-2",
       "terminal:pane-3",
     ]);
-    expect(panelsOnSide(layout, panes, "left").map(orderKey)).toEqual(["files", "dock:scripts"]);
+    expect(panelsOnSide(layout, panes, "left").map(orderKey)).toEqual(["files", "dock:tmux"]);
     layout = removePanel(layout, tab, docs);
     expect(layout.expandedFile).toBeUndefined();
     expect(layout.active.right).toBeUndefined();
@@ -93,10 +116,10 @@ describe("workspace layout", () => {
 
   it("keeps right-hand dock keys distinct and restores the active terminal fallback", () => {
     const layout = activatePanel(placePanel(defaultLayout, tab, panes, dock, "right"), "right", "removed");
-    const ordered = panelsOnSide({ ...layout, order: { right: ["dock:scripts"] } }, panes, "right");
-    expect(orderKey(ordered[0])).toBe("dock:scripts");
+    const ordered = panelsOnSide({ ...layout, order: { right: ["dock:tmux"] } }, panes, "right");
+    expect(orderKey(ordered[0])).toBe("dock:tmux");
     expect(activePanelKey(layout, "right", ordered, tab, "pane-3", panes)).toBe("pane-2");
-    expect(placePanel(layout, tab, panes, dock, "right").active.right).toBe("dock:scripts:tab-2");
+    expect(placePanel(layout, tab, panes, dock, "right").active.right).toBe("dock:tmux:tab-2");
   });
 
   it("stores each tab independently and reloads only connection-scoped file paths", () => {

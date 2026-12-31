@@ -5,7 +5,6 @@ import {
   Form,
   type FormInstance,
   Input,
-  List,
   Popconfirm,
   Space,
   Table,
@@ -14,10 +13,10 @@ import {
   type TableProps,
 } from "antd";
 import { ScopedModal as Modal } from "../utils/tabScopedModal";
-import { ClipboardPenLine, GripVertical, Play, Plus, RefreshCw, Settings, Trash2 } from "lucide-react";
+import { ClipboardPenLine, GripVertical, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useMouseDrag } from "../hooks/useMouseDrag";
 import { mouseDropTarget, reorderIds } from "../utils/dragDrop";
-import type { DockSide } from "../utils/workspaceTabs";
+import { orderScripts } from "../utils/scriptLibrary";
 import type { PanelDataStatus } from "../hooks/usePanelData";
 import { PanelData } from "./PanelData";
 import { SettingsPage } from "./connection-manager/SettingsLayout";
@@ -25,13 +24,8 @@ import type { ScriptLibraryItem } from "../types";
 
 type ScriptLibraryPanelProps = {
   state: PanelDataStatus<ScriptLibraryItem[]>;
-  mode: "manage" | "use";
-  side?: DockSide;
-  connected?: boolean;
   saving?: boolean;
   onSaveScripts?: (scripts: ScriptLibraryItem[]) => void | Promise<void>;
-  onUseScript?: (script: ScriptLibraryItem) => void | Promise<void>;
-  onOpenManager?: () => void;
 };
 
 type ScriptFormValues = {
@@ -53,29 +47,18 @@ function matchesScript(values: ScriptFormValues, script: ScriptLibraryItem) {
 
 export function ScriptLibraryPanel({
   state,
-  mode,
-  side = "left",
-  connected = false,
   saving = false,
   onSaveScripts,
-  onUseScript,
-  onOpenManager,
 }: ScriptLibraryPanelProps) {
   const { message } = AntApp.useApp();
   const [form] = Form.useForm<ScriptFormValues>();
   const [editingScript, setEditingScript] = useState<ScriptLibraryItem | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
 
-  const sortedScripts = useMemo(
-    () =>
-      [...(state.data ?? [])].sort(
-        (left, right) => left.sortOrder - right.sortOrder || right.createdAt - left.createdAt,
-      ),
-    [state.data],
-  );
+  const sortedScripts = useMemo(() => orderScripts(state.data), [state.data]);
 
   const canEdit = state.loaded && !state.loading && !saving && Boolean(onSaveScripts);
-  const canMove = mode === "manage" && canEdit && !modalOpen && sortedScripts.length > 1;
+  const canMove = canEdit && !modalOpen && sortedScripts.length > 1;
   const { drag, start } = useMouseDrag<string, ScriptDropTarget>(moveScript, canMove);
 
   function startScriptDrag(event: MouseEvent<HTMLElement>, source: string) {
@@ -264,103 +247,39 @@ export function ScriptLibraryPanel({
     </Space>
   );
 
-  if (mode === "manage") {
-    return (
-      <SettingsPage
-        section="scripts"
-        help={<ScriptLibraryHelp />}
-        actions={managerActions}
-        bodyClassName="script-library-manager"
-      >
-        <PanelData state={state} label="正在读取脚本库" skeletonColumns={columns} empty={sortedScripts.length ? undefined : "暂无脚本"}>
-          <Table<ScriptLibraryItem>
-            rowKey="id"
-            size="small"
-            columns={columns}
-            dataSource={sortedScripts}
-            pagination={false}
-            className={drag ? "script-drag-active" : undefined}
-            rowClassName={({ id }) => {
-              if (drag?.source === id) return "script-is-dragging";
-              if (drag?.target?.id === id) return drag.target.above ? "script-drop-above" : "script-drop-below";
-              return "";
-            }}
-            scroll={{ x: 620 }}
-          />
-        </PanelData>
-        <ScriptFormatNote />
-        <ScriptEditorModal
-          open={modalOpen}
-          editing={Boolean(editingScript)}
-          form={form}
-          saving={saving}
-          onCancel={() => setModalOpen(false)}
-          onSave={() => void saveForm()}
-        />
-      </SettingsPage>
-    );
-  }
-
-  const quickActions = (
-    <div className="script-library-panel-actions">
-      <Button size="small" icon={<Settings size={14} />} onClick={onOpenManager}>
-        管理脚本
-      </Button>
-      <Tooltip title="刷新脚本库">
-        <Button
-          size="small"
-          aria-label="刷新脚本库"
-          icon={<RefreshCw size={14} />}
-          loading={state.loading}
-          onClick={() => void state.refresh()}
-        />
-      </Tooltip>
-    </div>
-  );
-
   return (
-    <section className={`script-library-panel script-library-panel-${side}`}>
-      <div className="script-library-panel-header">
-        <Typography.Title level={5}>脚本库</Typography.Title>
-        <Typography.Text type="secondary">
-          {connected ? "点击「使用」，命令会逐行发送到另一侧选中的终端。" : "请在另一侧选中已连接的终端。"}
-        </Typography.Text>
-      </div>
-      {side === "left" ? quickActions : null}
-      <PanelData state={state} label="正在读取脚本库" layout="list" empty={sortedScripts.length ? undefined : "暂无脚本"}>
-        <List
-          className="script-library-list"
+    <SettingsPage
+      section="scripts"
+      help={<ScriptLibraryHelp />}
+      actions={managerActions}
+      bodyClassName="script-library-manager"
+    >
+      <PanelData state={state} label="正在读取脚本库" skeletonColumns={columns} empty={sortedScripts.length ? undefined : "暂无脚本"}>
+        <Table<ScriptLibraryItem>
+          rowKey="id"
+          size="small"
+          columns={columns}
           dataSource={sortedScripts}
-          renderItem={(script) => (
-            <List.Item
-              actions={[
-                <Button
-                  key="use"
-                  size="small"
-                  type="primary"
-                  icon={<Play size={14} />}
-                  disabled={!connected}
-                  onClick={() => void onUseScript?.(script)}
-                >
-                  使用
-                </Button>,
-              ]}
-            >
-              <List.Item.Meta
-                title={script.name}
-                description={
-                  <Space direction="vertical" size={2} className="script-library-list-meta">
-                    {script.description ? <span>{script.description}</span> : null}
-                    <Typography.Text code>{script.content}</Typography.Text>
-                  </Space>
-                }
-              />
-            </List.Item>
-          )}
+          pagination={false}
+          className={drag ? "script-drag-active" : undefined}
+          rowClassName={({ id }) => {
+            if (drag?.source === id) return "script-is-dragging";
+            if (drag?.target?.id === id) return drag.target.above ? "script-drop-above" : "script-drop-below";
+            return "";
+          }}
+          scroll={{ x: 620 }}
         />
       </PanelData>
-      {side === "right" ? quickActions : null}
-    </section>
+      <ScriptFormatNote />
+      <ScriptEditorModal
+        open={modalOpen}
+        editing={Boolean(editingScript)}
+        form={form}
+        saving={saving}
+        onCancel={() => setModalOpen(false)}
+        onSave={() => void saveForm()}
+      />
+    </SettingsPage>
   );
 }
 
@@ -369,8 +288,9 @@ function ScriptLibraryHelp() {
     <div className="script-library-help">
       保存常用命令，下次就不用重复输入。比如，把 <code>df -h</code> 存为脚本，就能一键查看磁盘空间。
       <ol>
-        <li>在 SSH 工作区点标签栏的「＋」→<strong>「脚本库」</strong>。</li>
-        <li>在<strong>另一侧</strong>选中已连接的终端。点击脚本旁的<strong>「使用」</strong>，命令会逐行发送到该终端并执行。</li>
+        <li>在目标终端右上角点击<strong>「脚本库」</strong>，选择脚本并核对下方的服务器和终端。</li>
+        <li><strong>「填入」</strong>只填好命令。多行脚本和控制键会先放入本地草稿。</li>
+        <li><strong>「执行」</strong>会逐行发送命令。点浮窗里的设置按钮，可以把常用脚本排在前面。</li>
       </ol>
     </div>
   );

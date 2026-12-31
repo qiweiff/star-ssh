@@ -221,6 +221,28 @@ it("ignores tabs without panes instead of fabricating a terminal", async () => {
   expect(pending).toHaveLength(0);
 });
 
+it("names default shell tabs without changing their working directories or renumbering after a drag", async () => {
+  vi.stubGlobal("requestAnimationFrame", (cb: () => void) => setTimeout(cb, 1));
+  const snapshot = storedWorkspace();
+  const panes = snapshot.tabs[0].terminalPanes;
+  panes[0].title = "终端";
+  panes[1].title = ".";
+  panes[1].path = ".";
+  panes[1].pathTarget = "mock@mock:22";
+  await restore(true, snapshot);
+  expect(hook.tabs[0].terminalPanes[1]).toMatchObject({ title: "终端 2", path: "." });
+
+  const opening = hook.openTerminalAtPath("tab-2", ".");
+  await vi.advanceTimersByTimeAsync(10);
+  pending[0]("new-session");
+  const id = await opening;
+  render();
+  expect(hook.tabs[0].terminalPanes[2]).toMatchObject({ title: "终端 3", path: "." });
+  hook.reorderTerminalPane("tab-2", id!, "pane-2");
+  render();
+  expect(hook.tabs[0].terminalPanes.map((pane) => pane.title)).toEqual(["终端 3", "终端", "终端 2"]);
+});
+
 it("only restores a pane path if it belongs to the saved connection", async () => {
   const snapshot = storedWorkspace();
   const tab = snapshot.tabs[0];
@@ -483,11 +505,27 @@ it("sends literal command text and treats only standalone control keys as keystr
   pending[0]("live");
   await first;
   const command = "grep -E '^CPU|^Date|^Zone' metrics.txt";
-  const script = hook.sendScript("pane-2", [command, "^C", "^D", "^Z", "done"].join("\r\n"));
+  const script = hook.sendScript("pane-2", [command, "^C", "^D", "^Z", "done"].join("\r\n"), {
+    sessionId: "live", action: "execute",
+  });
   await vi.advanceTimersByTimeAsync(500);
   await script;
   expect(ipc.invoke.mock.calls.filter(([name]) => name === "ssh_write").map(([, args]) => args.data))
     .toEqual([`${command}\r`, "\u0003", "\u0004", "\u001a", "done\r"]);
+});
+
+it("fills a single command without Enter and refuses unsafe terminal input", async () => {
+  const first = hook.reconnectPane("pane-2");
+  await vi.advanceTimersByTimeAsync(0);
+  pending[0]("live");
+  await first;
+  const fill = { sessionId: "live", action: "fill" } as const;
+  await hook.sendScript("pane-2", "df -h", fill);
+  for (const content of ["one\ntwo", "one\rtwo", "^C", "^D", "^Z", "a\x1bb"]) {
+    await expect(hook.sendScript("pane-2", content, fill)).rejects.toThrow("本地草稿");
+  }
+  expect(ipc.invoke.mock.calls.filter(([name]) => name === "ssh_write"))
+    .toEqual([["ssh_write", { sessionId: "live", data: "df -h" }]]);
 });
 
 it("makes the shell usable while helper and directory checks are pending", async () => {
@@ -677,12 +715,12 @@ it("places new panes before authentication completes and discards a late session
   expect(ipc.invoke.mock.calls.some(([name]) => name === "ssh_write")).toBe(false);
 });
 
-it("never sends the remaining lines of a script to a replacement session", async () => {
+it("never sends a stale selection or the remaining lines of a script to a replacement session", async () => {
   const first = hook.reconnectPane("pane-2");
   await vi.advanceTimersByTimeAsync(0);
   pending[0]("original");
   await first;
-  const script = hook.sendScript("pane-2", "first\nsecond");
+  const script = hook.sendScript("pane-2", "first\nsecond", { sessionId: "original", action: "execute" });
   await vi.advanceTimersByTimeAsync(0);
   sendEvent({ kind: "closed" });
   const reconnect = hook.reconnectPane("pane-2");
@@ -691,6 +729,9 @@ it("never sends the remaining lines of a script to a replacement session", async
   await reconnect;
   await vi.advanceTimersByTimeAsync(120);
   await script;
+  for (const action of ["fill", "execute"] as const) {
+    await hook.sendScript("pane-2", "stale", { sessionId: "original", action });
+  }
   expect(ipc.invoke.mock.calls.filter(([name]) => name === "ssh_write")).toEqual([
     ["ssh_write", { sessionId: "original", data: "first\r" }],
   ]);

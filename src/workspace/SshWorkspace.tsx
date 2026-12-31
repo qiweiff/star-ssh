@@ -5,6 +5,7 @@ import { Info, Plus, RotateCw } from "lucide-react";
 import type { NginxRequest, StoreProxy, WorkspaceAppId } from "../components/app-store/store";
 import { FileWorkspaceTabs } from "../components/FileWorkspaceTabs";
 import { connectionTarget } from "../utils/terminalSessions";
+import { retainScriptDrafts } from "../utils/scriptLibrary";
 import { WorkspaceFileEditor } from "../components/WorkspaceFileEditor";
 import { PanelDataError, PanelEmpty, PanelLoading } from "../components/PanelData";
 import { TerminalPanel } from "../components/TerminalPanel";
@@ -26,7 +27,6 @@ import {
   clampWorkspaceFilePanelWidth,
   dockPanelLabels,
   isWorkspaceAddKey,
-  scriptTargetTerminalPaneId,
   WORKSPACE_RESIZER_WIDTH,
   workspaceAddMenuItems,
   workspaceSplitWidths,
@@ -37,11 +37,13 @@ import {
 import {
   activePanelKey,
   expandedFileSide,
+  hideScriptLibrary,
   orderKey,
   panelKey,
   panelsOnSide,
   selectWorkspaceSystemPage,
   selectWorkspaceView,
+  showScriptLibrary,
   showWorkspaceEditor,
   type WorkspaceLayout,
   type WorkspacePanel,
@@ -76,6 +78,16 @@ type Props = {
   menus: TabMenus;
 };
 
+// The strip scrolls natively. Its available width changes when the toolbar or overflow menu appears.
+function revealActiveTab(label: HTMLSpanElement | null) {
+  const tab = label?.closest(".ant-tabs-tab");
+  const strip = tab?.closest(".ant-tabs-nav-wrap");
+  if (!tab || !strip) return;
+  const observer = new ResizeObserver(() => tab.scrollIntoView({ block: "nearest", inline: "nearest" }));
+  observer.observe(strip);
+  return () => observer.disconnect();
+}
+
 function workspaceMessage(label: string, state: "loading" | "empty", inline: boolean) {
   if (!inline) return state === "loading" ? <PanelLoading label={label} /> : <PanelEmpty>{label}</PanelEmpty>;
   return (
@@ -102,6 +114,11 @@ export function SshWorkspace({
   menus,
 }: Props) {
   const panels = useWorkspacePanels(tab, terminals, layout, updateLayout);
+  // A terminal can move between columns without ending its SSH session.
+  const [scriptDrafts, setScriptDrafts] = useState<Map<string, string>>(() => new Map());
+  useLayoutEffect(() => {
+    setScriptDrafts((drafts) => retainScriptDrafts(drafts, tab.terminalPanes));
+  }, [tab.terminalPanes]);
   const [editor, setEditor] = useState<EditorSummary>({ count: 0, dirty: false });
   const { dirtyEditorTabs } = terminals;
   const registerDraft = useCallback(() => {
@@ -208,6 +225,12 @@ export function SshWorkspace({
     const id = active[side];
     return id && panes.has(id) && panelActive(side, id) ? [id] : [];
   });
+  const { scriptPaneId } = layout.navigation;
+  const scriptTargetVisible = scriptPaneId && visibleTerminals.includes(scriptPaneId);
+  useLayoutEffect(() => {
+    if (scriptPaneId && !scriptTargetVisible) panels.update((state) => hideScriptLibrary(state, scriptPaneId));
+  }, [scriptPaneId, scriptTargetVisible, panels.update]);
+
   const helperStatusPane = visibleTerminals.includes(tab.activeTerminalPaneId)
     ? tab.activeTerminalPaneId
     : visibleTerminals[0];
@@ -255,8 +278,7 @@ export function SshWorkspace({
     panels.update((state) => selectWorkspaceView(state, app === "nginx" ? "site-certs" : app));
   }
 
-  function renderDockPanel(id: DockPanelKey, side: DockSide) {
-    const opposite = scriptTargetTerminalPaneId(side, active.left, active.right, paneIds);
+  function renderDockPanel(id: DockPanelKey) {
     return (
       <WorkspaceDockPanel
         key={tab.target}
@@ -265,15 +287,10 @@ export function SshWorkspace({
         onNginxRequestHandled={() => setNginxRequest(undefined)}
         useSyncServer={connections.openStoreSync}
         openStoreWorkspace={openStoreWorkspace}
-        side={side}
         ssh={ssh}
         sshNotice={sshNotice}
         helperReady={helper.status === "ready"}
         helperNotice={helperNoticeContent(id === "app-store")}
-        scriptTarget={opposite ? panes.get(opposite) : undefined}
-        scripts={connections.scriptLibrary}
-        openScriptManager={connections.openScriptManager}
-        sendScript={terminals.sendScript}
         openFile={(file, afterSave) => panels.openFile(file, { afterSave })}
         openPath={panels.openPath}
         openCommand={panels.openCommand}
@@ -288,13 +305,37 @@ export function SshWorkspace({
   function content(panel: WorkspacePanel, side: DockSide, key: string) {
     switch (panel.kind) {
       case "dock":
-        return renderDockPanel(panel.id, side);
+        return renderDockPanel(panel.id);
       case "terminal": {
         const pane = panes.get(panel.id)!;
         return (
           <TerminalPanel
             connected={Boolean(pane.sessionId)}
             toolsHost={editorSplit && side === editorSide && active[side] === pane.id ? terminalTools : null}
+            scripts={{
+              open: scriptPaneId === pane.id && panelActive(side, key),
+              state: connections.scriptLibrary,
+              serverName,
+              terminalName: title(panel),
+              sessionId: pane.sessionId,
+              draft: pane.sessionId ? scriptDrafts.get(pane.sessionId) : undefined,
+              onDraftChange: (text) => {
+                const id = pane.sessionId;
+                if (!id) return;
+                setScriptDrafts((current) => {
+                  const next = new Map(current);
+                  if (text === undefined) next.delete(id);
+                  else next.set(id, text);
+                  return next;
+                });
+              },
+              onOpenChange: (open) => {
+                if (open) terminals.setActiveTerminalPane(tab.id, pane.id);
+                panels.update((state) => open ? showScriptLibrary(state, pane.id) : hideScriptLibrary(state, pane.id));
+              },
+              onManage: connections.openScriptManager,
+              onSend: (content, action) => terminals.sendScript(pane.id, content, { sessionId: pane.sessionId, action }),
+            }}
             onOpenLocation={pane.connection && connectionTarget(pane.connection) === tab.target
               ? panels.openLocation : undefined}
             focusRequest={pane.focusRequest}
@@ -303,6 +344,12 @@ export function SshWorkspace({
             onSend={(data) => terminals.sendRaw(pane.id, data)}
             onInterrupt={() => terminals.sendInterrupt(pane.id)}
             onActivate={() => void terminals.reconnectPane(pane.id)}
+            onTerminalFocus={() => {
+              // Both sides may be visible. The command palette follows the focused terminal.
+              if (panelActive(side, key) && tab.activeTerminalPaneId !== pane.id) {
+                terminals.setActiveTerminalPane(tab.id, pane.id);
+              }
+            }}
             onResize={(cols, rows) => terminals.resizeTerminal(pane.id, cols, rows)}
           />
         );
@@ -348,7 +395,7 @@ export function SshWorkspace({
     if (panel.kind === "dock") return dockPanelLabels[panel.id];
     if (panel.kind === "files") return "文件";
     const pane = panes.get(panel.id)!;
-    return pane.path ?? pane.title;
+    return pane.path && pane.path !== "." ? pane.path : pane.title;
   }
 
   function tabUnderPointer(
@@ -397,6 +444,7 @@ export function SshWorkspace({
         forceRender: true,
         label: (
           <span
+            ref={panelActive(side, key) ? revealActiveTab : undefined}
             className={dragClassName(
               !!drag && orderKey(drag.source) === order,
               drag?.target?.targetKey === order ? drag.target : undefined,
@@ -521,7 +569,7 @@ export function SshWorkspace({
           }
           onSelect={(view) => panels.update((state) => selectWorkspaceView(state, view))}
           onSelectSystemPage={(page) => panels.update((state) => selectWorkspaceSystemPage(state, page))}
-          renderPanel={(key) => renderDockPanel(key, "left")}
+          renderPanel={renderDockPanel}
         />
         {directory.banner}
         <div

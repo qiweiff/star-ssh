@@ -22,7 +22,7 @@ import { useWorkspaceLayout } from "./hooks/useWorkspaceLayout";
 import { useWorkspaceReconnect } from "./hooks/useWorkspaceReconnect";
 import { copyTextToClipboard } from "./utils/clipboard";
 import { isTabDockPanelKey } from "./utils/workspaceTabs";
-import { defaultLayout, placePanel, selectWorkspaceSystemPage } from "./workspace/layout";
+import { defaultLayout, placePanel, selectWorkspaceSystemPage, showScriptLibrary } from "./workspace/layout";
 import { SshWorkspace } from "./workspace/SshWorkspace";
 import { dragClassName, handleTabsHorizontalWheel, measureRootTabs, useTabDrag } from "./workspace/tabDrag";
 import { useTabMenus } from "./workspace/useTabMenus";
@@ -245,6 +245,12 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
         openKeyLibrary={openKeyLibrary}
         openSyncSettings={connections.openSyncSettings}
         openScriptManager={connections.openScriptManager}
+        openScriptLibrary={terminalTabs.activeTab ? () => {
+          const tab = terminalTabs.activeTab;
+          if (!tab) return;
+          leaveConfiguration();
+          workspace.updateLayout(tab.id, (state) => showScriptLibrary(state, tab.activeTerminalPaneId));
+        } : undefined}
         openPreferences={() => {
           connections.pageProps.onSectionChange("preferences");
           showConfiguration();
@@ -256,13 +262,8 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
             leaveConfiguration();
             workspace.updateLayout(tab.id, (state) => {
               if (!isTabDockPanelKey(key)) return selectWorkspaceSystemPage(state, key);
-              return placePanel(
-                state,
-                tab.id,
-                tab.terminalPanes.map((pane) => pane.id),
-                { kind: "dock", id: key },
-                "left",
-              );
+              const paneIds = tab.terminalPanes.map((pane) => pane.id);
+              return placePanel(state, tab.id, paneIds, { kind: "dock", id: key }, "left");
             });
           }
         }}

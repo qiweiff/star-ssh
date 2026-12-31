@@ -1,4 +1,5 @@
 import { createPortal } from "react-dom";
+import { TerminalScriptDraft, TerminalScriptLibrary, type TerminalScripts } from "./TerminalScriptLibrary";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { TerminalOutput } from "../utils/terminalOutput";
 import { registerWorkspaceShortcuts } from "../utils/workspaceShortcuts";
@@ -36,10 +37,12 @@ type TerminalPanelProps = {
   output: TerminalOutput;
   helperStatus?: ReactNode;
   toolsHost?: HTMLElement | null;
+  scripts: TerminalScripts;
   onOpenLocation?: (location: RemoteFilePosition) => void;
   onSend: (data: string) => void | Promise<void>;
   onInterrupt: () => void | Promise<void>;
   onActivate: () => void;
+  onTerminalFocus: () => void;
   onResize?: (cols: number, rows: number) => void | Promise<void>;
 };
 
@@ -49,10 +52,12 @@ export function TerminalPanel({
   output,
   helperStatus,
   toolsHost,
+  scripts,
   onOpenLocation,
   onSend,
   onInterrupt,
   onActivate,
+  onTerminalFocus,
   onResize,
 }: TerminalPanelProps) {
   const { message } = AntApp.useApp();
@@ -80,6 +85,11 @@ export function TerminalPanel({
   );
   const [searchVisible, setSearchVisible] = useState(false);
   const [toolsCollapsed, setToolsCollapsed] = useState(false);
+  useEffect(() => {
+    if (!scripts.open) return;
+    setToolsCollapsed(false);
+    setSearchVisible(false);
+  }, [scripts.open]);
   const [searchQuery, setSearchQuery] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
   const searchVisibleRef = useRef(false);
@@ -406,6 +416,11 @@ export function TerminalPanel({
     <Space className={toolsHost ? "terminal-inline-actions" : "terminal-floating-actions"} size={toolsHost ? 2 : 8}>
       {!toolsCollapsed && (
         <>
+          <TerminalScriptLibrary
+            {...scripts}
+            inline={Boolean(toolsHost)}
+            onFocusTerminal={focusTerminal}
+          />
           <Tooltip title="搜索 Ctrl+F">
             <Button
               type={toolsHost ? "text" : "default"}
@@ -467,7 +482,7 @@ export function TerminalPanel({
   );
 
   return (
-    <div className="terminal-pane" ref={paneRef}>
+    <div className="terminal-pane" ref={paneRef} onFocus={onTerminalFocus}>
       <section className={`terminal-card${toolsCollapsed ? " tools-collapsed" : ""}`}>
         {toolsHost ? createPortal(actions, toolsHost) : actions}
 
@@ -517,6 +532,13 @@ export function TerminalPanel({
               autoFocus
             />
           </div>
+        )}
+
+        {scripts.draft !== undefined && (
+          <TerminalScriptDraft scripts={scripts} content={scripts.draft} onClose={() => {
+            scripts.onDraftChange(undefined);
+            focusTerminal();
+          }} />
         )}
 
         <div

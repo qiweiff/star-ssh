@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type SetStateAction } from "react";
+import { needsScriptDraft, scriptLines } from "../utils/scriptLibrary";
 import { TerminalOutput } from "../utils/terminalOutput";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
@@ -25,6 +26,7 @@ import {
 
 import {
   missingConnectionOutput,
+  numberDefaultTerminals,
   readyOutput,
   reconnectHint,
   terminalWorkspaceSnapshot,
@@ -462,7 +464,7 @@ export function useTerminalTabs({
       output: new TerminalOutput(`\u001b[36m正在连接 ${tab.target}...\u001b[0m\r\n`),
     };
     setTabs((tabs) => tabs.map((item) => item.id === tabId
-      ? { ...item, terminalPanes: [...item.terminalPanes, pane], activeTerminalPaneId: pane.id }
+      ? { ...item, terminalPanes: numberDefaultTerminals([...item.terminalPanes, pane]), activeTerminalPaneId: pane.id }
       : item));
     async function connectPane() {
       const targetChanged = (latest: ConnectionPayload) =>
@@ -899,10 +901,17 @@ export function useTerminalTabs({
     });
   }
 
-  async function sendScript(paneId: string, content: string) {
-    const sessionId = findPane(paneId)?.sessionId;
-    if (!sessionId) return;
-    const lines = content.split(/\r?\n/);
+  async function sendScript(paneId: string, content: string, { sessionId, action }: {
+    sessionId: string | null;
+    action: "fill" | "execute";
+  }) {
+    if (!sessionId || findPane(paneId)?.sessionId !== sessionId) return;
+    if (action === "fill") {
+      if (needsScriptDraft(content)) throw new Error("多行脚本和控制键只能填入本地草稿");
+      await invoke("ssh_write", { sessionId, data: content });
+      return;
+    }
+    const lines = scriptLines(content);
     for (const [index, line] of lines.entries()) {
       if (index) await new Promise<void>((resolve) => window.setTimeout(resolve, 120));
       if (findPane(paneId)?.sessionId !== sessionId) return;

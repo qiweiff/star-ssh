@@ -1,3 +1,4 @@
+import { orderScripts } from "../utils/scriptLibrary";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { App, Form } from "antd";
 import { invoke } from "@tauri-apps/api/core";
@@ -178,9 +179,7 @@ export function useConnectionManager(
   }
 
   async function saveScripts(nextScripts: ScriptLibraryItem[]) {
-    const sorted = [...nextScripts].sort(
-      (left, right) => left.sortOrder - right.sortOrder || right.createdAt - left.createdAt,
-    );
+    const sorted = orderScripts(nextScripts);
     setScriptsSaving(true);
     try {
       await invoke("save_script_library", { scripts: sorted, expected: scriptLibrary.data });
