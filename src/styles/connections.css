@@ -246,6 +246,16 @@
   min-width: 0;
 }
 
+.preference-menu-label {
+  display: grid;
+  gap: 3px;
+}
+
+.preference-menu-label span + span {
+  color: var(--app-text-muted);
+  font-size: 12px;
+}
+
 .settings-page-title .settings-page-help,
 .preference-label .preference-help {
   flex: none;

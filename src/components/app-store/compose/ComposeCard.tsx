@@ -1,7 +1,8 @@
 import { SkeletonBar } from "../../Loading";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
+import { WorkspaceActivity } from "../../../utils/workspaceActivity";
 import { Alert, App, Button, Space, Tag, Typography } from "antd";
-import { ArrowUpRight, Box, Cloud, Download, HardDrive } from "lucide-react";
+import { ArrowUpRight, Download, HardDrive } from "lucide-react";
 import { connectionTarget } from "../../../utils/terminalSessions";
 import { appErrorMessage } from "../../../utils/errors";
 import { usePanelData } from "../../../hooks/usePanelData";
@@ -9,21 +10,20 @@ import { InstallProgress, useAppInstaller } from "../../InstallProgress";
 import type { CardProps } from "../AppStorePanel";
 import { cardBadge } from "../catalogFilters";
 import { InstallDialog } from "../InstallDialog";
-import { composeAction, composeCard, retainedVolume, syncId, type ComposeProgress } from "./model";
+import { composeAction, composeCard, retainedVolume, type ComposeProgress } from "./model";
 import { bindingFromDraft, draftBinding } from "./binding";
 import { BindingFields } from "./BindingFields";
 import { ComposeManager } from "./ComposeManager";
 import { VolumeRemoval } from "./VolumeRemoval";
-import { databaseIcons } from "./database";
+import { storeIcon } from "../registry";
 import styles from "../AppStorePanel.module.css";
 import css from "./Compose.module.css";
 
 export function ComposeCard(props: CardProps) {
-  const { app, connection, revision, refreshKey, installing, setInstalling, report, managing, manage, meta, hidden, openWorkspace } = props;
+  const { app, connection, revision, refreshKey, preview, installing, setInstalling, report, managing, manage, meta, hidden, openWorkspace } = props;
   const id = app.id;
   const spec = app.compose!;
-  const sync = id === syncId;
-  const Icon = spec.database ? databaseIcons[spec.database] : sync ? Cloud : Box;
+  const Icon = storeIcon(app);
   const target = connection && connectionTarget(connection);
   const { message } = App.useApp();
   const installer = useAppInstaller();
@@ -32,7 +32,8 @@ export function ComposeCard(props: CardProps) {
   const [issue, setIssue] = useState("");
   const read = useCallback(() => composeAction(connection!, id, revision, { type: "status" }), [connection, id, revision]);
   const { data, loading, refresh, error } = usePanelData(target, read,
-    { refreshKey: `${refreshKey}:${revision}`, pollMs: managing === id && !installing ? 30000 : undefined });
+    { refreshKey: `${refreshKey}:${revision}`, auto: !preview || managing !== id,
+      pollMs: !preview && managing === id && !installing ? 30000 : undefined });
   const installed = !!data?.installed;
   const card = data && composeCard(data);
   const retained = data && retainedVolume(data);
@@ -41,7 +42,8 @@ export function ComposeCard(props: CardProps) {
     busyLabel: installer.busy ? "安装中" : undefined, error, label: card?.label,
     color: missing ? "warning" : data?.state === "healthy" ? "success" : data?.state === "unhealthy" ? "error" : "default",
   });
-  useEffect(() => report(id, installed, label), [report, id, installed, label]);
+  const manageable = installed && !error && !data?.blocked && !missing && card?.need === "ready";
+  useLayoutEffect(() => report(id, { installed, label, manageable, loading, failed: !!error }), [report, id, installed, label, manageable, loading, error]);
   const binding = bindingFromDraft(draft);
   const locked = !connection || !data || !!installing || loading || !!error || !!data?.blocked;
   const ready = !locked && card?.need === "ready" && !!binding && dialog === revision && !installed && !missing;
@@ -80,7 +82,9 @@ export function ComposeCard(props: CardProps) {
   }
 
   if (managing === id && connection) {
-    return <ComposeManager key={data?.instance || target} {...props} connection={connection} status={data} loading={loading} error={error} refresh={refresh} />;
+    return <WorkspaceActivity active={!preview}>
+      <ComposeManager key={data?.instance || target} {...props} connection={connection} status={data} loading={loading} error={error} refresh={refresh} />
+    </WorkspaceActivity>;
   }
   return <article className={styles.item} aria-busy={loading} hidden={!!managing || hidden}>
     <div className={styles.line}>

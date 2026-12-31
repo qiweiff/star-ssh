@@ -2,7 +2,7 @@ import { syncId } from "./compose/model";
 import { definition } from "./registry";
 import type { StoreApp } from "./store";
 
-export type CardState = { installed: boolean; label?: string };
+export type CardState = { installed: boolean; label?: string; manageable?: boolean; loading?: boolean; failed?: boolean };
 export const emptyFilters = { query: "", category: "", method: "", status: "" };
 
 export function cardBadge({ busyLabel, error, label, color }: {

@@ -6,6 +6,7 @@ import { appErrorMessage } from "../../utils/errors";
 import { ScopedModal } from "../../utils/tabScopedModal";
 import { serviceIds, serviceLabel } from "./store";
 import { useAppManager, type AppManagerProps } from "./useAppManager";
+import { useStoreMenuGuard } from "./storeMenu";
 import { ServiceControls, ServiceLogs } from "./ServiceControls";
 import styles from "./AppStorePanel.module.css";
 
@@ -24,6 +25,7 @@ export function AppManager(props: AppManagerProps) {
   const { info, baseline, busy, locked, editLocked, pending, running, alert, setIssue } = controller;
   const text = draft ?? baseline?.text ?? "";
   const dirty = baseline !== undefined && text !== baseline.text;
+  useStoreMenuGuard(!!pending, dirty);
   const changes = useMemo(() => dirty && baseline && (review || page !== "json")
     ? entry.editor?.describe(baseline.text, text) ?? ["替换配置文件"] : [], [dirty, baseline, entry, text, review, page]);
   function change(value?: string) {

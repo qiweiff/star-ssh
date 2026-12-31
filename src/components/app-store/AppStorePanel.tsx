@@ -1,9 +1,9 @@
 import { PanelLoading, SkeletonBar } from "../Loading";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Button, Empty, Input, Select, Space, Tabs, Tag, Tooltip, Typography } from "antd";
 import { ArrowUpRight, Download, RefreshCw, RotateCcw, Search, ShieldCheck } from "lucide-react";
 import { usePanelData } from "../../hooks/usePanelData";
-import { useWorkspaceActive } from "../../utils/workspaceActivity";
+import { useWorkspaceActive, WorkspaceActivity } from "../../utils/workspaceActivity";
 import { connectionTarget } from "../../utils/terminalSessions";
 import type { ConnectionPayload } from "../../types";
 import { InstallProgress } from "../InstallProgress";
@@ -11,6 +11,7 @@ import { CatalogInstaller } from "./CatalogInstaller";
 import { ComposeCard } from "./compose/ComposeCard";
 import { AppManager } from "./AppManager";
 import { useStoreProgress } from "./WorkspaceInstalls";
+import { StoreMenuContext } from "./storeMenu";
 import { definition, readCard } from "./registry";
 import { cardBadge, emptyFilters, filterCatalog, type CardState } from "./catalogFilters";
 import { loadCatalog, type CatalogAppId, type StoreApp, type StoreProxy, type WorkspaceAppId } from "./store";
@@ -28,6 +29,7 @@ export type CardProps = Props & {
   app: StoreApp;
   revision: number;
   refreshKey: number;
+  preview: boolean;
   reloadCatalog: () => Promise<void>;
   installing?: StoreApp["id"];
   setInstalling: (id?: StoreApp["id"]) => void;
@@ -35,17 +37,18 @@ export type CardProps = Props & {
   hidden: boolean;
   managing?: string;
   manage: (id?: string) => void;
-  report: (id: string, installed: boolean, label?: string) => void;
+  report: (id: string, state: CardState) => void;
 };
 
-function AppCard({ app, revision, connection, openWorkspace, refreshKey, installing, setInstalling,
+function AppCard({ app, revision, connection, openWorkspace, refreshKey, preview, installing, setInstalling,
   meta, hidden, managing, manage, report }: CardProps) {
   const id = app.id;
   const entry = definition(id);
   const Icon = entry.icon;
   const target = connection && connectionTarget(connection);
   const progress = useStoreProgress(entry.kind === "workspace" ? entry.id : undefined);
-  const card = usePanelData(progress ? undefined : target, useCallback(() => readCard(connection!, id), [connection, id]), { refreshKey });
+  const card = usePanelData(progress ? undefined : target, useCallback(() => readCard(connection!, id), [connection, id]),
+    { refreshKey, auto: !preview || managing !== id });
   const { data, refresh, loading, error } = card;
   // While a workspace action is running the status probe is paused. Its owner
   // knows whether this is a fresh install or work on an existing installation.
@@ -55,14 +58,18 @@ function AppCard({ app, revision, connection, openWorkspace, refreshKey, install
     busyLabel, error, label: data?.label,
     color: data?.running ? "success" : data?.label === "启动失败" ? "error" : "default",
   });
-  useEffect(() => report(id, installed, label), [id, installed, label, report]);
   const status = data?.status;
+  const manageable = installed && !error && !progress && (entry.kind === "workspace" ||
+    (!!status?.version && !status.blocked && !!app.releases.length && status.state !== "starting" && status.state !== "stopping"));
+  useLayoutEffect(() => report(id, { installed, label, manageable, loading, failed: !!error }), [id, installed, label, manageable, loading, error, report]);
   const blocked = !!installing || loading || !!error;
   const nativeId = id as CatalogAppId;
   if (managing === id && connection && status && entry.kind !== "workspace") {
     const Manager = entry.manager ?? AppManager;
-    return <Manager key={target} app={{ ...app, id: nativeId }} entry={entry} connection={connection} status={status}
-      refresh={refresh} loading={loading} error={error} close={() => manage()} />;
+    return <WorkspaceActivity active={!preview}>
+      <Manager key={target} app={{ ...app, id: nativeId }} entry={entry} connection={connection} status={status}
+        refresh={refresh} loading={loading} error={error} close={() => manage()} />
+    </WorkspaceActivity>;
   }
   // Keep the installer and its progress channel alive while filtering the list.
   return <article className={styles.item} aria-busy={loading} hidden={!!managing || hidden}>
@@ -113,6 +120,8 @@ function choices(all: string, values: Set<string>) {
 
 export function AppStorePanel(props: Props) {
   const active = useWorkspaceActive();
+  const menu = useContext(StoreMenuContext);
+  const visible = active && !menu?.preview;
   const [tab, setTab] = useState("all");
   const [checking, setChecking] = useState(false);
   const [installing, setInstalling] = useState<StoreApp["id"]>();
@@ -120,8 +129,10 @@ export function AppStorePanel(props: Props) {
   const [refreshKey, bump] = useState(0);
   const [filters, setFilters] = useState(emptyFilters);
   const [states, setStates] = useState<Record<string, CardState>>({});
-  const report = useCallback((id: string, installed: boolean, label?: string) => {
-    setStates(old => old[id]?.installed === installed && old[id]?.label === label ? old : { ...old, [id]: { installed, label } });
+  const report = useCallback((id: string, state: CardState) => {
+    setStates(old => old[id]?.installed === state.installed && old[id]?.label === state.label &&
+      old[id]?.loading === state.loading && old[id]?.failed === state.failed &&
+      old[id]?.manageable === state.manageable ? old : { ...old, [id]: state });
   }, []);
   const catalog = usePanelData("store", localCatalog);
   const { refresh, data: listing } = catalog;
@@ -131,20 +142,35 @@ export function AppStorePanel(props: Props) {
   }, [refresh]);
   const checked = useRef(false);
   useEffect(() => {
-    if (!active || checked.current || !catalog.loaded) return;
+    if (!visible || checked.current || !catalog.loaded) return;
     checked.current = true;
     void check();
-  }, [active, catalog.loaded, check]);
-  const wasActive = useRef(active);
+  }, [visible, catalog.loaded, check]);
+  const wasActive = useRef(visible);
+  const lastRead = useRef<number>(undefined);
   useEffect(() => {
-    if (active && !wasActive.current && !installing) bump(k => k + 1);
-    wasActive.current = active;
-  }, [active, installing]);
+    // Reuse recent card probes across quick menu visits. Other tabs and dedicated
+    // workspaces can change installations, so recheck after visiting them.
+    if (menu?.invalidate) lastRead.current = 0;
+    if (active && !installing) {
+      const now = Date.now();
+      const stale = lastRead.current !== undefined && now - lastRead.current > 30_000;
+      if (stale || (visible && !wasActive.current)) bump(k => k + 1);
+      if (stale || visible || lastRead.current === undefined) lastRead.current = now;
+    }
+    wasActive.current = visible;
+  }, [active, visible, installing, menu?.invalidate]);
   const installedOnly = tab === "installed";
   const { cards, installedCount, matches, pending, categories, methods, statuses } =
     filterCatalog(listing?.apps ?? [], states, filters, installedOnly);
   const filtered = !!(filters.query.trim() || filters.category || filters.method || filters.status);
   const opened = props.connection && listing?.apps.some(a => a.id === managing) ? managing : undefined;
+  const publish = menu?.report;
+  useLayoutEffect(() => {
+    publish?.({ apps: listing?.apps ?? [], states, current: opened, installing,
+      pending: !listing && !catalog.error, failed: !!catalog.error, manage });
+  }, [publish, listing, states, opened, installing, catalog.error]);
+  useLayoutEffect(() => () => publish?.(undefined), [publish]);
   return <section className={styles.panel}>
     {!opened && <>
       <header className={styles.header}>
@@ -188,7 +214,7 @@ export function AppStorePanel(props: Props) {
       {listing && cards.map(({ app, meta, hidden }) => {
         const Card = app.compose ? ComposeCard : AppCard;
         return <Card key={app.id} {...props} app={app} revision={listing.revision}
-          refreshKey={refreshKey} reloadCatalog={refresh} installing={installing} setInstalling={setInstalling}
+          refreshKey={refreshKey} preview={!!menu?.preview} reloadCatalog={refresh} installing={installing} setInstalling={setInstalling}
           meta={meta} hidden={hidden} managing={opened} manage={manage} report={report} />;
       })}
     </div>

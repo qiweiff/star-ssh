@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Alert, Button, Dropdown, Space, Tabs, Tooltip, Typography } from "antd";
 import { ArrowLeft, Ellipsis, FileCode2, List, Monitor, RefreshCw, Server, Trash2 } from "lucide-react";
 import { useAppManager, type AppManagerProps } from "../../useAppManager";
+import { useStoreMenuGuard } from "../../storeMenu";
 import { ServiceControls, ServiceLogs } from "../../ServiceControls";
 import { serviceLabel } from "../../store";
 import { useWorkspaceActive } from "../../../../utils/workspaceActivity";
@@ -30,6 +31,7 @@ export function FrpManager(props: AppManagerProps) {
   const [reset, setReset] = useState(0);
   const controller = useAppManager(props, role, dialog === "logs");
   const { pending, alert, info, running, busy, blocked, baseline } = controller;
+  useStoreMenuGuard(!!pending, dirty);
   const server = role === "frps";
   const title = server ? "服务端 frps" : "客户端 frpc";
   const active = useWorkspaceActive();

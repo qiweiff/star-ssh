@@ -2,7 +2,7 @@ import { useCallback, useRef, useState, type CSSProperties, type MouseEvent } fr
 import { LoadingIcon } from "../components/Loading";
 import { Button, Dropdown, Tabs, Tooltip } from "antd";
 import { Info, Plus, RotateCw } from "lucide-react";
-import type { NginxRequest } from "../components/app-store/store";
+import type { NginxRequest, StoreProxy, WorkspaceAppId } from "../components/app-store/store";
 import { FileWorkspaceTabs } from "../components/FileWorkspaceTabs";
 import { WorkspaceFileEditor } from "../components/WorkspaceFileEditor";
 import { PanelDataError, PanelEmpty, PanelLoading } from "../components/PanelData";
@@ -49,6 +49,7 @@ import type { TabMenus } from "./useTabMenus";
 import { useWorkspacePanels } from "./useWorkspacePanels";
 import { useWorkspaceSize } from "./useWorkspaceSize";
 import { WorkspaceDockPanel } from "./WorkspaceDockPanel";
+import { serverMenuScope } from "./menuPreferences";
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
 
 type Props = {
@@ -205,6 +206,11 @@ export function SshWorkspace({
     }
   }
 
+  function openStoreWorkspace(app: WorkspaceAppId, install: boolean, proxy?: StoreProxy) {
+    if (app === "nginx") setNginxRequest({ install, proxy });
+    panels.update((state) => selectWorkspaceView(state, app === "nginx" ? "site-certs" : app));
+  }
+
   function renderDockPanel(id: DockPanelKey, side: DockSide) {
     const opposite = scriptTargetTerminalPaneId(side, active.left, active.right, paneIds);
     return (
@@ -214,10 +220,7 @@ export function SshWorkspace({
         nginxRequest={nginxRequest}
         onNginxRequestHandled={() => setNginxRequest(undefined)}
         useSyncServer={connections.openStoreSync}
-        openStoreWorkspace={(app, install, proxy) => {
-          if (app === "nginx") setNginxRequest({ install, proxy });
-          panels.update((state) => selectWorkspaceView(state, app === "nginx" ? "site-certs" : app));
-        }}
+        openStoreWorkspace={openStoreWorkspace}
         side={side}
         ssh={ssh}
         sshNotice={sshNotice}
@@ -444,8 +447,12 @@ export function SshWorkspace({
           <WorkspaceHelperIncompatibleModal setup={setup} active={rootActive} />
         )}
         <WorkspaceSidebar
+          menuScope={serverMenuScope(tab)}
+          serverName={tab.connection?.name || tab.title}
           navigation={layout.navigation}
           rootActive={rootActive}
+          storeReady={helper.status === "ready"}
+          openNginx={() => openStoreWorkspace("nginx", false)}
           pendingAuthentication={pendingAuthentication}
           connectionAction={connectionAction}
           editorAction={

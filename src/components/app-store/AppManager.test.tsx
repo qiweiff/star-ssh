@@ -9,9 +9,10 @@ import type { EditorProps, AppDefinition } from "./registry";
 import type { PackageStatus } from "./store";
 
 const ipc = vi.hoisted(() => ({ invoke: vi.fn(), success: vi.fn(), confirm: vi.fn() }));
+const guards = vi.hoisted(() => new Set<{ busy: boolean }>());
 vi.mock("react", async original => {
   const { react } = (await import("../../test/hookDriver")).hookDriver;
-  return { ...await original<typeof import("react")>(), ...react, useLayoutEffect: react.useEffect };
+  return { ...await original<typeof import("react")>(), ...react, useLayoutEffect: react.useEffect, useContext: () => ({ guards }) };
 });
 vi.mock("@tauri-apps/api/core", () => ({ invoke: ipc.invoke }));
 vi.mock("../../utils/workspaceActivity", () => ({ useWorkspaceActive: () => true }));
@@ -95,6 +96,7 @@ it("keeps a draft on validation failure and requires a second confirmation for t
   await vi.waitFor(() => expect(editor()?.page).toBe("settings"));
   editor().change(text);
   expect(editor().dirty).toBe(true);
+  expect([...guards]).toEqual([{ busy: false }]);
   click("应用商店");
   expect(ipc.confirm).toHaveBeenCalledOnce();
   expect(close).not.toHaveBeenCalled();
@@ -109,6 +111,7 @@ it("keeps a draft on validation failure and requires a second confirmation for t
   expect(refresh).not.toHaveBeenCalled();
   dialog().onOk();
   await vi.waitFor(() => expect(editor().dirty).toBe(false));
+  expect(guards.size).toBe(0);
   expect(dialog().open).toBe(false);
   expect(editor().text).toBe(text);
   expect(refresh).toHaveBeenCalledOnce();
