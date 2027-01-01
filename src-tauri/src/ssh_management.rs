@@ -43,7 +43,7 @@ const CURRENT_MATCH_CONFLICT: u32 = 43;
 
 mod key_library;
 #[cfg(windows)]
-mod private_file_windows;
+pub(crate) mod private_file_windows;
 mod public_key_scope;
 
 #[derive(Serialize, Deserialize)]

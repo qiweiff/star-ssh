@@ -39,8 +39,7 @@ pub(crate) async fn read_json_frame<T: DeserializeOwned>(
 }
 
 pub(crate) fn write_private_file(path: &Path, data: &[u8]) -> io::Result<()> {
-    let temp = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
-    let result = (|| {
+    write_private_file_with(path, data, |temp| {
         let mut options = fs::OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
@@ -48,7 +47,18 @@ pub(crate) fn write_private_file(path: &Path, data: &[u8]) -> io::Result<()> {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
-        let mut file = options.open(&temp)?;
+        options.open(temp)
+    })
+}
+
+pub(crate) fn write_private_file_with(
+    path: &Path,
+    data: &[u8],
+    create: impl FnOnce(&Path) -> io::Result<fs::File>,
+) -> io::Result<()> {
+    let temp = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
+    let result = (|| {
+        let mut file = create(&temp)?;
         file.write_all(data)?;
         file.sync_all()?;
         drop(file);

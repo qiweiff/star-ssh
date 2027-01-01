@@ -83,7 +83,7 @@ Paste this prompt into your assistant, replacing the placeholder with the ID you
 
 > Only call StarSSH's ssh_session_status with id set to `<my test host ID>`. Tell me whether the connection is ready for reuse. Do not open a session or print gateway details.
 
-If the client reports a reusable connection, try a remote task. Otherwise, check that the saved host is connected in StarSSH and the ID shows **可用**.
+If there is no session to reuse, the server may still be online. Once the ID shows **本机可用**, try a remote task. The assistant can call `ssh_session_open` directly to open or reuse a session without checking status first.
 
 Choose a log that contains no credentials or personal information. Replace the path below with the actual file path.
 
@@ -102,7 +102,9 @@ Reload the MCP configuration. The `star-ssh` server exposes [three tools](../src
 | `ssh_session_open` | Host `id` or group `id` with `serverId` | Opens or reuses an authenticated SSH connection and returns local gateway settings. |
 | `ssh_group_list` | Group `id` | Lists current host names, notes and `serverId` values for choosing a target. |
 
-Follow `gateway.sshConfig` for the address, port and `gateway.user`. Reference the local key by its path in `gateway.identityFile`. In WSL, consult `gateway.sshConfigWsl` and `gateway.identityFileWsl` when available. Keep key contents out of chat.
+- To list group members, call only `ssh_group_list`. Check `connected` for session status. The client may receive `gateway` even when disconnected.
+- Use `gateway.user` and `gateway.port` exactly as returned. Pass `gateway.identityFile` to `-i` as one argument, quoting paths that contain spaces. Keep key contents out of chat.
+- For `-F` commands in `gateway.examples`, first save `gateway.sshConfig` to a separate temporary file. For a Windows gateway accessed from WSL, use `gateway.sshConfigWsl` and follow `gateway.environmentNote` to choose the address. Avoid overwriting existing files and remove the temporary file when finished.
 
 </details>
 

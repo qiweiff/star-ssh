@@ -54,7 +54,7 @@ pub(crate) struct AiGroupServer {
 pub(crate) struct AiSshSessionStatus {
     #[schemars(description = "StarSSH AI 连接 ID")]
     pub(crate) id: String,
-    #[schemars(description = "AI 连接 ID 映射到的 StarSSH 保存连接 ID")]
+    #[schemars(description = "目标的内部保存连接 ID，勿替代输入 id 或网关用户名")]
     pub(crate) connection_id: String,
     #[schemars(description = "本地 SSH 服务是否持有可复用的已认证远端连接")]
     pub(crate) connected: bool,
@@ -69,7 +69,7 @@ pub(crate) struct AiSshSessionStatus {
     #[schemars(description = "会话状态的人类可读说明")]
     pub(crate) message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(description = "本机 SSH 网关信息，用于系统 ssh/scp")]
+    #[schemars(description = "本机 SSH 网关配置，connected 为 false 时也可能返回")]
     pub(crate) gateway: Option<crate::mcp_ssh_gateway::AiSshGatewayInfo>,
 }
 

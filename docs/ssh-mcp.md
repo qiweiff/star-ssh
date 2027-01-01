@@ -83,7 +83,7 @@ claude mcp add --transport stdio star-ssh -- "/usr/bin/star-ssh" mcp --data-dir 
 
 > 只调用 StarSSH 的 ssh_session_status，参数 id 为「我的单机连接 ID」。只告诉我连接是否可复用，不要新建会话，不要输出网关配置。
 
-如果助手报告有可复用的连接，就可以试一次远程任务。如果没有，请先确认 StarSSH 里连着刚才保存的测试机，且 ID 显示「可用」。
+如果没有可复用的会话，只说明本机当前没有现成的连接，无法据此判断服务器是否在线。确认 ID 显示「本机可用」后，就可以试一次远程任务。助手可直接调用 `ssh_session_open` 建立或复用会话，无需先查状态。
 
 选一份不含隐私或凭据的测试日志，将下面的路径换成实际文件路径。
 
@@ -102,7 +102,9 @@ claude mcp add --transport stdio star-ssh -- "/usr/bin/star-ssh" mcp --data-dir 
 | `ssh_session_open` | 单机 `id`，或分组 `id` 和 `serverId` | 建立或复用已认证的 SSH 连接，返回本机网关配置。 |
 | `ssh_group_list` | 分组 `id` | 列出该组当前的服务器名称、备注和 `serverId`，用于选定目标。 |
 
-按返回的 `gateway.sshConfig` 选择地址、端口和 `gateway.user`，通过 `gateway.identityFile` 引用本机密钥。WSL 下参考 `gateway.sshConfigWsl` 和返回的 `gateway.identityFileWsl`（如有）。无需复制密钥内容。
+- 只查询分组成员时，调用 `ssh_group_list` 即可。查询会话以 `connected` 为准，未连接时也可能收到 `gateway`。
+- 连接网关时原样使用 `gateway.user` 和 `gateway.port`。把 `gateway.identityFile` 作为 `-i` 的单个参数传入，手写命令时给含空格的路径加上引号。无需读取或粘贴私钥内容。
+- `gateway.examples` 中带 `-F` 的示例需要先把 `gateway.sshConfig` 保存为独立的临时文件。若从 WSL 访问 Windows 网关，按 `gateway.environmentNote` 选择地址并使用 `gateway.sshConfigWsl`。用完删除临时文件，避免覆盖现有配置。
 
 </details>
 
