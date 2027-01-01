@@ -1,3 +1,5 @@
+#[cfg(windows)]
+use crate::ssh_management::private_file_windows;
 use crate::{
     ai_ssh::validate_connection_id,
     ssh_pool::{AiChannelLease, SshPool},
@@ -14,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     fs,
+    io::{self, Read, Write},
     net::Ipv4Addr,
     path::{Path, PathBuf},
     sync::Arc,
@@ -28,23 +31,23 @@ const HOST_KEY_FILE: &str = "host_ed25519";
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AiSshGatewayInfo {
-    #[schemars(description = "本机网关监听端口；系统 ssh/scp 连接到这个端口，不是远端 22")]
+    #[schemars(description = "本机网关端口，ssh 用 -p，scp/sftp 用 -P")]
     pub(crate) port: u16,
-    #[schemars(description = "Windows / 与 MCP 同网络命名空间时使用 127.0.0.1")]
+    #[schemars(description = "与 MCP 同网络环境时使用的网关地址")]
     pub(crate) loopback_host: String,
-    #[schemars(description = "连接目标服务器时使用的本机网关 SSH 用户名，按返回值原样传入")]
+    #[schemars(description = "网关用户名，分组时已包含目标标识，必须原样使用")]
     pub(crate) user: String,
-    #[schemars(description = "MCP 进程本机上的私钥路径，供系统 OpenSSH 使用")]
+    #[schemars(description = "网关私钥的原始路径，作为单个 -i 参数传入，无需读取内容")]
     pub(crate) identity_file: String,
-    #[schemars(description = "同一私钥的 WSL /mnt 路径；在 NTFS 上可能因权限被 OpenSSH 拒绝")]
+    #[schemars(description = "Windows 网关私钥在 WSL 的挂载路径（如可转换）")]
     pub(crate) identity_file_wsl: Option<String>,
-    #[schemars(description = "Windows 或与 MCP 同环境直接可用的 ssh_config 片段")]
+    #[schemars(description = "原生 OpenSSH 配置内容，Host 别名为 user")]
     pub(crate) ssh_config: String,
-    #[schemars(description = "给 WSL 里的 AI 使用的 ssh_config 片段，HostName 需按环境选择")]
+    #[schemars(description = "WSL 配置内容，跨系统时按 environmentNote 确定 HostName")]
     pub(crate) ssh_config_wsl: String,
-    #[schemars(description = "127.0.0.1 在 WSL 与 Windows 中不是同一台机器时的说明")]
+    #[schemars(description = "网关使用说明和当前环境注意事项")]
     pub(crate) environment_note: String,
-    #[schemars(description = "可直接复制的 scp/ssh 示例")]
+    #[schemars(description = "本机 SSH 和文件传输示例，使用 -F 前需保存相应配置")]
     pub(crate) examples: Vec<String>,
 }
 
@@ -124,6 +127,9 @@ fn load_or_create_keys(data_dir: &Path) -> Result<GatewayKeys, String> {
     let directory = data_dir.join(GATEWAY_DIR);
     fs::create_dir_all(&directory)
         .map_err(|error| format!("Could not create AI SSH gateway folder: {error}"))?;
+    #[cfg(windows)]
+    let _directory = private_file_windows::hold_gateway_directory(&directory)
+        .map_err(|error| format!("无法打开 StarSSH 网关密钥目录：{error}"))?;
     let identity_file = directory.join(CLIENT_KEY_FILE);
     let host_file = directory.join(HOST_KEY_FILE);
 
@@ -131,15 +137,17 @@ fn load_or_create_keys(data_dir: &Path) -> Result<GatewayKeys, String> {
     let host = load_or_create_private_key(&host_file)?;
     let authorized = client.public_key().clone();
     let public_path = directory.join(format!("{CLIENT_KEY_FILE}.pub"));
-    if !public_path.exists() {
-        let public = authorized
-            .to_openssh()
-            .map_err(|error| format!("Could not encode AI SSH public key: {error}"))?;
-        fs::write(&public_path, format!("{public}\n"))
-            .map_err(|error| format!("Could not write AI SSH public key: {error}"))?;
+    match fs::File::create_new(&public_path) {
+        Ok(mut file) => {
+            let public = authorized
+                .to_openssh()
+                .map_err(|error| format!("Could not encode AI SSH public key: {error}"))?;
+            writeln!(file, "{public}")
+                .map_err(|error| format!("Could not write AI SSH public key: {error}"))?;
+        }
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(format!("Could not create AI SSH public key: {error}")),
     }
-    restrict_secret_file(&identity_file);
-    restrict_secret_file(&host_file);
     Ok(GatewayKeys {
         host,
         authorized,
@@ -148,12 +156,32 @@ fn load_or_create_keys(data_dir: &Path) -> Result<GatewayKeys, String> {
 }
 
 fn load_or_create_private_key(path: &Path) -> Result<PrivateKey, String> {
-    if path.exists() {
-        let contents = fs::read_to_string(path)
-            .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
-        return PrivateKey::from_openssh(&contents)
-            .map_err(|error| format!("Could not parse {}: {error}", path.display()));
+    #[cfg(windows)]
+    let file = private_file_windows::open_gateway_key(path);
+    #[cfg(not(windows))]
+    let file = fs::File::open(path);
+    let mut file = match file {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return create_private_key(path),
+        Err(error) => return Err(format!("Could not open {}: {error}", path.display())),
+    };
+    let mut contents = String::new();
+    file.read_to_string(&mut contents)
+        .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
+    let key = PrivateKey::from_openssh(&contents)
+        .map_err(|error| format!("Could not parse {}: {error}", path.display()))?;
+    #[cfg(windows)]
+    private_file_windows::restrict_to_current_user(&file)
+        .map_err(|error| format!("无法保护 StarSSH 网关私钥权限：{error}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = file.set_permissions(fs::Permissions::from_mode(0o600));
     }
+    Ok(key)
+}
+
+fn create_private_key(path: &Path) -> Result<PrivateKey, String> {
     let mut seed = [0u8; 32];
     SystemRandom::new()
         .fill(&mut seed)
@@ -164,18 +192,16 @@ fn load_or_create_private_key(path: &Path) -> Result<PrivateKey, String> {
     let encoded = key
         .to_openssh(russh::keys::ssh_key::LineEnding::LF)
         .map_err(|error| format!("Could not encode AI SSH key: {error}"))?;
-    crate::local_ipc::write_private_file(path, encoded.as_bytes())
-        .map_err(|error| format!("Could not write {}: {error}", path.display()))?;
+    #[cfg(windows)]
+    let result = crate::local_ipc::write_private_file_with(
+        path,
+        encoded.as_bytes(),
+        private_file_windows::create_private_file,
+    );
+    #[cfg(not(windows))]
+    let result = crate::local_ipc::write_private_file(path, encoded.as_bytes());
+    result.map_err(|error| format!("Could not write {}: {error}", path.display()))?;
     Ok(key)
-}
-
-fn restrict_secret_file(path: &Path) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
-    }
-    let _ = path;
 }
 
 impl server::Server for GatewayServer {
@@ -440,77 +466,85 @@ pub(crate) async fn forward_to_local(
 fn gateway_info(port: u16, identity_file: &Path, id: &str) -> AiSshGatewayInfo {
     let identity = identity_file.display().to_string();
     let identity_wsl = windows_to_wsl_path(&identity);
-    let ssh_config = native_ssh_config(id, port, &identity);
-    let wsl_identity = identity_wsl
-        .clone()
-        .unwrap_or_else(|| "~/.star-ssh/id_ed25519".to_string());
-    let ssh_config_wsl = wsl_ssh_config(id, port, &wsl_identity);
+    let native = ssh_config(id, port, &identity, null_known_hosts_path());
+    let wsl = match &identity_wsl {
+        Some(path) => ssh_config(id, port, path, "/dev/null"),
+        None => native.clone(),
+    };
+    let mut note = String::from(
+        "同一目标可复用网关，原样使用 gateway.user、port 和 identityFile。\
+         示例中的选项仅用于本机网关。使用 -F 前将 sshConfig 保存为临时文件（示例用 ./starssh.conf），勿覆盖已有文件，用后清理。",
+    );
+    if identity_wsl.is_some() {
+        note.push_str(
+            "首条命令适用于 Windows PowerShell。WSL 使用 sshConfigWsl，镜像网络用 127.0.0.1，\
+             NAT 网络请用 ip route show default 确认 Windows 主机地址并替换 HostName。\
+             若挂载盘私钥权限不符，可改用 Windows ssh.exe 和原生路径。",
+        );
+    } else if cfg!(windows) {
+        note.push_str("无法映射 WSL 路径，请用 Windows PowerShell 和原生配置。");
+    }
     AiSshGatewayInfo {
         port,
         loopback_host: "127.0.0.1".to_string(),
         user: id.to_string(),
-        identity_file: identity.clone(),
-        identity_file_wsl: identity_wsl.clone(),
-        ssh_config,
-        ssh_config_wsl,
-        environment_note: environment_note(port, &identity, identity_wsl.as_deref()),
-        examples: examples(id, port, &identity, identity_wsl.as_deref()),
+        examples: vec![
+            native_ssh_example(id, port, &identity),
+            format!("ssh -F ./starssh.conf {id} uname -a"),
+            format!("scp -F ./starssh.conf {id}:/path/to/file ./local.txt"),
+            format!("sftp -F ./starssh.conf {id}"),
+        ],
+        identity_file: identity,
+        identity_file_wsl: identity_wsl,
+        ssh_config: native,
+        ssh_config_wsl: wsl,
+        environment_note: note,
     }
 }
 
-fn native_ssh_config(id: &str, port: u16, identity_file: &str) -> String {
+fn ssh_config(id: &str, port: u16, identity_file: &str, null_known_hosts: &str) -> String {
+    // ssh_config has its own quoting and expands percent tokens even inside quotes.
+    let path = identity_file
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('%', "%%");
     format!(
         "Host {id}\n\
          \tHostName 127.0.0.1\n\
          \tPort {port}\n\
          \tUser {id}\n\
-         \tIdentityFile {identity_file}\n\
+         \tIdentityFile \"{path}\"\n\
          \tIdentitiesOnly yes\n\
+         \tBatchMode yes\n\
          \tStrictHostKeyChecking no\n\
-         \tUserKnownHostsFile {null_known_hosts}\n",
-        null_known_hosts = null_known_hosts_path()
+         \tUserKnownHostsFile {null_known_hosts}\n"
     )
 }
 
-fn wsl_ssh_config(id: &str, port: u16, identity_file: &str) -> String {
+fn native_ssh_example(id: &str, port: u16, identity_file: &str) -> String {
+    let key = if cfg!(windows) {
+        powershell_literal(identity_file)
+    } else {
+        crate::helper_transfer::shell_escape_arg(identity_file)
+    };
     format!(
-        "Host {id}\n\
-         \tHostName 127.0.0.1\n\
-         \tPort {port}\n\
-         \tUser {id}\n\
-         \tIdentityFile {identity_file}\n\
-         \tIdentitiesOnly yes\n\
-         \tStrictHostKeyChecking no\n\
-         \tUserKnownHostsFile /dev/null\n\
-         # WSL 里 127.0.0.1 是 Linux VM。若 connection refused，把 HostName 换成 Windows 主机 IP：\n\
-         #   grep -m1 nameserver /etc/resolv.conf | awk '{{print $2}}'\n"
+        "ssh -p {port} -i {key} -o IdentitiesOnly=yes -o BatchMode=yes \
+         -o StrictHostKeyChecking=no -o UserKnownHostsFile={} {id}@127.0.0.1 uname -a",
+        null_known_hosts_path()
     )
 }
 
-fn environment_note(port: u16, identity_file: &str, identity_wsl: Option<&str>) -> String {
-    let wsl_key = identity_wsl.unwrap_or("/mnt/<drive>/.../ai-gateway/id_ed25519");
-    format!(
-        "本网关跑在启动 StarSSH MCP 的那台操作系统上。Windows 原生 AI 用 127.0.0.1:{port}。\
-         AI 若在 WSL 里，127.0.0.1 通常是 WSL 自己而不是 Windows；可先试 127.0.0.1（mirrored 网络），\
-         失败则 WINDOWS_HOST=$(grep -m1 nameserver /etc/resolv.conf | awk '{{print $2}}') 再连 $WINDOWS_HOST:{port}。\
-         WSL 读取 NTFS 私钥可能报 permissions 过宽：mkdir -p ~/.star-ssh && cp {wsl_key} ~/.star-ssh/id_ed25519 && chmod 600 ~/.star-ssh/id_ed25519。\
-         系统 ssh/scp 的 User 使用 gateway.user。首次连接可能在 StarSSH 弹出 OTP，不要在对话里收集验证码。\
-         本机私钥：{identity_file}"
-    )
-}
-
-fn examples(id: &str, port: u16, identity_file: &str, identity_wsl: Option<&str>) -> Vec<String> {
-    let wsl_key = identity_wsl.unwrap_or("~/.star-ssh/id_ed25519");
-    vec![
-        format!("ssh -F ssh_config {id} -- uname -a"),
-        format!("scp -F ssh_config ./local.txt {id}:/tmp/local.txt"),
-        format!(
-            "ssh -p {port} -i {identity_file} -o StrictHostKeyChecking=no {id}@127.0.0.1 -- uname -a"
-        ),
-        format!(
-            "WINDOWS_HOST=$(grep -m1 nameserver /etc/resolv.conf | awk '{{print $2}}'); ssh -p {port} -i {wsl_key} -o StrictHostKeyChecking=no {id}@$WINDOWS_HOST -- uname -a"
-        ),
-    ]
+fn powershell_literal(value: &str) -> String {
+    let mut quoted = String::from("'");
+    for ch in value.chars() {
+        // PowerShell treats typographic single quotes as delimiters too.
+        if matches!(ch, '\'' | '\u{2018}'..='\u{201b}') {
+            quoted.push(ch);
+        }
+        quoted.push(ch);
+    }
+    quoted.push('\'');
+    quoted
 }
 
 fn null_known_hosts_path() -> &'static str {
@@ -523,7 +557,8 @@ fn null_known_hosts_path() -> &'static str {
 
 fn windows_to_wsl_path(path: &str) -> Option<String> {
     let normalized = path.replace('\\', "/");
-    let (drive, rest) = normalized.split_once(':')?;
+    let absolute = normalized.strip_prefix("//?/").unwrap_or(&normalized);
+    let (drive, rest) = absolute.split_once(":/")?;
     if drive.len() != 1 || !drive.chars().next()?.is_ascii_alphabetic() {
         return None;
     }
@@ -536,7 +571,8 @@ fn windows_to_wsl_path(path: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{native_ssh_config, windows_to_wsl_path, wsl_ssh_config};
+    use super::{gateway_info, powershell_literal, ssh_config, windows_to_wsl_path};
+    use std::path::Path;
 
     #[test]
     fn converts_windows_paths_for_wsl() {
@@ -548,28 +584,146 @@ mod tests {
             windows_to_wsl_path("C:/Users/me/id_ed25519"),
             Some("/mnt/c/Users/me/id_ed25519".to_string())
         );
+        assert_eq!(
+            windows_to_wsl_path(r"\\?\C:\Demo User\id_ed25519").as_deref(),
+            Some("/mnt/c/Demo User/id_ed25519")
+        );
+        assert_eq!(windows_to_wsl_path("C:relative"), None);
         assert_eq!(windows_to_wsl_path("/home/me/id"), None);
     }
 
     #[test]
-    fn ssh_config_uses_connection_id_as_user_and_host_alias() {
+    fn gateway_keeps_raw_paths_and_quotes_both_configs() {
+        let key = r"D:\Demo User\O'Neil #1\id_ed25519";
         for id in [
             "starssh-aabbccddeeff",
             "starssh-group-aabbccddeeff.conn-test",
         ] {
-            let config = native_ssh_config(id, 41234, r"D:\keys\id_ed25519");
-            assert!(config.contains(&format!("Host {id}")));
-            assert!(config.contains(&format!("User {id}")));
-            assert!(config.contains("Port 41234"));
-            assert!(config.contains("HostName 127.0.0.1"));
+            let info = gateway_info(41234, Path::new(key), id);
+            assert_eq!(info.user, id);
+            assert_eq!(info.identity_file, key);
+            assert_eq!(
+                info.identity_file_wsl.as_deref(),
+                Some("/mnt/d/Demo User/O'Neil #1/id_ed25519")
+            );
+            for config in [&info.ssh_config, &info.ssh_config_wsl] {
+                assert!(config.contains(&format!("Host {id}\n")));
+                assert!(config.contains(&format!("User {id}\n")));
+                assert!(config.contains("Port 41234"));
+                assert!(config.contains("HostName 127.0.0.1"));
+            }
+            assert!(info
+                .ssh_config
+                .contains(r#"IdentityFile "D:\\Demo User\\O'Neil #1\\id_ed25519""#));
+            assert!(info
+                .ssh_config_wsl
+                .contains(r#"IdentityFile "/mnt/d/Demo User/O'Neil #1/id_ed25519""#));
+            assert!(info.environment_note.contains("ip route show default"));
+            assert!(info.examples.iter().all(|example| example.contains(id)));
+            let quoted = if cfg!(windows) {
+                r#"-i 'D:\Demo User\O''Neil #1\id_ed25519'"#
+            } else {
+                r#"-i 'D:\Demo User\O'"'"'Neil #1\id_ed25519'"#
+            };
+            assert!(info.examples[0].contains(quoted));
         }
     }
 
     #[test]
-    fn wsl_config_explains_loopback_is_not_windows() {
-        let config = wsl_ssh_config("starssh-aabbccddeeff", 41234, "/mnt/d/keys/id_ed25519");
-        assert!(config.contains("127.0.0.1 是 Linux VM"));
-        assert!(config.contains("nameserver"));
+    fn powershell_preserves_apostrophes_in_key_paths() {
+        for quote in ['\'', '‘', '’', '‚', '‛'] {
+            let path = format!(r"C:\Users\O{quote}Neil Smith\id_ed25519");
+            assert_eq!(
+                powershell_literal(&path),
+                format!(r"'C:\Users\O{quote}{quote}Neil Smith\id_ed25519'")
+            );
+        }
+    }
+
+    #[test]
+    fn native_path_does_not_invent_a_wsl_key() {
+        let path = Path::new(r#"/home/demo user/100% "ops"/id_ed25519"#);
+        let info = gateway_info(41234, path, "starssh-aabbccddeeff");
+        assert!(info.identity_file_wsl.is_none());
+        assert_eq!(info.ssh_config_wsl, info.ssh_config);
+        assert!(info
+            .ssh_config
+            .contains(r#"IdentityFile "/home/demo user/100%% \"ops\"/id_ed25519""#));
+    }
+
+    #[test]
+    #[ignore = "requires the OpenSSH client"]
+    fn openssh_parses_paths_with_spaces_as_one_identity() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("test config");
+        for path in [
+            r"C:\Users\Demo User\ai-gateway\id_ed25519",
+            "/mnt/c/Users/Demo User/ai-gateway/id_ed25519",
+            "/home/Demo User/O'Neil #1/id_ed25519",
+        ] {
+            std::fs::write(
+                &file,
+                ssh_config("demo", 41234, path, super::null_known_hosts_path()),
+            )
+            .unwrap();
+            let output = std::process::Command::new("ssh")
+                .args(["-G", "-F"])
+                .arg(&file)
+                .arg("demo")
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let config = String::from_utf8(output.stdout).unwrap();
+            let identities: Vec<_> = config
+                .lines()
+                .filter_map(|line| line.strip_prefix("identityfile "))
+                .collect();
+            assert_eq!(identities, [path]);
+        }
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn refuses_to_change_permissions_through_a_hard_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let keys = super::load_or_create_keys(dir.path()).unwrap();
+        std::fs::hard_link(&keys.identity_file, dir.path().join("other")).unwrap();
+        assert!(super::load_or_create_keys(dir.path()).is_err());
+    }
+
+    #[test]
+    #[cfg(windows)]
+    #[ignore = "requires Windows OpenSSH ssh-keygen"]
+    fn windows_openssh_accepts_new_and_existing_gateway_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("Demo User");
+        let keys = super::load_or_create_keys(&root).unwrap();
+        let path = &keys.identity_file;
+        let original = std::fs::read(path).unwrap();
+        for existing in [false, true] {
+            if existing {
+                // Earlier versions inherited the parent directory's permissions.
+                std::fs::remove_file(path).unwrap();
+                std::fs::write(path, &original).unwrap();
+                super::load_or_create_keys(&root).unwrap();
+                assert!(std::fs::read(path).unwrap() == original);
+            }
+            let output = std::process::Command::new("ssh-keygen.exe")
+                .args(["-y", "-f"])
+                .arg(path)
+                .stdin(std::process::Stdio::null())
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
     }
 
     #[test]

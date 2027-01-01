@@ -554,12 +554,13 @@ async fn check_shared_transport() {
             .unwrap(),
         PoolStatus::Disconnected
     );
-    assert!(
-        !mcp.status(&data_dir, access.id.clone(), false)
-            .await
-            .unwrap()
-            .connected
-    );
+    let status = mcp
+        .status(&data_dir, access.id.clone(), false)
+        .await
+        .unwrap();
+    assert!(!status.connected);
+    // Local gateway availability is independent of an authenticated remote session.
+    assert_eq!(status.gateway.unwrap().user, access.id);
     assert_eq!(count.load(Ordering::Relaxed), 0);
     let desktop = Arc::new(
         connect_session(
