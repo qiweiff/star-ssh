@@ -46,7 +46,7 @@ tar -xzf star-ssh-sync-linux-amd64.tar.gz &&
 ./star-ssh-sync
 ```
 
-No separate database or Go installation is required. The server runs in the foreground. When using a service manager, set a fixed working directory or an absolute `STAR_SSH_SYNC_DATA_DIR`.
+No separate database or Rust installation is required. The server runs in the foreground. When using a service manager, set a fixed working directory or an absolute `STAR_SSH_SYNC_DATA_DIR`.
 
 ## Connect and upgrade
 
@@ -54,15 +54,21 @@ Run `curl -fsS http://127.0.0.1:14403/health` on the host. Look for `"ok":true`.
 
 Stop the service and back up the full data directory and any external key before upgrading. For Compose, replace the release YAML in place, keep the original `.env`, then run `docker compose pull && docker compose up -d`. For a standalone installation, verify and replace the executable, then restart in the original directory. Check health again. Run only one instance per data directory.
 
+## Upgrading from the Go server
+
+Stop the service and back up the current database and master key. Reuse the same data mount, working directory, environment and key. The Rust service reads the existing `v2/sync.sqlite` and keeps the `/v3` protocol, accounts, second factors, valid sessions and history. Restart any incomplete login or password change.
+
+Check a previous revision and sync a test change. To roll back to v0.2.32, stop the service, make a fresh backup and switch the binary or image back while keeping the current data and key. Restoring an older database discards subsequent changes. If startup reports a missing or incorrect master key, check the original directory and environment before attempting recovery. Invalid `.env` syntax stops startup.
+
 ## Development
 
-The Go service stores account records, device sessions, encrypted configuration changes and revision history in SQLite. Desktop clients authenticate with OPAQUE (RFC 9807) and encrypt individual records before upload. Accounts can enable authenticator-app TOTP and generate eight single-use recovery codes. The server can see item identifiers and revision metadata.
+The Rust service stores account records, device sessions, encrypted configuration changes and revision history in SQLite. Desktop clients authenticate with OPAQUE (RFC 9807) and encrypt individual records before upload. Accounts can enable authenticator-app TOTP and generate eight single-use recovery codes. The server can see item identifiers and revision metadata.
 
-Use Go 1.26.1 or later and run `go run ./cmd` from this directory. The process listens on `127.0.0.1:14403` by default.
+Install stable Rust and a C compiler for bundled SQLite. Run `cargo run --locked` from this directory. The process listens on `127.0.0.1:14403` by default.
 
 From the repository's `backend/` directory, `docker compose up -d --build` builds a local image. Windows users can build and export this image with `build-and-export.bat`. If you previously used the external `1panel-network`, explicitly attach that network via a Compose override when your proxy needs it.
 
-Copy `.env.docker.example` to `.env` to configure the Docker bind address, port and instance number. For a local Go process, `STAR_SSH_SYNC_ADDR` sets the listening address, `STAR_SSH_SYNC_DATA_DIR` selects the data directory, and `STAR_SSH_SYNC_LOG_DIR` selects the log directory.
+Copy `.env.docker.example` to `.env` to configure the Docker bind address, port and instance number. For a local process, `STAR_SSH_SYNC_ADDR` sets the listening address, `STAR_SSH_SYNC_DATA_DIR` selects the data directory, and `STAR_SSH_SYNC_LOG_DIR` selects the log directory.
 
 The first start creates `data/v2/sync.sqlite` and a private `data/v2_master_key`. Deployments can provide `STAR_SSH_SYNC_MASTER_KEY` as a base64-encoded random 32-byte value instead. Keep the same key across restarts. Back up the master key and SQLite database together using a consistent SQLite backup or stopping the service before copying the data directory. The master key protects the OPAQUE server setup and authenticator seeds. Configuration payloads use a separate client-held account key.
 
@@ -76,4 +82,4 @@ Register an account on the first device, then sign in with it on other devices. 
 
 `pull` accepts the last applied revision. An unchanged account returns an empty changes map. `push` requires a base revision, unique batch ID and encrypted changes. The transaction checks the base revision, applies the batch and stores a receipt. Business status `10001` asks the client to pull and merge. Deleted records remain encrypted tombstones. `history` lists the last five commits and `version` retrieves their encrypted records.
 
-Run `go test ./...` for server tests. From `src-tauri`, `cargo test --lib two_devices_against_go_backend -- --ignored` builds a temporary loopback Go server and exercises two isolated desktop data directories.
+Run `cargo test --locked` for server tests. From `src-tauri`, `cargo test --locked --lib two_devices_against_rust_backend -- --ignored` builds a temporary loopback Rust server and exercises two isolated desktop data directories. See the [cross-version tests](https://github.com/qiweiff/star-ssh/tree/main/backend/tests/interop) and [performance benchmark](https://github.com/qiweiff/star-ssh/tree/main/backend/bench).

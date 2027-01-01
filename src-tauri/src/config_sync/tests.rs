@@ -349,36 +349,45 @@ fn resolving_a_conflict_requires_the_exact_values_that_were_inspected() {
 }
 
 #[tokio::test]
-#[ignore = "starts a real Go backend; requires the Go toolchain"]
-async fn two_devices_against_go_backend() {
+#[ignore = "starts the Rust sync server on loopback"]
+async fn two_devices_against_rust_backend() {
     use crate::ai_ssh::{
         create_connection_id, create_group_id, delete_connection_id, list_group_servers,
         set_connection_id_enabled, validate_connection_id,
     };
-    let port = TcpListener::bind(("127.0.0.1", 0))
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    // CI supplies the extracted release binary. Local tests build the native
+    // server with Cargo, using an independent target directory on both OSes.
+    let exe = if let Some(path) = std::env::var_os("STAR_SSH_TEST_SYNC_SERVER") {
+        fs::canonicalize(path).expect("STAR_SSH_TEST_SYNC_SERVER must name a local binary")
+    } else {
+        let backend = Path::new(env!("CARGO_MANIFEST_DIR")).join("../backend");
+        assert!(Command::new(env!("CARGO"))
+            .args(["build", "--locked", "--bin", "star-ssh-sync"])
+            .args(["--target-dir", "target"])
+            .env_remove("CARGO_BUILD_TARGET")
+            .current_dir(&backend)
+            .status()
+            .expect("could not build the sync server")
+            .success());
+        backend
+            .join("target/debug")
+            .join(format!("star-ssh-sync{}", std::env::consts::EXE_SUFFIX))
+    };
     let dir = std::env::temp_dir().join(format!("starssh-sync-test-{}", uuid::Uuid::new_v4()));
     fs::create_dir_all(&dir).unwrap();
     let mut fixture = Fixture {
         dir: dir.clone(),
         child: None,
     };
-    let exe = dir.join(format!("sync-server{}", std::env::consts::EXE_SUFFIX));
-    let backend = Path::new(env!("CARGO_MANIFEST_DIR")).join("../backend");
-    assert!(Command::new("go")
-        .args(["build", "-o"])
-        .arg(&exe)
-        .arg("./cmd")
-        .current_dir(backend)
-        .status()
+    let port = TcpListener::bind(("127.0.0.1", 0))
         .unwrap()
-        .success());
+        .local_addr()
+        .unwrap()
+        .port();
     let store = dir.join("remote");
     fixture.child = Some(
         Command::new(exe)
+            .env_remove("STAR_SSH_SYNC_MASTER_KEY")
             .env("STAR_SSH_SYNC_ADDR", format!("127.0.0.1:{port}"))
             .env("STAR_SSH_SYNC_DATA_DIR", &store)
             .env("STAR_SSH_SYNC_LOG_DIR", dir.join("logs"))

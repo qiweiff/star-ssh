@@ -2,10 +2,12 @@
 REM Build and export the star-ssh sync backend Docker image.
 REM Usage: build-and-export.bat [clean]
 
-setlocal enabledelayedexpansion
+setlocal EnableExtensions DisableDelayedExpansion
 set "BACKEND_DIR=%~dp0"
 set "BACKEND_DIR=%BACKEND_DIR:~0,-1%"
 set "TAR_FILE=%BACKEND_DIR%\star-ssh-sync-backend.tar"
+set "DOCKER_BUILDKIT=1"
+set "IMAGE_REF="
 
 if /i "%~1"=="help" goto usage
 if "%~1"=="?" goto usage
@@ -23,17 +25,17 @@ echo [1/3] Checking Docker...
 docker version >nul 2>nul
 if errorlevel 1 goto docker_failed
 
-if /i "%~1"=="clean" (
-    docker image rm !IMAGE_REF! 2>nul
-    if exist "%TAR_FILE%" del "%TAR_FILE%"
-)
+set "BUILD_ARGS="
+if /i "%~1"=="clean" set "BUILD_ARGS=--no-cache"
 
-echo [2/3] Building the backend Docker image...
-docker build -f "%BACKEND_DIR%\Dockerfile" -t !IMAGE_REF! "%BACKEND_DIR%"
+echo [2/3] Building the Rust backend Docker image...
+docker build %BUILD_ARGS% --target runner -f "%BACKEND_DIR%\Dockerfile" -t "%IMAGE_REF%" "%BACKEND_DIR%"
 if errorlevel 1 goto build_failed
 
 echo [3/3] Exporting the backend image...
-docker save -o "%TAR_FILE%" !IMAGE_REF!
+docker save -o "%TAR_FILE%.tmp" "%IMAGE_REF%"
+if errorlevel 1 goto export_failed
+move /y "%TAR_FILE%.tmp" "%TAR_FILE%" >nul
 if errorlevel 1 goto export_failed
 
 echo.

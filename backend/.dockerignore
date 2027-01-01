@@ -1,13 +1,7 @@
-.git
-.gitignore
-.dockerignore
-data
-deploy/data
-deploy/.env*
-logs
-*.log
-*.tar
-*.exe
-.env
-.env.*
-*.config.jsonc
+# Keep databases, credentials and build output out of the local build context.
+**
+!Cargo.toml
+!Cargo.lock
+!src/**/*.rs
+!src/**/*.sql
+!docker-entrypoint.sh
