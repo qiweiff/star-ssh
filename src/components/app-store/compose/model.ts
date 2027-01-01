@@ -3,10 +3,12 @@ import type { ConnectionPayload, SiteCertsWebsiteRecord } from "../../../types";
 import { withWebsiteUrl } from "../../../utils/siteWebsites";
 import { dockerRequirement, type DockerEngine } from "../../docker/engine";
 import type { StoreApp } from "../store";
-import type { Binding } from "./binding";
+import { sameBinding, type Binding } from "./binding";
 import type { DatabaseOperation, DatabaseResult } from "./database";
 
 export const syncId = "compose-star-ssh-sync";
+type VersionChange = { from: string; to: string; running: boolean };
+export type UpgradePlan = VersionChange & { instance: string; previous: Binding; revision: number; recovery: boolean };
 export const registrationWarning = "服务开放注册，任何能访问的人都可以创建账号。请先限制访问来源。";
 export type ComposeStatus = {
   database?: DatabaseResult;
@@ -19,6 +21,8 @@ export type ComposeStatus = {
   instance?: string;
   binding?: Binding;
   rollback?: { binding: Binding; attempt: Binding; running: boolean };
+  pendingUpgrade?: VersionChange;
+  updateTag?: string;
   containerPort?: number;
   network?: string;
   tag?: string;
@@ -33,6 +37,8 @@ type Request = { type: "status" } | { type: "install"; binding: Binding }
   | { type: Exclude<Control, "start" | "restart">; instance: string }
   | { type: "start" | "restart"; instance: string; previous: Binding }
   | { type: "recover"; instance: string; rollback: NonNullable<ComposeStatus["rollback"]> }
+  | { type: "upgrade"; instance: string; fromTag: string; previous: Binding; running: boolean }
+  | { type: "recoverUpgrade"; instance: string; pendingUpgrade: VersionChange }
   | { type: "rebind"; instance: string; previous: Binding; binding: Binding };
 export type ComposeProgress = { label: string; percent: number };
 
@@ -54,11 +60,41 @@ export function composeCard(status: ComposeStatus) {
   if (need !== "ready") return { label: "等待 Docker", button: requirementLabels[need], need };
   if (status.blocked) return { label: "不可用", button: "安装", need };
   if (status.state === "volumeMissing") return { label: statusLabels.volumeMissing, button: "清理记录", need };
+  if (status.state === "pending" && status.pendingUpgrade) return { label: "更新未完成", button: "管理", need };
   return {
     label: status.retained ? "已保留数据" : statusLabels[status.state],
     button: status.installed ? "管理" : status.retained ? "重新安装" : "安装",
     need,
   };
+}
+
+export function composeVersion(status: ComposeStatus | undefined, fallback: string) {
+  const pending = status?.pendingUpgrade;
+  return pending ? `${pending.from} → ${pending.to}` : status?.tag || fallback;
+}
+
+// The helper checks release ordering and compatibility. Only offer its target
+// when it matches the verified catalog currently shown in this workspace.
+export function composeUpgrade(status: ComposeStatus | undefined, tag: string, revision: number): UpgradePlan | undefined {
+  if (!status?.installed || !status.instance || !status.binding || status.retained || status.blocked ||
+      status.rollback || dockerRequirement(status.engine, "compose") !== "ready") return;
+  const base = { instance: status.instance, previous: status.binding, revision };
+  if (status.pendingUpgrade) {
+    if (status.state === "pending") return { ...base, ...status.pendingUpgrade, recovery: true };
+    return;
+  }
+  if (!status.tag || !tag || status.updateTag !== tag || status.tag === tag ||
+      (status.state !== "healthy" && status.state !== "stopped")) return;
+  return { ...base, from: status.tag, to: tag, running: status.state === "healthy", recovery: false };
+}
+
+export function upgradeRequest(plan: UpgradePlan, current: UpgradePlan | undefined): Request | undefined {
+  const { from, to, running, instance, previous, recovery, revision } = plan;
+  if (!current || current.revision !== revision || current.instance !== instance || current.recovery !== recovery ||
+      current.from !== from || current.to !== to || current.running !== running || !sameBinding(previous, current.previous)) return;
+  return recovery
+    ? { type: "recoverUpgrade", instance, pendingUpgrade: { from, to, running } }
+    : { type: "upgrade", instance, fromTag: from, previous, running };
 }
 
 export function retainedVolume(status: ComposeStatus) {

@@ -50,7 +50,7 @@ docker run --rm --network none --read-only --tmpfs /tmp:exec \
 | [store_live.py](../helper/tests/store_live.py) | 实际运行 Xray、frps、frpc，测试版本切换、流量、回滚与重装 | 使用本地已签名目录中的发行包、模拟服务管理器和日志收集 |
 | [docker_dind.py](../helper/tests/docker_dind.py) | 容器、镜像、网络、卷、用量和 Compose 操作 | 独立 Docker 守护进程 |
 | [website_dind.py](../helper/tests/website_dind.py) | 发现容器端口、反代实际 HTTP 请求、撤下失效后端、重建容器后更新地址 | 独立 Alpine Docker 守护进程、真实 Nginx、模拟 OpenRC |
-| [store_dind.py](../helper/tests/store_dind.py) | Sync、Redis、MySQL、PostgreSQL 安装及监听变更，数据库授权、备份恢复、保留数据重装和二次确认删除 | 真实镜像和数据库 |
+| [store_dind.py](../helper/tests/store_dind.py) | Sync、Redis、MySQL、PostgreSQL 安装及监听变更，数据库授权、备份恢复、保留数据重装和二次确认删除。另在全新环境用 `--sync-upgrade` 验证运行中和已停止的升级、故障回滚、中断恢复和拒绝降级 | 真实镜像和数据库 |
 
 集群和引擎脚本分别需要包含 OpenSSH 服务端、OpenSSL、Python 3、GnuPG 等工具的测试镜像。命令和镜像选项见各脚本文件头。
 

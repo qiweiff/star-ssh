@@ -1,12 +1,52 @@
 import { expect, it } from "vitest";
 import type { SiteCertsWebsiteRecord } from "../../../types";
-import { composeCard, publicOrigin, retainedVolume, websitesForTarget, type ComposeStatus } from "./model";
+import { composeCard, composeUpgrade, publicOrigin, retainedVolume, upgradeRequest, websitesForTarget, type ComposeStatus } from "./model";
 import { bindingFromDraft, draftBinding, endpoint, externalBinding, proxyTarget, sameBinding } from "./binding";
 
 const base: ComposeStatus = {
   state: "missing", installed: false, retained: false, dir: "", volume: "",
   engine: { state: "running", version: "29", compose: "5", platform: "Debian", arch: "amd64" },
 };
+
+const installed: ComposeStatus = {
+  ...base, installed: true, state: "healthy", instance: "a".repeat(32), binding: { mode: "none" },
+  tag: "v0.2.22", updateTag: "v0.2.33",
+};
+
+it("offers only updates verified for this deployment and catalog, including stopped containers", () => {
+  const plan = composeUpgrade(installed, "v0.2.33", 7)!;
+  expect(upgradeRequest(plan, plan)).toEqual({
+    type: "upgrade", instance: installed.instance, previous: installed.binding, fromTag: installed.tag, running: true,
+  });
+  const stopped = composeUpgrade({ ...installed, state: "stopped" }, "v0.2.33", 7)!;
+  expect(upgradeRequest(stopped, stopped)).toMatchObject({ running: false });
+  expect(composeUpgrade(installed, "v0.2.34", 8)).toBeUndefined();
+  for (const change of [
+    { installed: false }, { retained: true }, { instance: "" }, { binding: undefined }, { blocked: "root required" },
+    { tag: "" }, { updateTag: undefined }, { tag: installed.updateTag }, { engine: { ...base.engine, compose: "" } },
+    { state: "pending" }, { state: "unhealthy" }, { state: "starting" }, { state: "missing" },
+  ] as const) expect(composeUpgrade({ ...installed, ...change }, "v0.2.33", 7)).toBeUndefined();
+});
+
+it("invalidates stale confirmations on catalog, instance, binding, mode and version changes", () => {
+  const plan = composeUpgrade(installed, "v0.2.33", 7)!;
+  expect(upgradeRequest(plan, undefined)).toBeUndefined();
+  for (const change of [
+    { instance: "b".repeat(32) }, { revision: 8 }, { running: false }, { recovery: true },
+    { from: "v0.2.26" }, { to: "v0.2.34" }, { previous: { mode: "local", port: 1234 } },
+  ] as const) expect(upgradeRequest(plan, { ...plan, ...change })).toBeUndefined();
+});
+
+it("recovers the exact interrupted update even when the catalog has since advanced", () => {
+  const pendingUpgrade = { from: "v0.2.22", to: "v0.2.33", running: true };
+  const pending = { ...installed, state: "pending" as const, pendingUpgrade };
+  const plan = composeUpgrade(pending, "v0.2.34", 8)!;
+  expect(composeCard(pending).label).toBe("更新未完成");
+  expect(upgradeRequest(plan, plan)).toEqual({ type: "recoverUpgrade", instance: installed.instance, pendingUpgrade });
+  const rollback = { binding: installed.binding!, attempt: installed.binding!, running: true };
+  expect(composeUpgrade({ ...pending, rollback }, "v0.2.34", 8)).toBeUndefined();
+  expect(composeCard({ ...pending, pendingUpgrade: undefined, rollback }).label).toBe("监听设置待确认");
+});
 
 it("routes missing dependencies to Docker before offering a Compose installation", () => {
   const engine = { ...base.engine, compose: "" };

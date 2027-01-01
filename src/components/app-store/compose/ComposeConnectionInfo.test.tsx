@@ -5,12 +5,13 @@ import type { StoreApp } from "../store";
 import type { Binding } from "./binding";
 import { ComposeManager } from "./ComposeManager";
 import { ComposeConnectionInfo } from "./ComposeConnectionInfo";
-import { syncId } from "./model";
+import { ComposeUpgrade } from "./ComposeUpgrade";
+import { syncId, type ComposeStatus } from "./model";
 
 const template = { image: "demo", tag: "1", digest: "", port: 8000, dataPath: "/data", environment: {} };
 const demo: StoreApp = { id: "compose-demo", name: "Demo", description: "", releases: [], compose: template };
 
-function overview(app: StoreApp, binding: Binding) {
+function overview(app: StoreApp, binding: Binding, status?: Partial<ComposeStatus>) {
   const noop = () => {};
   return renderToStaticMarkup(<ComposeManager app={app} revision={1} refreshKey={0} preview={false} loading={false}
     connection={{ host: "example.test" } as ConnectionPayload} meta="" hidden={false}
@@ -18,9 +19,36 @@ function overview(app: StoreApp, binding: Binding) {
     status={{
       engine: { state: "running", version: "29", compose: "5", platform: "Debian", arch: "amd64" },
       state: "healthy", installed: true, retained: false, instance: "demo", dir: "/demo", volume: "data",
-      binding, containerPort: 8080, network: "deployed_network",
+      binding, containerPort: 8080, network: "deployed_network", ...status,
     }} />);
 }
+
+it("offers the same upgrade from web and database managers, with recovery replacing normal controls", () => {
+  const binding = { mode: "none" } as const;
+  for (const app of [demo, { ...demo, id: syncId }, { ...demo, compose: { ...template, database: "redis" } }] as const) {
+    const update = overview(app, binding, { tag: "0", updateTag: "1" });
+    expect(update).toContain("新版本 1");
+    expect(update).toContain("更新");
+    expect(overview(app, binding, { tag: "0", updateTag: "2" })).not.toContain("新版本");
+    const pending = overview(app, binding, { state: "pending", pendingUpgrade: { from: "0", to: "1", running: true } });
+    expect(pending).toContain("恢复原版本");
+    expect(pending).not.toContain("修改监听");
+    expect(pending).not.toContain("重启");
+  }
+});
+
+it("explains interruption, preservation and rollback limits before rebuilding containers", () => {
+  const plan = { instance: "test", previous: { mode: "none" } as const, revision: 7, recovery: false,
+    from: "v0.2.22", to: "v0.2.33", running: true };
+  const html = renderToStaticMarkup(<ComposeUpgrade plan={plan} database={false} />);
+  for (const text of ["v0.2.22", "v0.2.33", "短暂中断", "自动回滚", "建议先备份", "不会撤销数据变更"]) {
+    expect(html).toContain(text);
+  }
+  const stopped = renderToStaticMarkup(<ComposeUpgrade plan={{ ...plan, running: false }} database />);
+  expect(stopped).toContain("不进行在线健康检查");
+  expect(stopped).toContain("备份计划不变");
+  expect(stopped).not.toContain("短暂中断");
+});
 
 it("uses the deployed port and network for any Compose template, including mapped web and database apps", () => {
   for (const app of [demo, { ...demo, id: syncId }, { ...demo, compose: { ...template, database: "redis" } }] as const) {

@@ -1,5 +1,5 @@
 use super::*;
-use recipe::{Binding, CHANGED, Deployment, INVALID, OWNER, Request, Rollback};
+use recipe::{Binding, CHANGED, Deployment, INVALID, OWNER, Request, Rollback, Upgrade};
 use std::os::fd::AsRawFd;
 
 #[derive(Clone, Copy)]
@@ -13,6 +13,32 @@ impl<'a> Driver<'a> {
             dir,
             deadline: Instant::now() + Duration::from_secs(seconds),
         }
+    }
+    // The signed catalog pins an immutable repository@digest. A matching
+    // local image can be reused even when the registry is unreachable.
+    fn has_image(self, template: &recipe::Recipe) -> bool {
+        self.docker(&[
+            "image",
+            "inspect",
+            "--format",
+            "{{.Os}} {{.Architecture}}",
+            &template.reference(),
+        ])
+        .is_ok_and(|platform| {
+            crate::version()["goarch"]
+                .as_str()
+                .is_some_and(|arch| platform == format!("linux {arch}"))
+        })
+    }
+    fn prepare_image(self, template: &recipe::Recipe) -> Result<()> {
+        if !self.has_image(template) {
+            self.docker(&["pull", &template.reference()])?;
+            ensure!(
+                self.has_image(template),
+                "找不到与服务器平台和目录摘要匹配的镜像"
+            );
+        }
+        Ok(())
     }
     pub fn docker(self, args: &[&str]) -> Result<String> {
         let mut cmd = subprocess::docker(Some(self.dir), args);
@@ -47,6 +73,18 @@ pub(super) struct Container {
     pub status: String,
     pub health: String,
     binding: Option<Binding>,
+    image: String,
+    managed_network_only: bool,
+}
+impl Container {
+    fn upgradable(&self) -> bool {
+        !self.id.is_empty()
+            && if self.running {
+                self.status == "running" && self.health == "healthy"
+            } else {
+                matches!(self.status.as_str(), "exited" | "created")
+            }
+    }
 }
 pub(super) fn progress(percent: u8, label: &str) {
     eprintln!(
@@ -126,6 +164,14 @@ impl Deployment {
             && mounts[0]["RW"] == true
             && self.matches_ports(ports, false)
     }
+    pub(super) fn matches_image(&self, image: &str, restoring: bool) -> bool {
+        image == self.template.reference()
+            || restoring
+                && self.upgrade.as_ref().is_some_and(|u| {
+                    image == u.original(&self.template).reference()
+                        || image == u.target(&self.template).reference()
+                })
+    }
     fn inspect_container(&self, ctx: Driver, id: &str, restoring: bool) -> Result<Container> {
         ensure!(
             re!("^[a-f0-9]{64}$").is_match(id) && !self.instance.is_empty(),
@@ -136,10 +182,11 @@ impl Deployment {
 {{json .HostConfig.PortBindings}}
 {{json .Mounts}}
 {{.HostConfig.NetworkMode}} {{.HostConfig.PublishAllPorts}}
-{{json .NetworkSettings.Ports}}"#,id])?;
+{{json .NetworkSettings.Ports}}
+{{json .NetworkSettings.Networks}}"#,id])?;
         let lines: Vec<_> = data.lines().collect();
         ensure!(
-            lines.len() == 5 && lines[3] == format!("{} false", self.network()),
+            lines.len() == 6 && lines[3] == format!("{} false", self.network()),
             CHANGED
         );
         let mut current = self.clone();
@@ -161,7 +208,7 @@ impl Deployment {
             fields.len() == 6
                 && fields[0] == self.instance
                 && fields[1] == "app"
-                && fields[2] == self.template.reference()
+                && self.matches_image(fields[2], restoring)
                 && matches!(fields[3], "true" | "false"),
             CHANGED
         );
@@ -169,12 +216,24 @@ impl Deployment {
             fields[4] != "running" || current.matches_ports(lines[4], true),
             CHANGED
         );
+        // NetworkMode alone doesn't include networks attached manually after
+        // creation. Recreating this container would silently disconnect them.
+        let networks: BTreeMap<String, Value> = serde_json::from_str(lines[5]).context(CHANGED)?;
+        let managed_network_only = networks.len() == 1 && networks.contains_key(&self.network());
+        if restoring && self.upgrade.is_some() {
+            ensure!(
+                managed_network_only,
+                "容器网络已变更，请先在 Docker 工作区核对"
+            );
+        }
         Ok(Container {
             id: id.into(),
             running: fields[3] == "true",
             status: fields[4].into(),
             health: fields[5].into(),
             binding: Some(current.binding),
+            image: fields[2].into(),
+            managed_network_only,
         })
     }
     pub fn inspect(&self, ctx: Driver, restoring: bool) -> Result<Container> {
@@ -190,11 +249,11 @@ impl Deployment {
         match ids.split_whitespace().collect::<Vec<_>>().as_slice() {
             [] => Ok(Container::default()),
             [id] => self.inspect_container(ctx, id, restoring),
-            [a, b] if restoring && self.rollback.is_some() => {
+            [a, b] if restoring && (self.rollback.is_some() || self.upgrade.is_some()) => {
                 let a = self.inspect_container(ctx, a, true)?;
                 let b = self.inspect_container(ctx, b, true)?;
                 ensure!(
-                    a.binding != b.binding && !(a.running && b.running),
+                    (a.binding != b.binding || a.image != b.image) && !(a.running && b.running),
                     "无法确认新旧容器的归属及状态，请在 Docker 工作区核对后重试"
                 );
                 Ok(a)
@@ -303,6 +362,11 @@ impl Deployment {
     }
     pub fn ready(&self, ctx: Driver) -> Result<()> {
         progress(90, "正在检查服务健康状态");
+        self.wait_ready(ctx)?;
+        progress(100, "服务已就绪");
+        Ok(())
+    }
+    fn wait_ready(&self, ctx: Driver) -> Result<()> {
         let end = (Instant::now()
             + Duration::from_secs(if self.template.database.is_empty() {
                 60
@@ -312,12 +376,14 @@ impl Deployment {
         .min(ctx.deadline);
         loop {
             let c = self.inspect(ctx, false)?;
-            if c.running && c.health == "healthy" {
-                progress(100, "服务已就绪");
+            if c.running && c.status == "running" && c.health == "healthy" {
                 return Ok(());
             }
             ensure!(
-                c.running && c.health != "unhealthy" && Instant::now() < end,
+                c.running
+                    && c.status == "running"
+                    && c.health != "unhealthy"
+                    && Instant::now() < end,
                 "服务未通过健康检查，已保留编排和数据，请查看运行日志"
             );
             thread::sleep(Duration::from_secs(2));
@@ -332,7 +398,11 @@ impl Deployment {
         atomic_write(dir.join("compose.yaml"), &body, 0o600)
     }
     fn apply(&self, ctx: Driver) -> Result<()> {
-        let running = self.rollback.as_ref().context(INVALID)?.running;
+        let (running, restoring) = match (&self.rollback, &self.upgrade) {
+            (Some(r), None) => (r.running, false),
+            (None, Some(u)) => (u.pending.running, self.template.tag == u.pending.from),
+            _ => bail!(INVALID),
+        };
         self.compose(
             ctx,
             &[
@@ -345,18 +415,33 @@ impl Deployment {
             ],
         )?;
         if running {
-            self.ready(ctx)?
+            if restoring {
+                progress(97, "正在检查原版本健康状态");
+            } else {
+                progress(90, "正在检查服务健康状态");
+            }
+            self.wait_ready(ctx)?
         } else {
             let c = self.inspect(ctx, false)?;
-            ensure!(!c.id.is_empty() && !c.running, "无法保持容器的停止状态");
+            ensure!(c.upgradable() && !c.running, "无法保持容器的停止状态");
         }
         self.replace(
             ctx.dir,
             &Self {
                 rollback: None,
+                upgrade: None,
                 ..self.clone()
             },
-        )
+        )?;
+        progress(
+            100,
+            if restoring {
+                "已恢复原版本"
+            } else {
+                "应用配置已生效"
+            },
+        );
+        Ok(())
     }
     fn restore_binding(&self, dir: &Path) -> Result<()> {
         let ctx = Driver::new(dir, 120);
@@ -395,6 +480,85 @@ impl Deployment {
         Ok(())
     }
 
+    fn restore_upgrade(&self, dir: &Path) -> Result<()> {
+        let ctx = Driver::new(dir, 180);
+        let change = self.upgrade.as_ref().context(INVALID)?;
+        let original = Self {
+            template: change.original(&self.template),
+            ..self.clone()
+        };
+        progress(95, "正在恢复原版本");
+        original.require_rollback_image(ctx)?;
+        self.require_volume(ctx)?;
+        self.inspect(ctx, true)?;
+        self.replace(dir, &original)?;
+        original.apply(ctx)
+    }
+
+    fn require_rollback_image(&self, ctx: Driver) -> Result<()> {
+        ensure!(
+            ctx.has_image(&self.template),
+            "请确认本机有可用于回滚的原版本镜像 {}",
+            self.template.reference()
+        );
+        Ok(())
+    }
+
+    fn upgrade(&self, ctx: Driver, r: &Request, c: &Container) -> Result<()> {
+        ensure!(
+            r.request.from_tag.as_ref() == Some(&self.template.tag)
+                && self.template.can_upgrade_to(&r.template),
+            "应用版本或模板已变化，请刷新后重新确认"
+        );
+        ensure!(
+            c.upgradable() && r.request.running == Some(c.running),
+            "应用运行状态已变化，只有运行正常或已停止的容器可以更新，请刷新后重试"
+        );
+        ensure!(
+            c.managed_network_only,
+            "容器网络与编排不一致，重建可能丢失额外连接。请先在 Docker 工作区核对网络。"
+        );
+        // The switch and its rollback never depend on registry availability.
+        // Do not stop the current container until both digests are available.
+        progress(10, "正在检查原版本镜像");
+        self.require_rollback_image(ctx)?;
+        progress(25, "正在拉取并校验新版本镜像");
+        let download = Driver {
+            deadline: ctx.deadline - Duration::from_secs(180),
+            ..ctx
+        };
+        download
+            .prepare_image(&r.template)
+            .map_err(|e| anyhow!("新版本镜像下载失败，未更改应用。{e}"))?;
+        let current = self.inspect(ctx, false)?;
+        ensure!(
+            current.id == c.id
+                && current.running == c.running
+                && current.upgradable()
+                && current.managed_network_only,
+            "下载期间容器状态已变化，请刷新后重新确认"
+        );
+        self.require_volume(ctx)?;
+        let next = Self {
+            template: r.template.clone(),
+            upgrade: Some(Upgrade::new(&self.template, &r.template, c.running)),
+            ..self.clone()
+        };
+        progress(68, "正在替换应用容器");
+        // Persist both versions before the first destructive Compose operation.
+        // A crash or failed restoration leaves a recoverable, locked deployment.
+        self.replace(ctx.dir, &next)?;
+        if let Err(e) = next.apply(ctx) {
+            if let Err(restore) = next.restore_upgrade(ctx.dir) {
+                bail!(
+                    "更新失败，自动回滚也失败。请检查 Docker 后恢复原版本。更新错误：{e}。回滚错误：{restore}"
+                )
+            }
+            bail!("更新失败，已自动回滚至 {}。{e}", self.template.tag);
+        }
+        Ok(())
+    }
+
     fn install(
         &mut self,
         ctx: Driver,
@@ -409,11 +573,9 @@ impl Deployment {
                     && self.template.data_path == r.template.data_path,
             "保留数据与新模板不匹配，请先检查备份"
         );
-        // Retained databases keep the exact previous image, even when the
-        // catalog has advanced to a new release.
-        if !retained || self.template.database.is_empty() {
-            self.template = r.template.clone()
-        }
+        // A new deployment already uses the approved catalog recipe. Reinstall
+        // retained volumes with their original digest, even on an older client.
+        // Switching images is a separate, recoverable upgrade.
         self.binding = r.request.binding.clone().context(INVALID)?;
         progress(10, "正在检查监听设置");
         self.binding.check(None)?;
@@ -424,7 +586,7 @@ impl Deployment {
         self.provisioning = false;
         let body = self.render()?;
         progress(30, "正在拉取并校验容器镜像");
-        ctx.docker(&["pull", &self.template.reference()])?;
+        ctx.prepare_image(&self.template)?;
         ensure!(
             self.inspect(ctx, false)?.id.is_empty() && Self::read(ctx.dir, &self.id)? == previous,
             CHANGED
@@ -509,6 +671,7 @@ pub(super) fn run(r: Request) -> Result<Value> {
                 provisioning: false,
                 binding: a.binding.clone().context(INVALID)?,
                 rollback: None,
+                upgrade: None,
                 template: r.template.clone(),
             }
         }
@@ -537,6 +700,7 @@ pub(super) fn run(r: Request) -> Result<Value> {
         CHANGED
     );
     let timeout = match a.operation.as_ref().map(|o| o.kind.as_str()) {
+        _ if action == "upgrade" => 420,
         Some("scheduled") => 21600,
         Some("overview" | "password") => 35,
         _ if read || action == "logs" => 35,
@@ -557,6 +721,27 @@ pub(super) fn run(r: Request) -> Result<Value> {
     if !db.is_empty() && !create && !read && !matches!(action, "stop" | "logs" | "uninstall") {
         database::files(&dir, db, false)?;
     }
+    if let Some(upgrade) = &d.upgrade {
+        if read {
+            st["pendingUpgrade"] = json!(upgrade.pending);
+            st["state"] = json!("pending");
+            return Ok(st);
+        }
+        ensure!(action == "recoverUpgrade", "更新尚未完成，请先恢复原版本");
+        ensure!(
+            a.pending_upgrade.as_ref() == Some(&upgrade.pending),
+            "待恢复的版本已变化，请刷新后重新确认"
+        );
+        d.restore_upgrade(&dir)?;
+        st["tag"] = json!(upgrade.pending.from);
+        st["state"] = json!(if upgrade.pending.running {
+            "healthy"
+        } else {
+            "stopped"
+        });
+        return Ok(st);
+    }
+    ensure!(action != "recoverUpgrade", "当前没有待恢复的更新，请刷新");
     if let Some(rollback) = &d.rollback {
         if read {
             st["binding"] = json!(rollback.binding);
@@ -583,6 +768,9 @@ pub(super) fn run(r: Request) -> Result<Value> {
     let c = d.inspect(ctx, false)?;
     match action {
         "status" | "database" => {
+            if c.upgradable() && d.template.can_upgrade_to(&r.template) {
+                st["updateTag"] = json!(r.template.tag);
+            }
             st["state"] = json!(if c.running {
                 c.health.as_str()
             } else if matches!(c.status.as_str(), "restarting" | "dead") {
@@ -603,6 +791,11 @@ pub(super) fn run(r: Request) -> Result<Value> {
                     .into_owned()
             }
             st["logs"] = json!(text)
+        }
+        "upgrade" => {
+            d.upgrade(ctx, &r, &c)?;
+            st["tag"] = json!(r.template.tag);
+            st["state"] = json!(if c.running { "healthy" } else { "stopped" });
         }
         "rebind" => d.rebind(&dir, a.binding.as_ref().context(INVALID)?, c.running)?,
         "install" | "start" => {

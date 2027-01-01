@@ -50,6 +50,10 @@ fn remote_errors_keep_timeout_and_recovery_guidance_without_echoing_payloads() {
         assert!(!message.contains("secret"));
     }
     assert!(!execute::timed_out("missing helper"));
+    let restored = execute::safe_error("更新失败，已自动回滚至 v1.2。Docker 操作超时 secret");
+    assert!(restored.contains("已自动恢复") && !restored.contains("secret"));
+    let pending = execute::safe_error("更新失败，自动回滚也失败。Docker 操作超时 secret");
+    assert!(pending.contains("compose.recoverUpgrade") && !pending.contains("secret"));
     assert!(execute::safe_error("SSH channel closed").contains("中断"));
     assert!(execute::safe_error("已有 daemon.json").contains("dataRoot"));
     assert!(execute::safe_error("frps 版本校验失败").contains("校验失败"));

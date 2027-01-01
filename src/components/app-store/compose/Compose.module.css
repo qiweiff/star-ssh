@@ -96,3 +96,33 @@
 .facts dd {
   margin: 0;
 }
+.versions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  padding: 16px;
+  text-align: center;
+  color: var(--app-text-muted);
+  background: var(--app-panel-soft);
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius);
+}
+.versions strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--app-text);
+}
+.versions div:last-child strong, .upgradeNote svg {
+  color: var(--app-accent);
+}
+.upgradeNote {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+}
+.upgradeNote svg {
+  margin-top: 3px;
+}

@@ -57,7 +57,7 @@ export function DatabaseConsole({ engine, app, sessionId, connection, binding, c
   }, [app.id, connection, revision, status.instance]);
   const load = useCallback(() => request({ kind: "overview" }), [request]);
   const overview = usePanelData(status.blocked ? undefined : status.instance, load,
-    { refreshKey: `${reload}:${status.state}` });
+    { refreshKey: `${reload}:${revision}:${status.tag}:${status.state}` });
   const { data } = overview;
   const target = proxyTarget(binding);
   const forward = useDatabaseForward(sessionId, target, reload);

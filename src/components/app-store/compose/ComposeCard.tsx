@@ -1,7 +1,7 @@
 import { SkeletonBar } from "../../Loading";
 import { useCallback, useLayoutEffect, useState } from "react";
 import { WorkspaceActivity } from "../../../utils/workspaceActivity";
-import { Alert, App, Button, Space, Tag, Typography } from "antd";
+import { Alert, App, Button, Space, Tag, Tooltip, Typography } from "antd";
 import { ArrowUpRight, Download, HardDrive } from "lucide-react";
 import { connectionTarget } from "../../../utils/terminalSessions";
 import { appErrorMessage } from "../../../utils/errors";
@@ -10,7 +10,7 @@ import { InstallProgress, useAppInstaller } from "../../InstallProgress";
 import type { CardProps } from "../AppStorePanel";
 import { cardBadge } from "../catalogFilters";
 import { InstallDialog } from "../InstallDialog";
-import { composeAction, composeCard, retainedVolume, type ComposeProgress } from "./model";
+import { composeAction, composeCard, composeUpgrade, composeVersion, retainedVolume, type ComposeProgress } from "./model";
 import { bindingFromDraft, draftBinding } from "./binding";
 import { BindingFields } from "./BindingFields";
 import { ComposeManager } from "./ComposeManager";
@@ -36,18 +36,19 @@ export function ComposeCard(props: CardProps) {
       pollMs: !preview && managing === id && !installing ? 30000 : undefined });
   const installed = !!data?.installed;
   const card = data && composeCard(data);
+  const upgrade = !error ? composeUpgrade(data, spec.tag, revision) : undefined;
   const retained = data && retainedVolume(data);
   const missing = data?.state === "volumeMissing";
   const { label, color } = cardBadge({
     busyLabel: installer.busy ? "安装中" : undefined, error, label: card?.label,
-    color: missing ? "warning" : data?.state === "healthy" ? "success" : data?.state === "unhealthy" ? "error" : "default",
+    color: missing || data?.state === "pending" ? "warning" : data?.state === "healthy" ? "success" : data?.state === "unhealthy" ? "error" : "default",
   });
   const manageable = installed && !error && !data?.blocked && !missing && card?.need === "ready";
   useLayoutEffect(() => report(id, { installed, label, manageable, loading, failed: !!error }), [report, id, installed, label, manageable, loading, error]);
   const binding = bindingFromDraft(draft);
   const locked = !connection || !data || !!installing || loading || !!error || !!data?.blocked;
   const ready = !locked && card?.need === "ready" && !!binding && dialog === revision && !installed && !missing;
-  const version = data?.tag || spec.tag;
+  const version = composeVersion(data, spec.tag);
 
   async function removeVolume(confirm: string) {
     if (locked || !connection || !retained || confirm !== retained.volume) return;
@@ -90,7 +91,10 @@ export function ComposeCard(props: CardProps) {
     <div className={styles.line}>
       <div className={styles.icon}><Icon size={24} /></div>
       <div>
-        <Typography.Text strong>{app.name}</Typography.Text>
+        <Space size={6} wrap>
+          <Typography.Text strong>{app.name}</Typography.Text>
+          {upgrade && !upgrade.recovery && <Tooltip title={`可更新至 ${upgrade.to}`}><Tag color="processing">可更新</Tag></Tooltip>}
+        </Space>
         <div className={styles.meta}>{meta}</div>
       </div>
       <div className={styles.status}>
@@ -129,8 +133,9 @@ export function ComposeCard(props: CardProps) {
       <div className={styles.dialog}>
         <div className={css.recipe}>
           <Space><Icon size={16} /><Typography.Text strong>{spec.image}:{version}</Typography.Text></Space>
-          <Typography.Text type="secondary">{spec.database && data?.retained
-            ? "使用原镜像版本、密码和数据卷。定时备份需重新启用。"
+          <Typography.Text type="secondary">{data?.retained
+            ? spec.database ? "使用原镜像版本、密码和数据卷。定时备份需重新启用。"
+              : "使用原镜像版本和数据卷。重新安装后，可在管理页检查更新。"
             : "镜像由目标服务器拉取，按已验签目录中的摘要校验。"}</Typography.Text>
           {spec.database && !data?.retained && <Typography.Text type="secondary">
             首次安装会生成随机密码，已有配置和密码将沿用。安装后可在「概览与连接」复制连接信息。

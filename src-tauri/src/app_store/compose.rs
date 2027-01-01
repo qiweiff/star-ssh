@@ -111,6 +111,14 @@ pub(crate) struct Rollback {
 }
 
 #[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PendingUpgrade {
+    from: String,
+    to: String,
+    running: bool,
+}
+
+#[derive(Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) enum DatabaseOperation {
     Overview {},
@@ -146,6 +154,18 @@ pub(crate) enum Request {
     Recover {
         instance: String,
         rollback: Rollback,
+    },
+    Upgrade {
+        instance: String,
+        previous: Binding,
+        #[serde(rename = "fromTag")]
+        from_tag: String,
+        running: bool,
+    },
+    RecoverUpgrade {
+        instance: String,
+        #[serde(rename = "pendingUpgrade")]
+        pending_upgrade: PendingUpgrade,
     },
     Start {
         instance: String,

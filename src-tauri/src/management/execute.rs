@@ -7,7 +7,23 @@ pub(super) fn timed_out(error: &str) -> bool {
         .any(|s| error.contains(s))
 }
 
+// A nested Docker error may be a timeout even when recovery finished.
+pub(super) fn upgrade_failure(error: &str) -> Option<&'static str> {
+    if error.contains("更新失败，自动回滚也失败") {
+        return Some(
+            "更新和自动回滚均失败，请查询 compose.status 并确认是否执行 compose.recoverUpgrade",
+        );
+    }
+    if error.contains("更新失败，已自动回滚至") {
+        return Some("更新失败，已自动恢复原版本。请查询 compose.status 核实状态");
+    }
+    None
+}
+
 pub(super) fn safe_error(error: &str) -> String {
+    if let Some(message) = upgrade_failure(error) {
+        return message.into();
+    }
     if timed_out(error) {
         return "操作超时，请先查询实际状态，避免重复提交".into();
     }
@@ -40,6 +56,14 @@ pub(super) fn safe_error(error: &str) -> String {
         ),
         ("参数", "参数无效，请检查操作定义"),
         ("商店数据卷", "请使用应用商店的数据卷管理操作"),
+        (
+            "容器网络",
+            "请核对容器网络与编排是否一致，避免重建时丢失额外连接",
+        ),
+        (
+            "重新查询 compose.status",
+            "更新条件已变化，请重新查询 compose.status",
+        ),
         ("多个匹配", "请仅保留一个对应的桌面终端"),
         (
             "Compose 操作已提交",
@@ -179,7 +203,9 @@ pub(super) async fn local(
             Some(device::execute(t, a, args, app.cloned(), job).await)
         }
         "forward" => Some(operations::forward(t, a, args, app).await),
-        "store" if a.name == "store.catalog" => Some(applications::catalog_read(app).await),
+        "store" if a.name == "store.catalog" => {
+            Some(applications::catalog_read(app, args["refresh"] == true).await)
+        }
         _ => None,
     }
 }
