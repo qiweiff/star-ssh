@@ -5,6 +5,7 @@ mod catalog;
 mod cluster;
 mod device;
 mod operations;
+mod redis;
 mod shared;
 mod web;
 mod workspace;

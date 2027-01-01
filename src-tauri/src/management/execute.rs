@@ -8,6 +8,27 @@ pub(super) fn safe_error(error: &str) -> String {
             "成员已准备，请核实主节点是否接纳。若未接纳可在成员端取消待配对。",
         ),
         ("主节点发起", "请改由集群主节点发起配对"),
+        (
+            "Redis 安装待核实",
+            "请先查询 compose.status 核实安装和健康状态，勿重复提交",
+        ),
+        (
+            "Redis 监听方式",
+            "请先核对并单独审批 compose.rebind，使 Redis 仅监听目标回环端口",
+        ),
+        (
+            "Redis 状态异常",
+            "请先核实 Redis 状态和保留的数据卷，暂不安装或创建转发",
+        ),
+        (
+            "转发规则已存在",
+            "已有冲突或未启用的规则，请用 forward.list 核实",
+        ),
+        ("本机端口占用", "本机端口已占用，请更换本机端口"),
+        (
+            "缺少 Docker",
+            "先查询 docker.engine.status，单独审批 Docker 安装或启动与 Compose 插件安装",
+        ),
         ("参数", "参数无效，请检查操作定义"),
         ("商店数据卷", "请使用应用商店的数据卷管理操作"),
         ("多个匹配", "请仅保留一个对应的桌面终端"),
@@ -84,6 +105,9 @@ pub(super) async fn preview(
                 action: a,
             },
             async {
+                if a.name == "compose.redisConnect" {
+                    return redis::preview(&current, args, &mut report).await;
+                }
                 match module(a.name) {
                     "docker" | "program" | "forward" => {
                         operations::preview(&current, a, args, &mut report).await?
@@ -130,6 +154,9 @@ pub(super) async fn remote(
 ) -> Result<Value, String> {
     if let Some(e) = job {
         e.progress(&t.dir, a.label)
+    }
+    if a.name == "compose.redisConnect" {
+        return redis::execute(t, a, args, app.ok_or("请打开桌面")?, job.ok_or("缺少计划")?).await;
     }
     match module(a.name) {
         "nginx" | "website" | "cert" | "ca" => return web::execute(t, a, args, app, job).await,

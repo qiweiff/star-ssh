@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState, type MouseEvent } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { App as AntApp, ConfigProvider, Modal, Tabs, Tooltip, type TabsProps } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import { CommandPalette } from "./components/CommandPalette";
-import { ConnectionManagerPage } from "./components/ConnectionManagerPage";
+import { ConnectionManagerPage, type ConnectionManagerSection } from "./components/ConnectionManagerPage";
 import { KeyLibraryProvider } from "./components/ssh-keys/KeyLibraryContext";
 import { AppUpdateDialog } from "./components/AppUpdateDialog";
 import { GeneratedTitleTooltip } from "./components/GeneratedTitleTooltip";
@@ -107,6 +108,28 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
     tasks.some((task) => task.status === "running" || task.status === "queued"),
   );
   const updater = useAppUpdate(preferences.values, transferring, persistWorkspace);
+  const handoff = useRef<(event: { action: string; section?: ConnectionManagerSection; version?: string }) => void>(() => {});
+  handoff.current = ({ action, section, version }) => {
+    if (action === "desktop.open" && section) {
+      connections.pageProps.onSectionChange(section);
+      showConfiguration();
+    } else if (action === "desktop.exit") {
+      frame.onClose();
+    } else if (action === "desktop.install" && version && !updater.requestInstall(version)) {
+      message.info("更新任务正在进行，请稍后在「关于」中确认安装。");
+    }
+  };
+  useEffect(() => {
+    const listeners = [
+      listen<Parameters<typeof handoff.current>[0]>("management-desktop", ({ payload }) => handoff.current(payload)),
+      listen<string>("management-changed", ({ payload }) => {
+        if (!payload.startsWith("desktop.") && !document.hidden) {
+          message.info({ key: "management-result", content: "AI 请求已处理。可查看操作记录，或刷新对应面板核实结果。" });
+        }
+      }),
+    ];
+    return () => { for (const pending of listeners) void pending.then(stop => stop()).catch(() => {}); };
+  }, [message]);
   const { drag, start } = useTabDrag((id: string, target: { key: string; after: boolean }) =>
     terminalTabs.reorderTab(id, target.key, target.after),
   );

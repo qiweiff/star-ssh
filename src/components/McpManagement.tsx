@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { Alert, App, Button, Empty, Input, Select, Space, Switch, Table, Tag, Typography } from "antd";
 import { RefreshCw, ShieldCheck } from "lucide-react";
@@ -55,8 +56,8 @@ export function AccessButton({ item, refresh, disabled }: {
           options={options.map(o => ({ value: o.name, label: (o.device ? "本机 · " : "") + o.label + " · " + o.name }))}
           value={policy.actions} onChange={actions => setPolicy({ ...policy, actions })} />}
         {policy.mode === "custom" && missing.length > 0 && <Alert type="warning" showIcon
-          title={"请同时选择预检需要的查询操作 " + missing.join("、")}
-          action={<Button size="small" onClick={() => setPolicy({ ...policy, actions: policy.actions.concat(missing) })}>补齐查询</Button>} />}
+          title={"请同时选择所需的关联操作 " + missing.join("、")}
+          action={<Button size="small" onClick={() => setPolicy({ ...policy, actions: policy.actions.concat(missing) })}>补齐操作</Button>} />}
         <Typography.Text type="secondary">
           {({ off: "不允许调用管理操作。", inspect: "仅查看状态与摘要。", operate: "允许巡检和日常启停等操作，日常操作无需再次确认。",
             full: "允许发起所有管理操作。敏感变更需要你在操作记录中核对。", custom: "只能发起所选操作。执行敏感变更前仍需核对。" })[policy.mode]}
@@ -72,7 +73,14 @@ export function AccessButton({ item, refresh, disabled }: {
   </>;
 }
 
-const states = { planned: "已预检", waiting: "待确认", running: "执行中", succeeded: "已完成", failed: "失败", expired: "已过期", cancelled: "已取消", unknown: "需核实" };
+const fieldNames: Record<string, string> = {
+  password: "登录密码", passphrase: "私钥口令", privateKeyPath: "本机私钥路径", localPath: "本机路径",
+  certPath: "证书路径", keyPath: "密钥路径", targetPath: "导出位置", cloudflareToken: "Cloudflare API 令牌",
+  email: "邮箱", directoryUrl: "ACME 目录 URL", zone: "托管根域名", region: "区域", accessId: "访问 ID",
+  secret: "密钥", eabKid: "EAB 标识", eabHmac: "EAB 密钥",
+};
+
+const states = { planned: "已预检", waiting: "待确认", running: "执行中", succeeded: "已完成", partial: "部分完成", handedOff: "已转交桌面", failed: "失败", expired: "已过期", cancelled: "已取消", unknown: "需核实" };
 type Task = { taskId: string; action: string; label: string; target: string; state: keyof typeof states;
   detail: string; args?: unknown; preview?: unknown; created: number; confirmation?: string; fields?: string };
 
@@ -99,6 +107,16 @@ export function ManagementTasks({ active }: {active: boolean}) {
     const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 4000);
     return () => { sequence.current++; window.clearInterval(timer); };
   }, [load, active]);
+  const taskRef = useRef(current?.taskId);
+  taskRef.current = current?.taskId;
+  async function browse(key: string, directory = false) {
+    if (!current) return;
+    try {
+      const output = current.action.endsWith(".export") || current.action === "file.download";
+      const path = output ? await save() : await open({ multiple: false, directory });
+      if (path && taskRef.current === current.taskId) setLocal(prev => ({ ...prev, [key]: path }));
+    } catch (e) { message.error(String(e)); }
+  }
   async function decide(approve: boolean) {
     if (!current || busy) return;
     setBusy(true);
@@ -122,7 +140,7 @@ export function ManagementTasks({ active }: {active: boolean}) {
           { title: "目标", dataIndex: "target", ellipsis: true },
           { title: "操作", dataIndex: "label" },
           { title: "状态", render: (_,r) => <Tag color={r.state === "succeeded" ? "success" : r.state === "failed" ? "error" :
-            r.state === "running" ? "processing" : ["waiting","unknown"].includes(r.state) ? "warning" : "default"}>{states[r.state]}</Tag> },
+            r.state === "running" ? "processing" : ["waiting","unknown","partial"].includes(r.state) ? "warning" : "default"}>{states[r.state]}</Tag> },
           { title: "详情", render: (_,r) => r.state === "waiting" ? <Button type="primary" size="small" onClick={() => { setConfirmation(""); setCurrent(r); }}>核对变更</Button> : r.detail || "—" },
         ]} />}
     <Modal open={!!current} width={640} title="核对 AI 请求的变更" onCancel={() => { if (!busy) dismiss(); }}
@@ -133,15 +151,22 @@ export function ManagementTasks({ active }: {active: boolean}) {
       <Alert showIcon type="warning" title={current?.label} description={current?.target} />
       <pre className="mcp-config-code">{JSON.stringify({ 影响: current?.preview, 参数: current?.args }, null, 2)}</pre>
       {current?.fields && <div className="mcp-create-id-form">
-        <Typography.Text type="secondary">下列信息仅在本机填入，不返回给 AI。带 ? 的字段可留空。</Typography.Text>
+        <Typography.Text type="secondary">下列信息仅在本机填入，不返回给 AI。可选项可留空。下载和导出请指定新的文件或目录名。</Typography.Text>
         {current.fields.split(" ").map(field => {
           const key = field.replace("?", "");
           const Control = /secret|token|password|hmac|passphrase/i.test(key) ? Input.Password : Input;
-          return <label key={key}>{field}<Control autoComplete="off" value={local[key] ?? ""}
-            onChange={e => setLocal({ ...local, [key]: e.target.value })} /></label>;
+          return <div key={key}>
+            <label htmlFor={"approval-" + key}>{fieldNames[key] ?? key}{field.endsWith("?") && "（可选）"}</label>
+            <Space.Compact block>
+              <Control id={"approval-" + key} autoComplete="off" value={local[key] ?? ""}
+                onChange={e => setLocal({ ...local, [key]: e.target.value })} />
+              {key.endsWith("Path") && <Button onClick={() => void browse(key)}>选择文件</Button>}
+              {key === "localPath" && current.action === "file.upload" && <Button onClick={() => void browse(key, true)}>选择目录</Button>}
+            </Space.Compact>
+          </div>;
         })}
       </div>}
-      {current?.confirmation && <label>输入完整名称「{current.confirmation}」确认不可撤销的操作
+      {current?.confirmation && <label>输入完整名称「{current.confirmation}」以确认本次请求
         <Input autoComplete="off" value={confirmation} onChange={e => setConfirmation(e.target.value)} />
       </label>}
     </Modal>

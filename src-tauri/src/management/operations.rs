@@ -196,17 +196,18 @@ pub(super) async fn forward(
             .await?
         }
         "forward.enable" | "forward.disable" => {
-            f::set_ssh_port_forward_enabled(
+            f::change_forward(
                 app.clone(),
                 state.clone(),
                 session.clone(),
                 id,
                 a.name == "forward.enable",
+                true,
             )
             .await?
         }
         "forward.delete" => {
-            f::delete_ssh_port_forward(app.clone(), state.clone(), session.clone(), id).await?
+            f::remove_forward(app.clone(), state.clone(), session.clone(), id, true).await?
         }
         _ => return Err("未知转发操作".into()),
     }

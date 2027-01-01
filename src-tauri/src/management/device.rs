@@ -6,7 +6,7 @@ use crate::{
     preferences as prefs, saved_connections as db, ssh_management as ssh,
 };
 use catalog::project;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 pub(super) fn local_only(name: &str) -> bool {
     matches!(
@@ -130,6 +130,38 @@ fn connection_info(c: &SavedConnection) -> Value {
     row["revision"] = json!(digest(&row));
     row
 }
+// Existing export commands intentionally support replacing files in the UI.
+// Keep their profile checks, but publish management exports under a new name only.
+pub(super) fn export_new(
+    path: &Path,
+    export: impl FnOnce(std::path::PathBuf) -> Result<(), String>,
+) -> Result<(), String> {
+    if !path.is_absolute()
+        || path.file_name().is_none()
+        || path.try_exists().map_err(|e| e.to_string())?
+    {
+        return Err("请指定不存在的本机绝对路径".into());
+    }
+    let temp = path.with_file_name(format!(".starssh-export-{}.tmp", Uuid::new_v4()));
+    export(temp.clone())?;
+    let result = std::fs::hard_link(&temp, path);
+    std::fs::remove_file(temp).map_err(|e| e.to_string())?;
+    result.map_err(|e| e.to_string())
+}
+
+#[test]
+fn a_racing_export_never_overwrites_the_destination() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("export");
+    assert!(export_new(&path, |tmp| {
+        std::fs::write(tmp, "new").unwrap();
+        std::fs::write(&path, "old").unwrap();
+        Ok(())
+    })
+    .is_err());
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "old");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
 fn file_path(local: &Value, export: bool) -> Result<std::path::PathBuf, String> {
     let path = std::path::PathBuf::from(string(local, "localPath"));
     if !path.is_absolute() {
@@ -220,7 +252,9 @@ fn connections(app: AppHandle, a: Action, args: &Value, local: &Value) -> Result
                 file_path(local, false)?,
             )?))
         }
-        "connection.export" => db::export_saved_connection(app, id, file_path(local, true)?)?,
+        "connection.export" => export_new(&file_path(local, true)?, |path| {
+            db::export_saved_connection(app, id, path)
+        })?,
         "connection.move" => {
             db::move_saved_connection(app, id, parse(args["target"].clone())?)?;
         }
@@ -312,8 +346,22 @@ pub(super) async fn execute(
                 .await?,
             )
         }
-        "desktop.install" => {
-            update::install_app_update(app.clone(), app.state(), string(args, "version")).await?
+        "desktop.install" | "desktop.open" | "desktop.exit" => {
+            // The webview owns unsaved editors, the transfer queue and the exit dialog.
+            if a.name == "desktop.install" {
+                update::require_ready(app.state(), &string(args, "version"))?;
+            }
+            let window = app.get_webview_window("main").ok_or("请打开桌面端")?;
+            window
+                .emit(
+                    "management-desktop",
+                    json!({"action":a.name,"section":args["section"],"version":args["version"]}),
+                )
+                .map_err(|e| e.to_string())?;
+            let _ = window.set_focus();
+            return Ok(
+                json!({"next":"已发送到桌面。请用户在 StarSSH 中继续，不能据此判定操作已完成。"}),
+            );
         }
         _ => return Err("未知本机操作".into()),
     }

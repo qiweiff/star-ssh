@@ -24,6 +24,7 @@ fn compose_status(v: &Value) -> Value {
         v,
         "dir volume installed retained instance containerPort network tag state",
     );
+    row["blocked"] = json!(!string(v, "blocked").is_empty());
     row["engine"] = project(&v["engine"], "state version compose platform arch action");
     row["binding"] = project(&v["binding"], "mode ip port");
     if !v["rollback"].is_null() {

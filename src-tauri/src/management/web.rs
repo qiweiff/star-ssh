@@ -139,10 +139,15 @@ pub(super) fn local(
     match a.name {
         "ca.list" => value(site_certs_ca_list(app)?),
         "ca.create" => value(site_certs_ca_generate(app, parse(args.clone())?)?),
-        "ca.export" => value(site_certs_ca_export_cert(
-            app,
-            parse(json!({"targetPath":input["targetPath"],"caId":args["caId"]}))?,
-        )?),
+        "ca.export" => {
+            device::export_new(Path::new(&string(&input, "targetPath")), |path| {
+                site_certs_ca_export_cert(
+                    app,
+                    parse(json!({"targetPath":path,"caId":args["caId"]}))?,
+                )
+            })?;
+            Ok(json!({"exported":true}))
+        }
         "ca.import" => value(site_certs_ca_import(app, parse(input)?)?),
         _ => Err("未知 CA 操作".into()),
     }

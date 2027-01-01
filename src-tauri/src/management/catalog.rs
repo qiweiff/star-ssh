@@ -26,6 +26,8 @@ impl Action {
         ) || matches!(
             self.name,
             "desktop.update"
+                | "desktop.open"
+                | "desktop.exit"
                 | "desktop.install"
                 | "file.upload"
                 | "file.download"
@@ -158,7 +160,9 @@ actions! {
 "preferences.set","修改偏好设置",Review,false,"name:restoreWorkspaceOnStartup|notifyAiAuthentication|autoConfirmSyncedHostKeys|autoConfirmNewAiHostKeys|autoDownloadUpdates|notifyAppUpdates enabled:bool";
 "desktop.version","查询StarSSH版本",Read,false,"";
 "desktop.update","检查并准备StarSSH更新",Review,false,"";
-"desktop.install","安装已准备的更新",Review,false,"version";
+"desktop.open","在桌面继续设置或授权",Review,false,"section:connections|keys|sync|mcp|scripts|preferences|about";
+"desktop.exit","在桌面确认退出",Review,false,"";
+"desktop.install","在桌面确认安装已准备的更新",Review,false,"version";
 "terminal.run","执行单次远端命令并返回摘要",Review,false,"command:text";
 "nginx.status","查询Nginx状态",Read,true,"";
 "nginx.versions","查询Nginx发行版本",Read,true,"kind:official|starssh";
@@ -267,6 +271,7 @@ actions! {
 "store.patch","合并应用配置并校验后生效",Review,true,"id service expected patch:object";
 "store.validate","验证应用配置",Review,true,"id service expected text:text";
 "store.apply","应用完整配置",Review,true,"id service expected text:text";
+"compose.redisConnect","安装或复用Redis并验证本机转发",Review,true,"revision:u32 remotePort:port localPort:port";
 "compose.status","查询商店应用实例",Read,true,"id revision:u32";
 "compose.install","安装Compose应用",Review,true,"id revision:u32 binding:object";
 "compose.rebind","修改监听方式",Review,true,"id revision:u32 instance previous:object binding:object";
@@ -303,6 +308,13 @@ pub(super) fn get(name: &str) -> Result<Action, String> {
 fn requires(name: &str) -> &'static [&'static str] {
     match name {
         "store.install" => &["store.status", "store.catalog"],
+        "compose.redisConnect" => &[
+            "compose.status",
+            "store.catalog",
+            "forward.list",
+            "compose.install",
+            "forward.create",
+        ],
         "store.status" | "store.catalog" | "compose.status" | "forward.list" | "cluster.list" => {
             &[]
         }
@@ -322,6 +334,10 @@ pub(super) fn discover(search: &str) -> Value {
         .filter(|a| a.name.contains(&term) || a.label.to_lowercase().contains(&term))
         .collect();
     let examples = [
+        (
+            "compose.redisConnect",
+            json!({"revision":6,"remotePort":6379,"localPort":16379}),
+        ),
         (
             "compose.install",
             json!({"id":"compose-redis","revision":6,"binding":{"mode":"local","port":6379}}),
@@ -354,7 +370,7 @@ pub(super) fn discover(search: &str) -> Value {
             v
         })
         .collect();
-    json!({"actions":actions,"examples":examples,"notes":"store.install 的 expected 为当前 version@state。store.patch 用配置 revision，按 JSON Merge Patch 合并，数组整体替换。database.configure 用 configRevision。Compose binding.mode 为 local/all/ip/none，除 none 均需 port，ip 需 ip。应用、转发和集群需打开桌面端，自定义授权同时选择相应状态查询。","usage":"字段之间用空格分隔，? 表示可选，省略类型为字符串。read 用 starssh_query，其余用 starssh_plan 和 starssh_apply。review、private 需在桌面「AI / MCP → 操作记录」确认。helper=true 需已启用且版本兼容。"})
+    json!({"actions":actions,"examples":examples,"notes":"compose.redisConnect 需要已运行的 Docker 和 Compose、唯一匹配的桌面终端及应用安装和转发权限。已有不匹配实例先用 compose.rebind。store.install 的 expected 为当前 version@state。store.patch 用配置 revision，按 JSON Merge Patch 合并，数组整体替换。database.configure 用 configRevision。Compose binding.mode 为 local/all/ip/none，除 none 均需 port，ip 需 ip。应用、转发和集群需打开桌面端，自定义授权同时选择相应状态查询。","usage":"字段之间用空格分隔，? 表示可选，省略类型为字符串。read 用 starssh_query，其余用 starssh_plan 和 starssh_apply。review、private 需在桌面「AI / MCP → 操作记录」确认。helper=true 需已启用且版本兼容。"})
 }
 pub(super) fn project(v: &Value, fields: &str) -> Value {
     if let Some(a) = v.as_array() {

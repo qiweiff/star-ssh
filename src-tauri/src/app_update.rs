@@ -340,6 +340,15 @@ async fn prepare_update(
     Ok(CheckResult::Ready { version })
 }
 
+pub(crate) fn require_ready(state: State<'_, UpdateState>, version: &str) -> Result<(), String> {
+    let pending = state.0.try_lock().map_err(|_| BUSY)?;
+    if pending.as_ref().is_some_and(|update| update.version == version) {
+        Ok(())
+    } else {
+        Err("待安装版本已变更，请重新检查更新。".into())
+    }
+}
+
 #[tauri::command]
 pub(crate) async fn install_app_update(
     app: AppHandle,

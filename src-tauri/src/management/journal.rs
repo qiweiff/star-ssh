@@ -12,6 +12,8 @@ pub(super) enum State {
     Waiting,
     Running,
     Succeeded,
+    Partial,
+    HandedOff,
     Failed,
     Cancelled,
     Expired,
@@ -380,13 +382,22 @@ fn start(
             result=run(&t, a, &e.args, pool, app.clone(), Some(&e))=>result,
             _=monitor_cancel(&t.dir,app.as_ref(),&e)=>unreachable!(),
         };
+        let success = outcome.is_ok();
         let saved = change(
             &t.dir,
             |rows| {
                 let record = rows.iter_mut().find(|x| x.id == e.id).ok_or("任务不存在")?;
                 match outcome {
                     Ok(v) => {
-                        if let Some(code) = v["exitStatus"].as_u64().filter(|code| *code != 0) {
+                        if matches!(a.name, "desktop.open" | "desktop.install" | "desktop.exit") {
+                            record.finish(State::HandedOff);
+                            record.detail = "已转交桌面，请在本机继续".into();
+                        } else if a.name == "compose.redisConnect" && v["partial"] == true {
+                            record.finish(State::Partial);
+                            record.detail = "Redis 已就绪，请核实转发和连通性".into();
+                        } else if let Some(code) =
+                            v["exitStatus"].as_u64().filter(|code| *code != 0)
+                        {
                             record.finish(State::Failed);
                             record.detail = format!("命令退出码 {code}");
                         } else if v.to_string().len() >= 32 * 1024 {
@@ -403,7 +414,7 @@ fn start(
                     Err(error) => {
                         record.finish(
                             if record.cancel_requested
-                                || error.contains("配对待核实")
+                                || error.contains("待核实")
                                 || error.contains("timeout")
                                 || error.contains("closed")
                                 || error.contains("timed out")
@@ -428,6 +439,9 @@ fn start(
             eprintln!("Could not finalize management task")
         }
         if let Some(app) = app {
+            if success && matches!(module(a.name), "connection" | "group" | "script") {
+                let _ = app.emit("sync-config-applied", false);
+            }
             let _ = app.emit("management-changed", &a.name);
         }
     });
