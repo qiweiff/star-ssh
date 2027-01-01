@@ -1,0 +1,78 @@
+StarSSH v0.2.31 remote helper – Linux amd64, 3 runs of helper/tests/benchmark.sh
+CPU Intel Core i5-11400F, WSL2 6.6.87.2, Docker, 1 CPU quota, 512 MiB, network disabled.
+Both programs copied to tmpfs. Each pair alternates the execution order, with 3 warmups and 31 timed launches per binary.
+./base  Go    schema 129   9666722 bytes   SHA-256 84f1d6bf8c34f21dced786aca09033b1d91dbba4b5a4ae61f76dd5fd7d3dda76
+./new   Rust  schema 130  12617904 bytes   SHA-256 bb53dafd8f64563d2f0d1497bba9e2028d3179fbdece5d17e36a03a862d7d0c6
+
+command | helper | median ms | p95 ms | median CPU ms | median peak RSS KiB
+第 1 轮
+version | ./base | 30.932 | 96.229 | 11.242 | 8576
+version | ./new | 6.702 | 39.554 | 2.594 | 3712
+system-info --json | ./base | 33.564 | 64.378 | 19.169 | 9216
+system-info --json | ./new | 9.858 | 34.123 | 5.671 | 4992
+overview --json | ./base | 25.438 | 49.691 | 14.578 | 8576
+overview --json | ./new | 6.926 | 37.728 | 3.861 | 4736
+overview --details --json | ./base | 27.286 | 74.129 | 14.710 | 8704
+overview --details --json | ./new | 11.196 | 40.602 | 5.782 | 4864
+process-list --json | ./base | 363.647 | 414.110 | 25.247 | 9216
+process-list --json | ./new | 328.809 | 366.481 | 13.466 | 4736
+programs list | ./base | 17.286 | 39.438 | 12.215 | 8576
+programs list | ./new | 2.884 | 17.804 | 2.231 | 3712
+site-certs nginx status | ./base | 15.973 | 37.854 | 9.123 | 8704
+site-certs nginx status | ./new | 4.027 | 10.167 | 2.542 | 4352
+site-certs cert list | ./base | 14.247 | 49.896 | 8.536 | 8832
+site-certs cert list | ./new | 3.251 | 19.457 | 2.132 | 3712
+site-certs website list | ./base | 25.253 | 55.042 | 12.238 | 8832
+site-certs website list | ./new | 6.669 | 24.650 | 2.716 | 3840
+app-store xray status | ./base | 43.733 | 80.209 | 12.710 | 8576
+app-store xray status | ./new | 10.774 | 34.476 | 2.671 | 3968
+site-certs website list (100) | ./base | 32.714 | 73.399 | 20.605 | 9472
+site-certs website list (100) | ./new | 28.188 | 51.995 | 15.935 | 4864
+
+第 2 轮
+version | ./base | 18.548 | 37.648 | 13.790 | 8576
+version | ./new | 3.270 | 12.684 | 2.576 | 3584
+system-info --json | ./base | 32.482 | 65.824 | 18.925 | 9088
+system-info --json | ./new | 11.853 | 33.747 | 6.378 | 4992
+overview --json | ./base | 40.589 | 93.496 | 14.611 | 8704
+overview --json | ./new | 13.782 | 31.321 | 4.761 | 4736
+overview --details --json | ./base | 43.503 | 122.882 | 17.544 | 8832
+overview --details --json | ./new | 14.962 | 67.196 | 6.144 | 4864
+process-list --json | ./base | 357.245 | 420.672 | 28.048 | 9216
+process-list --json | ./new | 328.699 | 348.136 | 13.475 | 4608
+programs list | ./base | 15.191 | 33.774 | 9.302 | 8576
+programs list | ./new | 2.898 | 7.913 | 2.370 | 3712
+site-certs nginx status | ./base | 16.234 | 33.380 | 9.649 | 8704
+site-certs nginx status | ./new | 3.806 | 9.163 | 2.786 | 4352
+site-certs cert list | ./base | 13.034 | 25.504 | 9.281 | 8832
+site-certs cert list | ./new | 2.673 | 7.167 | 2.328 | 3712
+site-certs website list | ./base | 12.772 | 19.822 | 9.170 | 8832
+site-certs website list | ./new | 3.011 | 6.781 | 2.395 | 3840
+app-store xray status | ./base | 12.549 | 22.838 | 8.862 | 8576
+app-store xray status | ./new | 4.124 | 8.776 | 2.523 | 3968
+site-certs website list (100) | ./base | 22.766 | 70.981 | 17.565 | 9472
+site-certs website list (100) | ./new | 15.981 | 28.748 | 14.289 | 4864
+
+第 3 轮
+version | ./base | 32.497 | 85.055 | 15.130 | 8704
+version | ./new | 5.175 | 32.884 | 2.205 | 3584
+system-info --json | ./base | 55.225 | 123.757 | 22.758 | 9216
+system-info --json | ./new | 17.270 | 41.572 | 9.103 | 4992
+overview --json | ./base | 26.877 | 54.274 | 13.876 | 8704
+overview --json | ./new | 7.581 | 16.706 | 3.560 | 4608
+overview --details --json | ./base | 37.365 | 85.422 | 18.919 | 8832
+overview --details --json | ./new | 15.489 | 41.851 | 6.166 | 4864
+process-list --json | ./base | 379.288 | 431.499 | 36.537 | 9216
+process-list --json | ./new | 328.117 | 357.620 | 16.117 | 4864
+programs list | ./base | 23.729 | 51.625 | 12.429 | 8576
+programs list | ./new | 3.485 | 19.598 | 2.603 | 3712
+site-certs nginx status | ./base | 17.883 | 39.480 | 12.816 | 8704
+site-certs nginx status | ./new | 5.676 | 14.442 | 2.775 | 4352
+site-certs cert list | ./base | 16.871 | 44.995 | 10.867 | 8832
+site-certs cert list | ./new | 3.770 | 11.346 | 2.353 | 3840
+site-certs website list | ./base | 27.923 | 76.063 | 12.468 | 8832
+site-certs website list | ./new | 4.255 | 15.032 | 2.144 | 3840
+app-store xray status | ./base | 24.318 | 53.030 | 17.728 | 8576
+app-store xray status | ./new | 4.904 | 38.255 | 2.517 | 3968
+site-certs website list (100) | ./base | 35.203 | 74.044 | 24.903 | 9472
+site-certs website list (100) | ./new | 23.203 | 48.217 | 15.776 | 4864

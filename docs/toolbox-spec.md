@@ -1,6 +1,6 @@
 # star-ssh 工具箱 (Toolbox) 需求规格文档
 
-> 本文记录早期设计。当前客户端将本地 CA 库加密保存在应用数据目录的 `ca/authorities.json`，下文的单份 CA 文件和同步路径已经过时。实际存储与授权方式见[安全与隐私说明](../SECURITY.md)。
+> 本文记录早期设计。文中的 Go Helper 已由 [Rust Helper](helper-rust.md) 取代。当前客户端将本地 CA 库加密保存在应用数据目录的 `ca/authorities.json`，下文的单份 CA 文件和同步路径已经过时。实际存储与授权方式见[安全与隐私说明](../SECURITY.md)。
 
 > **文档版本**: v1.1  
 > **目标项目**: star-ssh (基于 Tauri 2 + React 19 的桌面 SSH 管理客户端)  

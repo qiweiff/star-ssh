@@ -1,7 +1,7 @@
 use crate::{
     helper_transfer::{
-        is_helper_install_entry, run_helper_json, shell_escape_arg, write_remote_file,
-        HELPER_TIMEOUT, REMOTE_HELPER_PATH,
+        install_helper_with_session, is_helper_install_entry, run_helper_json, shell_escape_arg,
+        write_remote_file, HELPER_TIMEOUT, REMOTE_HELPER_PATH, SERVICE_CHANGE_TIMEOUT,
     },
     models::ConnectionConfig,
     pure_ssh::{connect_cached, exec_command, open_sftp, SshClient, SshConnectionParams},
@@ -23,6 +23,9 @@ pub(crate) const DEFAULT_REMOTE_DATA_DIR: &str = "/var/lib/star-ssh";
 const DATA_MARKER_FILE: &str = "_star_ssh.json";
 const POINTER_TEMP_PREFIX: &str = "_data_location.json.tmp.";
 const COPY_TEMP_PREFIX: &str = ".star-ssh-data-copy.";
+// Deliberately not an ignored entry. A failed/interrupted copy cannot be
+// selected as a complete existing data directory on the next attempt.
+const PENDING_MIGRATION: &str = ".star-ssh-migration-pending";
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
 pub(crate) static DATA_DIR_UPDATES: Mutex<()> = Mutex::const_new(());
 
@@ -82,6 +85,24 @@ enum TargetAction {
 struct DataDirChange {
     source: String,
     action: TargetAction,
+}
+
+impl DataDirChange {
+    fn copies_site_data(&self) -> bool {
+        matches!(&self.action, TargetAction::CopyFromSource(names) if
+            ["certs", "websites", "nginx"].iter().any(|key|
+                names.contains(&HELPER_DATA_LAYOUT.persistent[*key])))
+    }
+
+    fn verify_rewrite(&self, path: &str, response: &serde_json::Value) -> Result<(), String> {
+        if response["ok"] != true
+            || response["migratedFrom"].as_str() != Some(self.source.as_str())
+            || response["migratedTo"].as_str() != Some(path)
+        {
+            return Err("远端 helper 未确认网站和证书路径已迁移，原目录已保留。".into());
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -225,15 +246,28 @@ pub(crate) async fn apply_remote_data_dir(
     }
     ensure_remote_path(&session, REMOTE_POINTER_DIR).await?;
 
+    let copies_sites = change.copies_site_data();
+    if copies_sites {
+        // An older helper silently ignores --previous-root. Upgrade before
+        // stopping services, and require explicit acknowledgement below.
+        install_helper_with_session(&session).await?;
+    }
     let nginx_running = if switching_data {
-        run_helper_json(&session, "site-certs nginx status --json", HELPER_TIMEOUT)
-            .await
-            .is_ok_and(|status| status["running"].as_bool() == Some(true))
+        match run_helper_json(&session, "site-certs nginx status --json", HELPER_TIMEOUT).await {
+            Ok(status) => status["running"].as_bool() == Some(true),
+            Err(e) if copies_sites => return Err(e),
+            Err(_) => false,
+        }
     } else {
         false
     };
     if nginx_running {
-        let _ = run_helper_json(&session, "site-certs nginx stop --json", HELPER_TIMEOUT).await;
+        run_helper_json(
+            &session,
+            "site-certs nginx stop --json",
+            SERVICE_CHANGE_TIMEOUT,
+        )
+        .await?;
     }
     let result = async {
         match &change.action {
@@ -243,14 +277,70 @@ pub(crate) async fn apply_remote_data_dir(
             }
             TargetAction::CopyFromSource(names) => {
                 ensure_remote_path(&session, path).await?;
+                if copies_sites {
+                    sftp.create_dir(format!("{path}/{PENDING_MIGRATION}"))
+                        .await
+                        .map_err(|e| format!("无法标记迁移目录。{e}"))?;
+                }
                 copy_starssh_data(&session, source, path, names).await?;
+                if copies_sites {
+                    verify_site_copy(&inspect_remote_dir(&sftp, path).await?, names)?;
+                }
             }
             TargetAction::UseExisting => {}
         }
         write_remote_pointer(&session, &sftp, path).await
     }
     .await;
-    if switching_data && result.is_ok() {
+    if copies_sites && result.is_ok() {
+        let migrated = async {
+            let args = format!(
+                "site-certs website rewrite-paths --previous-root {} --expected-root {} --json",
+                shell_escape_arg(source),
+                shell_escape_arg(path)
+            );
+            let reply = run_helper_json(&session, &args, SERVICE_CHANGE_TIMEOUT).await?;
+            change.verify_rewrite(path, &reply)?;
+            if nginx_running {
+                let started = run_helper_json(
+                    &session,
+                    "site-certs nginx start --json",
+                    SERVICE_CHANGE_TIMEOUT,
+                )
+                .await?;
+                if started["running"] != true {
+                    return Err("迁移后 Nginx 未正常启动。".to_string());
+                }
+            }
+            Ok::<_, String>(())
+        }
+        .await;
+        if read_remote_pointer(&sftp).await?.as_deref() != Some(path) {
+            return Err("远端数据目录设置在迁移期间发生变化，已保留原目录。".into());
+        }
+        if let Err(error) = migrated {
+            write_remote_pointer(&session, &sftp, source)
+                .await
+                .map_err(|e| format!("{error}。恢复原目录设置失败，两个目录均已保留。{e}"))?;
+            if nginx_running {
+                run_helper_json(
+                    &session,
+                    "site-certs nginx start --json",
+                    SERVICE_CHANGE_TIMEOUT,
+                )
+                .await
+                .map_err(|e| format!("{error}。已恢复原目录设置，Nginx 启动失败。{e}"))?;
+            }
+            return Err(format!("{error}。已恢复原目录设置，目标副本已保留。"));
+        }
+        if let TargetAction::CopyFromSource(names) = &change.action {
+            verify_site_copy(&inspect_remote_dir(&sftp, path).await?, names)?;
+            sftp.remove_dir(format!("{path}/{PENDING_MIGRATION}"))
+                .await
+                .map_err(|e| format!("未能确认迁移完成，已保留原目录。{e}"))?;
+            remove_starssh_data(&session, source, names).await?;
+        }
+    } else if switching_data && result.is_ok() {
         let rewritten = run_remote_data_command(
             &session,
             &format!("{REMOTE_HELPER_PATH} site-certs website rewrite-paths --json"),
@@ -261,14 +351,30 @@ pub(crate) async fn apply_remote_data_dir(
             let _ = remove_starssh_data(&session, source, names).await;
         }
     }
-    if nginx_running || (switching_data && result.is_ok()) {
-        let _ = run_helper_json(&session, "site-certs nginx start --json", HELPER_TIMEOUT).await;
+    if (nginx_running && result.is_err()) || (!copies_sites && switching_data && result.is_ok()) {
+        let _ = run_helper_json(
+            &session,
+            "site-certs nginx start --json",
+            SERVICE_CHANGE_TIMEOUT,
+        )
+        .await;
     }
     result?;
     Ok(RemoteDataDirUpdate {
         info: remote_data_dir_info(Some(path), None),
         migrated: matches!(change.action, TargetAction::CopyFromSource(_)),
     })
+}
+
+fn verify_site_copy(contents: &RemoteDataDirContents, names: &[String]) -> Result<(), String> {
+    if contents.foreign.as_deref() != Some(PENDING_MIGRATION)
+        || !names
+            .iter()
+            .all(|entry| contents.persistent.contains(entry))
+    {
+        return Err("未找到完整的迁移副本，已保留原目录。".into());
+    }
+    Ok(())
 }
 
 async fn plan_data_dir_change(sftp: &SftpSession, path: &str) -> Result<DataDirChange, String> {
@@ -283,6 +389,11 @@ async fn plan_data_dir_change(sftp: &SftpSession, path: &str) -> Result<DataDirC
     }
     let target = inspect_remote_dir(sftp, path).await?;
     if let Some(name) = target.foreign {
+        if name == PENDING_MIGRATION {
+            return Err(format!(
+                "目录 {path} 有未完成的迁移，请先核对备份或选择其他空目录。"
+            ));
+        }
         return Err(format!(
             "目录 {path} 中含有未识别的条目 {name:?}。请选择空目录或已有 StarSSH 数据的目录。"
         ));
@@ -744,6 +855,48 @@ mod tests {
                 .unwrap_err();
             assert!(error.contains(DEFAULT_REMOTE_DATA_DIR) && error.contains(".other.lock"));
         });
+    }
+
+    #[test]
+    fn only_verified_site_migrations_can_retire_old_files() {
+        let mut change = DataDirChange {
+            source: "/data one".into(),
+            action: TargetAction::CopyFromSource(vec!["programs".into()]),
+        };
+        assert!(!change.copies_site_data());
+        for name in ["certs", "nginx", "websites"] {
+            change.action = TargetAction::CopyFromSource(vec![name.into()]);
+            assert!(change.copies_site_data());
+        }
+        for response in [
+            serde_json::json!({"ok":true,"updated":0}),
+            serde_json::json!({"ok":true,"migratedFrom":"/elsewhere"}),
+            serde_json::json!({"ok":false,"migratedFrom":"/data one","migratedTo":"/new"}),
+            serde_json::json!({"ok":true,"migratedFrom":"/data one","migratedTo":"/wrong"}),
+            serde_json::json!({"ok":true,"migratedFrom":"/data one"}),
+        ] {
+            assert!(change.verify_rewrite("/new", &response).is_err());
+        }
+        assert!(change
+            .verify_rewrite(
+                "/new",
+                &serde_json::json!({"ok":true,"migratedFrom":"/data one","migratedTo":"/new"})
+            )
+            .is_ok());
+    }
+
+    #[tokio::test]
+    async fn incomplete_migration_cannot_be_selected_or_finalized() {
+        let entries = ["certs", PENDING_MIGRATION];
+        let sftp = default_dir_session(&entries, &[]).await;
+        assert!(plan_data_dir_change(&sftp, DEFAULT_REMOTE_DATA_DIR)
+            .await
+            .unwrap_err()
+            .contains("未完成"));
+        let names = ["certs".to_string()];
+        assert!(verify_site_copy(&classify_names(entries), &names).is_ok());
+        assert!(verify_site_copy(&classify_names(["certs"]), &names).is_err());
+        assert!(verify_site_copy(&classify_names([PENDING_MIGRATION]), &names).is_err());
     }
 
     #[test]

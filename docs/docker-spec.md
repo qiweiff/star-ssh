@@ -200,7 +200,7 @@ React (`src/components/docker/`)
   ↓ invoke
 Rust (src-tauri/src/docker.rs)
   ↓ SSH exec
-Go helper (helper/docker.go)
+Rust helper (helper/src/docker/)
   ↓ docker CLI
 Docker Engine (用户自行安装)
 ```
@@ -306,8 +306,8 @@ export type DockerContainerCreateRequest = {
 ## 6. 文件新增清单
 
 ```
-Go helper:
-  helper/docker.go                   (~400 行)
+Rust helper:
+  helper/src/docker/
 
 Rust:
   src-tauri/src/docker.rs            (~300 行)

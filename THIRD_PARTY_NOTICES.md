@@ -6,7 +6,7 @@ StarSSH 自有代码采用 [Apache-2.0](LICENSE)。第三方代码、图标和�
 
 - 前端包括 React、Ant Design、Monaco Editor、xterm.js、Shiki 和 Lucide 等。版本与来源见 [package-lock.json](package-lock.json)。
 - 桌面端使用 Tauri、russh、russh-sftp、rustls、ring、opaque-ke 等。版本与校验值见 [Cargo.lock](src-tauri/Cargo.lock)。可从 `https://crates.io/crates/<名称>/<版本>` 获取对应 crate 的源码，包括 MPL-2.0 组件。
-- Linux helper 使用 Go 标准库、[golang.org/x/crypto](https://pkg.go.dev/golang.org/x/crypto) 和 [libdns](https://github.com/libdns) 的阿里云、腾讯云、华为云 DNS 组件，见 [helper/go.mod](helper/go.mod)。
+- Linux helper 使用 Rust 标准库、musl、OpenSSL、russh、reqwest、hickory-proto 等。依赖版本与校验值见 [helper/Cargo.lock](helper/Cargo.lock)。
 - 可选的同步后端单独构建，依赖见 [backend/go.mod](backend/go.mod) 和 [backend/go.sum](backend/go.sum)。Linux 压缩包和发布镜像的 `/app` 目录均附有 `LICENSE` 和 Go 组件声明 `dependencies.txt`。桌面安装包不包含该服务。
 
 ## Nginx 官方软件包
@@ -29,4 +29,4 @@ StarSSH 自有代码采用 [Apache-2.0](LICENSE)。第三方代码、图标和�
 
 ## 再分发
 
-正式构建会在 `licenses/dependencies.txt` 中汇总已安装的前端运行依赖、目标平台 Cargo 依赖和 helper 所用 Go 组件的声明。清单可能包含仅在编译时使用的工具。请在分发前核查实际打包的依赖、附带文件和源码提供要求，并随安装包保留 `LICENSE`、本文件和 `licenses/`。单独分发后端时请按其依赖另行核查。
+正式构建会在 `licenses/dependencies.txt` 中汇总已安装的前端运行依赖、桌面端和 Linux helper 的 Cargo 依赖声明。清单可能包含仅在编译时使用的工具。请在分发前核查实际打包的依赖、附带文件和源码提供要求，并随安装包保留 `LICENSE`、本文件和 `licenses/`。单独分发后端时请按其依赖另行核查。

@@ -80,7 +80,7 @@ git push origin --delete docs/install-guide
 | --- | --- |
 | Node.js 22.12+ 和 npm | 前端与构建脚本 |
 | Rust stable | Tauri 桌面端。Windows 使用 MSVC 工具链 |
-| Go 1.22+ | 交叉编译 Linux amd64 和 arm64 的 helper |
+| Rust stable、Zig 0.14.1、Perl 和 Make（Linux 或 WSL） | 编译 Linux amd64 和 arm64 的静态 helper，见[构建和测试](docs/helper-rust.md) |
 | Go 1.26.1+ | 可选同步后端与双设备集成测试，开发全部组件时直接安装此版本即可 |
 | Docker Buildx | 从源码构建正式版内置的 Nginx，或通过容器生成 Ubuntu 安装包 |
 
@@ -110,7 +110,7 @@ npm run tauri dev
 
 ## 运行检查
 
-按改动范围运行以下命令。helper 测试需要 Linux 或安装了 Go 的 WSL。
+按改动范围运行以下命令。helper 测试在 Linux 或 WSL 中运行，需要 Rust stable、pkg-config 和 OpenSSL 开发包。
 
 ```sh
 npm run typecheck
@@ -119,7 +119,7 @@ npm exec -- vite build
 cargo check --locked --manifest-path src-tauri/Cargo.toml
 cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
 go -C backend test -mod=readonly ./...
-go -C helper test -mod=readonly ./...
+cargo test --locked --manifest-path helper/Cargo.toml
 ```
 
 普通 Rust 测试会跳过需要外部程序的用例。Ubuntu 上安装 `openssh-sftp-server` 并准备好后端所需的 Go 工具链后，可以运行与 [CI](.github/workflows/ci.yml) 相同的完整 Rust 测试。它会启动临时 SFTP 子进程和本机回环地址上的 Go 服务。
@@ -130,7 +130,7 @@ export STAR_SSH_TEST_POSIX_SFTP_SERVER="$STAR_SSH_TEST_SFTP_SERVER"
 cargo test --locked --manifest-path src-tauri/Cargo.toml --lib -- --include-ignored
 ```
 
-在 Linux 上把 `STAR_SSH_TEST_NGINX` 设为与本机架构匹配的 Nginx 可执行文件绝对路径，再运行 `go -C helper test -mod=readonly -count=1 ./...`，可覆盖真实 Nginx 的集成用例。
+Linux amd64 上运行 `bash helper/tests/nginx.sh src-tauri/resources/star-ssh-helper-linux-amd64 src-tauri/resources/nginx-linux-amd64`，可在隔离容器内测试真实 Nginx 和本地 ACME 签发。其他集成测试见[远端 helper](docs/helper-rust.md)。
 
 ## 本地打包
 

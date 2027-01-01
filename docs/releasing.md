@@ -86,6 +86,8 @@ App 的短期令牌用于发起 PR，让 [GitHub 直接运行 PR 检查](https:/
 
 ## 打包与发布
 
+从 v0.2.32 起，CI 的 `desktop` 任务从源码构建 Rust 版远端 Helper，测试后将 Linux amd64、arm64 两个静态程序和清单作为 `remote-helper` 产物上传。发布工作流的 Windows 和 Ubuntu 打包任务将同一次检查的产物下载至 `tmp/remote-helper`，校验应用版本、协议版本和 SHA-256 后再嵌入客户端。Nginx 资源单独准备。修改版本号后应重新构建，详见[远端 Helper 的构建与验证](helper-rust.md)。
+
 1. 确认目标提交的 CI 已通过。需要预演时，在 Actions 中选择 **Release → Run workflow**。公开仓库的临时产物也可能被其他用户下载，演练时只使用适合公开的源码和资源。
 2. 工作流优先复用配方一致的独立版 Nginx。找不到发布或未配置公钥时，使用 Docker Buildx 和 QEMU 从固定来源构建 amd64 和 arm64 的 Nginx。已下载的资源验签失败会中止打包。两种路径都运行带 Nginx 的 helper 测试。两个打包任务复用相同的资源和哈希清单。中间资源保留 1 天。
 3. Windows 生成 x64 NSIS 安装程序，Ubuntu 通过 [22.04 容器](../scripts/ubuntu/Dockerfile)生成 amd64 的 Debian 包。二者都包含 helper、Nginx 和第三方声明。可按[本地打包说明](../CONTRIBUTING.md#本地打包)复现。

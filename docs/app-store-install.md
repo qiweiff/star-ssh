@@ -13,7 +13,7 @@
 
 上游须在 GitHub Release 的 `v主.次.修订` 标签下提供 `仓库名-linux-amd64` 和 `仓库名-linux-arm64` 两份独立的 ELF 可执行文件，每份不超过 64 MiB。复核上游、许可证、架构和 SHA-256 后，在目录中添加一个 `linux-binary` 条目并递增目录版本。客户端支持该适配器后，增加同类应用只需发布目录。
 
-[目录验证](../src-tauri/src/app_store/catalog.rs)限定 ID、仓库名、版本和下载地址格式。[工具安装器](../helper/app_store_binary.go)在目标机再次核对摘要和 ELF 架构，然后切换远端数据目录下的 `star-ssh-apps/<id>/active`。文件仅 root 可用。安装时不会运行程序、注册系统服务或修改 PATH。保留已有应用 ID 以便用户继续管理已装版本。
+[目录验证](../src-tauri/src/app_store/catalog.rs)限定 ID、仓库名、版本和下载地址格式。[工具安装器](../helper/src/store/archive.rs)在目标机再次核对摘要和 ELF 架构，然后切换远端数据目录下的 `star-ssh-apps/<id>/active`。文件仅 root 可用。安装时不会运行程序、注册系统服务或修改 PATH。保留已有应用 ID 以便用户继续管理已装版本。
 
 ## 安装包和服务
 
@@ -28,12 +28,12 @@
 
 ## 新增服务类应用
 
-1. 在[本地清单](../helper/store-apps.json)登记应用 ID、`adapter`、首次支持的目录序号 `since`、压缩包扩展名 `archive` 和有序的 `services`。服务 ID 全局唯一，对应 `star-ssh-<服务 ID>.service`。前端、Rust 和 Go 共同使用这份随程序构建的清单。数据目录迁移会自动检查所有已登记的服务。
+1. 在[本地清单](../helper/store-apps.json)登记应用 ID、`adapter`、首次支持的目录序号 `since`、压缩包扩展名 `archive` 和有序的 `services`。服务 ID 全局唯一，对应 `star-ssh-<服务 ID>.service`。前端、桌面端和远端 helper 共同使用这份随程序构建的清单。数据目录迁移会自动检查所有已登记的服务。
 2. 在清单的 `github` 中固定上游仓库及两个架构的文件名。[客户端](../src-tauri/src/app_store/catalog.rs)只替换文件名里的 `{version}`，从该仓库的 `v{version}` Release 下载。在[独立仓库](https://github.com/qiweiff/star-ssh-appstore)登记相同的 ID 和适配器，补齐包校验与上游版本检查。签名目录只提供展示信息和版本摘要，按 ID 匹配，数组顺序只影响展示。服务名、命令、文件路径和可执行脚本都不能由签名目录指定。
-3. 在 [helper](../helper/app_store.go) 注册 `storeAdapter`，负责提取包内指定文件，并为每个服务返回一个 `storeService`。声明系统服务单元、独立配置路径和隔离校验函数。按需提供初始配置、配置格式限制、外部安装检测、额外文件和锁。参考 [frp](../helper/app_store_frp.go) 和 [Xray](../helper/app_store_xray.go)。按 [helper 变更说明](../AGENTS.md#helper-变更)更新协议版本并构建。
+3. 在 [helper](../helper/src/store/mod.rs) 扩展安装包提取规则，在原生服务管理模块为每个服务构造 `Managed`。声明系统服务单元、独立配置路径和隔离校验函数。按需提供初始配置、配置格式限制、外部安装检测、额外文件和锁。参考 [frp](../helper/src/store/frp.rs) 和 [Xray](../helper/src/store/native.rs)。按 [helper 变更说明](../AGENTS.md#helper-变更)更新协议版本并构建。
 4. 在[前端注册表](../src/components/app-store/registry.ts)填写图标、分类和安装说明。[通用管理页](../src/components/app-store/AppManager.tsx)按清单提供服务切换、日志和 JSON 编辑。需要可视化表单时可以注入 `editor`，参考 [Xray 编辑器](../src/components/app-store/apps/xray/XrayEditor.tsx)。需要独立布局时可以提供 `manager`，复用 [useAppManager](../src/components/app-store/useAppManager.ts) 和 [ServiceControls、ServiceLogs](../src/components/app-store/ServiceControls.tsx)。
 
-[公共安装流程](../helper/app_store_install.go)处理上传包校验、暂存、版本切换和失败恢复。[公共服务管理](../helper/app_store_service.go)检查单元归属和运行状态。[配置保存](../helper/app_store_config.go)将草稿绑定到服务 ID、版本、运行状态和文件内容，校验后再次核对。已运行的服务应用配置时仅重启该服务，失败时尝试恢复原配置和附属文件。
+[公共安装流程](../helper/src/store/native.rs)处理上传包校验、暂存、版本切换和失败恢复。[公共服务管理](../helper/src/store/native.rs)检查单元归属和运行状态。[配置保存](../helper/src/store/native.rs)将草稿绑定到服务 ID、版本、运行状态和文件内容，校验后再次核对。已运行的服务应用配置时仅重启该服务，失败时尝试恢复原配置和附属文件。
 
 ## 专用界面
 
@@ -67,7 +67,7 @@ frp 使用[独立管理界面](../src/components/app-store/apps/frp/FrpManager.t
 签名目录第 5 版起支持单容器 HTTP 服务。以 [StarSSH Sync](../backend/README.md) 为例，在[应用目录](https://github.com/qiweiff/star-ssh-appstore/blob/main/catalog.json)中添加唯一的 `compose-…` ID、名称、说明、适配器 `docker-compose` 和 `compose` 对象。对象声明镜像名、版本、跨平台摘要、容器端口、容器数据目录、固定环境变量和健康检查路径。镜像必须包含 `wget`。环境变量会公开，禁止放入凭据。客户端支持该模板后，接入相同类型的应用只需更新目录。
 
 - **依赖检查**　[通用卡片](../src/components/app-store/compose/ComposeCard.tsx)根据 [dockerRequirement](../src/components/docker/engine.ts) 引导用户安装或启动 Docker、补装 Compose。部署需要 root 和当前服务器的默认本机 Docker 服务，查看状态不会自动安装依赖。
-- **安装**　[桌面端](../src-tauri/src/app_store/compose.rs)从已验签目录按应用 ID 和目录版本读取模板。远端 [helper](../helper/app_store_compose.go) 校验监听设置，按摘要拉取镜像，生成受限的 `compose.yaml`，再启动服务并等待容器内的健康检查。进度按阶段显示。
+- **安装**　[桌面端](../src-tauri/src/app_store/compose.rs)从已验签目录按应用 ID 和目录版本读取模板。远端 [helper](../helper/src/store/compose.rs) 校验监听设置，按摘要拉取镜像，生成受限的 `compose.yaml`，再启动服务并等待容器内的健康检查。进度按阶段显示。
 - **监听方式**　模板只声明容器端口。首次安装默认「仅本机」(`127.0.0.1`)，适合服务器上的 Nginx。选「所有网卡」会绑定 `0.0.0.0`，选「指定 IP」可以绑定服务器已有的 IPv4 或 IPv6 地址。请先确认访问范围，避免直接暴露 HTTP 服务。选「不映射端口」时不发布宿主机端口，同一 Docker 网络里的反向代理可使用管理页显示的 `app:容器端口`。
 - **连接信息**　[Compose 管理页](../src/components/app-store/compose/ComposeManager.tsx)为所有应用商店中的 Compose 模板显示[连接信息](../src/components/app-store/compose/ComposeConnectionInfo.tsx)。可分别复制容器地址、Docker 网络名称和已配置的宿主机映射。选择「所有网卡」时，服务器本机可使用 `127.0.0.1`，其他设备要将 `0.0.0.0` 换成可访问的服务器 IP。新增同类模板即可复用，应用特有的操作放在通用地址下方。
 - **修改监听**　在「管理 → 修改监听」调整地址和端口。应用沿用原镜像和数据卷，运行中的服务会短暂中断，已停止的服务保持停止。已有网站的反向代理目标需自行核对。重建失败会尝试恢复原设置。若操作中断，刷新后核对原地址和目标地址，再确认恢复。
@@ -88,7 +88,7 @@ frp 使用[独立管理界面](../src/components/app-store/apps/frp/FrpManager.t
 5. **调整配置**　表单和配置原文编辑相同的两项参数。应用时短暂重启，健康检查失败时尝试恢复原配置。Redis 可调整内存上限和快照间隔。MySQL 和 PostgreSQL 可调整连接数及缓冲区大小。
 6. **迁移或重装**　先备份并下载，再停止、卸载。卸载保留数据卷、配置、凭据和备份，移除定时任务。重装沿用原镜像摘要，需重新开启定时备份。迁移服务器数据目录前要卸载数据库，因为 Docker 挂载使用固定路径。迁移目录不会移动 Docker 数据卷。
 
-第 6 版签名目录引入数据库模板。将 `healthPath` 换成 `database`，保持 `environment` 为空对象。Rust 和 Go 根据[内置清单](../helper/store-databases.json)校验引擎、镜像和存储布局。容器以只读方式挂载由 helper 生成的 `runtime` 目录，父目录权限为 `0700`。数据库原生命令、健康检查、配置项和备份规则均在客户端及 helper 内实现，目录无权指定命令或挂载来源。
+第 6 版签名目录引入数据库模板。将 `healthPath` 换成 `database`，保持 `environment` 为空对象。桌面端与远端 helper 根据[内置清单](../helper/store-databases.json)校验引擎、镜像和存储布局。容器以只读方式挂载由 helper 生成的 `runtime` 目录，父目录权限为 `0700`。数据库原生命令、健康检查、配置项和备份规则均在客户端及 helper 内实现，目录无权指定命令或挂载来源。
 
 ## 特殊安装包
 
@@ -99,8 +99,8 @@ Nginx 保留独立的来源选择界面，使用同一个 `InstallDialog` 和 `a
 ## 回归测试
 
 - [前端测试](../src/components/app-store/CatalogInstaller.test.tsx) 用虚拟应用覆盖确认安装、收起弹窗和刷新，同时测试 Xray 草稿、分享和自定义配置保护。运行 `npm test -- src/components/app-store src/components/InstallProgress.test.tsx`。
-- 在 Linux 上运行 `go -C helper test -mod=readonly ./...`，覆盖单文件安装、证书隔离、草稿冲突和重启失败回滚。
-- 在隔离的 Linux Docker 测试机上，以 root 设置 `STARSSH_DATABASE_CATALOG` 为已审查的第 6 版或更新版 `catalog.json` 绝对路径，运行 `go -C helper test -count=1 -run TestDatabaseComposeIntegration -timeout 22m`。测试用独立项目和临时 Cron 目录验证数据读写、授权、备份恢复及保留数据重装，结束时清理测试容器和卷。
+- 在 Linux 上运行 `cargo test --locked --manifest-path helper/Cargo.toml`，覆盖单文件安装、证书隔离、草稿冲突和重启失败回滚。
+- 在独立的一次性 Docker-in-Docker 环境中运行 [数据库集成测试](../helper/tests/store_dind.py)，可用 `--catalog` 指定已审查的目录。覆盖数据读写、授权、备份恢复、数据卷清理及保留数据重装，详见[隔离要求](helper-rust.md)。
 - 在 `src-tauri` 运行 `cargo test --locked --lib app_store::`，用本机 HTTP 服务验证下载、缓存和校验失败。
 - 如需实测从 GitHub 下载，在测试进程中设置 `STARSSH_STORE_TEST_DOWNLOAD=1` 并运行 `cargo test --locked --lib -- --ignored app_store::smoke::signed_package_cache`。测试会验证本地签名目录指定的 Xray-core 安装包并复用临时缓存，不运行安装包。
 - 如有隔离的 OpenSSH `sftp-server`，将 `STAR_SSH_TEST_POSIX_SFTP_SERVER` 指向它的可执行文件，运行 `cargo test --locked --lib -- --include-ignored app_store::install::` 验证上传和失败清理。

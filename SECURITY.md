@@ -38,7 +38,7 @@
 
 新建连接默认关闭「传输 star-ssh-helper」。已保存的连接沿用各自的选择。仅需终端和常规 SFTP 时可以保持关闭。
 
-1. 在连接设置的「高级功能」中启用后，桌面端会在连接成功时检查远端系统、架构和 helper 版本，按需经 SFTP 安装或更新 `/var/lib/star-ssh/star-ssh-helper`，并通过 SSH 运行。支持 Linux amd64 和 arm64。程序使用当前 SSH 用户身份运行。
+1. 在连接设置的「高级功能」中启用后，桌面端会在连接成功时检查远端系统、架构和 helper 版本，按需经 SFTP 安装或更新 `/var/lib/star-ssh/star-ssh-helper`，并通过 SSH 运行。支持 Linux amd64 和 arm64。程序使用当前 SSH 用户身份运行。自 v0.2.32 起，随客户端提供的 Rust 版 helper 无需在服务器上安装编译工具。多台电脑共用服务器时，请一并升级客户端。旧客户端遇到更高协议版本会停用该连接的 helper 功能，仍可使用终端和 SFTP。[查看兼容范围](docs/helper-rust.md#兼容范围)
 2. 安装路径需要可写、可执行。部分系统管理、证书信任、服务管理和低端口绑定操作需要额外权限。仅授予实际需要的访问权限，不要让不受信任的用户写入程序目录。Docker 套接字的访问权限也应严格限制。
 3. helper 默认数据目录为 `/var/lib/star-ssh`，可按提示选择其他目录。位置记录在 `/var/lib/star-ssh/_data_location.json`。Nginx 仅在选择安装时上传。证书、网站、程序和服务可能在 SSH 断开后继续使用这些文件。
    - 选择「Nginx 官方源」才会由桌面端访问 [nginx.org 软件仓库](https://nginx.org/en/linux_packages.html)。请求路径包含目标发行版、版本和 CPU 架构。helper 使用随附的 [OpenPGP 公钥](helper/nginx-keys/nginx.asc) 或 [Alpine 公钥](helper/nginx-keys/nginx_signing.rsa.pub) 验签。Debian 和 Ubuntu 需要 gpgv 或 sqv 以及 dpkg-deb，RPM 系统需要 rpmkeys 和 rpm2archive，Alpine 需要 apk。仅提取 nginx 可执行文件，跳过包安装脚本，保留系统 Nginx 的服务和配置。缺少依赖时不会自动安装软件。

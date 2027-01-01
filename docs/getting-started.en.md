@@ -16,12 +16,12 @@ Open the [latest stable release](https://github.com/qiweiff/star-ssh/releases/la
 <details>
 <summary>How do I check my download?</summary>
 
-Save the installer and `SHA256SUMS` in the same folder. The example uses v0.2.21. Substitute your downloaded filename if the version differs. The Windows installer for v0.2.21 has no Authenticode signature.
+Save the installer and `SHA256SUMS` in the same folder. The example uses v0.2.32. Substitute your downloaded filename if the version differs. The Windows installer has no Authenticode signature.
 
 **Windows** — Open PowerShell in that folder and run the following command. Open `SHA256SUMS` in Notepad and compare the hash with the line for your installer. Letter case doesn’t matter.
 
 ```powershell
-Get-FileHash .\star-ssh_0.2.21_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\star-ssh_0.2.32_x64-setup.exe -Algorithm SHA256
 ```
 
 **Ubuntu** — Run the following command in the download folder. Check that your `.deb` filename appears with `OK`.
@@ -94,6 +94,14 @@ New connections start in **默认分组** (Default group). Under **分组** (Gro
 
 JSON exports include all memberships. Check the group names before importing. Each [authorized MCP group ID](ssh-mcp.en.md#access-and-revocation) can access servers added to that group. You can also create an ID for the default group. Update all synced devices first.
 
+## Enable or update the remote helper
+
+For SSH terminals and SFTP alone, leave the helper off by default. To use the process manager or Docker panel, edit the connection, enable **高级功能 → 传输 star-ssh-helper** (Advanced features → Transfer star-ssh-helper), save and reconnect.
+
+Starting with v0.2.32, StarSSH includes a Rust helper. With transfers enabled, StarSSH checks the version after login and installs or updates `/var/lib/star-ssh/star-ssh-helper` over SFTP when needed. The server must run Linux on amd64 or arm64. Your SSH account needs write and execute permissions on the installation directory. You don’t need to install Rust on the server or migrate existing data.
+
+StarSSH runs the helper over SSH on demand. The process exits after a typical query. Managed programs and scheduled tasks can keep running after you disconnect. Turning transfers off and disconnecting leaves existing files and services in place. Install or update Nginx separately. [Installation and removal](../SECURITY.md#远端-helper-和-nginx)
+
 ## Troubleshooting
 
 | What you see | What to check |
@@ -102,6 +110,7 @@ JSON exports include all memberships. Check the group names before importing. Ea
 | No fingerprint prompt on a new computer | By default, StarSSH skips the prompt for a fingerprint already trusted locally or matching a conflict-free synced record. If the connection fails, check **连接管理 → 服务器指纹** for conflicts. |
 | Authentication fails | Check the server username and sign-in method. For key login, select the private key. The `.pub` file is the public key. |
 | The terminal works but no files appear | Click **加载文件管理器** (Load file manager) if shown. Check that SFTP is available and that you can read the directory. |
+| Another computer shows **当前 StarSSH 版本过低** (StarSSH is out of date) for the same server | The server uses a newer helper protocol. The older client disables helper features in that tab. The SSH terminal and file manager still work. Update StarSSH on that computer and reconnect. Leave the server’s helper in place. |
 | You can open a file but can’t save it | Check write access to the file and its directory. Try a test file in your own folder first. |
 | 远端文件已被修改 (The remote file has changed) | Cancel the save, copy your edits somewhere safe and review the newer server version before overwriting it. |
 
@@ -113,7 +122,6 @@ If you’re still stuck, [report the problem](https://github.com/qiweiff/star-ss
 - **Long-running tasks.** If your server has tmux, open **Tmux** from the **+** menu on the left. Create a session and start your task there so you can reattach later.
 - **More tools.** Open **工作区** (Workspace) at the top left for port forwarding, managed programs, websites and certificates. For scheduled tasks, choose **系统 → Cron**.
 - **Updates.** By default, the stable app checks once a day and downloads and verifies new releases in the background. Look for a dot on the StarSSH tab and a **新版本** (New version) badge next to **关于** (About). The app prompts you once per release. Choose **稍后** (Later) to keep working, then install from **关于** when ready. A restart disconnects SSH, so save edits and finish transfers first. **偏好设置 → 应用更新** (Preferences → App updates) has separate switches for daily checks and pop-ups. You can always check manually in **关于**.
-- **Process and Docker panels.** Under **高级功能**, enable **传输 star-ssh-helper** for the host and reconnect. Supported servers run Linux on amd64 or arm64. Turning transfers off leaves previously uploaded files in place. [Installation and removal](../SECURITY.md#远端-helper-和-nginx)
 - **Install or upgrade Nginx.** Open **证书/网站 → nginx** and choose **安装 Nginx** (Install) or **切换版本** (Switch version). Use the bundled build offline. For newer releases, select **Nginx 官方源** and pick a stable or mainline version. The desktop app downloads a package matching the server OS and architecture, then transfers it over SSH. If the server lacks a required library or your sites need extra modules, choose the bundled build or a published StarSSH standalone build. StarSSH checks the site configuration before switching. A running instance restarts with a brief interruption. A stopped one stays stopped.
 - **Manage frp.** Connect as root to a Linux host running systemd. Enable **传输 star-ssh-helper** under **高级功能**, reconnect, then open **工作区 → 应用商店** (Workspace → App Store). Installing frp leaves both services stopped. In **管理** (Manage), select **服务端 frps** to view the port and token, or **客户端 frpc → 配置连接** to enter the server address, port and token and add a tunnel. Start the services you need. Stop both before switching versions or uninstalling. Uninstalling keeps the configuration and token.
 - **Install Docker.** Open **工作区 → 应用商店 → Docker** (Workspace → App Store → Docker). If Docker is running, you can manage it directly. To install it on Debian or Ubuntu with systemd, connect as root, select a stable version and choose **安装并启动** (Install and start). This installs Engine, Compose and Buildx from Docker’s official APT repository. **更多设置** (More settings) lets you choose an empty data directory and add Docker Hub mirrors. To add a missing Compose plugin to an existing Docker CE installation from that repository, open **Docker → 编排** (Compose).

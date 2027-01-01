@@ -47,11 +47,23 @@ function collectDesktop() {
 
 const sync = process.argv[2] === "--sync";
 const title = sync ? "StarSSH sync dependencies (Linux amd64 and arm64)\nSee also LICENSE." : collectDesktop();
-collect(run("go", ["env", "GOROOT"]), run("go", ["version"]));
+if (sync) collect(run("go", ["env", "GOROOT"]), run("go", ["version"]));
 for (const GOARCH of ["amd64", "arm64"]) {
+  if (!sync) {
+    const arch = GOARCH === "amd64" ? "x86_64" : "aarch64";
+    const metadata = JSON.parse(run("cargo", [
+      "metadata", "--format-version", "1", "--locked", "--filter-platform", arch + "-unknown-linux-musl",
+      "--manifest-path", "helper/Cargo.toml",
+    ]));
+    for (const pkg of metadata.packages) {
+      if (pkg.source) collect(dirname(pkg.manifest_path), `Cargo ${pkg.name}@${pkg.version} (${pkg.license ?? "see upstream"})`);
+      if (pkg.name === "openssl-src") collect(join(dirname(pkg.manifest_path), "openssl"), `OpenSSL ${pkg.version.split("+")[1]}`);
+    }
+    continue;
+  }
   const output = run("go", [
-    "-C", sync ? "backend" : "helper", "list", "-mod=readonly", "-deps", "-f",
-    "{{with .Module}}{{if not .Main}}{{.Path}}@{{.Version}}\t{{.Dir}}{{end}}{{end}}", sync ? "./cmd" : ".",
+    "-C", "backend", "list", "-mod=readonly", "-deps", "-f",
+    "{{with .Module}}{{if not .Main}}{{.Path}}@{{.Version}}\t{{.Dir}}{{end}}{{end}}", "./cmd",
   ], { GOARCH, GOOS: "linux", CGO_ENABLED: "0" });
   for (const line of new Set(output.split(/\r?\n/).filter(Boolean))) {
     const [name, dir] = line.split("\t");
