@@ -396,7 +396,7 @@ it("distinguishes an unselected MCP target from the default group and warns befo
   expect(find(McpGroupNotice(notice), (p) => p.type === "warning")?.title).toContain("升级所有同步设备");
   expect(dialog().okButtonProps.disabled).toBe(false);
   dialog().onOk();
-  expect(createGroup).toHaveBeenCalledWith("", "");
+  expect(createGroup).toHaveBeenCalledWith("", "", "inspect");
 });
 
 it("keeps an open MCP dialog on its group across a rename and closes it after deletion", async () => {

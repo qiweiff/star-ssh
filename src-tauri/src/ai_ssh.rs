@@ -31,6 +31,11 @@ pub(crate) struct AiConnectionIdRecord {
     pub(crate) group: Option<String>,
     pub(crate) label: String,
     pub(crate) enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) management: Option<crate::management::Policy>,
+    // Old binaries see enabled=false for managed-only grants.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) managed_only: bool,
     pub(crate) created_at: u64,
 }
 
@@ -97,6 +102,12 @@ pub(crate) fn list_connection_ids(data_dir: &Path) -> Result<Vec<AiConnectionIdR
         return Ok(Vec::new());
     }
     let mut records: Vec<AiConnectionIdRecord> = read_json(&path)?;
+    for record in &mut records {
+        if record.managed_only {
+            record.enabled = record.management.as_ref().is_some_and(|p| !p.raw);
+            record.managed_only = false;
+        }
+    }
     let mut seen = std::collections::HashSet::new();
     for record in &records {
         validate_alias(&record.id, record.group.is_some())?;
@@ -108,15 +119,31 @@ pub(crate) fn list_connection_ids(data_dir: &Path) -> Result<Vec<AiConnectionIdR
     Ok(records)
 }
 
+#[cfg(test)]
 pub(crate) fn create_connection_id(
     data_dir: &Path,
     connection_id: String,
     label: String,
 ) -> Result<AiConnectionIdRecord, String> {
+    create_connection_id_with_policy(data_dir, connection_id, label, None)
+}
+fn create_connection_id_with_policy(
+    data_dir: &Path,
+    connection_id: String,
+    label: String,
+    policy: Option<crate::management::Policy>,
+) -> Result<AiConnectionIdRecord, String> {
     let _lock = lock_connection_id_updates()?;
     let _files = crate::config_sync::lock_profile_writes(data_dir)?;
     let connection = load_connection(data_dir, &connection_id)?;
-    create_id(data_dir, connection_id, None, &label, connection.name)
+    create_id(
+        data_dir,
+        connection_id,
+        None,
+        &label,
+        connection.name,
+        policy,
+    )
 }
 
 fn group_label(group: &str) -> &str {
@@ -127,16 +154,32 @@ fn group_label(group: &str) -> &str {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn create_group_id(
     data_dir: &Path,
     group: String,
     label: String,
 ) -> Result<AiConnectionIdRecord, String> {
+    create_group_id_with_policy(data_dir, group, label, None)
+}
+fn create_group_id_with_policy(
+    data_dir: &Path,
+    group: String,
+    label: String,
+    policy: Option<crate::management::Policy>,
+) -> Result<AiConnectionIdRecord, String> {
     let _lock = lock_connection_id_updates()?;
     let _files = crate::config_sync::lock_profile_writes(data_dir)?;
     ensure_connection_group(data_dir, &group)?;
     let default_label = group_label(&group).to_owned();
-    create_id(data_dir, String::new(), Some(group), &label, default_label)
+    create_id(
+        data_dir,
+        String::new(),
+        Some(group),
+        &label,
+        default_label,
+        policy,
+    )
 }
 
 pub(crate) fn lock_connection_id_updates() -> Result<MutexGuard<'static, ()>, String> {
@@ -151,8 +194,12 @@ fn create_id(
     group: Option<String>,
     label: &str,
     default_label: String,
+    mut policy: Option<crate::management::Policy>,
 ) -> Result<AiConnectionIdRecord, String> {
     let mut records = list_connection_ids(data_dir)?;
+    if let Some(p) = policy.as_mut() {
+        p.renew()
+    }
     let prefix = connection_id_prefix(group.as_deref());
     let id = loop {
         let candidate = format!("{prefix}{}", &Uuid::new_v4().simple().to_string()[..12]);
@@ -170,6 +217,8 @@ fn create_id(
             label.trim().to_string()
         },
         enabled: true,
+        management: policy,
+        managed_only: false,
         created_at: now_millis(),
     };
     records.push(record.clone());
@@ -191,17 +240,23 @@ pub(crate) fn set_connection_id_enabled(
         .find(|record| record.id == id)
         .ok_or_else(|| "AI connection ID not found".to_string())?;
     if enabled {
-        let target = if let Some(group) = &record.group {
+        let mut target = if let Some(group) = &record.group {
             json!({"group":group})
         } else {
             let c = load_connection(data_dir, &record.connection_id)?;
             json!({"connectionId": c.id, "host": c.host, "port":c.port, "username":c.username})
         };
+        if let Some(p) = &record.management {
+            target["management"] = json!(p);
+        }
         if expected.as_ref() != Some(&target) {
             return Err("授权目标已变化，请重新核对后再授权".into());
         }
     }
     record.enabled = enabled;
+    if let Some(grant) = record.management.as_mut() {
+        grant.renew();
+    }
     let updated = record.clone();
     write_connection_ids(data_dir, &records)?;
     Ok(updated)
@@ -223,7 +278,11 @@ pub(crate) fn validate_connection_id(
     data_dir: &Path,
     id: &str,
 ) -> Result<AiConnectionIdRecord, String> {
-    resolve_ssh_target(data_dir, id).map(|(access, _)| access)
+    let (access, _) = resolve_ssh_target(data_dir, id)?;
+    if access.management.as_ref().is_some_and(|p| !p.raw) {
+        return Err("此 ID 未授权原始 SSH / SFTP，请使用 StarSSH 管理工具".into());
+    }
+    Ok(access)
 }
 
 fn resolve_connection_id(data_dir: &Path, id: &str) -> Result<AiConnectionIdRecord, String> {
@@ -276,7 +335,7 @@ pub(crate) fn ssh_target_id(id: String, server_id: Option<&str>) -> Result<Strin
     }
 }
 
-fn resolve_ssh_target(
+pub(crate) fn resolve_ssh_target(
     data_dir: &Path,
     id: &str,
 ) -> Result<(AiConnectionIdRecord, SavedConnection), String> {
@@ -336,7 +395,7 @@ pub(crate) fn ai_connection_params(
     ))
 }
 
-fn connection_config(connection: SavedConnection) -> ConnectionConfig {
+pub(crate) fn connection_config(connection: SavedConnection) -> ConnectionConfig {
     ConnectionConfig {
         id: Some(connection.id),
         host_key_connection_id: None,
@@ -353,12 +412,26 @@ fn connection_config(connection: SavedConnection) -> ConnectionConfig {
     }
 }
 
+impl AiConnectionIdRecord {
+    pub(crate) fn on_disk(mut self) -> Self {
+        self.managed_only = self.enabled && self.management.as_ref().is_some_and(|p| !p.raw);
+        self.enabled &= !self.managed_only;
+        self
+    }
+}
+
 pub(crate) fn write_connection_ids(
     data_dir: &Path,
     records: &[AiConnectionIdRecord],
 ) -> Result<(), String> {
-    let content = serde_json::to_vec_pretty(records)
-        .map_err(|error| format!("Could not serialize AI connection IDs: {error}"))?;
+    let content = serde_json::to_vec_pretty(
+        &records
+            .iter()
+            .cloned()
+            .map(AiConnectionIdRecord::on_disk)
+            .collect::<Vec<_>>(),
+    )
+    .map_err(|error| format!("Could not serialize AI connection IDs: {error}"))?;
     write_private_file(&data_dir.join(CONNECTION_IDS_FILE), &content)
         .map_err(|error| format!("Could not write AI connection IDs: {error}"))
 }
@@ -415,11 +488,13 @@ pub(crate) fn create_ai_connection_id(
     app: AppHandle,
     connection_id: String,
     label: String,
+    policy: Option<crate::management::Policy>,
 ) -> Result<AiConnectionIdRecord, String> {
-    let record = create_connection_id(
+    let record = create_connection_id_with_policy(
         &crate::config_sync::ensure_configuration_dir(&app)?,
         connection_id,
         label,
+        policy,
     )?;
     crate::config_sync::changed(&app);
     Ok(record)
@@ -430,11 +505,13 @@ pub(crate) fn create_ai_group_id(
     app: AppHandle,
     group: String,
     label: String,
+    policy: Option<crate::management::Policy>,
 ) -> Result<AiConnectionIdRecord, String> {
-    let record = create_group_id(
+    let record = create_group_id_with_policy(
         &crate::config_sync::ensure_configuration_dir(&app)?,
         group,
         label,
+        policy,
     )?;
     crate::config_sync::changed(&app);
     Ok(record)
@@ -466,6 +543,22 @@ pub(crate) fn delete_ai_connection_id(app: AppHandle, id: String) -> Result<(), 
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn managed_id_never_opens_the_raw_gateway() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        write_test_connection(d, "conn");
+        let policy = serde_json::from_value(json!({"mode":"inspect","raw":false})).unwrap();
+        let entry = create_connection_id_with_policy(d, "conn".into(), String::new(), Some(policy))
+            .unwrap();
+        let disk: Vec<AiConnectionIdRecord> = read_json(&d.join(CONNECTION_IDS_FILE)).unwrap();
+        assert!(!disk[0].enabled && disk[0].managed_only);
+        assert!(resolve_ssh_target(d, &entry.id).is_ok());
+        assert!(validate_connection_id(d, &entry.id).is_err());
+        set_connection_id_enabled(d, &entry.id, false, None).unwrap();
+        assert!(resolve_ssh_target(d, &entry.id).is_err());
+    }
 
     fn test_data_dir() -> PathBuf {
         std::env::temp_dir().join(format!("star-ssh-ai-test-{}", Uuid::new_v4()))
@@ -515,6 +608,8 @@ mod tests {
                 id: id.to_string(),
                 connection_id: "conn-test".to_string(),
                 group: None,
+                management: None,
+                managed_only: false,
                 label: "test".to_string(),
                 enabled: true,
                 created_at: 0,

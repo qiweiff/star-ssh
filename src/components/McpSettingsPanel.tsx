@@ -15,7 +15,7 @@ import {
 import {
   Clipboard,
   KeyRound,
-  MessageSquareText,
+  MessageSquareText, History,
   Plus,
   TerminalSquare,
 } from "lucide-react";
@@ -25,6 +25,7 @@ import { copyTextToClipboard } from "../utils/clipboard";
 import { connectionGroupLabel, formatConnectionTarget } from "../utils/connections";
 import { ScopedModal as Modal } from "../utils/tabScopedModal";
 import { AiConnectionIdCard } from "./AiConnectionIdCard";
+import { ManagementTasks } from "./McpManagement";
 import { McpGroupNotice } from "./McpGroupNotice";
 import { PanelTabs } from "./PanelTabs";
 import { SettingsPage } from "./connection-manager/SettingsLayout";
@@ -46,6 +47,7 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
   const [createOpen, setCreateOpen] = useState(false);
   const [createScope, setCreateScope] = useState<"server" | "group">("server");
   const [createTarget, setCreateTarget] = useState<string>();
+  const [preset, setPreset] = useState<"inspect" | "operate" | "full" | "ssh">("inspect");
   const [createLabel, setCreateLabel] = useState("");
   const { items: connectionIds, creating } = controller;
 
@@ -62,8 +64,8 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
   async function createId() {
     if (!hasTarget) return;
     const created = createScope === "group"
-      ? await controller.createGroup(createTarget, createLabel)
-      : await controller.create(createTarget, createLabel);
+      ? await controller.createGroup(createTarget, createLabel, preset)
+      : await controller.create(createTarget, createLabel, preset);
     if (created) {
       setCreateOpen(false);
       setCreateTarget(undefined);
@@ -73,7 +75,7 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
 
   const stats = (
     <div className="mcp-overview-stats">
-      <McpStat icon={<TerminalSquare size={16} />} value="3" label="MCP 工具" />
+      <McpStat icon={<TerminalSquare size={16} />} value="9" label="MCP 工具" />
       <McpStat icon={<KeyRound size={16} />} value={String(enabledIdCount)} label="可用 ID" />
     </div>
   );
@@ -140,6 +142,7 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
                         onClick={() => {
                           setCreateScope(savedConnections.length > 0 ? "server" : "group");
                           setCreateTarget(undefined);
+                          setPreset("inspect");
                           setCreateOpen(true);
                         }}>
                         生成 ID
@@ -164,6 +167,11 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
                   </section>
                 </>
               ),
+            },
+            {
+              key: "tasks",
+              label: <span className="mcp-tab-label"><History size={14} />操作记录</span>,
+              children: <ManagementTasks active={active} />,
             },
           ]}
         />
@@ -211,6 +219,15 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
           </label>
           {createScope === "group" && <McpGroupNotice group={createTarget} />}
           <label>
+            <span>本机权限</span>
+            <Select value={preset} onChange={setPreset} options={[
+              { value: "inspect", label: "只读巡检 · 仅查看状态和摘要" },
+              { value: "operate", label: "日常运维 · 允许巡检和日常启停" },
+              { value: "full", label: "完整管理 · 敏感操作需在本机核对" },
+              { value: "ssh", label: "原始 SSH / SFTP · 允许直接执行命令和读写文件" },
+            ]} />
+          </label>
+          <label>
             <span>显示名称</span>
             <Input
               name="mcp-connection-label"
@@ -234,6 +251,7 @@ function McpPromptGuide() {
         <span>在你信任的 AI 客户端中接入 StarSSH MCP，然后粘贴下方的可用 ID，空一格再输入问题。</span>
       </div>
       <p><code>&lt;连接 ID&gt;</code> 告诉我服务器的磁盘剩余空间。</p>
+      <p>在连接卡片的「管理权限」中选择可用操作。需要确认的变更会出现在「操作记录」中。</p>
       <p><code>&lt;分组 ID&gt;</code> 列出这个分组里每台服务器的名称和备注。</p>
     </section>
   );

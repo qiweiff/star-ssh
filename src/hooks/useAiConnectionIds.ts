@@ -44,13 +44,14 @@ export function useAiConnectionIds(active: boolean, refreshKey = 0) {
     };
   }, [active, refresh, refreshKey]);
 
-  async function createId(target: { connectionId: string } | { group: string }, label: string) {
+  type Preset = "inspect" | "operate" | "full" | "ssh";
+  async function createId(target: { connectionId: string } | { group: string }, label: string, preset: Preset) {
     if (creatingRef.current || loading || error) return;
     creatingRef.current = true;
     setCreating(true);
     try {
       const command = "group" in target ? "create_ai_group_id" : "create_ai_connection_id";
-      const created = await invoke<AiConnectionIdRecord>(command, { ...target, label });
+      const created = await invoke<AiConnectionIdRecord>(command, { ...target, label, policy: preset === "ssh" ? { mode: "off", raw: true } : { mode: preset, raw: false } });
       mutationRevisionRef.current += 1;
       setItems((current) => [created, ...current.filter((record) => record.id !== created.id)]);
       message.success("AI 连接 ID 已生成");
@@ -63,12 +64,12 @@ export function useAiConnectionIds(active: boolean, refreshKey = 0) {
     }
   }
 
-  function create(connectionId: string, label = "") {
-    return createId({ connectionId }, label);
+  function create(connectionId: string, label = "", preset: Preset = "inspect") {
+    return createId({ connectionId }, label, preset);
   }
 
-  function createGroup(group: string, label = "") {
-    return createId({ group }, label);
+  function createGroup(group: string, label = "", preset: Preset = "inspect") {
+    return createId({ group }, label, preset);
   }
 
   async function withBusy(id: string, action: () => Promise<void>) {
@@ -90,9 +91,11 @@ export function useAiConnectionIds(active: boolean, refreshKey = 0) {
     if (item.group === undefined && !connection) return;
     modal.confirm({
       title: "允许 AI 在本机使用此 ID？",
-      content: item.group !== undefined
+      content: (item.group !== undefined
         ? `AI 可查看分组「${connectionGroupLabel(item.group)}」中服务器的名称和备注，并连接组内当前及后续加入的服务器。`
-        : `AI 可通过本机访问 ${formatConnectionTarget(connection!)}，执行命令和读写文件。`,
+        : `AI 可通过本机访问 ${formatConnectionTarget(connection!)}。`) +
+          (item.management ? `管理权限为${({ off: "关闭", inspect: "只读巡检", operate: "日常运维", full: "完整管理", custom: "自定义（" + item.management.actions.join("、") + "）" })[item.management.mode]}。` : "") +
+          (item.management?.raw === false ? "禁止原始 SSH / SFTP。" : "允许直接执行命令和读写文件。"),
       okText: "授权本机",
       cancelText: "取消",
       onOk: () => setEnabled(item, true, connection),
@@ -105,9 +108,9 @@ export function useAiConnectionIds(active: boolean, refreshKey = 0) {
         const updated = await invoke<AiConnectionIdRecord>("set_ai_connection_id_enabled", {
           id: item.id,
           enabled,
-          expected: enabled ? (item.group !== undefined ? { group: item.group } : {
+          expected: enabled ? { management: item.management, ...(item.group !== undefined ? { group: item.group } : {
             connectionId: item.connectionId, host: connection?.host, port: connection?.port, username: connection?.username,
-          }) : undefined,
+          }) } : undefined,
         });
         mutationRevisionRef.current += 1;
         setItems((current) => current.map((record) => record.id === updated.id ? updated : record));

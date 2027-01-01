@@ -14,6 +14,7 @@ mod host_keys;
 mod keyboard_interactive;
 mod local_files;
 mod local_ipc;
+mod management;
 mod mcp_server;
 mod mcp_ssh_gateway;
 mod models;
@@ -203,6 +204,10 @@ pub fn run() {
             respond_keyboard_interactive,
             ssh_totp::validate_ssh_totp,
             get_ai_mcp_config,
+            management::set_ai_management,
+            management::management_tasks,
+            management::management_options,
+            management::management_review,
             list_ai_connection_ids,
             create_ai_connection_id,
             create_ai_group_id,

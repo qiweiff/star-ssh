@@ -1,0 +1,383 @@
+use super::*;
+use std::fs::{File, OpenOptions};
+
+use tauri::Emitter;
+
+const TTL: u64 = 10 * 60;
+const LIMIT: usize = 120;
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum State {
+    Planned,
+    Waiting,
+    Running,
+    Succeeded,
+    Failed,
+    Cancelled,
+    Expired,
+    Unknown,
+    Status,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub(super) struct Entry {
+    id: String,
+    created: u64,
+    selector: String,
+    target: String,
+    stamp: String,
+    action: String,
+    args: Value,
+    preview: Value,
+    state: State,
+    detail: String,
+    result: Value,
+}
+impl Entry {
+    fn new(
+        t: &Target,
+        a: Action,
+        args: Value,
+        preview: Value,
+        state: State,
+    ) -> Result<Self, String> {
+        Ok(Self {
+            id: Uuid::new_v4().to_string(),
+            created: current_timestamp()?,
+            selector: t.selector.clone(),
+            target: t.display.clone(),
+            stamp: t.stamp.clone(),
+            action: a.name.into(),
+            args,
+            preview,
+            state,
+            detail: String::new(),
+            result: Value::Null,
+        })
+    }
+    fn pending(&self) -> bool {
+        matches!(self.state, State::Planned | State::Waiting)
+    }
+    fn finish(&mut self, state: State) {
+        self.state = state;
+        self.args = Value::Null;
+        self.preview = Value::Null;
+    }
+    fn data(&self, desktop: bool) -> Value {
+        let mut v = json!({"taskId":self.id,"action":self.action,"state":self.state,"created":self.created,"detail":self.detail});
+        if desktop {
+            v["target"] = json!(self.target);
+            v["label"] = json!(catalog::get(&self.action)
+                .map(|a| a.label)
+                .unwrap_or(&self.action));
+            if self.state == State::Waiting {
+                v["args"] = self.args.clone();
+                v["confirmation"] = self.preview["confirmation"].clone();
+            }
+        } else {
+            v["result"] = self.result.clone();
+        }
+        if self.pending() {
+            v["expiresAt"] = json!(self.created + TTL);
+            v["preview"] = self.preview.clone();
+            if self.state == State::Waiting {
+                v["next"] = json!("请用户在 StarSSH → AI / MCP → 操作记录核对并批准");
+            }
+        }
+        v
+    }
+    pub(super) fn progress(&self, dir: &Path, detail: &str) {
+        let _ = change(
+            dir,
+            |rows| {
+                if let Some(e) = rows
+                    .iter_mut()
+                    .find(|e| e.id == self.id && e.state == State::Running)
+                {
+                    e.detail = detail.chars().take(150).collect();
+                }
+                Ok(())
+            },
+            true,
+        );
+    }
+}
+fn lock_file(dir: &Path, name: &str) -> Result<File, String> {
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(dir.join(name))
+        .map_err(|e| e.to_string())
+}
+// Both the service and UI can claim jobs. Persist the state before any side effect.
+// The execution lock also distinguishes process death from a disconnected MCP client.
+fn claim(dir: &Path) -> Result<File, String> {
+    let f = lock_file(dir, "_mcp_execution.lock")?;
+    f.try_lock()
+        .map_err(|_| "另一项 AI 变更正在执行，请稍后重试")?;
+    Ok(f)
+}
+fn change<T>(
+    dir: &Path,
+    f: impl FnOnce(&mut Vec<Entry>) -> Result<T, String>,
+    write: bool,
+) -> Result<T, String> {
+    let lock = lock_file(dir, "_mcp_tasks.lock")?;
+    lock.lock().map_err(|e| e.to_string())?;
+    let path = dir.join("_mcp_tasks.bin");
+    let mut rows: Vec<Entry> = if path.try_exists().map_err(|e| e.to_string())? {
+        serde_json::from_slice(&connection_file::read(&path)?).map_err(|_| "无法读取操作记录")?
+    } else {
+        Vec::new()
+    };
+    let now = current_timestamp()?;
+    let mut dirty = false;
+    for e in &mut rows {
+        if e.pending() && (now < e.created || now - e.created >= TTL) {
+            e.finish(State::Expired);
+            dirty = true;
+        }
+        if e.state == State::Running && claim(dir).is_ok() {
+            e.finish(State::Unknown);
+            e.detail = "执行进程已结束，请核实实际状态，勿重复提交".into();
+            dirty = true;
+        }
+    }
+    let value = f(&mut rows)?;
+    if write || dirty {
+        while rows.len() > LIMIT {
+            let i = rows
+                .iter()
+                .position(|r| !r.pending() && r.state != State::Running)
+                .ok_or("待处理计划过多")?;
+            rows.remove(i);
+        }
+        let data = serde_json::to_vec(&rows).map_err(|e| e.to_string())?;
+        if data.len() > 8 * 1024 * 1024 {
+            return Err("操作记录已满，请先取消待处理计划".into());
+        }
+        connection_file::write(&path, &data)?;
+    }
+    Ok(value)
+}
+pub(super) fn audit(t: &Target, a: Action, ok: bool) -> Result<(), String> {
+    change(
+        &t.dir,
+        |rows| {
+            rows.push(Entry::new(
+                t,
+                a,
+                Value::Null,
+                Value::Null,
+                if ok { State::Succeeded } else { State::Failed },
+            )?);
+            Ok(())
+        },
+        true,
+    )
+}
+pub(super) fn list(dir: &Path) -> Result<Vec<Value>, String> {
+    change(
+        dir,
+        |rows| Ok(rows.iter().rev().map(|e| e.data(true)).collect()),
+        false,
+    )
+}
+pub(super) fn plan(t: &Target, a: Action, args: Value, preview: Value) -> Result<Value, String> {
+    t.verify(a)?;
+    change(
+        &t.dir,
+        |rows| {
+            if rows.iter().filter(|e| e.pending()).count() >= 24 {
+                return Err("待处理计划过多，请先取消或等待过期".into());
+            }
+            let e = Entry::new(t, a, args, preview, State::Planned)?;
+            let mut v = e.data(false);
+            v["planId"] = json!(e.id);
+            v["requiresApproval"] = json!(a.approval());
+            rows.push(e);
+            Ok(v)
+        },
+        true,
+    )
+}
+pub(super) fn transition(
+    root: &Path,
+    task: Task,
+    op: State,
+    pool: Option<Arc<SshPool>>,
+) -> Result<Value, String> {
+    let selector = ai_ssh::ssh_target_id(task.id, task.server_id.as_deref())?;
+    let dir = config_sync::configuration_dir(root)?;
+    let (value, work) = change(
+        &dir,
+        |rows| {
+            let e = rows
+                .iter_mut()
+                .find(|e| e.id == task.task_id && e.selector == selector)
+                .ok_or("找不到该目标的任务")?;
+            let a = catalog::get(&e.action)?;
+            let t = resolve(root, &selector, a)?;
+            if t.dir != dir || t.stamp != e.stamp {
+                return Err("任务授权或目标已变更".into());
+            }
+            let mut work = None;
+            match op {
+                State::Running if e.state == State::Planned => {
+                    if a.approval() {
+                        e.state = State::Waiting
+                    } else {
+                        let guard = claim(&dir)?;
+                        e.state = State::Running;
+                        work = Some((t, a, e.clone(), guard));
+                    }
+                }
+                State::Cancelled if e.pending() => e.finish(State::Cancelled),
+                State::Cancelled if e.state == State::Running => {
+                    return Err("已进入执行阶段，当前操作不能安全中断，请查询结果".into())
+                }
+                _ => {}
+            }
+            Ok((e.data(false), work))
+        },
+        op != State::Status,
+    )?;
+    if let Some((t, a, e, guard)) = work {
+        start(t, a, e, guard, pool, None)
+    }
+    Ok(value)
+}
+pub(super) fn review(
+    root: &Path,
+    app: AppHandle,
+    id: String,
+    approve: bool,
+    confirmation: Option<String>,
+) -> Result<(), String> {
+    let dir = config_sync::configuration_dir(root)?;
+    let work = change(
+        &dir,
+        |rows| {
+            let e = rows
+                .iter_mut()
+                .find(|e| e.id == id && e.state == State::Waiting)
+                .ok_or("该请求已失效或已处理")?;
+            if !approve {
+                e.finish(State::Cancelled);
+                return Ok(None);
+            }
+            let a = catalog::get(&e.action)?;
+            let t = resolve(root, &e.selector, a)?;
+            if t.dir != dir || t.stamp != e.stamp || !a.approval() {
+                return Err("计划已变化，请重新申请".into());
+            }
+            if let Some(expected) = e.preview["confirmation"].as_str() {
+                if confirmation.as_deref() != Some(expected) {
+                    return Err("请准确输入完整的确认名称".into());
+                }
+            }
+            let guard = claim(&dir)?;
+            e.state = State::Running;
+            Ok(Some((t, a, e.clone(), guard)))
+        },
+        true,
+    )?;
+    if let Some((t, a, e, guard)) = work {
+        start(t, a, e, guard, None, Some(app))
+    }
+    Ok(())
+}
+fn start(
+    t: Target,
+    a: Action,
+    e: Entry,
+    guard: File,
+    pool: Option<Arc<SshPool>>,
+    app: Option<AppHandle>,
+) {
+    tokio::spawn(async move {
+        let _guard = guard;
+        let outcome = run(&t, a, &e.args, pool, app.clone(), Some(&e)).await;
+        let saved = change(
+            &t.dir,
+            |rows| {
+                let record = rows.iter_mut().find(|x| x.id == e.id).ok_or("任务不存在")?;
+                match outcome {
+                    Ok(v) => {
+                        record.finish(State::Succeeded);
+                        record.detail = "操作已完成".into();
+                        if v.to_string().len() < 32 * 1024 {
+                            record.result = v;
+                        }
+                    }
+                    Err(error) => {
+                        record.finish(
+                            if error.contains("timeout")
+                                || error.contains("closed")
+                                || error.contains("timed out")
+                            {
+                                State::Unknown
+                            } else {
+                                State::Failed
+                            },
+                        );
+                        record.detail = execute::safe_error(&error);
+                    }
+                }
+                Ok(())
+            },
+            true,
+        );
+        if saved.is_err() {
+            eprintln!("Could not finalize management task")
+        }
+        if let Some(app) = app {
+            let _ = app.emit("management-changed", &a.name);
+        }
+    });
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn journal_expires_and_recovers_orphaned_jobs() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let mut row = Entry {
+            id: "a".into(),
+            created: current_timestamp().unwrap() - TTL,
+            selector: "not-shared".into(),
+            target: "example".into(),
+            stamp: "s".into(),
+            action: "helper.prepare".into(),
+            args: json!({"key":"private"}),
+            preview: Value::Null,
+            state: State::Waiting,
+            detail: String::new(),
+            result: Value::Null,
+        };
+        let guard = claim(dir).unwrap();
+        assert!(claim(dir).is_err());
+        change(
+            dir,
+            |rows| {
+                rows.push(row.clone());
+                row.state = State::Running;
+                row.id = "b".into();
+                rows.push(row);
+                Ok(())
+            },
+            true,
+        )
+        .unwrap();
+        let data = list(dir).unwrap();
+        assert_eq!(data[0]["state"], "running");
+        assert_eq!(data[1]["state"], "expired");
+        drop(guard);
+        let data = list(dir).unwrap();
+        assert_eq!(data[0]["state"], "unknown");
+        assert!(!json!(data).to_string().contains("private"));
+    }
+}

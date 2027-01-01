@@ -1,4 +1,5 @@
 import { App as AntApp, Button, Switch, Tag, Tooltip, Typography } from "antd";
+import { AccessButton, accessLabel } from "./McpManagement";
 import { Clipboard, Folder, Server, Trash2 } from "lucide-react";
 import type { AiConnectionIdRecord, SavedConnection } from "../types";
 import type { AiConnectionIdsController } from "../hooks/useAiConnectionIds";
@@ -43,7 +44,7 @@ export function AiConnectionIdCard({
             </Tag>
           </div>
           <Typography.Text type="secondary" ellipsis>
-            {target}
+            {target} · {accessLabel(item.management)}
           </Typography.Text>
         </div>
       </div>
@@ -60,6 +61,7 @@ export function AiConnectionIdCard({
           disabled={controller.loading || Boolean(controller.error) || (!item.enabled && !isGroup && !connection)}
           aria-label={`允许本机使用 ${item.id}`}
           onChange={(enabled) => enabled ? controller.confirmEnable(item, connection) : void controller.setEnabled(item, false)} />
+        <AccessButton item={item} refresh={controller.refresh} disabled={busy || controller.loading} />
         <Tooltip title="从所有设备删除 ID">
           <Button danger type="text" size="small" aria-label={`从所有设备删除 ID ${item.id}`}
             icon={<Trash2 size={14} />} disabled={busy || controller.loading || Boolean(controller.error)}

@@ -161,6 +161,12 @@ async fn prepare_helper_with_session(
     session: &client::Handle<SshClient>,
 ) -> Result<InstallHelperResult, InstallHelperError> {
     let platform = detect_remote_platform(session).await?;
+    if crate::management::in_managed_scope() && !crate::management::preparing_helper() {
+        if !is_remote_helper_current(session,&platform).await? {
+            return Err("先在 StarSSH 准备 helper".to_string().into());
+        }
+        return Ok(InstallHelperResult{remote_path:REMOTE_HELPER_PATH.to_string(),platform,version:HELPER_VERSION.to_string(),installed:false,system_info:serde_json::Value::Null});
+    }
     let helper_data = helper_binary_for_platform(&platform)?;
     let installed = ensure_remote_helper(session, &platform, helper_data).await?;
     let system_info = run_helper_json(session, "system-info --json", HELPER_TIMEOUT).await?;
@@ -275,7 +281,7 @@ pub(crate) fn is_helper_install_entry(name: &str) -> bool {
     uuid::Uuid::parse_str(suffix).is_ok()
 }
 
-async fn is_remote_helper_current(
+pub(crate) async fn is_remote_helper_current(
     session: &client::Handle<SshClient>,
     platform: &str,
 ) -> Result<bool, InstallHelperError> {

@@ -501,7 +501,8 @@ async fn two_devices_against_go_backend() {
         Some(json!({"group":"默认分组"}))
     )
     .is_err());
-    set_connection_id_enabled(&right, &default.id, true, Some(json!({"group":""}))).unwrap();
+    let grant = crate::management::Policy::synced();
+    set_connection_id_enabled(&right, &default.id, true, Some(json!({"group":"","management":grant}))).unwrap();
     assert!(list_group_servers(&right, &default.id)
         .unwrap()
         .servers
@@ -512,12 +513,13 @@ async fn two_devices_against_go_backend() {
         &single.id,
         true,
         Some(json!({
-            "connectionId":"conn-fixture", "host":"server.invalid", "port":22, "username":"alice"
+            "connectionId":"conn-fixture", "host":"server.invalid", "port":22, "username":"alice","management":grant
         })),
     )
     .unwrap();
-    set_connection_id_enabled(&right, &group.id, true, Some(json!({"group":"team"}))).unwrap();
-    assert!(validate_connection_id(&right, &single.id).is_ok());
+    set_connection_id_enabled(&right, &group.id, true, Some(json!({"group":"team","management":grant}))).unwrap();
+    assert!(crate::ai_ssh::resolve_ssh_target(&right, &single.id).is_ok());
+    assert!(validate_connection_id(&right, &single.id).is_err());
     assert_eq!(
         list_group_servers(&right, &group.id).unwrap().servers.len(),
         1
@@ -529,6 +531,7 @@ async fn two_devices_against_go_backend() {
     for (key, value) in received.iter().filter(|(k, _)| k.starts_with("mcp:")) {
         assert!(!key.contains("starssh-"));
         assert!(value.get("enabled").is_none());
+        assert!(value.get("management").is_none());
     }
     assert_eq!(
         local::read_optional::<Vec<String>>(&right.join("_groups.json")).unwrap(),

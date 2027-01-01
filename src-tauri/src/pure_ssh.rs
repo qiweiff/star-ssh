@@ -628,6 +628,7 @@ pub(crate) async fn connect_cached_for_attempt(
     params: &SshConnectionParams,
     attempt_id: Option<&str>,
 ) -> Result<SharedSshSession, String> {
+    if let Some(scoped) = crate::management::scoped_session(params) {return scoped;}
     start_link_reaper();
     let cache_key = params.cache_key();
     let entry = desktop_link_entry(&cache_key)?;
