@@ -138,11 +138,11 @@ func checkXray(bin, config, version string) (map[string][]byte, error) {
 	args = append(args, "/usr/bin/env", "/run/"+run+"/app/xray")
 	result, err := serviceCommand("systemd-run", append(args, "version")...)
 	if err != nil || !strings.HasPrefix(result, "Xray "+version+" ") {
-		return nil, errors.New("Xray 版本校验失败，请检查 systemd 隔离环境和安装包")
+		return nil, storeValidationError(result, err, errors.New("Xray 版本校验失败，请检查 systemd 隔离环境和安装包"))
 	}
 	if config != "" {
-		if _, err = serviceCommand("systemd-run", append(args, "run", "-test", "-c", "/run/"+run+"/config.json")...); err != nil {
-			return nil, errors.New("Xray 配置校验失败，原配置未修改。请检查 JSON 字段与所选版本是否兼容")
+		if result, err = serviceCommand("systemd-run", append(args, "run", "-test", "-c", "/run/"+run+"/config.json")...); err != nil {
+			return nil, storeValidationError(result, err, errors.New("Xray 配置校验失败，原配置未修改。请检查 JSON 字段与所选版本是否兼容"))
 		}
 	}
 	if bundle != nil {

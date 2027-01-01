@@ -186,13 +186,14 @@ pub(super) async fn execute(
             .find(|u| u["publicKey"] == actor && u["role"] == "admin")
             .ok_or("需要管理员权限")?;
         let key = SshConnectionParams::from(&m.connection).cache_key();
-        let session = crate::ssh_service::managed_link(
+        let managed = crate::ssh_service::managed_link(
             &m.root,
             m.selector.clone(),
             key.clone(),
             a.label.into(),
         )
         .await?;
+        let session = managed.0.clone();
         execute::check_helper(&session).await?;
         let prepare = json!({"action":"prepare","id":c["id"],"revision":c["revision"],"name":c["name"],"user":{"name":user["name"]},
             "node":{"name":args["nodeName"],"host":args["host"],"port":args["port"]},"leader":leader});

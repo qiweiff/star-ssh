@@ -123,10 +123,11 @@ pub(crate) async fn site_certs_nginx_control(
         return Err(format!("Unsupported nginx action: {}", request.action));
     }
 
-    run_site_certs_helper_parsed(
+    super::run_site_certs_helper_parsed_timeout(
         request.connection,
         &format!("site-certs nginx {} --json", request.action),
         "nginx status",
+        crate::helper_transfer::SERVICE_CHANGE_TIMEOUT,
     )
     .await
 }

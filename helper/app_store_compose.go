@@ -433,10 +433,7 @@ func composeStoreCommand(input io.Reader) (composeStoreStatus, error) {
 		return st, errComposeChanged
 	}
 	timeout := 9 * time.Minute
-	if read || action == "logs" {
-		timeout = 15 * time.Second
-	}
-	if action == "database" && r.Request.Operation.readOnly() {
+	if read || action == "logs" || (action == "database" && r.Request.Operation.readOnly()) {
 		timeout = 35 * time.Second
 	}
 	if action == "database" && r.Request.Operation.Kind == "scheduled" {
@@ -486,13 +483,15 @@ func composeStoreCommand(input io.Reader) (composeStoreStatus, error) {
 	if err != nil {
 		return st, err
 	}
-	if read {
+	if read || action == "database" {
 		st.State = "stopped"
 		if c.Running {
 			st.State = c.Health
 		} else if c.Status == "restarting" || c.Status == "dead" {
 			st.State = "unhealthy"
 		}
+	}
+	if read {
 		return st, nil
 	}
 	if action == "logs" {

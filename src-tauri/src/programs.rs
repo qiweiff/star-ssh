@@ -50,7 +50,10 @@ pub(crate) async fn programs_action(
     action: ProgramAction,
 ) -> Result<serde_json::Value, String> {
     let params = SshConnectionParams::from(&connection);
-    let timeout = Duration::from_secs(45);
+    let timeout = match action {
+        ProgramAction::List | ProgramAction::Logs { .. } => Duration::from_secs(45),
+        _ => crate::helper_transfer::SERVICE_CHANGE_TIMEOUT,
+    };
     let (verb, id, definition) = match &action {
         ProgramAction::List => {
             return run_helper_json_cached(&params, "programs list", timeout).await

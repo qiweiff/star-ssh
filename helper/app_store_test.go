@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -10,6 +11,25 @@ import (
 	"strings"
 	"testing"
 )
+
+func TestStoreValidationDistinguishesUnavailableSystemBus(t *testing.T) {
+	fallback := errors.New("version check failed")
+	for _, output := range []string{
+		"Failed to connect to system scope bus via local transport: No such file or directory",
+		"Failed to connect to bus: No such file or directory",
+	} {
+		err := storeValidationError(output+" secret", errors.New("exit 1"), fallback)
+		if !strings.Contains(err.Error(), "D-Bus") || strings.Contains(err.Error(), "secret") {
+			t.Fatalf("unexpected diagnostic: %v", err)
+		}
+	}
+	if err := storeValidationError("secret", context.DeadlineExceeded, fallback); !strings.Contains(err.Error(), "超时") {
+		t.Fatal(err)
+	}
+	if storeValidationError("1.0", nil, fallback) != fallback {
+		t.Fatal("a different version should keep the original error")
+	}
+}
 
 func xrayFixture(t *testing.T, extra string) []byte {
 	t.Helper()

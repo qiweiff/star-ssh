@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,19 @@ import (
 
 const maxStoreFile = 64 << 20
 const maxStoreConfig = 512 << 10
+
+// Never forward systemd-run diagnostics verbatim. They can include paths
+// and user configuration. A missing system bus is not a version mismatch.
+func storeValidationError(output string, err, fallback error) error {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return errors.New("systemd-run 校验超时，请检查服务器状态")
+	}
+	if err != nil && (strings.Contains(output, "Failed to connect to bus") ||
+		strings.Contains(output, "Failed to connect to system scope bus")) {
+		return errors.New("systemd-run 无法连接 D-Bus 系统总线，请检查 dbus 服务")
+	}
+	return fallback
+}
 
 var (
 	storePath    = regexp.MustCompile(`^/[A-Za-z0-9_./-]+$`)

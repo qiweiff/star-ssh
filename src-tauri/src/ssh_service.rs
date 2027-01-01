@@ -212,12 +212,25 @@ impl McpClient {
     }
 }
 
+// A management operation owns its local IPC link. Its control channel keeps
+// an AI slot leased on the service, even after the last exec channel closes.
+pub(crate) struct ManagedLink(pub(crate) SharedSshSession);
+
+impl Drop for ManagedLink {
+    fn drop(&mut self) {
+        let link = self.0.clone();
+        tokio::spawn(async move {
+            crate::pure_ssh::disconnect(&link).await;
+        });
+    }
+}
+
 pub(crate) async fn managed_link(
     root: &Path,
     target: String,
     key: String,
     action: String,
-) -> Result<SharedSshSession, String> {
+) -> Result<ManagedLink, String> {
     let (link, _) = connect_session(
         root,
         Request::ManagedSession {
@@ -227,7 +240,7 @@ pub(crate) async fn managed_link(
         },
     )
     .await?;
-    Ok(Arc::new(link))
+    Ok(ManagedLink(Arc::new(link)))
 }
 
 async fn exchange(

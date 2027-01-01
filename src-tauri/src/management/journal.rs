@@ -424,9 +424,8 @@ fn start(
                         record.finish(
                             if record.cancel_requested
                                 || error.contains("待核实")
-                                || error.contains("timeout")
+                                || execute::timed_out(&error)
                                 || error.contains("closed")
-                                || error.contains("timed out")
                             {
                                 State::Unknown
                             } else {

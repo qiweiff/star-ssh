@@ -142,13 +142,9 @@ pub(super) async fn execute(
         job.progress(&t.dir, "安装 Redis，等待容器健康检查");
         let mut data = input.clone();
         data["binding"] = json!({"mode":"local","port":args["remotePort"]});
-        if applications::execute(t, install, &data, Some(app.clone()), Some(job))
+        snapshot = applications::execute(t, install, &data, Some(app.clone()), Some(job))
             .await
-            .is_err()
-        {
-            return Err("Redis 安装待核实".into());
-        }
-        snapshot = read().await.map_err(|_| "Redis 安装待核实")?;
+            .map_err(|_| "Redis 安装待核实")?;
         if needs_install(&snapshot, args) != Ok(false) {
             return Err("Redis 安装待核实".into());
         }

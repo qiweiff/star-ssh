@@ -226,12 +226,13 @@ impl SshPool {
         let session = self
             .connect(params, KeyboardInteractiveContext::mcp(data_dir, command))
             .await?;
-        let permit = session
-            .ai_slots
-            .clone()
-            .acquire_owned()
-            .await
-            .map_err(|_| "SSH channel queue is closed".to_string())?;
+        let permit = tokio::time::timeout(
+            Duration::from_secs(10),
+            session.ai_slots.clone().acquire_owned(),
+        )
+        .await
+        .map_err(|_| "AI 并发通道已满，请稍后重试".to_string())?
+        .map_err(|_| "SSH channel queue is closed".to_string())?;
         self.check_ai_access(data_dir, id, &key, &session.trusted)?;
         if session.handle.is_closed() {
             return Err("SSH connection closed while waiting for a channel".to_string());
