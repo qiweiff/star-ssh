@@ -257,7 +257,7 @@ actions! {
 "forward.enable","启用端口转发",Review,false,"id";
 "forward.disable","停止端口转发",Review,false,"id";
 "forward.delete","删除端口转发",Review,false,"id";
-"store.catalog","查询已验签应用目录",Read,false,"";
+"store.catalog","查询已验签应用目录",Read,false,"refresh?:bool";
 "store.install","安装或升级原生应用",Review,true,"id revision:u32 version arch expected:text";
 "store.status","原生应用状态",Read,true,"id";
 "store.uninstall","卸载原生应用",Review,true,"id";
@@ -275,7 +275,9 @@ actions! {
 "compose.status","查询商店应用实例",Read,true,"id revision:u32";
 "compose.install","安装Compose应用",Review,true,"id revision:u32 binding:object";
 "compose.rebind","修改监听方式",Review,true,"id revision:u32 instance previous:object binding:object";
-"compose.recover","恢复上次部署",Review,true,"id revision:u32 instance rollback:object";
+"compose.recover","恢复原监听设置",Review,true,"id revision:u32 instance rollback:object";
+"compose.upgrade","更新受管 Compose 应用",Review,true,"id revision:u32 instance previous:object fromTag running:bool";
+"compose.recoverUpgrade","恢复更新前的 Compose 版本",Review,true,"id revision:u32 instance pendingUpgrade:object";
 "compose.start","启动Compose应用",Review,true,"id revision:u32 instance previous:object";
 "compose.stop","停止Compose应用",Review,true,"id revision:u32 instance";
 "compose.restart","重启Compose应用",Review,true,"id revision:u32 instance previous:object";
@@ -345,6 +347,10 @@ pub(super) fn discover(search: &str) -> Value {
             json!({"id":"compose-redis","revision":6,"binding":{"mode":"local","port":6379}}),
         ),
         (
+            "compose.upgrade",
+            json!({"id":"compose-star-ssh-sync","revision":7,"instance":"0123456789abcdef0123456789abcdef","previous":{"mode":"none"},"fromTag":"v0.2.22","running":true}),
+        ),
+        (
             "docker.container.run",
             json!({"container":{"name":"web","image":"nginx:alpine","ports":["127.0.0.1:8080:80"],"env":[],"volumes":[]}}),
         ),
@@ -372,7 +378,7 @@ pub(super) fn discover(search: &str) -> Value {
             v
         })
         .collect();
-    json!({"actions":actions,"examples":examples,"notes":"compose.redisConnect 需要已运行的 Docker 和 Compose、唯一匹配的桌面终端及应用安装和转发权限。已有不匹配实例先用 compose.rebind。store.install 的 expected 为当前 version@state。store.patch 用配置 revision，按 JSON Merge Patch 合并，数组整体替换。database.configure 用 configRevision。Compose binding.mode 为 local/all/ip/none，除 none 均需 port，ip 需 ip。应用、转发和集群需打开桌面端，自定义授权同时选择相应状态查询。","usage":"字段之间用空格分隔，? 表示可选，省略类型为字符串。read 用 starssh_query，其余用 starssh_plan 和 starssh_apply。review、private 需在桌面「AI / MCP → 操作记录」确认。helper=true 需已启用且版本兼容。"})
+    json!({"actions":actions,"examples":examples,"notes":"compose.redisConnect 需要已运行的 Docker 和 Compose、唯一匹配的桌面终端及应用安装和转发权限。已有不匹配实例先用 compose.rebind。先用 store.catalog 的 refresh=true 获取目录版本，再查 compose.status。只在有 updateTag 时使用 compose.upgrade，fromTag 和 previous 分别取当前 tag 和 binding，健康运行时 running=true，已停止时为 false。若有 pendingUpgrade，核实操作已中断后原样传给 compose.recoverUpgrade。store.install 的 expected 为当前 version@state。store.patch 用配置 revision，按 JSON Merge Patch 合并，数组整体替换。database.configure 用 configRevision。Compose binding.mode 为 local/all/ip/none，除 none 均需 port，ip 需 ip。应用、转发和集群需打开桌面端，自定义授权同时选择相应状态查询。","usage":"字段之间用空格分隔，? 表示可选，省略类型为字符串。read 用 starssh_query，其余用 starssh_plan 和 starssh_apply。review、private 需在桌面「AI / MCP → 操作记录」确认。helper=true 需已启用且版本兼容。"})
 }
 pub(super) fn project(v: &Value, fields: &str) -> Value {
     if let Some(a) = v.as_array() {

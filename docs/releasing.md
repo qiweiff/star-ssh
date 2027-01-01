@@ -7,7 +7,7 @@
 | 每日或手动运行 [Check for Nginx updates](../.github/workflows/nginx-update.yml) | 校验 Nginx 主线版源码，双架构构建及测试通过后创建草稿 PR。三项 CI 通过后自动合并，单独签名发布 Nginx |
 | 手动运行 [Release standalone Nginx](../.github/workflows/nginx.yml) | 默认只构建并测试，勾选 `publish` 后才会签名并发布独立版 Nginx |
 | 手动运行 [Release](../.github/workflows/release.yml) | 完整检查、桌面端打包、同步服务打包和两种架构的容器启动测试。临时产物保存 3 天，不推送镜像，不创建标签或 Release |
-| 推送符合规则的版本标签 | 发布两个安装包、同步服务压缩包、`compose.yaml`、`SHA256SUMS` 和对应的 GHCR 镜像。正式版还会发布含签名的 `latest.json` 并更新镜像的 `latest` 标签 |
+| 推送符合规则的版本标签 | 发布两个安装包、同步服务压缩包、`compose.yaml`、`sync-image.json`、`SHA256SUMS` 和对应的 GHCR 镜像。正式版还会发布含签名的 `latest.json` 并更新镜像的 `latest` 标签 |
 
 ## 版本号
 
@@ -53,6 +53,14 @@
 首次发布前确认仓库允许 GitHub Actions 使用 `packages: write`。正式标签和预发布标签都会生成对应版本的 `ghcr.io/qiweiff/star-ssh-sync` 镜像。首次推送后，在 GitHub 的 Packages 中打开该镜像，进入 Package settings，将可见性设为 Public，再从未登录的 Docker 环境拉取并验证。公开仓库不会自动公开镜像。参见 [GitHub 的包可见性说明](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)。
 
 在 Linux 仓库根目录运行 `bash scripts/package-sync.sh` 可生成 `tmp/sync-release/`。需要 Rust stable、`x86_64-unknown-linux-musl` 和 `aarch64-unknown-linux-musl` 两个目标、Zig 0.14.1、binutils、Node.js、GNU tar、gzip 和 Docker Compose。两个压缩包均含可执行文件、部署文档和许可声明。Release 附件使用同版本镜像，仓库里的 [Compose 模板](../backend/deploy/compose.yaml) 跟随最新正式版。`desktop` 检查使用打包后的 amd64 程序运行接口和双设备测试。发布时，`sync` 作业复用 `sync-server` 产物，分别在两种架构的容器中解压程序、创建临时数据目录并检查 `/health`。`publish` 作业使用同一份产物。
+
+### 同步服务的应用商店版本
+
+发布工作流从 Buildx 构建结果提取多架构索引摘要，写入 `sync-image.json`，与版本标签、镜像名和 Git 提交一起发布，并纳入 `SHA256SUMS`。仅正式版通知应用商店。发布后，核对附件中的摘要与该版本在 GHCR 的索引一致。
+
+[应用商店工作流](https://github.com/qiweiff/star-ssh-appstore/blob/main/.github/workflows/sync-release.yml)每小时检查正式版，也可手动触发。目录仓维护者需为 GitHub App 开通目录仓 Pull requests 读写权限，并在目录仓设置变量 `SYNC_APP_CLIENT_ID` 和密钥 `SYNC_APP_PRIVATE_KEY`。主仓可选配置仅对目录仓有 Contents 写权限的 `STAR_SSH_APPSTORE_TOKEN`，以便正式发布后立即发送 `star-ssh-sync-released` 通知。通知失败不影响已发布版本，定时检查仍会运行。
+
+目录仓独立核对 GitHub Release、提交、镜像索引及两个平台的来源标签，生成只更新 Sync 和目录编号的草稿 PR。检查通过后自动合并并调度签名发布。若调度或签名中断且尚未生成标签和发布记录，后续检查会重新调度。已有标签或草稿但附件不完整时需人工核对。确认目录仓的 Application catalog 成功发布，再从客户端刷新，核对新版本。已安装的服务只在用户确认后更新。预发布版本和独立 Nginx 包不会推进 Sync 目录。
 
 ## 每日检查内置 Nginx
 

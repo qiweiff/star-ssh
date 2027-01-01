@@ -1,5 +1,5 @@
 use super::*;
-use recipe::{Binding, Deployment, Request, Rollback};
+use recipe::{Binding, Deployment, Request, Rollback, Upgrade};
 use std::io::Cursor;
 use std::os::unix::fs::symlink;
 
@@ -114,8 +114,11 @@ fn recipes_and_actions_are_strict() {
     let local = &d.binding;
     let none = json!({"mode":"none"});
     let i = &d.instance;
+    let pending = json!({"from":"7.4.9-alpine","to":"7.4.12-alpine","running":true});
     for action in [
         json!({"type":"install","binding":local}),
+        json!({"type":"upgrade","instance":i,"previous":local,"fromTag":"7.4.9-alpine","running":false}),
+        json!({"type":"recoverUpgrade","instance":i,"pendingUpgrade":pending}),
         json!({"type":"rebind","binding":none,"previous":local,"instance":i}),
         json!({"type":"start","previous":local,"instance":i}),
         json!({"type":"restart","previous":local,"instance":i}),
@@ -136,6 +139,17 @@ fn recipes_and_actions_are_strict() {
     }
     for action in [
         json!({"type":"install"}),
+        json!({"type":"upgrade","instance":i,"previous":local,"fromTag":"7.4.9-alpine"}),
+        json!({"type":"upgrade","instance":i,"running":true,"fromTag":"7.4.9-alpine"}),
+        json!({"type":"upgrade","instance":i,"running":true,"previous":local}),
+        json!({"type":"upgrade","instance":i,"running":true,"previous":local,"fromTag":"7.4.12-alpine"}),
+        json!({"type":"upgrade","instance":i,"running":true,"previous":local,"fromTag":"7.4.13-alpine"}),
+        json!({"type":"upgrade","instance":i,"running":true,"previous":local,"fromTag":"7.4.9-alpine","pendingUpgrade":pending}),
+        json!({"type":"recoverUpgrade","instance":i}),
+        json!({"type":"recoverUpgrade","instance":i,"pendingUpgrade":pending,"previous":local}),
+        json!({"type":"recoverUpgrade","instance":i,"pendingUpgrade":{"from":"7.4.9-alpine","to":"7.4.12-alpine","running":true,"digest":"tampered"}}),
+        json!({"type":"status","running":false}),
+        json!({"type":"uninstall","instance":i,"pendingUpgrade":pending}),
         json!({"type":"deleteVolume","instance":i,"confirm":"other"}),
         json!({"type":"start","instance":i}),
         json!({"type":"status","confirm":d.volume()}),
@@ -146,6 +160,101 @@ fn recipes_and_actions_are_strict() {
     ] {
         assert!(!accepts(&d, action.clone()), "{action}")
     }
+}
+#[test]
+fn upgrade_is_version_only_and_strictly_newer() {
+    for (engine, next_tag, unsupported) in [
+        ("star-ssh-sync", "v0.2.33", "v0.2.33-rc.1"),
+        ("mysql", "8.4.13.2", "9.0.1"),
+        ("postgres", "17.13-bookworm", "18.0-bookworm"),
+        ("redis", "7.4.20-alpine", "8.0.1-alpine"),
+    ] {
+        let d = fixture(engine);
+        let original = &d.template;
+        let mut target = original.clone();
+        target.tag = next_tag.into();
+        assert!(!original.can_upgrade_to(&target), "same digest");
+        target.digest = format!("sha256:{}", "1".repeat(64));
+        assert!(original.can_upgrade_to(&target));
+        assert!(!target.can_upgrade_to(original), "downgrade");
+        for field in [
+            "healthPath",
+            "dataPath",
+            "environment",
+            "database",
+            "image",
+            "port",
+        ] {
+            let mut altered = json!(target);
+            altered[field] = match field {
+                "port" => json!(8081),
+                "environment" => json!({"OTHER":"changed"}),
+                _ => json!("/changed"),
+            };
+            assert!(!original.can_upgrade_to(&serde_json::from_value(altered).unwrap()));
+        }
+        for tag in [
+            original.tag.as_str(),
+            "latest",
+            "1.2.3.4.5",
+            "999999999999999999999.1",
+            "99.0-alternate",
+            "99..0",
+        ] {
+            target.tag = tag.into();
+            assert!(!original.can_upgrade_to(&target), "{tag}");
+        }
+        target.tag = unsupported.into();
+        let mut bad = d.clone();
+        bad.upgrade = Some(Upgrade::new(original, &target, true));
+        assert!(bad.render().is_err());
+    }
+}
+#[test]
+fn upgrade_journal_survives_both_switch_directions() -> Result<()> {
+    let d = fixture("star-ssh-sync");
+    let mut next = d.template.clone();
+    next.tag = "v0.2.33".into();
+    next.digest = format!("sha256:{}", "c".repeat(64));
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("compose.yaml");
+    let retained = dir.path().join("retained.json");
+    for (active, other) in [(&next, &d.template), (&d.template, &next)] {
+        let change = Upgrade::new(&d.template, &next, true);
+        let mut journal = Deployment {
+            upgrade: Some(change.clone()),
+            template: active.clone(),
+            ..d.clone()
+        };
+        let raw = journal.render()?;
+        atomic_write(&file, &raw, 0o600)?;
+        assert_eq!(
+            Deployment::read(dir.path(), &d.id)?,
+            Some((journal.clone(), false))
+        );
+        assert!(journal.matches_image(&active.reference(), false));
+        assert!(!journal.matches_image(&other.reference(), false));
+        assert!(journal.matches_image(&other.reference(), true));
+        assert!(!journal.matches_image("other@sha256:deadbeef", true));
+        assert_eq!(change.original(active), d.template);
+        assert_eq!(change.target(active), next);
+        fs::rename(&file, &retained)?;
+        assert!(
+            Deployment::read(dir.path(), &d.id).is_err(),
+            "never retain an interrupted upgrade"
+        );
+        fs::remove_file(&retained)?;
+        journal.rollback = Some(Rollback {
+            binding: d.binding.clone(),
+            attempt: d.binding.clone(),
+            running: true,
+        });
+        assert!(journal.render().is_err(), "overlapping transactions");
+        journal.rollback = None;
+        journal.template.digest = format!("sha256:{}", "d".repeat(64));
+        assert!(journal.render().is_err(), "unrelated image");
+    }
+    Ok(())
 }
 #[test]
 fn database_operation_edges() {

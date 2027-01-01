@@ -2,12 +2,15 @@
 container with docker, compose, cron and Python installed. No host socket.
 
 STARSSH_DISPOSABLE_DIND=1 python3 tests/store_dind.py ./star-ssh-helper
+Use --sync-upgrade to exercise in-place updates and rollback with two real
+Sync images in a fresh daemon instead of running the regular store suite.
 Pass --catalog catalog.json to use a reviewed local catalog instead of the
 pinned images below. Delete the entire test container after the run.
 """
 import argparse
 import json
 import os
+import selectors
 from pathlib import Path
 import shutil
 import socket
@@ -45,6 +48,117 @@ def recipes():
                           environment={"STAR_SSH_SYNC_ADDR": ":14403", "STAR_SSH_SYNC_DATA_DIR": "/app/data"},
                           digest="sha256:7b822225b25604b120b11eb85728a6bc1e913cabd567899d5678162d9c24b876")
     return result
+
+
+def exercise_upgrade():
+    old = recipes()["sync"]
+    new = {**old, "tag": "v0.2.33", "digest": "sha256:7b81c89bf209519164f007ddd49626af8fda6c05c8bfc95f403acc4ddb46c5cb"}
+    app = "compose-star-ssh-sync"
+    command = [helper, "app-store", "compose"]
+
+    def payload(template, action, **args):
+        return json.dumps(dict(id=app, template=template, request=dict(type=action, **args)))
+
+    def call(template, action, fail=False, **args):
+        response = run(*command, stdin=payload(template, action, **args), fail=fail)
+        return response if fail else json.loads(response)
+
+    def container():
+        cid = run("docker", "ps", "-aq", "--filter", "label=com.starssh.store.instance="+instance)
+        check(cid and "\n" not in cid, "expected exactly one application container")
+        return cid
+
+    def verify(tag, state):
+        status = call(new, "status")
+        for key in ("binding", "volume", "network", "instance", "dir"):
+            check(status[key] == initial[key], f"unexpected change to {key}")
+        check(status["state"] == state and status["tag"] == tag, "wrong state or tag")
+        check(run("docker", "network", "inspect", "--format", "{{.Id}}", status["network"]) == network,
+              "network was replaced")
+        if state == "healthy":
+            check(run("docker", "exec", container(), "cat", "/app/data/qa-marker") == "preserved", "data lost")
+        return status
+
+    def disrupt(fault):
+        # Wait for creation of the target container. Then either interrupt the
+        # helper or stop the new service before it can pass its health check.
+        with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, bufsize=0) as proc:
+            try:
+                proc.stdin.write(payload(new, "upgrade", **args).encode())
+                proc.stdin.close()
+                with selectors.DefaultSelector() as events:
+                    events.register(proc.stderr, selectors.EVENT_READ)
+                    for percent in ([90, 97] if fault == "rollback" else [90]):
+                        while True:
+                            check(events.select(300), "timed out waiting for health check")
+                            line = proc.stderr.readline()
+                            check(line, "helper exited before health check")
+                            if line.startswith(b"starssh-progress:") and json.loads(line.split(b":", 1)[1])["percent"] == percent:
+                                break
+                        if fault == "interrupt":
+                            proc.kill()
+                        else:
+                            run("docker", "stop", "-t", "1", container())
+                check(proc.wait(timeout=220) != 0, "fault was not detected")
+                if fault != "interrupt":
+                    expected = "自动回滚也失败" if fault == "rollback" else "已自动回滚至 " + old["tag"]
+                    check(expected in proc.stderr.read().decode(), "unexpected rollback outcome")
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+
+    for running in (True, False):
+        binding = {"mode": "none"} if running else {"mode": "local", "port": 14403}
+        call(old, "install", binding=binding)
+        initial = call(new, "status")
+        check(initial["updateTag"] == new["tag"], "update not offered")
+        instance = initial["instance"]
+        network = run("docker", "network", "inspect", "--format", "{{.Id}}", initial["network"])
+        run("docker", "exec", container(), "sh", "-c", "echo preserved >/app/data/qa-marker")
+        args = dict(instance=instance, previous=binding, running=running, fromTag=old["tag"])
+        if running:
+            call(new, "upgrade", fail=True, **{**args, "running": False})
+            call(new, "upgrade", fail=True, **{**args, "fromTag": "v0.2.21"})
+            run("docker", "network", "create", "extra")
+            run("docker", "network", "connect", "extra", container())
+            check("容器网络" in call(new, "upgrade", fail=True, **args), "extra network was not detected")
+            run("docker", "network", "disconnect", "extra", container())
+            verify(old["tag"], "healthy")
+            disrupt("health")
+            verify(old["tag"], "healthy")
+            print("PASS failed health check rolled back", flush=True)
+            for fault in ("interrupt", "rollback"):
+                disrupt(fault)
+                pending = call(new, "status")["pendingUpgrade"]
+                check(pending == {"running": True, "to": new["tag"], "from": old["tag"]}, "wrong recovery plan")
+                call(new, "uninstall", instance=instance, fail=True)
+                call(new, "recoverUpgrade", instance=instance, pendingUpgrade={**pending, "running": False}, fail=True)
+                call(new, "recoverUpgrade", instance=instance, pendingUpgrade=pending)
+                verify(old["tag"], "healthy")
+                print(f"PASS {fault} fault and explicit recovery", flush=True)
+        else:
+            call(old, "stop", instance=instance)
+        call(new, "upgrade", **args)
+        if not running:
+            verify(new["tag"], "stopped")
+            call(new, "start", instance=instance, previous=binding)
+        check("updateTag" not in verify(new["tag"], "healthy"), "same-version update offered")
+        check("updateTag" not in call(old, "status"), "downgrade offered")
+        call(old, "upgrade", fail=True, **{**args, "fromTag": new["tag"], "running": True})
+        call(new, "stop", instance=instance)
+        call(new, "uninstall", instance=instance)
+        if running:
+            # Reinstallation from a stale catalog must not silently downgrade a volume.
+            call(old, "install", binding=binding)
+            restored = call(old, "status")
+            instance = restored["instance"]
+            check(restored["tag"] == new["tag"] and restored["state"] == "healthy", "silent downgrade")
+            check(run("docker", "exec", container(), "cat", "/app/data/qa-marker") == "preserved", "reinstall lost data")
+            call(new, "stop", instance=instance)
+            call(new, "uninstall", instance=instance)
+        call(new, "deleteVolume", instance=instance, confirm=initial["volume"])
+        print("PASS upgrade of", "running" if running else "stopped", "Sync", flush=True)
 
 
 def exercise(engine, recipe):
@@ -228,6 +342,7 @@ if __name__ == "__main__":
     parser.add_argument("helper")
     parser.add_argument("engines", nargs="*")
     parser.add_argument("--catalog", type=Path)
+    parser.add_argument("--sync-upgrade", action="store_true")
     args = parser.parse_args()
     helper = str(Path(args.helper).resolve(strict=True))
     check(os.geteuid() == 0 and os.environ.get("STARSSH_DISPOSABLE_DIND") == "1", "only for disposable DinD")
@@ -238,6 +353,9 @@ if __name__ == "__main__":
     root.mkdir(mode=0o700, exist_ok=True)
     check(not any(root.iterdir()), "expected empty data directory")
     Path("/etc/cron.d").mkdir(exist_ok=True)
+    if args.sync_upgrade:
+        exercise_upgrade()
+        raise SystemExit(0)
     catalog = recipes()
     if args.catalog:
         catalog = {a["compose"].get("database", "sync"): a["compose"] for a in json.loads(args.catalog.read_text())["apps"]

@@ -203,8 +203,6 @@ jobs:
           files+=("${sync[@]}")
           if [[ "$TAG" != *-* ]]; then files+=(latest.json); fi
           for file in "${files[@]}"; do test -s "$file"; done
-          sha256sum "${files[@]}" > SHA256SUMS
-          sha256sum --check SHA256SUMS
           test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
           image="ghcr.io/${GH_REPO,,}-sync"
           test "$(docker compose -f compose.yaml config --images)" = "$image:$TAG"
@@ -215,13 +213,31 @@ jobs:
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GH_REPO" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.version=$TAG" \
-            --push ../tmp/sync-release
+            --metadata-file "$RUNNER_TEMP/sync-build.json" --push ../tmp/sync-release
           test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          # Bind the store's template to this build's multi-platform index, even
+          # if a mutable tag is later replaced in the registry.
+          digest=$(jq -er '."containerimage.digest" | select(test("^sha256:[0-9a-f]{64}$"))' "$RUNNER_TEMP/sync-build.json")
+          jq -n --arg image "$image" --arg tag "$TAG" --arg digest "$digest" --arg revision "$GITHUB_SHA" \
+            '{image:$image, tag:$tag, digest:$digest, revision:$revision}' > sync-image.json
+          files+=(sync-image.json)
+          sha256sum "${files[@]}" > SHA256SUMS
+          sha256sum --check SHA256SUMS
           flags=()
           if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
           notes="可选的配置同步服务支持 Linux amd64 和 arm64。下载对应压缩包，或单独下载 \`compose.yaml\` 运行 \`docker compose up -d\`。**服务开放注册，任何能访问它的人都可以创建账号。** 请先限制访问来源。查看[部署和备份说明]($GITHUB_SERVER_URL/$GH_REPO/blob/$TAG/backend/README.md)。"
           gh release create "$TAG" --verify-tag --generate-notes --title "StarSSH $TAG" \
             --notes "$notes" "${flags[@]}" "${files[@]}" SHA256SUMS
           if [[ "$TAG" != *-* ]]; then
-            docker buildx imagetools create --tag "$image:latest" "$image:$TAG"
+            docker buildx imagetools create --tag "$image:latest" "$image@$digest"
+          fi
+      - name: Notify the application catalog of a stable Sync release
+        if: ${{ github.repository == 'qiweiff/star-ssh' && !contains(needs.version.outputs.tag, '-') }}
+        env:
+          GH_TOKEN: ${{ secrets.STAR_SSH_APPSTORE_TOKEN }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "No immediate notification configured. The catalog checks for releases on its own schedule."
+          elif ! gh api --method POST repos/qiweiff/star-ssh-appstore/dispatches -f event_type=star-ssh-sync-released; then
+            echo "::warning::Catalog notification failed. The scheduled check will retry."
           fi

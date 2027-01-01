@@ -421,11 +421,14 @@ fn start(
                         }
                     }
                     Err(error) => {
+                        let upgrade_failed = a.name == "compose.upgrade"
+                            && execute::upgrade_failure(&error).is_some();
                         record.finish(
                             if record.cancel_requested
-                                || error.contains("待核实")
-                                || execute::timed_out(&error)
-                                || error.contains("closed")
+                                || (!upgrade_failed
+                                    && (error.contains("待核实")
+                                        || execute::timed_out(&error)
+                                        || error.contains("closed")))
                             {
                                 State::Unknown
                             } else {

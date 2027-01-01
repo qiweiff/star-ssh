@@ -3,9 +3,9 @@ use crate::app_store as store;
 use catalog::project;
 use tauri::AppHandle;
 
-pub(super) async fn catalog_read(app: Option<&AppHandle>) -> Result<Value, String> {
-    let v = value(store::app_store_catalog(app.ok_or("桌面不可用")?.clone(), false).await?)?;
-    Ok(json!({"revision":v["revision"],"apps":v["apps"]}))
+pub(super) async fn catalog_read(app: Option<&AppHandle>, refresh: bool) -> Result<Value, String> {
+    let v = value(store::app_store_catalog(app.ok_or("桌面不可用")?.clone(), refresh).await?)?;
+    Ok(json!({"revision":v["revision"],"apps":v["apps"],"warning":v["warning"]}))
 }
 fn service_status(v: &Value) -> Value {
     let mut row = project(v, "arch dir version state external");
@@ -29,11 +29,14 @@ fn rows(v: &Value, fields: &str) -> Value {
 fn compose_status(v: &Value) -> Value {
     let mut row = project(
         v,
-        "dir volume installed retained instance containerPort network tag state",
+        "dir volume installed retained instance containerPort network tag updateTag state",
     );
     row["blocked"] = json!(!string(v, "blocked").is_empty());
     row["engine"] = project(&v["engine"], "state version compose platform arch action");
     row["binding"] = project(&v["binding"], "mode ip port");
+    if !v["pendingUpgrade"].is_null() {
+        row["pendingUpgrade"] = project(&v["pendingUpgrade"], "from to running");
+    }
     if !v["rollback"].is_null() {
         row["rollback"] = json!({"binding":project(&v["rollback"]["binding"],"mode ip port"),"attempt":project(&v["rollback"]["attempt"],"mode ip port"),"running":v["rollback"]["running"].as_bool()});
     }
@@ -85,6 +88,9 @@ pub(super) async fn preview(
             }
         } else if current["instance"] != args["instance"] {
             return Err("应用实例变化".into());
+        }
+        if matches!(a.name, "compose.upgrade" | "compose.recoverUpgrade") {
+            preview_upgrade(a, args, &current, p)?;
         }
         if matches!(a.name, "compose.deleteVolume" | "compose.clearVolumeRecord") {
             if current["retained"] != true
@@ -204,6 +210,30 @@ async fn native(
         .map_err(|_| "回读 timeout")?;
     Ok(service_status(&v))
 }
+fn preview_upgrade(a: Action, args: &Value, current: &Value, p: &mut Value) -> Result<(), String> {
+    compose_request(a, args, None)?;
+    if a.name == "compose.upgrade" {
+        if current["tag"] != args["fromTag"]
+            || current["binding"] != args["previous"]
+            || args["running"] != (current["state"] == "healthy")
+            || string(current, "updateTag").is_empty()
+            || !matches!(current["state"].as_str(), Some("healthy" | "stopped"))
+        {
+            return Err("暂无可用更新或应用状态已变化，请重新查询 compose.status".into());
+        }
+        p["targetVersion"] = current["updateTag"].clone();
+    } else {
+        if current["pendingUpgrade"] != args["pendingUpgrade"] {
+            return Err("待恢复的版本已变化，请重新查询 compose.status".into());
+        }
+        p["targetVersion"] = current["pendingUpgrade"]["from"].clone();
+    }
+    p["warning"] = json!(
+        "将重建容器，运行中的服务会短暂中断。保留原数据卷，回滚镜像不会撤销数据变更，请先备份。"
+    );
+    Ok(())
+}
+
 fn compose_request(
     a: Action,
     args: &Value,
@@ -259,11 +289,18 @@ pub(super) async fn execute(
             "retained",
             "binding",
             "rollback",
+            "pendingUpgrade",
             "tag",
+            "updateTag",
         ] {
             if now[k] != old[k] {
                 return Err("实例已变化".into());
             }
+        }
+        if matches!(a.name, "compose.upgrade" | "compose.recoverUpgrade")
+            && now["state"] != old["state"]
+        {
+            return Err("应用状态已变化，请重新确认".into());
         }
         t.verify(a)?;
     }
@@ -358,6 +395,41 @@ mod tests {
             .to_string()
             .contains("secret"));
     }
+    #[test]
+    fn upgrade_preview_binds_current_state_and_only_accepts_catalog_targets() {
+        let current = compose_status(&json!({"tag":"v0.2.22","updateTag":"v0.2.33",
+            "binding":{"mode":"none"},"state":"healthy","instance":"i"}));
+        let mut p = json!({});
+        let a = catalog::get("compose.upgrade").unwrap();
+        let args = json!({"instance":"i","revision":7,"id":"compose-star-ssh-sync",
+            "previous":{"mode":"none"},"running":true,"fromTag":"v0.2.22"});
+        a.validate(&args).unwrap();
+        preview_upgrade(a, &args, &current, &mut p).unwrap();
+        assert_eq!(p["targetVersion"], "v0.2.33");
+        for (k, v) in [
+            ("previous", json!({"mode":"all","port":14403})),
+            ("running", json!(false)),
+            ("fromTag", json!("v0.2.21")),
+            ("digest", json!("untrusted")),
+            ("image", json!("untrusted")),
+        ] {
+            let mut stale = args.clone();
+            stale[k] = v;
+            assert!(preview_upgrade(a, &stale, &current, &mut p).is_err());
+        }
+        let a = catalog::get("compose.recoverUpgrade").unwrap();
+        let status = compose_status(
+            &json!({"pendingUpgrade":{"from":"v0.2.22","to":"v0.2.33","running":true,"secret":"redact"}}),
+        );
+        assert!(status["pendingUpgrade"].get("secret").is_none());
+        let mut args = json!({"instance":"i","revision":7,"id":"compose-star-ssh-sync","pendingUpgrade":status["pendingUpgrade"]});
+        a.validate(&args).unwrap();
+        preview_upgrade(a, &args, &status, &mut p).unwrap();
+        assert_eq!(p["targetVersion"], "v0.2.22");
+        args["pendingUpgrade"]["running"] = json!(false);
+        assert!(preview_upgrade(a, &args, &status, &mut p).is_err());
+    }
+
     #[test]
     fn delete_needs_a_desktop_confirmation() {
         let a = catalog::get("compose.deleteVolume").unwrap();

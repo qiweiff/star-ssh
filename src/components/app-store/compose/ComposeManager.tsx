@@ -1,18 +1,24 @@
 import { LoadingStatus, PanelLoading } from "../../Loading";
 import { useCallback, useState, type ReactNode } from "react";
 import { Alert, App, AutoComplete, Button, Space, Tag, Tooltip, Typography } from "antd";
-import { ArrowLeft, ArrowRight, Boxes, Play, RefreshCw, RotateCw, ScrollText, Server, Settings2, Square, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Boxes, Download, Play, RefreshCw, RotateCw, ScrollText, Server, Settings2, Square, Trash2 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { usePanelData } from "../../../hooks/usePanelData";
 import type { ConnectionPayload, SiteCertsNginxStatus, SiteCertsWebsiteRecord } from "../../../types";
-import { appErrorMessage } from "../../../utils/errors";
+import { appErrorMessage, parseAppError } from "../../../utils/errors";
 import { ScopedModal, useScopedModal } from "../../../utils/tabScopedModal";
+import { useAppInstaller } from "../../InstallProgress";
 import type { CardProps } from "../AppStorePanel";
+import { InstallDialog } from "../InstallDialog";
 import { useStoreMenuGuard } from "../storeMenu";
-import { composeAction, composeCard, publicOrigin, registrationWarning, syncId, websitesForTarget, type ComposeStatus, type Control } from "./model";
+import {
+  composeAction, composeCard, composeUpgrade, composeVersion, publicOrigin, registrationWarning, syncId, upgradeRequest, websitesForTarget,
+  type ComposeProgress, type ComposeStatus, type Control, type UpgradePlan,
+} from "./model";
 import { bindingFromDraft, bindingLabels, draftBinding, endpoint, externalBinding, proxyTarget, sameBinding, type Binding, type BindingDraft } from "./binding";
 import { BindingFields } from "./BindingFields";
 import { ComposeConnectionInfo } from "./ComposeConnectionInfo";
+import { ComposeUpgrade } from "./ComposeUpgrade";
 import { storeIcon } from "../registry";
 import { DatabaseConsole } from "./DatabaseConsole";
 import styles from "../AppStorePanel.module.css";
@@ -86,11 +92,16 @@ export function ComposeManager(props: Props) {
   const [logs, setLogs] = useState<string>();
   const [reload, setReload] = useState(0);
   const [databaseBusy, setDatabaseBusy] = useState(false);
-  useStoreMenuGuard(!!pending || databaseBusy);
+  const installer = useAppInstaller();
+  const [plan, setPlan] = useState<UpgradePlan>();
+  const working = !!pending || databaseBusy || installer.busy;
+  useStoreMenuGuard(working);
   const engine = app.compose?.database;
   const card = status && composeCard(status);
-  const busy = !!pending || loading || databaseBusy;
-  const locked = busy || !!error || !!status?.blocked || !status?.instance;
+  const locked = working || loading || !!error || !!status?.blocked || !status?.instance;
+  const upgrade = !error ? composeUpgrade(status, app.compose!.tag, revision) : undefined;
+  const request = plan && upgradeRequest(plan, upgrade);
+  const updateLocked = locked || !!props.installing || !!props.catalogLoading;
   const stopped = status?.state === "stopped";
   const binding = status?.binding;
   const containerPort = status?.containerPort ?? app.compose!.port;
@@ -100,6 +111,27 @@ export function ComposeManager(props: Props) {
   const saving = pending === "rebind";
   const canSave = !locked && !stale && !recovering && !!editor && !!change && !sameBinding(editor.previous, change);
   const Icon = storeIcon(app);
+  async function applyUpgrade() {
+    if (updateLocked || !request || !plan) return;
+    setIssue("");
+    setLogs(undefined);
+    props.setInstalling(app.id);
+    try {
+      await installer.run<ComposeStatus, ComposeProgress>(
+        progress => composeAction(connection, app.id, revision, request, progress),
+        event => ({ stage: "custom", ...event }), refresh,
+        { stage: "custom", label: plan.recovery ? "正在核对待恢复的版本" : "正在检查更新条件" });
+      message.success(`${app.name} ${plan.recovery ? "已恢复至" : "已更新至"} ${plan.recovery ? plan.from : plan.to}`);
+    } catch (e) {
+      // A Docker error can contain "timeout" or "connection refused". Keep
+      // the helper's rollback result instead of classifying it as an SSH error.
+      setIssue(parseAppError(e).details || "操作未完成，请刷新后核对应用状态。");
+    } finally {
+      setReload(x => x + 1);
+      setPlan(undefined);
+      props.setInstalling(undefined);
+    }
+  }
   async function save() {
     if (!canSave || !editor || !change || !status?.instance) return;
     setPending("rebind");
@@ -207,31 +239,43 @@ export function ComposeManager(props: Props) {
     <header className={css.head}>
       <div className={styles.line}>
         <Tooltip title="返回应用商店"><Button icon={<ArrowLeft size={16} />} aria-label="返回应用商店"
-          disabled={!!pending || databaseBusy} onClick={() => manage()} /></Tooltip>
+          disabled={working} onClick={() => manage()} /></Tooltip>
         <div className={styles.icon}><Icon size={23} /></div>
-        <div><Typography.Text strong className={css.name}>{app.name}</Typography.Text>
-          <div className={styles.meta}>Docker Compose · {status?.tag || app.compose!.tag}</div></div>
-        {card && <Tag color={status?.state === "healthy" ? "success" : status?.state === "unhealthy" ? "error" : "default"}>{card.label}</Tag>}
+        <div>
+          <Space size={8} wrap>
+            <Typography.Text strong className={css.name}>{app.name}</Typography.Text>
+            {upgrade && !upgrade.recovery && <Tag color="processing">新版本 {upgrade.to}</Tag>}
+          </Space>
+          <div className={styles.meta}>Docker Compose · {composeVersion(status, app.compose!.tag)}</div>
+        </div>
+        {card && <Tag color={recovering ? "warning" : status?.state === "healthy" ? "success" : status?.state === "unhealthy" ? "error" : "default"}>{card.label}</Tag>}
       </div>
       <Space wrap>
-        <Button icon={<RefreshCw size={14} />} loading={loading} disabled={!!pending || databaseBusy}
+        <Button icon={<RefreshCw size={14} />} loading={loading || props.catalogLoading} disabled={working}
           onClick={() => { setReload(x => x + 1); void props.reloadCatalog(); void refresh(); }}>刷新</Button>
         {status?.installed && !recovering && <>
+          {upgrade && <Button type="primary" disabled={updateLocked} icon={<Download size={15} />}
+            onClick={() => setPlan(upgrade)}>更新</Button>}
           {!stopped && <Button icon={<RotateCw size={14} />} loading={pending === "restart"} disabled={locked} onClick={() => act("restart")}>重启</Button>}
-          <Button type={stopped ? "primary" : "default"} danger={!stopped} icon={stopped ? <Play size={14} /> : <Square size={14} />}
+          <Button type={stopped && !upgrade ? "primary" : "default"} danger={!stopped} icon={stopped ? <Play size={14} /> : <Square size={14} />}
             loading={pending === "stop" || pending === "start"} disabled={locked} onClick={() => act(stopped ? "start" : "stop")}>
             {stopped ? "启动" : "停止"}
           </Button>
         </>}
       </Space>
     </header>
-    {(issue || error || status?.blocked) && <Alert type="error" showIcon title={issue || error || status?.blocked} />}
+    {issue && <Alert type="error" showIcon title={issue} closable onClose={() => setIssue("")} />}
+    {(error || status?.blocked) && <Alert type="error" showIcon title={error || status?.blocked} />}
+    {props.catalogWarning && <Alert type="warning" showIcon title={props.catalogWarning} />}
     {!status && loading && <PanelLoading layout="cards" label="正在读取应用状态" />}
     {card && card.need !== "ready" &&
       <Alert type="warning" showIcon title={status?.engine.blocked || "请先检查 Docker 和 Compose。"}
         action={<Button onClick={() => openWorkspace("docker", true)}>{card.button}</Button>} />}
     {status && card?.need === "ready" && !status.installed && !status.blocked &&
       <Alert type="info" title="当前未安装，请返回应用商店。" />}
+    {upgrade?.recovery && <Alert showIcon type="warning" title="上次更新尚未完成"
+      description={`如果其他设备还在更新，请稍后刷新。若更新已中断，可恢复至 ${upgrade.from}，数据卷保持不变。`}
+      action={<Button disabled={updateLocked} onClick={() => setPlan(upgrade)}>恢复原版本</Button>} />}
     {recovering && status?.rollback && !saving && <Alert showIcon type="warning" title="上次修改监听设置尚未完成"
       description={<div className={css.field}>
         <span>原设置　{endpoint(status.rollback.binding) ?? "不映射端口"}　→　目标设置　{endpoint(status.rollback.attempt) ?? "不映射端口"}</span>
@@ -251,6 +295,12 @@ export function ComposeManager(props: Props) {
           <Button size="small" onClick={() => setLogs(undefined)}>收起</Button></div>
         <pre className={styles.log}>{logs}</pre>
       </section>}
+    {plan && <InstallDialog open title={`${plan.recovery ? "恢复" : "更新"} ${app.name}`} installer={installer} width={520}
+      onCancel={() => setPlan(undefined)} onOk={() => void applyUpgrade()} okButtonProps={{ disabled: updateLocked || !request }}
+      okText={plan.recovery ? "确认恢复" : "确认更新"} cancelText="取消">
+      <ComposeUpgrade plan={plan} database={!!engine} />
+      {!installer.busy && !request && <Alert type="warning" showIcon title={error || "应用状态或目录已变化，请关闭窗口并重新确认。"} />}
+    </InstallDialog>}
     {editor && <ScopedModal title="修改监听设置" width={608} open onCancel={() => setEditor(undefined)}
       onOk={() => void save()} okText={stopped ? "保存设置" : "保存并重建"} cancelText="取消"
       okButtonProps={{ disabled: !canSave }} confirmLoading={saving} cancelButtonProps={{ disabled: saving }}

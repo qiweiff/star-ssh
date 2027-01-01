@@ -37,6 +37,20 @@ impl Recipe {
     pub fn reference(&self) -> String {
         format!("{}@{}", self.image, self.digest)
     }
+    // An in-place replacement can change the pinned image version only.
+    // Database profiles additionally restrict both tags to the supported series.
+    pub fn can_upgrade_to(&self, next: &Self) -> bool {
+        self.digest != next.digest
+            && newer(&self.tag, &next.tag)
+            && *next == self.with_version(&next.tag, &next.digest)
+    }
+    fn with_version(&self, tag: &str, digest: &str) -> Self {
+        Self {
+            tag: tag.into(),
+            digest: digest.into(),
+            ..self.clone()
+        }
+    }
     fn valid(&self, id: &str) -> bool {
         let path = re!(r"^(/[a-zA-Z0-9_-]+)+$");
         if !re!("^compose-[a-z0-9][a-z0-9-]{0,39}$").is_match(id)
@@ -91,6 +105,31 @@ impl Recipe {
                     .get("STAR_SSH_SYNC_DATA_DIR")
                     .is_some_and(|v| v == "/app/data"))
     }
+}
+
+// Compare only versioned tags with the same image variant. Do not infer
+// ordering for arbitrary tags, prereleases, malformed numbers or overflows.
+fn version(tag: &str) -> Option<([u64; 4], &str)> {
+    let tag = tag.strip_prefix('v').unwrap_or(tag);
+    let (numbers, suffix) = tag.split_at(tag.find('-').unwrap_or(tag.len()));
+    if !suffix.is_empty() && !re!(r"^-[a-z]+$").is_match(suffix) {
+        return None;
+    }
+    let mut parts = [0; 4];
+    if !numbers.contains('.') {
+        return None;
+    }
+    for (i, part) in numbers.split('.').enumerate() {
+        if !part.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        *parts.get_mut(i)? = part.parse().ok()?;
+    }
+    Some((parts, suffix))
+}
+
+fn newer(from: &str, to: &str) -> bool {
+    matches!((version(from), version(to)), (Some((a, x)), Some((b, y))) if x == y && a < b)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -162,6 +201,42 @@ pub(super) struct Rollback {
     pub attempt: Binding,
     pub running: bool,
 }
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PendingUpgrade {
+    pub from: String,
+    pub to: String,
+    pub running: bool,
+}
+
+// Keep both allowed digests while replacing or restoring a container. A new
+// catalog revision may already be in use when recovering an interrupted update.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Upgrade {
+    pub pending: PendingUpgrade,
+    original_digest: String,
+    target_digest: String,
+}
+impl Upgrade {
+    pub fn new(original: &Recipe, target: &Recipe, running: bool) -> Self {
+        Self {
+            pending: PendingUpgrade {
+                from: original.tag.clone(),
+                to: target.tag.clone(),
+                running,
+            },
+            original_digest: original.digest.clone(),
+            target_digest: target.digest.clone(),
+        }
+    }
+    pub fn original(&self, r: &Recipe) -> Recipe {
+        r.with_version(&self.pending.from, &self.original_digest)
+    }
+    pub fn target(&self, r: &Recipe) -> Recipe {
+        r.with_version(&self.pending.to, &self.target_digest)
+    }
+}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Request {
@@ -177,6 +252,11 @@ pub(super) struct Action {
     pub binding: Option<Binding>,
     pub previous: Option<Binding>,
     pub rollback: Option<Rollback>,
+    #[serde(rename = "fromTag")]
+    pub from_tag: Option<String>,
+    pub running: Option<bool>,
+    #[serde(rename = "pendingUpgrade")]
+    pub pending_upgrade: Option<PendingUpgrade>,
     #[serde(default)]
     pub instance: String,
     #[serde(default)]
@@ -196,6 +276,29 @@ impl Request {
         let b = a.binding.as_ref();
         let prev = a.previous.as_ref();
         let none = b.is_none() && prev.is_none();
+        if a.from_tag.is_some() || a.running.is_some() {
+            return a.kind == "upgrade"
+                && id
+                && prev.is_some_and(Binding::valid)
+                && b.is_none()
+                && a.pending_upgrade.is_none()
+                && a.operation.is_none()
+                && a.rollback.is_none()
+                && a.confirm.is_empty()
+                && a.running.is_some()
+                && a.from_tag
+                    .as_deref()
+                    .is_some_and(|tag| newer(tag, &self.template.tag));
+        }
+        if let Some(pending) = &a.pending_upgrade {
+            return a.kind == "recoverUpgrade"
+                && id
+                && none
+                && a.operation.is_none()
+                && a.rollback.is_none()
+                && a.confirm.is_empty()
+                && newer(&pending.from, &pending.to);
+        }
         if matches!(a.kind.as_str(), "deleteVolume" | "clearVolumeRecord") {
             return none
                 && a.operation.is_none()
@@ -237,6 +340,8 @@ pub(super) struct Deployment {
     pub binding: Binding,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rollback: Option<Rollback>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upgrade: Option<Upgrade>,
     pub template: Recipe,
 }
 impl Deployment {
@@ -264,6 +369,19 @@ impl Deployment {
                     && b.binding.valid()
                     && b.attempt.valid()
                     && (self.binding == b.binding || self.binding == b.attempt),
+                INVALID
+            );
+        }
+        if let Some(u) = &self.upgrade {
+            let original = u.original(r);
+            let target = u.target(r);
+            ensure!(
+                !self.provisioning
+                    && self.rollback.is_none()
+                    && original.valid(&self.id)
+                    && target.valid(&self.id)
+                    && original.can_upgrade_to(&target)
+                    && (*r == original || *r == target),
                 INVALID
             );
         }
@@ -333,7 +451,7 @@ impl Deployment {
                 d.id == id
                     && d.render().is_ok_and(|r| r == raw)
                     && (retained || !d.provisioning)
-                    && (!retained || d.rollback.is_none()),
+                    && (!retained || (d.rollback.is_none() && d.upgrade.is_none())),
                 CHANGED
             );
             found = Some((d, retained));

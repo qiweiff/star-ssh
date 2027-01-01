@@ -31,6 +31,8 @@ export type CardProps = Props & {
   refreshKey: number;
   preview: boolean;
   reloadCatalog: () => Promise<void>;
+  catalogLoading?: boolean;
+  catalogWarning?: string;
   installing?: StoreApp["id"];
   setInstalling: (id?: StoreApp["id"]) => void;
   meta: string;
@@ -214,7 +216,8 @@ export function AppStorePanel(props: Props) {
       {listing && cards.map(({ app, meta, hidden }) => {
         const Card = app.compose ? ComposeCard : AppCard;
         return <Card key={app.id} {...props} app={app} revision={listing.revision}
-          refreshKey={refreshKey} preview={!!menu?.preview} reloadCatalog={refresh} installing={installing} setInstalling={setInstalling}
+          refreshKey={refreshKey} preview={!!menu?.preview} reloadCatalog={check} catalogLoading={checking || catalog.loading}
+          catalogWarning={catalog.error || listing.warning} installing={installing} setInstalling={setInstalling}
           meta={meta} hidden={hidden} managing={opened} manage={manage} report={report} />;
       })}
     </div>
