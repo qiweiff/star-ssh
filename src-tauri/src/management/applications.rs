@@ -19,6 +19,13 @@ fn service_status(v: &Value) -> Value {
     }
     row
 }
+fn rows(v: &Value, fields: &str) -> Value {
+    if v.is_array() {
+        project(v, fields)
+    } else {
+        json!([])
+    }
+}
 fn compose_status(v: &Value) -> Value {
     let mut row = project(
         v,
@@ -32,10 +39,13 @@ fn compose_status(v: &Value) -> Value {
     }
     if let Some(db) = v.get("database") {
         let mut d = project(db, "username connections");
-        d["databases"] = project(&db["databases"], "name login enabled");
-        d["backups"] = project(&db["backups"], "file size modified automatic name");
+        d["databases"] = rows(&db["databases"], "name login enabled");
+        d["backups"] = rows(&db["backups"], "file size modified automatic name");
         d["schedule"] = project(&db["schedule"], "hour keep");
-        d["configRevision"] = json!(digest(&json!(string(db, "config"))));
+        d["hasWarning"] = json!(!string(db, "warning").is_empty());
+        if let Some(config) = db["config"].as_str() {
+            d["configRevision"] = json!(digest(&json!(config)));
+        }
         row["database"] = d;
     }
     row
@@ -126,7 +136,7 @@ fn describe_config(v: &Value) -> Value {
     if let Ok(doc) = serde_json::from_str::<Value>(&string(v, "text")) {
         info["settings"] = project(&doc, "bindPort serverAddr serverPort");
         for k in ["inbounds", "outbounds", "proxies"] {
-            info[k] = project(
+            info[k] = rows(
                 &doc[k],
                 "name tag type protocol port listen localIP localPort remotePort",
             );
@@ -280,12 +290,63 @@ pub(super) async fn execute(
     if a.name == "compose.logs" {
         return Ok(log_summary(v));
     }
-    Ok(compose_status(&v))
+    if a.name == "compose.status" || a.name == "database.overview" {
+        return Ok(compose_status(&v));
+    }
+    // Mutations return the helper's pre-operation snapshot. Never report that
+    // as the new state or publish a revision for an absent configuration.
+    if module(a.name) == "database" {
+        return Ok(json!({"completed":true,"instance":args["instance"],
+            "database":project(&v["database"], "username")}));
+    }
+    let current = call(store::compose::Request::Status)
+        .await
+        .map_err(|_| "Compose 操作已提交，状态待核实")?;
+    confirmed_status(&current)
+}
+
+fn confirmed_status(current: &Value) -> Result<Value, String> {
+    let state = compose_status(current);
+    // The helper cannot inspect deployments without a local Docker engine.
+    // Its fallback "missing" value is not evidence that the app was removed.
+    if state["blocked"] == true
+        || state["engine"]["state"] != "running"
+        || string(&state["engine"], "compose").is_empty()
+    {
+        return Err("Compose 操作已提交，状态待核实".into());
+    }
+    Ok(state)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_missing_snapshot_without_engine_access_cannot_confirm_a_change() {
+        let mut state = json!({"state":"missing","engine":{"state":"stopped","compose":"2"}});
+        assert!(confirmed_status(&state).unwrap_err().contains("待核实"));
+        state["engine"]["state"] = json!("running");
+        assert!(confirmed_status(&state).is_ok());
+        state["blocked"] = json!("permission denied");
+        assert!(confirmed_status(&state).is_err());
+        state["blocked"] = json!("");
+        state["engine"]["compose"] = json!("");
+        assert!(confirmed_status(&state).is_err());
+    }
+
+    #[test]
+    fn empty_database_lists_are_arrays_and_only_real_configs_have_revisions() {
+        let snapshot = compose_status(&json!({"database":{"warning":"private"}}));
+        let db = &snapshot["database"];
+        assert_eq!(db["backups"], json!([]));
+        assert_eq!(db["databases"], json!([]));
+        assert_eq!(db["hasWarning"], true);
+        assert!(db.get("configRevision").is_none());
+        assert!(!db.to_string().contains("private"));
+        let info = describe_config(&json!({"text":"{}"}));
+        assert_eq!(info["proxies"], json!([]));
+    }
+
     #[test]
     fn secrets_never_in_store_snapshot() {
         let raw = json!({"database":{"username":"alice","password":"secret","config":{"text":"secret"}},"logs":"secret"});

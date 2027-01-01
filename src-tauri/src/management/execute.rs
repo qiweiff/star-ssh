@@ -1,7 +1,16 @@
 use super::*;
 use crate::helper_transfer as helper;
 
+pub(super) fn timed_out(error: &str) -> bool {
+    ["timeout", "timed out", "deadline exceeded", "超时"]
+        .iter()
+        .any(|s| error.contains(s))
+}
+
 pub(super) fn safe_error(error: &str) -> String {
+    if timed_out(error) {
+        return "操作超时，请先查询实际状态，避免重复提交".into();
+    }
     for (needle, description) in [
         (
             "配对待核实",
@@ -32,14 +41,44 @@ pub(super) fn safe_error(error: &str) -> String {
         ("参数", "参数无效，请检查操作定义"),
         ("商店数据卷", "请使用应用商店的数据卷管理操作"),
         ("多个匹配", "请仅保留一个对应的桌面终端"),
+        (
+            "Compose 操作已提交",
+            "操作已提交，请先用 compose.status 核实结果",
+        ),
+        (
+            "仍在使用此账户",
+            "仍有证书使用此账户，请先更换证书账户或移除关联",
+        ),
+        ("已允许公钥认证", "当前登录账号已允许公钥认证，无需重复启用"),
+        (
+            "请重新打开桌面终端",
+            "请重新打开目标服务器的桌面终端并核对指纹",
+        ),
+        ("D-Bus", "请检查服务器的 D-Bus 系统总线与 systemd 是否可用"),
+        (
+            "frp 配置含有不支持",
+            "frp 配置字段或格式不受支持，原配置未修改",
+        ),
+        (
+            "新库创建失败",
+            "恢复需要未占用的新数据库名，请先核对数据库列表",
+        ),
+        ("未收到退出状态", "连接中断，请核实实际状态"),
+        ("closed", "连接中断，请核实实际状态"),
+        ("并发通道已满", "AI 并发通道已满，请稍后重试"),
+        (
+            "已有 daemon.json",
+            "检测到现有 daemon.json，请将 dataRoot 设为空字符串、mirrors 设为空数组以保留配置",
+        ),
+        (
+            "版本校验失败",
+            "应用版本校验失败，请检查安装包和 systemd 隔离环境",
+        ),
         ("Docker", "请先检查 Docker 与 Compose 运行状态"),
         (
             "helper",
             "远端 helper 不可用，请先检查 helper.status、授权与协议版本",
         ),
-        ("timed out", "操作超时，请核实实际状态"),
-        ("timeout", "操作超时，请核实实际状态"),
-        ("closed", "连接中断，请核实实际状态"),
         ("权限", "权限不足，请检查账号与本机授权"),
         ("permission", "权限不足，请检查账号与本机授权"),
         ("变化", "状态已变化，请重新查询"),

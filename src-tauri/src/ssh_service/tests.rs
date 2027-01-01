@@ -627,6 +627,19 @@ async fn check_shared_transport() {
         .unwrap()
         .0,
     );
+    // Each IPC session must release its AI slot without retiring the shared
+    // transport. More than eight sequential requests used to block forever.
+    for _ in 0..12 {
+        let managed = managed_link(
+            &data_dir,
+            access.id.clone(),
+            pool_key.clone(),
+            "test".into(),
+        )
+        .await
+        .unwrap();
+        assert_exec(&managed.0, "managed command").await;
+    }
     let mut shell = desktop.channel_open_session().await.unwrap();
     shell
         .request_pty(true, "xterm-256color", 80, 24, 0, 0, &[])

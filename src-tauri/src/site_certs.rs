@@ -61,6 +61,17 @@ async fn run_site_certs_helper_parsed<T>(
 where
     T: DeserializeOwned,
 {
-    let value = run_site_certs_helper_json(connection, command).await?;
+    run_site_certs_helper_parsed_timeout(connection, command, result_name, HELPER_TIMEOUT).await
+}
+
+async fn run_site_certs_helper_parsed_timeout<T: DeserializeOwned>(
+    connection: ConnectionConfig,
+    command: &str,
+    result_name: &str,
+    timeout: std::time::Duration,
+) -> Result<T, String> {
+    let value = run_site_certs_helper_json_timeout(connection, command, timeout, None)
+        .await
+        .map_err(format_nginx_config_error)?;
     serde_json::from_value(value).map_err(|error| format!("Could not parse {result_name}: {error}"))
 }

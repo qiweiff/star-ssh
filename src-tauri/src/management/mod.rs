@@ -264,19 +264,21 @@ async fn run(
     }
     let key = SshConnectionParams::from(&t.connection).cache_key();
     let lease;
+    let managed;
     let session = if let Some(pool) = pool {
         lease = pool
             .ai_channel(&t.root, &t.selector, Some(action.label.into()))
             .await?;
         lease.session.handle.clone()
     } else {
-        crate::ssh_service::managed_link(
+        managed = crate::ssh_service::managed_link(
             &t.root,
             t.selector.clone(),
             key.clone(),
             action.label.into(),
         )
-        .await?
+        .await?;
+        managed.0.clone()
     };
     let current = resolve(&t.root, &t.selector, action)?;
     if key != SshConnectionParams::from(&current.connection).cache_key()

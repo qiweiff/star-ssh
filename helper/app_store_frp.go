@@ -63,11 +63,11 @@ func checkFrp(bin, role, config, version string) error {
 	args = append(args, "/usr/bin/env", "/run/"+run+"/app/"+role)
 	result, err := serviceCommand("systemd-run", append(args, "-v")...)
 	if err != nil || result != version {
-		return fmt.Errorf("%s 版本校验失败，请检查 systemd 隔离环境和安装包", role)
+		return storeValidationError(result, err, fmt.Errorf("%s 版本校验失败，请检查 systemd 隔离环境和安装包", role))
 	}
 	if config != "" {
-		if _, err = serviceCommand("systemd-run", append(args, "verify", "-c", "/run/"+run+"/config.json")...); err != nil {
-			return fmt.Errorf("%s 配置未通过原生校验，请检查端口、地址与隧道设置", role)
+		if result, err = serviceCommand("systemd-run", append(args, "verify", "-c", "/run/"+run+"/config.json")...); err != nil {
+			return storeValidationError(result, err, fmt.Errorf("%s 配置未通过原生校验，请检查端口、地址与隧道设置", role))
 		}
 	}
 	return nil

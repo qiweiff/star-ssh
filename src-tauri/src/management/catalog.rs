@@ -215,7 +215,7 @@ actions! {
 "docker.dashboard","Docker概览",Read,true,"";
 "docker.engine.status","检查Docker引擎",Read,true,"";
 "docker.engine.versions","Docker可安装版本",Read,true,"";
-"docker.engine.install","安装Docker与插件",Review,true,"version dataRoot mirrors:strings boot:bool";
+"docker.engine.install","安装Docker与插件",Review,true,"version:text dataRoot:text mirrors:strings boot:bool";
 "docker.engine.compose","安装Compose插件",Review,true,"";
 "docker.engine.start","启动Docker服务",Review,true,"";
 "docker.container.list","容器列表",Read,true,"includeStats?:bool";

@@ -172,13 +172,15 @@ pub(crate) async fn site_certs_trust_install(
 ) -> Result<TrustResult, String> {
     let ca = read_ca_material(&app, &request.ca_id)?;
     let encoded_cert = general_purpose::STANDARD.encode(ca.cert_pem.as_bytes());
-    run_site_certs_helper_parsed(
+    // Rebuilding the system trust store can take longer than a status query.
+    super::run_site_certs_helper_parsed_timeout(
         request.connection,
         &format!(
             "site-certs trust install --ca-cert {} --json",
             shell_escape_arg(&encoded_cert)
         ),
         "trust result",
+        std::time::Duration::from_secs(120),
     )
     .await
 }

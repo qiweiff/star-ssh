@@ -25,6 +25,9 @@ const DETECT_PLATFORM_COMMAND: &str =
     "printf '%s\\n%s\\n' \"$(uname -s 2>/dev/null)\" \"$(uname -m 2>/dev/null)\"";
 const DETECT_TIMEOUT: Duration = Duration::from_secs(5);
 pub(crate) const HELPER_TIMEOUT: Duration = Duration::from_secs(10);
+// One write can stop, disable, reload, enable and start a unit. Each
+// systemctl operation can wait up to 30s on a busy host.
+pub(crate) const SERVICE_CHANGE_TIMEOUT: Duration = Duration::from_secs(240);
 const HELPER_INSTALL_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Serialize)]
@@ -162,10 +165,16 @@ async fn prepare_helper_with_session(
 ) -> Result<InstallHelperResult, InstallHelperError> {
     let platform = detect_remote_platform(session).await?;
     if crate::management::in_managed_scope() && !crate::management::preparing_helper() {
-        if !is_remote_helper_current(session,&platform).await? {
+        if !is_remote_helper_current(session, &platform).await? {
             return Err("先在 StarSSH 准备 helper".to_string().into());
         }
-        return Ok(InstallHelperResult{remote_path:REMOTE_HELPER_PATH.to_string(),platform,version:HELPER_VERSION.to_string(),installed:false,system_info:serde_json::Value::Null});
+        return Ok(InstallHelperResult {
+            remote_path: REMOTE_HELPER_PATH.to_string(),
+            platform,
+            version: HELPER_VERSION.to_string(),
+            installed: false,
+            system_info: serde_json::Value::Null,
+        });
     }
     let helper_data = helper_binary_for_platform(&platform)?;
     let installed = ensure_remote_helper(session, &platform, helper_data).await?;
@@ -373,6 +382,9 @@ pub(crate) async fn run_helper_json_cached(
 }
 
 fn parse_helper_json(output: &crate::pure_ssh::ExecOutput) -> Result<serde_json::Value, String> {
+    if output.exit_status.is_none() {
+        return Err("SSH 通道已关闭，未收到退出状态，远端操作结果待核实".into());
+    }
     if !output.stdout.trim().is_empty() {
         let payload = json_payload(output.stdout.trim());
         // Successful helper responses may contain full configurations and
@@ -460,6 +472,20 @@ mod helper_output_tests {
     use super::{
         check_remote_helper_version, helper_schema_version, strip_helper_progress, HELPER_VERSION,
     };
+
+    #[test]
+    fn missing_exit_leaves_an_operation_unconfirmed_even_with_partial_json() {
+        for stdout in ["", r#"{"text":"secret"#, r#"{"text":"secret"}"#] {
+            let output = crate::pure_ssh::ExecOutput {
+                exit_status: None,
+                stdout: stdout.into(),
+                stderr: "secret".into(),
+            };
+            let message = super::parse_helper_json(&output).unwrap_err();
+            assert!(message.contains("待核实"));
+            assert!(!message.contains("secret"));
+        }
+    }
 
     #[test]
     fn malformed_output_never_echoes_config_and_errors_allow_unicode() {

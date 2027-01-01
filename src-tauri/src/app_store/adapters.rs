@@ -93,7 +93,7 @@ impl InstallRequest {
                         shell_escape_arg(version),
                         shell_escape_arg(expected)
                     ),
-                    timeout: TIMEOUT,
+                    timeout: crate::helper_transfer::SERVICE_CHANGE_TIMEOUT,
                 })
             }
             Self::Nginx { target, choice } => {
@@ -112,7 +112,7 @@ impl InstallRequest {
                     ),
                     path,
                     ensure_dir: Some(REMOTE_SITE_CERTS_DIR),
-                    timeout: Duration::from_secs(120),
+                    timeout: crate::helper_transfer::SERVICE_CHANGE_TIMEOUT,
                 })
             }
         }

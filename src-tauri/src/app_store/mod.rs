@@ -93,6 +93,10 @@ pub(crate) async fn app_store_action(
 }
 
 async fn execute(session: &Handle<SshClient>, id: &str, action: Action) -> Result<Value, String> {
+    let timeout = match action {
+        Action::Status | Action::Read | Action::Logs | Action::Validate { .. } => TIMEOUT,
+        _ => crate::helper_transfer::SERVICE_CHANGE_TIMEOUT,
+    };
     let apply = matches!(action, Action::Apply { .. });
     let verb = match action {
         Action::Status => "status",
@@ -118,7 +122,7 @@ async fn execute(session: &Handle<SshClient>, id: &str, action: Action) -> Resul
                 session,
                 &command,
                 Some(&text),
-                TIMEOUT,
+                timeout,
                 || false,
                 |_| {},
             )
@@ -126,7 +130,7 @@ async fn execute(session: &Handle<SshClient>, id: &str, action: Action) -> Resul
         }
     };
     let _guard = DATA_DIR_UPDATES.lock().await;
-    run_helper_json(session, &format!("app-store {id} {verb}"), TIMEOUT).await
+    run_helper_json(session, &format!("app-store {id} {verb}"), timeout).await
 }
 
 #[cfg(test)]

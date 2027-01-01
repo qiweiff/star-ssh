@@ -30,6 +30,32 @@ fn permissions_and_shapes_are_explicit() {
     assert!(catalog::get("ssh_write").is_err());
 }
 #[test]
+fn docker_install_preserves_existing_daemon_settings() {
+    let install = catalog::get("docker.engine.install").unwrap();
+    install
+        .validate(&json!({"version":"", "dataRoot":"", "mirrors":[], "boot":true}))
+        .unwrap();
+}
+
+#[test]
+fn remote_errors_keep_timeout_and_recovery_guidance_without_echoing_payloads() {
+    for error in [
+        "Docker helper timed out",
+        "systemctl: context deadline exceeded",
+        "Docker 操作超时",
+    ] {
+        assert!(execute::timed_out(error));
+        let message = execute::safe_error(&format!("{error}: secret"));
+        assert!(message.contains("超时"));
+        assert!(!message.contains("secret"));
+    }
+    assert!(!execute::timed_out("missing helper"));
+    assert!(execute::safe_error("SSH channel closed").contains("中断"));
+    assert!(execute::safe_error("已有 daemon.json").contains("dataRoot"));
+    assert!(execute::safe_error("frps 版本校验失败").contains("校验失败"));
+}
+
+#[test]
 fn discover_accepts_every_canonical_name_and_ignores_case() {
     for action in catalog::ACTIONS {
         let result = catalog::discover(&action.name.to_ascii_uppercase());

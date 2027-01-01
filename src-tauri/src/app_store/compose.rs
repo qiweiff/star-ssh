@@ -208,7 +208,7 @@ pub(crate) async fn app_store_compose(
         &session,
         "app-store compose",
         Some(&input),
-        Duration::from_secs(if read { 45 } else { 660 }),
+        Duration::from_secs(if read { 75 } else { 660 }),
         || false,
         |chunk| {
             if !read {

@@ -88,7 +88,15 @@ func (m serviceManager) path(s managedService) string {
 }
 
 func serviceCommand(name string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	timeout := 8 * time.Second
+	// Mutating systemd operations can wait for a manager reload or service stop.
+	if name == "systemctl" && len(args) > 0 {
+		switch args[0] {
+		case "start", "stop", "restart", "enable", "disable", "daemon-reload":
+			timeout = 30 * time.Second
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.WaitDelay = time.Second
