@@ -173,16 +173,16 @@ pub(crate) fn file_read_prefix(
     limit: usize,
 ) -> Result<Vec<u8>, String> {
     run_sftp(connection, |sftp| async move {
-        let mut file = sftp
+        let file = sftp
             .open(path.to_string())
             .await
             .map_err(|error| format!("Could not open remote file: {error}"))?;
-        let mut buffer = vec![0; limit];
-        let size = file
-            .read(&mut buffer)
+        // An SFTP read can finish after one packet even when more data is available.
+        let mut buffer = Vec::new();
+        file.take(limit as u64)
+            .read_to_end(&mut buffer)
             .await
             .map_err(|error| format!("Could not read remote file: {error}"))?;
-        buffer.truncate(size);
         Ok(buffer)
     })
 }
@@ -297,12 +297,41 @@ pub(crate) fn file_copy(
     })
 }
 
+pub(crate) fn managed_delete_path(path: &str) -> Result<(), String> {
+    if !path.starts_with('/')
+        || path.trim() != path
+        || path.contains('\\')
+        || path[1..]
+            .split('/')
+            .any(|item| matches!(item, "" | "." | ".."))
+    {
+        return Err("请指定规范的远端绝对路径，不能删除根目录".into());
+    }
+    Ok(())
+}
+
 pub(crate) fn file_delete(
     connection: &ConnectionConfig,
     path: &str,
     is_directory: bool,
 ) -> Result<(), String> {
     run_sftp(connection, |sftp| async move {
+        if crate::management::in_managed_scope() {
+            managed_delete_path(path)?;
+            let meta = sftp
+                .symlink_metadata(path)
+                .await
+                .map_err(|e| e.to_string())?;
+            let canonical = sftp.canonicalize(path).await.map_err(|e| e.to_string())?;
+            if meta.is_symlink() || meta.is_dir() != is_directory || canonical != path {
+                return Err("目标类型或实际路径已变化，请在文件管理器核实".into());
+            }
+            return if is_directory {
+                remove_remote_dir_recursive(&sftp, path).await
+            } else {
+                remove_remote_file_entry(&sftp, path).await
+            };
+        }
         let path = normalize_remote_path(path);
         if is_directory {
             match remove_remote_dir_recursive(&sftp, &path).await {
@@ -426,6 +455,53 @@ pub(crate) fn file_upload(
     })
 }
 
+fn checked_child(name: &str) -> Result<&str, String> {
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_ascii_uppercase();
+    let reserved = matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || (stem.starts_with("COM") || stem.starts_with("LPT"))
+        && stem[3..].chars().count() == 1
+        && stem[3..]
+            .chars()
+            .all(|c| c.is_ascii_digit() || "¹²³".contains(c));
+    if reserved
+        || name.is_empty()
+        || name.ends_with([' ', '.'])
+        || name.contains(['/', '\\', ':'])
+        || name.chars().any(char::is_control)
+    {
+        return Err("目录包含不安全的本机文件名".into());
+    }
+    Ok(name)
+}
+
+#[test]
+fn downloads_only_accept_one_local_component() {
+    for name in [
+        "",
+        ".",
+        "..",
+        "../x",
+        r"..\x",
+        r"C:\x",
+        "x:y",
+        "path.",
+        "/x",
+        "NUL.txt",
+        "COM1",
+        "Lpt².doc",
+    ] {
+        assert!(checked_child(name).is_err());
+    }
+    assert_eq!(checked_child("我的文档.txt").unwrap(), "我的文档.txt");
+}
+
 async fn download_remote_dir(
     sftp: &SftpSession,
     remote_root: &str,
@@ -435,8 +511,7 @@ async fn download_remote_dir(
     progress: &ProgressCallback,
     cancelled: &CancellationCallback,
 ) -> Result<(), String> {
-    fs::create_dir_all(local_root)
-        .map_err(|error| format!("Could not create local folder: {error}"))?;
+    let managed = crate::management::in_managed_scope();
 
     let mut stack = vec![(remote_root.to_string(), local_root.to_path_buf())];
     let mut visited_dirs = HashSet::new();
@@ -445,8 +520,12 @@ async fn download_remote_dir(
         if !visited_dirs.insert(remote_dir.clone()) {
             continue;
         }
-        fs::create_dir_all(&local_dir)
-            .map_err(|error| format!("Could not create local folder: {error}"))?;
+        if managed {
+            fs::create_dir(&local_dir)
+        } else {
+            fs::create_dir_all(&local_dir)
+        }
+        .map_err(|error| format!("Could not create local folder: {error}"))?;
         let entries = sftp
             .read_dir(remote_dir.clone())
             .await
@@ -457,7 +536,12 @@ async fn download_remote_dir(
                 continue;
             }
             let remote_path = join_remote_path(&remote_dir, &entry.file_name());
-            let local_path = local_dir.join(entry.file_name());
+            let name = entry.file_name();
+            let local_path = local_dir.join(if managed || cfg!(windows) {
+                checked_child(&name)?
+            } else {
+                &name
+            });
             if entry_is_directory(&entry) {
                 stack.push((remote_path, local_path));
             } else {
@@ -547,9 +631,12 @@ async fn download_remote_file(
         Ok(())
     })
     .await?;
-    download
-        .commit()
-        .map_err(|e| format!("Could not replace local file; original preserved: {e}"))
+    if crate::management::in_managed_scope() {
+        download.commit_new()
+    } else {
+        download.commit()
+    }
+    .map_err(|e| format!("Could not replace local file; original preserved: {e}"))
 }
 
 #[cfg(windows)]
@@ -1204,6 +1291,9 @@ where
     let params = SshConnectionParams::from(connection);
     sftp_runtime()?.block_on(async move {
         let session = connect_cached(&params).await?;
+        if crate::management::in_managed_scope() {
+            return operation(Arc::new(open_sftp(&session).await?)).await;
+        }
         let sftp = match open_cached_sftp(&params, &session).await {
             Ok(sftp) => sftp,
             Err(first_error) => {
@@ -1237,10 +1327,12 @@ pub(crate) async fn open_cached_sftp(
         let mut cache = sftp_session_cache()
             .lock()
             .map_err(|_| "SFTP session cache is unavailable".to_string())?;
-        let entry = cache.entry(params.cache_key()).or_insert_with(|| CachedSftp {
-            owner: owner.clone(),
-            channel: Arc::default(),
-        });
+        let entry = cache
+            .entry(params.cache_key())
+            .or_insert_with(|| CachedSftp {
+                owner: owner.clone(),
+                channel: Arc::default(),
+            });
         if !entry.owner.ptr_eq(&owner) {
             entry.owner = owner;
             entry.channel = Arc::default();

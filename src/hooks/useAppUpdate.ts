@@ -123,6 +123,15 @@ export function useAppUpdate(preferences: UpdatePreferences, transferring: boole
     state, newVersion, prompt, blocked, markDirtyEditor, install,
     check: () => check(),
     confirm: () => setPrompt(true),
+    requestInstall: (version: string) => {
+      if (busy.current) return false;
+      // Rust verified that this exact update is pending. The normal install
+      // dialog still checks dirty editors, transfers and the pending version.
+      setNewVersion(version);
+      setState({ status: "ready", version });
+      setPrompt(true);
+      return true;
+    },
     defer: () => { if (!busy.current) setPrompt(false); },
   };
 }

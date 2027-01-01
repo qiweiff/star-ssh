@@ -50,6 +50,7 @@ pub(crate) struct PortForwardRuleInfo {
     listen_addr: String,
     target_addr: String,
     enabled: bool,
+    in_this_session: bool,
 }
 
 #[tauri::command]
@@ -74,6 +75,7 @@ pub(crate) fn list_ssh_port_forwards(
                 listen_addr: listen_addr.to_string(),
                 target_addr: rule.target_addr.to_string(),
                 enabled: running.is_some(),
+                in_this_session: running.as_ref().is_some_and(|r| r.session_id == session_id),
             }
         })
         .collect())
@@ -129,8 +131,32 @@ pub(crate) async fn set_ssh_port_forward_enabled(
     id: String,
     enabled: bool,
 ) -> Result<(), String> {
+    change_forward(app, state, session_id, id, enabled, false).await
+}
+
+fn require_owner(forwards: &PortForwardState, id: &str, session: &str) -> Result<(), String> {
+    if forwards
+        .running(id)
+        .is_some_and(|r| r.session_id != session)
+    {
+        return Err("规则由其他桌面会话持有".into());
+    }
+    Ok(())
+}
+
+pub(crate) async fn change_forward(
+    app: AppHandle,
+    state: State<'_, SshState>,
+    session_id: String,
+    id: String,
+    enabled: bool,
+    own_only: bool,
+) -> Result<(), String> {
     let forwards = &state.port_forward_state;
     let _updates = forwards.rule_updates.lock().await;
+    if own_only {
+        require_owner(forwards, &id, &session_id)?;
+    }
     let (connection, session) = state.port_forward_session(&session_id)?;
     let rules = read_rules(&ensure_data_dir(&app)?.join(RULES_FILE))?;
     let rule = rules
@@ -156,8 +182,20 @@ pub(crate) async fn delete_ssh_port_forward(
     session_id: String,
     id: String,
 ) -> Result<(), String> {
+    remove_forward(app, state, session_id, id, false).await
+}
+pub(crate) async fn remove_forward(
+    app: AppHandle,
+    state: State<'_, SshState>,
+    session_id: String,
+    id: String,
+    own_only: bool,
+) -> Result<(), String> {
     let forwards = &state.port_forward_state;
     let _updates = forwards.rule_updates.lock().await;
+    if own_only {
+        require_owner(forwards, &id, &session_id)?;
+    }
     let (connection, _) = state.port_forward_session(&session_id)?;
     let path = ensure_data_dir(&app)?.join(RULES_FILE);
     let mut rules = read_rules(&path)?;

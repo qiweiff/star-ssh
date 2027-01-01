@@ -180,8 +180,21 @@ pub(crate) async fn sync_authenticate(
 }
 #[tauri::command]
 pub(crate) async fn sync_status(app: AppHandle) -> Result<Value, String> {
+    sync_status_for(app, None).await
+}
+
+pub(crate) async fn sync_status_for(
+    app: AppHandle,
+    expected_dir: Option<&Path>,
+) -> Result<Value, String> {
     let _engine = ENGINE.lock().await;
     let root = ensure_data_dir(&app)?;
+    let _file = expected_dir.map(|_| process_lock(&root)).transpose()?;
+    if let Some(expected) = expected_dir {
+        if configuration_dir(&root)? != expected {
+            return Err("同步账号已变化".into());
+        }
+    }
     let Some(s) = read_sealed::<Session>(&configuration_dir(&root)?, account::SESSION)? else {
         return Ok(Value::Null);
     };
@@ -232,9 +245,23 @@ pub(crate) async fn sync_action(
     action: String,
     params: Value,
 ) -> Result<Value, String> {
+    sync_action_for(app, action, params, None).await
+}
+
+pub(crate) async fn sync_action_for(
+    app: AppHandle,
+    action: String,
+    params: Value,
+    expected_dir: Option<&Path>,
+) -> Result<Value, String> {
     let _engine = ENGINE.lock().await;
     let root = ensure_data_dir(&app)?;
     let _file = process_lock(&root)?;
+    if let Some(expected) = expected_dir {
+        if configuration_dir(&root)? != expected {
+            return Err("同步账号已变化".into());
+        }
+    }
     if action == "hostKeys" {
         let dir = configuration_dir(&root)?;
         let session = read_sealed::<Session>(&dir, account::SESSION)?;

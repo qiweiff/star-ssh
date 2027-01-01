@@ -70,9 +70,9 @@ Click **新建连接** (New connection), enter the server address, port and user
 
 ## AI assistants
 
-StarSSH includes a local MCP server for use with your own AI client. In **配置中心 → AI / MCP**, copy the configuration and generate an ID for a saved connection. You can then ask your assistant to inspect logs or investigate a problem. It works on a separate channel, leaving your terminal free.
+Copy the local MCP configuration under **配置中心 → AI / MCP** and create an inspection ID for a test server. Ask your assistant about Docker, websites, certificates or cluster status. You can grant specific actions and review the proposed changes in StarSSH.
 
-An authorized assistant can run commands and read or write files with the SSH account’s permissions. Start with a restricted test account and consider what data your AI provider might receive.
+Try “Plan a loopback-only Redis deployment, forward it to port 16379 on my computer, and check connectivity after I approve.” Enabling raw SSH / SFTP separately gives the assistant direct command and file access as the login account.
 
 [Codex](docs/ssh-mcp.en.md#codex) · [Claude Code](docs/ssh-mcp.en.md#claude-code) · [Cursor](docs/ssh-mcp.en.md#cursor) · [Access and revocation](docs/ssh-mcp.en.md#access-and-revocation)
 

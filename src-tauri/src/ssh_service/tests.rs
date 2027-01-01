@@ -310,7 +310,7 @@ async fn check_remote_forward(
 #[test]
 fn desktop_and_ai_share_the_remote_transport_and_keep_independent_channels() {
     tokio::runtime::Runtime::new().unwrap().block_on(async {
-        timeout(Duration::from_secs(20), check_shared_transport())
+        timeout(Duration::from_secs(45), check_shared_transport())
             .await
             .unwrap();
     });
@@ -561,6 +561,58 @@ async fn check_shared_transport() {
     assert!(!status.connected);
     // Local gateway availability is independent of an authenticated remote session.
     assert_eq!(status.gateway.unwrap().user, access.id);
+    // A management-only grant uses the same IPC service but cannot open a gateway.
+    {
+        use crate::{ai_ssh, management::Request as M};
+        use serde_json::{from_value, json};
+        let before = ai_ssh::list_connection_ids(&data_dir).unwrap();
+        let mut records = before.clone();
+        let i = records.iter().position(|r| r.id == access.id).unwrap();
+        let version =
+            || M::Query(from_value(json!({"id":access.id,"action":"desktop.version"})).unwrap());
+        let change = || {
+            M::Plan(
+                from_value(json!({"id":access.id,"action":"preferences.set",
+            "args":{"name":"notifyAppUpdates","enabled":false}}))
+                .unwrap(),
+            )
+        };
+        assert!(mcp.manage(&data_dir, version()).await.is_err());
+        records[i].management = Some(from_value(json!({"mode":"inspect","raw":false})).unwrap());
+        ai_ssh::write_connection_ids(&data_dir, &records).unwrap();
+        assert!(mcp
+            .status(&data_dir, access.id.clone(), true)
+            .await
+            .is_err());
+        assert_eq!(
+            mcp.manage(&data_dir, version()).await.unwrap()["data"]["version"],
+            env!("CARGO_PKG_VERSION")
+        );
+        assert!(mcp.manage(&data_dir, change()).await.is_err());
+        records[i].management = Some(from_value(json!({"mode":"full","raw":false})).unwrap());
+        ai_ssh::write_connection_ids(&data_dir, &records).unwrap();
+        assert!(mcp.manage(&data_dir, change()).await.is_err());
+        records[i].management =
+            Some(from_value(json!({"mode":"full","raw":false,"device":true})).unwrap());
+        ai_ssh::write_connection_ids(&data_dir, &records).unwrap();
+        let plan = mcp.manage(&data_dir, change()).await.unwrap();
+        assert_eq!(plan["requiresApproval"], true);
+        let task = || from_value(json!({"id":access.id,"taskId":plan["planId"]})).unwrap();
+        for (request, state) in [
+            (M::Apply(task()), "waiting"),
+            (M::Apply(task()), "waiting"),
+            (M::Status(task()), "waiting"),
+            (M::Cancel(task()), "cancelled"),
+            (M::Apply(task()), "cancelled"),
+        ] {
+            assert_eq!(
+                mcp.manage(&data_dir, request).await.unwrap()["state"],
+                state
+            );
+        }
+        ai_ssh::write_connection_ids(&data_dir, &before).unwrap();
+        assert!(mcp.manage(&data_dir, M::Status(task())).await.is_err());
+    }
     assert_eq!(count.load(Ordering::Relaxed), 0);
     let desktop = Arc::new(
         connect_session(

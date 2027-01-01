@@ -618,6 +618,18 @@ fn automatic_keyboard_interactive_response(
     }
 }
 
+// Forwarding must bind to the current verified desktop transport, even when
+// an older terminal was kept open through a host key rotation.
+pub(crate) async fn current_desktop_session(
+    params: &SshConnectionParams,
+    pin: Option<&crate::host_keys::TrustedHost>,
+) -> Result<SharedSshSession,String> {
+    let entry=desktop_link_entry(&params.cache_key())?;
+    let current=entry.lock().await;
+    if pin.is_none() || current.trusted.as_ref()!=pin {return Err("请重新打开桌面终端并核对指纹".into())}
+    current.session.clone().ok_or_else(||"请先打开桌面终端".into())
+}
+
 pub(crate) async fn connect_cached(
     params: &SshConnectionParams,
 ) -> Result<SharedSshSession, String> {
@@ -628,6 +640,7 @@ pub(crate) async fn connect_cached_for_attempt(
     params: &SshConnectionParams,
     attempt_id: Option<&str>,
 ) -> Result<SharedSshSession, String> {
+    if let Some(scoped) = crate::management::scoped_session(params) {return scoped;}
     start_link_reaper();
     let cache_key = params.cache_key();
     let entry = desktop_link_entry(&cache_key)?;

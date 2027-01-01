@@ -21,7 +21,7 @@ const sections = {
   mcp: {
     title: "AI / MCP",
     icon: Bot,
-    description: "在 StarSSH 完成 OTP 验证后，可用系统 ssh 或 scp 连接本机网关。",
+    description: "按连接授权 AI 巡检或管理服务器，在操作记录中核对敏感请求。",
   },
   scripts: {
     title: "脚本库管理",

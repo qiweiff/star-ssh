@@ -2,8 +2,8 @@ use crate::{
     models::{ConnectRequest, TerminalEvent},
     port_forward::{rules::PortForwardConnection, PortForwardState, RunningForward, StopAck},
     pure_ssh::{
-        connect_cached_for_attempt, invalidate_cached_session_if_closed, SharedSshSession, SshClient,
-        SshConnectionParams,
+        connect_cached_for_attempt, invalidate_cached_session_if_closed, SharedSshSession,
+        SshClient, SshConnectionParams,
     },
 };
 use russh::{client, ChannelMsg};
@@ -26,6 +26,20 @@ pub(crate) struct SshState {
 }
 
 impl SshState {
+    pub(crate) fn managed_forward_session(
+        &self,
+        link: &SharedSshSession,
+    ) -> Result<String, String> {
+        let sessions = self.sessions.lock().map_err(|_| "桌面会话不可用")?;
+        let mut matches = sessions
+            .iter()
+            .filter(|(_, h)| Arc::ptr_eq(&h.ssh_handle, link) && !h.ssh_handle.is_closed());
+        let (id, _) = matches.next().ok_or("请在桌面打开对应的 SSH 会话")?;
+        if matches.next().is_some() {
+            return Err("桌面存在多个匹配的 SSH 会话，请保留一个".into());
+        }
+        Ok(id.clone())
+    }
     pub(crate) fn register_port_forward(
         &self,
         stop_tx: oneshot::Sender<StopAck>,

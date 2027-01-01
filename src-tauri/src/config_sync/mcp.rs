@@ -101,7 +101,7 @@ pub(super) fn prune(items: &mut Items, base: &Items) {
 pub(super) fn render(dir: &Path, before: &Items, after: &Items) -> Result<Value, String> {
     let local: BTreeMap<_, _> = list_connection_ids(dir)?
         .into_iter()
-        .map(|record| (record.id, record.enabled))
+        .map(|record| (record.id.clone(), record))
         .collect();
     let mut records = Vec::new();
     for (id, value) in after.iter().filter(|(id, _)| id.starts_with("mcp:")) {
@@ -128,20 +128,29 @@ pub(super) fn render(dir: &Path, before: &Items, after: &Items) -> Result<Value,
             };
             (group, same_target)
         };
-        let enabled =
-            local.get(&alias.id) == Some(&true) && before.get(id) == Some(value) && same_target;
-        records.push(AiConnectionIdRecord {
-            id: alias.id,
-            connection_id: alias
-                .target
-                .strip_prefix("connection:")
-                .unwrap_or("")
-                .into(),
-            group,
-            label: alias.label,
-            enabled,
-            created_at: alias.created_at,
-        });
+        let previous = local
+            .get(&alias.id)
+            .filter(|_| before.get(id) == Some(value) && same_target);
+        let enabled = previous.is_some_and(|record| record.enabled);
+        records.push(
+            AiConnectionIdRecord {
+                id: alias.id,
+                connection_id: alias
+                    .target
+                    .strip_prefix("connection:")
+                    .unwrap_or("")
+                    .into(),
+                group,
+                label: alias.label,
+                enabled,
+                management: previous
+                    .map(|r| r.management.clone())
+                    .unwrap_or_else(|| Some(crate::management::Policy::synced())),
+                managed_only: false,
+                created_at: alias.created_at,
+            }
+            .on_disk(),
+        );
     }
     records.sort_by_key(|record| std::cmp::Reverse(record.created_at));
     Ok(json!(records))

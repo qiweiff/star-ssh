@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { App } from "antd";
@@ -43,9 +44,13 @@ export function useAppPreferences() {
       }
     }
     void reload();
+    const changed = listen<string>("management-changed", ({ payload }) => {
+      if (payload === "preferences.set") void reload();
+    });
     window.addEventListener("focus", reload);
     return () => {
       revision.current++;
+      void changed.then(stop => stop()).catch(() => {});
       window.removeEventListener("focus", reload);
     };
   }, [message]);

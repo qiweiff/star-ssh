@@ -99,7 +99,16 @@ export type SavedConnection = ConnectionPayload & {
   order: number;
 };
 
+export type AiPolicy = {
+  mode: "off" | "inspect" | "operate" | "full" | "custom";
+  raw: boolean;
+  device?: boolean;
+  actions: string[];
+  generation?: string;
+};
+
 export type AiConnectionIdRecord = {
+  management?: AiPolicy;
   id: string;
   connectionId: string;
   group?: string; // missing = single server, "" = built-in default group

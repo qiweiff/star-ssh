@@ -349,7 +349,29 @@ fn remove_pending_request(request_id: &str) -> bool {
 }
 
 async fn handle_bridge_connection(mut stream: TcpStream, token: &str) -> Result<(), String> {
-    let request: BridgeRequest = read_json_frame(&mut stream).await?;
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Incoming {
+        Prompt(BridgeRequest),
+        Lookup {
+            token: String,
+            lookup: crate::management::Lookup,
+        },
+    }
+    let request = match read_json_frame::<Incoming>(&mut stream).await? {
+        Incoming::Prompt(p) => p,
+        Incoming::Lookup {
+            token: provided,
+            lookup,
+        } => {
+            if provided != token {
+                return Err("Invalid desktop token".into());
+            }
+            let (app, _) = DESKTOP.get().ok_or("桌面不可用")?;
+            let response = crate::management::desktop_lookup(app.clone(), lookup).await;
+            return write_json_frame(&mut stream, &response).await;
+        }
+    };
     let result = if request.token != token {
         Err("Authentication bridge token is invalid".to_string())
     } else {
@@ -370,6 +392,27 @@ async fn handle_bridge_connection(mut stream: TcpStream, token: &str) -> Result<
         },
     };
     write_json_frame(&mut stream, &response).await
+}
+
+pub(crate) async fn management_lookup(
+    dir: &Path,
+    lookup: crate::management::Lookup,
+) -> Result<serde_json::Value, String> {
+    let missing = "请先打开本机 StarSSH 桌面端";
+    let data = fs::read(dir.join(BRIDGE_CONFIG_FILE)).map_err(|_| missing)?;
+    let bridge: BridgeConfig = serde_json::from_slice(&data).map_err(|_| missing)?;
+    let mut stream = TcpStream::connect(("127.0.0.1", bridge.port))
+        .await
+        .map_err(|_| missing)?;
+    write_json_frame(
+        &mut stream,
+        &serde_json::json!({"token":bridge.token,"lookup":lookup}),
+    )
+    .await?;
+    tokio::time::timeout(Duration::from_secs(100), read_json_frame(&mut stream))
+        .await
+        .map_err(|_| "desktop timeout")?
+        .map_err(|_| missing)?
 }
 
 pub(crate) async fn request_via_bridge(

@@ -51,7 +51,7 @@ it("creates an ID for the selected server, exposes it in shared state and ignore
   await controller.create("server-one", "deploy");
   await pending;
   render();
-  expect(ipc.invoke).toHaveBeenCalledWith("create_ai_connection_id", { connectionId: "server-one", label: "deploy" });
+  expect(ipc.invoke).toHaveBeenCalledWith("create_ai_connection_id", { connectionId: "server-one", label: "deploy", policy: { mode: "inspect", raw: false } });
   expect(ipc.invoke.mock.calls.filter(([command]) => command === "create_ai_connection_id")).toHaveLength(1);
   expect(controller.items).toEqual([created, existing]);
   expect(controller.creating).toBe(false);
@@ -64,7 +64,7 @@ it("creates a group ID and adds it to the shared list alongside server IDs", asy
   ipc.invoke.mockResolvedValueOnce(group);
   await controller.createGroup("分组", "共享");
   render();
-  expect(ipc.invoke).toHaveBeenCalledWith("create_ai_group_id", { group: "分组", label: "共享" });
+  expect(ipc.invoke).toHaveBeenCalledWith("create_ai_group_id", { group: "分组", label: "共享", policy: { mode: "inspect", raw: false } });
   expect(controller.items).toEqual([group, existing]);
 });
 

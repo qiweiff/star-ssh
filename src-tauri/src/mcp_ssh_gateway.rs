@@ -1,9 +1,6 @@
 #[cfg(windows)]
 use crate::ssh_management::private_file_windows;
-use crate::{
-    ai_ssh::validate_connection_id,
-    ssh_pool::{AiChannelLease, SshPool},
-};
+use crate::{ai_ssh::validate_connection_id, ssh_pool::SshPool};
 use ring::rand::{SecureRandom, SystemRandom};
 use rmcp::schemars::JsonSchema;
 use russh::{
@@ -355,7 +352,22 @@ async fn proxy_remote(
         ProxyKind::Shell => Some("interactive-shell".to_string()),
         ProxyKind::Sftp => Some("sftp".to_string()),
     };
-    let lease = match pool.ai_channel(&data_dir, &id, command_label).await {
+    let open = async {
+        let grant = crate::ai_ssh::validate_connection_id(&data_dir, &id)?;
+        let key = crate::ai_ssh::ai_connection_params(&data_dir, &id)?
+            .1
+            .cache_key();
+        let lease = pool.ai_channel(&data_dir, &id, command_label).await?;
+        let (current, params) = crate::ai_ssh::ai_connection_params(&data_dir, &id)?;
+        if current.management != grant.management
+            || params.cache_key() != key
+            || params.trusted_host(&data_dir)?.as_ref() != Some(&lease.session.trusted)
+        {
+            return Err("AI SSH access changed".to_string());
+        }
+        Ok((grant, key, lease))
+    };
+    let (grant, key, lease) = match open.await {
         Ok(leased) => leased,
         Err(error) => {
             fail_local_channel(&mut local, &error).await;
@@ -363,11 +375,55 @@ async fn proxy_remote(
         }
     };
 
-    match kind {
-        ProxyKind::Exec(command) => proxy_exec(&lease, local, Some(command)).await,
-        ProxyKind::Shell => proxy_exec(&lease, local, None).await,
-        ProxyKind::Sftp => proxy_sftp(&lease, local).await,
-    }
+    let recheck = async {
+        loop {
+            let (current, params) = crate::ai_ssh::ai_connection_params(&data_dir, &id)?;
+            if current.management != grant.management || params.cache_key() != key {
+                return Err("AI SSH grant changed".into());
+            }
+            if params.trusted_host(&data_dir)?.as_ref() != Some(&lease.session.trusted) {
+                return Err("AI SSH trust changed".to_string());
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        }
+    };
+
+    let setup = async {
+        let remote = lease
+            .session
+            .handle
+            .channel_open_session()
+            .await
+            .map_err(|e| e.to_string())?;
+        let result = match kind {
+            ProxyKind::Exec(command) => remote.exec(true, command.into_bytes()).await,
+            ProxyKind::Shell => remote.request_shell(true).await,
+            ProxyKind::Sftp => remote.request_subsystem(true, "sftp").await,
+        };
+        if let Err(e) = result {
+            let _ = remote.close().await;
+            return Err(e.to_string());
+        }
+        Ok(remote)
+    };
+    let remote = match setup.await {
+        Ok(c) => c,
+        Err(e) => {
+            fail_local_channel(&mut local, &e).await;
+            return Err(e);
+        }
+    };
+    let (mut local_read, local_write) = local.split();
+    let (mut remote_read, remote_write) = remote.split();
+    let result = tokio::select! {
+        biased;
+        stop = recheck => stop,
+        _ = async { while forward_to_remote(local_read.wait().await, &remote_write).await {} } => Ok(()),
+        _ = async { while forward_to_local(remote_read.wait().await, &local_write).await {} } => Ok(()),
+    };
+    let _ = remote_write.close().await;
+    let _ = local_write.close().await;
+    result
 }
 
 async fn fail_local_channel(local: &mut Channel<Msg>, error: &str) {
@@ -376,58 +432,6 @@ async fn fail_local_channel(local: &mut Channel<Msg>, error: &str) {
     let _ = local.exit_status(1).await;
     let _ = local.eof().await;
     let _ = local.close().await;
-}
-
-async fn proxy_exec(
-    lease: &AiChannelLease,
-    local: Channel<Msg>,
-    command: Option<String>,
-) -> Result<(), String> {
-    let remote = lease
-        .session
-        .handle
-        .channel_open_session()
-        .await
-        .map_err(|error| format!("Could not open remote SSH channel: {error}"))?;
-    if let Some(command) = command {
-        remote
-            .exec(true, command.into_bytes())
-            .await
-            .map_err(|error| format!("Could not start remote command: {error}"))?;
-    } else {
-        remote
-            .request_shell(true)
-            .await
-            .map_err(|error| format!("Could not start remote shell: {error}"))?;
-    }
-    bridge_channels(local, remote).await;
-    Ok(())
-}
-
-async fn proxy_sftp(lease: &AiChannelLease, local: Channel<Msg>) -> Result<(), String> {
-    let remote = lease
-        .session
-        .handle
-        .channel_open_session()
-        .await
-        .map_err(|error| format!("Could not open remote SSH channel: {error}"))?;
-    remote
-        .request_subsystem(true, "sftp")
-        .await
-        .map_err(|error| format!("Could not start remote SFTP: {error}"))?;
-    bridge_channels(local, remote).await;
-    Ok(())
-}
-
-async fn bridge_channels(local: Channel<Msg>, remote: Channel<client::Msg>) {
-    let (mut local_read, local_write) = local.split();
-    let (mut remote_read, remote_write) = remote.split();
-    tokio::select! {
-        _ = async { while forward_to_remote(local_read.wait().await, &remote_write).await {} } => {},
-        _ = async { while forward_to_local(remote_read.wait().await, &local_write).await {} } => {},
-    }
-    let _ = remote_write.close().await;
-    let _ = local_write.close().await;
 }
 
 pub(crate) async fn forward_to_remote(

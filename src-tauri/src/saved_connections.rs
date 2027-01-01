@@ -563,7 +563,7 @@ fn stage_group_id_change(
     let path = data_dir.join(CONNECTION_IDS_FILE);
     let original =
         fs::read(&path).map_err(|error| format!("Could not read {}: {error}", path.display()))?;
-    let updated = serde_json::to_vec_pretty(&ids)
+    let updated = serde_json::to_vec_pretty(&ids.into_iter().map(crate::ai_ssh::AiConnectionIdRecord::on_disk).collect::<Vec<_>>())
         .map_err(|error| format!("Could not serialize AI connection IDs: {error}"))?;
     let replacement = stage_group_file(&path, &updated)?;
     let backup = stage_group_file(&path, &original)?;

@@ -35,10 +35,9 @@ use tokio::{
 #[cfg(test)]
 mod tests;
 
-// A v2 background service can outlive the desktop and ignores the caller's
-// prompt address. Let it finish existing sessions without taking new ones.
-const ENDPOINT_FILE: &str = "_ssh_service_v3.json";
-const LOCK_FILE: &str = "_ssh_service_v3.lock";
+// A v3 service does not understand management policies. Let it finish existing sessions.
+const ENDPOINT_FILE: &str = "_ssh_service_v4.json";
+const LOCK_FILE: &str = "_ssh_service_v4.lock";
 const SESSION_USER: &str = "star-ssh-session";
 const MCP_USER: &str = "star-ssh-mcp";
 const SERVICE_IDLE: Duration = Duration::from_secs(60);
@@ -68,6 +67,12 @@ enum Request {
     DesktopStatus {
         key: String,
     },
+    Management(crate::management::Request),
+    ManagedSession {
+        target: String,
+        key: String,
+        action: String,
+    },
     AiStatus {
         id: String,
         open: bool,
@@ -79,6 +84,7 @@ enum Response {
     Ready(crate::host_keys::TrustedHost),
     DesktopStatus(PoolStatus),
     AiStatus(AiSshSessionStatus),
+    Management(serde_json::Value),
 }
 
 pub(crate) fn set_desktop_data_dir(data_dir: PathBuf) -> Result<(), String> {
@@ -172,6 +178,18 @@ async fn connect_session(
 pub(crate) struct McpClient(Mutex<Option<SharedSshSession>>);
 
 impl McpClient {
+    pub(crate) async fn manage(
+        &self,
+        root: &Path,
+        request: crate::management::Request,
+    ) -> Result<serde_json::Value, String> {
+        let link = connect_link(root, MCP_USER).await?;
+        match exchange(&link, Request::Management(request)).await?.0 {
+            Response::Management(result) => Ok(result),
+            _ => Err("请更新 StarSSH 本机 SSH 服务".into()),
+        }
+    }
+
     pub(crate) async fn status(
         &self,
         data_dir: &Path,
@@ -192,6 +210,24 @@ impl McpClient {
             _ => Err("SSH service returned an unexpected response".to_string()),
         }
     }
+}
+
+pub(crate) async fn managed_link(
+    root: &Path,
+    target: String,
+    key: String,
+    action: String,
+) -> Result<SharedSshSession, String> {
+    let (link, _) = connect_session(
+        root,
+        Request::ManagedSession {
+            target,
+            key,
+            action,
+        },
+    )
+    .await?;
+    Ok(Arc::new(link))
 }
 
 async fn exchange(
@@ -388,6 +424,7 @@ enum Scope {
 }
 
 struct Binding {
+    _managed: Option<crate::ssh_pool::AiChannelLease>,
     session: Arc<PooledSession>,
     x11: bool,
 }
@@ -623,11 +660,52 @@ async fn serve_request(
             let session = service.pool.connect(params, context).await?;
             let retired = session.retired.subscribe();
             let trusted = session.trusted.clone();
-            let _ = binding.set(Binding { session, x11 });
+            let _ = binding.set(Binding {
+                session,
+                x11,
+                _managed: None,
+            });
             Ok((Response::Ready(trusted), Some(retired)))
         }
+        (
+            Scope::Session,
+            Request::ManagedSession {
+                target,
+                key,
+                action,
+            },
+        ) => {
+            let lease = service
+                .pool
+                .ai_channel(&service.data_dir, &target, Some(action))
+                .await?;
+            let (_, params) = crate::ai_ssh::ai_connection_params(&service.data_dir, &target)?;
+            if params.cache_key() != key {
+                return Err("连接已变化".into());
+            }
+            let session = lease.session.clone();
+            let retired = session.retired.subscribe();
+            let trusted = session.trusted.clone();
+            let _ = binding.set(Binding {
+                session,
+                x11: false,
+                _managed: Some(lease),
+            });
+            Ok((Response::Ready(trusted), Some(retired)))
+        }
+        (Scope::Mcp, Request::Management(request)) => {
+            let result =
+                crate::management::handle(&service.data_dir, service.pool.clone(), request).await?;
+            Ok((Response::Management(result), None))
+        }
         (Scope::Mcp, Request::AiStatus { id, open }) => {
+            if open {
+                crate::ai_ssh::validate_connection_id(&service.data_dir, &id)?;
+            }
             let mut status = service.pool.ai_status(&service.data_dir, &id, open).await?;
+            if crate::ai_ssh::validate_connection_id(&service.data_dir, &id).is_err() {
+                return Ok((Response::AiStatus(status), None));
+            }
             let gateway = service
                 .gateway
                 .get_or_try_init(|| {
