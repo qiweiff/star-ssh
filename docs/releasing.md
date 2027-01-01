@@ -28,6 +28,8 @@
 4. 先把 `ssh-login-keys/<账号目录>/<ID>.json` 安全迁移到全局密钥库，核对指纹、口令保护和文件权限，处理 ID 冲突并确认旧密钥仍可用，再移除 `ssh_management/key_library.rs` 对旧目录的读取逻辑。
 5. 核对旧版 SSH 公钥规则的迁移情况，再清理 `ssh_management/public_key_policy.sh` 和登录范围界面对 `Match User … Address … LocalAddress …` 的兼容逻辑。仅在用户明确保存时迁移，保留已有来源限制。
 
+升级 MCP 本机授权格式时，复查 `ai_ssh.rs` 中 `managedOnly` 与旧版 `enabled` 的映射。确认旧版不能再打开同一配置目录后，再迁移并移除兼容字段。旧 ID 不能在迁移中自动扩大权限。
+
 ## 首次配置应用内更新
 
 正式版使用 [Tauri 更新签名](https://v2.tauri.app/plugin/updater/#signing-updates)。在受信任的电脑上用 `npm run tauri -- signer generate -w <仓库外的密钥路径>` 生成一次密钥，交互设置强密码。离线备份私钥和密码。丢失私钥会导致现有用户无法继续通过应用内更新升级。

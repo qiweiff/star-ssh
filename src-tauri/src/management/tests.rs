@@ -30,6 +30,24 @@ fn permissions_and_shapes_are_explicit() {
     assert!(catalog::get("ssh_write").is_err());
 }
 #[test]
+fn discover_accepts_every_canonical_name_and_ignores_case() {
+    for action in catalog::ACTIONS {
+        let result = catalog::discover(&action.name.to_ascii_uppercase());
+        assert!(
+            result["actions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|v| v["name"] == action.name),
+            "{}",
+            action.name
+        );
+    }
+    assert!(
+        catalog::discover("compose.redisConnect")["examples"]["compose.redisConnect"].is_object()
+    );
+}
+#[test]
 fn projects_only_safe_scalars() {
     assert_eq!(
         catalog::project(

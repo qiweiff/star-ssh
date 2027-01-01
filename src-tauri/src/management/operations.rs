@@ -258,9 +258,11 @@ pub(super) async fn docker(
                 "docker pull {}",
                 crate::helper_transfer::shell_escape_arg(&string(args, "reference"))
             );
+            let task = job.ok_or("缺少拉取任务")?;
+            task.progress(&t.dir, "正在拉取镜像");
             let out =
-                crate::pure_ssh::exec_command(s, &cmd, std::time::Duration::from_secs(900)).await?;
-            if out.exit_status != Some(0) {
+                workspace::command_summary(s, cmd, 900, journal::wait_cancel(&t.dir, task)).await?;
+            if out["exitStatus"] != 0 {
                 return Err("Docker pull failed".into());
             }
             return Ok(json!({"pulled":args["reference"]}));

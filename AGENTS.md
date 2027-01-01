@@ -18,6 +18,10 @@
 - 第三方工作流接入 Nginx 切流：`docs/nginx-upstream-cli.md`
 - 应用商店安装流程和新应用接入见 `docs/app-store-install.md`。受管服务在 `helper/store-apps.json` 登记，由前端、Rust 和 Go 共同读取。
 
+## MCP 管理能力
+
+桌面命令与管理操作的分类见 [覆盖清单](docs/mcp-coverage.md)。新增命令时更新对应条目和测试。新增管理动作在 `src-tauri/src/management/catalog.rs` 显式登记，复用原业务层，复查授权、审批、资源版本和输出字段。原始 SSH 与管理权限分开，管理请求不得在拒绝后改走原始网关。
+
 ## 界面主题
 
 - 在 `src/theme/palettes.ts` 的 `themes` 注册主题。每套主题提供界面基础色和 Shiki 语法配色。CSS 变量、ANSI 终端色、Monaco 主题与偏好设置中的预览由同一份注册表生成。

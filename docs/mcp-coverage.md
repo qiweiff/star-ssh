@@ -17,7 +17,7 @@
 | 环境变量 | `environment.*` | 只返回变量名。 | `list_remote_environment` |
 | Docker 容器和日志 | `docker.container.*` | 日志按限定行数统计。桌面保留持续日志流。 | `docker_container_list`、`docker_container_inspect`、`docker_container_logs`、`docker_container_control`、`docker_container_delete`、`docker_container_run`、`docker_log_stream_start`、`docker_log_stream_stop` |
 | Docker 概览与引擎 | `docker.dashboard`、`docker.engine.*` | 检查状态与可安装版本，安装前单独确认。 | `docker_dashboard`、`docker_engine_status`、`docker_engine_versions`、`docker_engine_apply` |
-| Docker 镜像与空间 | `docker.image.*`、`docker.system.*`、`docker.prune` | 沿用镜像与空间管理。正在执行且无法安全终止的请求需要回读状态。 | `docker_image_list`、`docker_image_pull_start`、`docker_image_pull_stop`、`docker_image_delete`、`docker_image_prune`、`docker_system_df`、`docker_prune` |
+| Docker 镜像与空间 | `docker.image.*`、`docker.system.*`、`docker.prune` | 拉取镜像时可请求关闭 SSH 通道。请回读镜像列表核实，已完成的下载不会撤销。 | `docker_image_list`、`docker_image_pull_start`、`docker_image_pull_stop`、`docker_image_delete`、`docker_image_prune`、`docker_system_df`、`docker_prune` |
 | Docker Compose | `docker.compose.*` | 区分 Compose 项目与商店模板。 | `docker_compose_list`、`docker_compose_control`、`docker_compose_logs`、`docker_compose_ps` |
 | Docker 网络与卷 | `docker.network.*`、`docker.volume.*` | 删除商店卷需在商店核对全名。 | `docker_network_list`、`docker_network_inspect`、`docker_network_create`、`docker_network_delete`、`docker_network_connect`、`docker_network_disconnect`、`docker_volume_list`、`docker_volume_inspect`、`docker_volume_create`、`docker_volume_delete` |
 | Nginx 与上游 | `nginx.*` | 安装、版本、控制和上游。 | `site_certs_nginx_status`、`site_certs_nginx_versions`、`site_certs_nginx_control`、`site_certs_nginx_upstream_list`、`site_certs_nginx_upstream_save`、`site_certs_nginx_upstream_delete` |

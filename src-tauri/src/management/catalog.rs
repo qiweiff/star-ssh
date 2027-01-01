@@ -331,7 +331,9 @@ pub(super) fn discover(search: &str) -> Value {
     let term = search.trim().to_lowercase();
     let actions: Vec<_> = ACTIONS
         .iter()
-        .filter(|a| a.name.contains(&term) || a.label.to_lowercase().contains(&term))
+        .filter(|a| {
+            a.name.to_ascii_lowercase().contains(&term) || a.label.to_lowercase().contains(&term)
+        })
         .collect();
     let examples = [
         (

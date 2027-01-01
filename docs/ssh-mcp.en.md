@@ -4,7 +4,7 @@
 
 StarSSH lets your AI assistant reuse an authenticated SSH connection through MCP. After setup, **ask in your usual AI client**. StarSSH handles sign-in and one-time passwords. You won’t need another service or an extra open port on the host.
 
-Use a trusted client that supports local MCP tools. To read remote files, it also needs to run tools such as `ssh` on your computer. Start with a restricted test account. Consider which files and logs your AI provider might receive.
+Use a trusted client that supports local MCP tools. Raw gateway access also requires local tools such as `ssh`. Start with a restricted test account. Consider which files and logs your AI provider might receive.
 
 ## Authorize a test host
 
@@ -77,6 +77,39 @@ Merge the `star-ssh` entry into `mcpServers` in [Cursor's MCP settings](https://
 
 Reload your MCP configuration and check that `star-ssh` appears. Copy the test host’s ID from **连接 ID** in StarSSH.
 
+### Start with inspection
+
+New IDs default to **只读巡检** (inspection). Under **管理权限**, choose routine operations, full management, or individual actions. Existing raw SSH grants keep their previous access. Enable synced IDs on each new device and review the management policy, local resources and raw access separately.
+
+> Look up supported operations with starssh_actions. Use my test host ID to query desktop.version and helper.status. Report the local version and whether the helper is ready. Do not install anything.
+
+Discovery is local. The version check tests authorization. The helper check connects to the target. For operations that require the helper, enable **传输 star-ssh-helper** in the saved connection and approve a separate `helper.prepare` plan if needed.
+
+### Review a change
+
+With Docker and Compose ready, keep one matching terminal open. Grant full management or choose `compose.redisConnect` and its dependencies. You can leave raw SSH off.
+
+> Look up the signed catalog revision and Redis status. Plan a local-only Redis deployment on port 6379 and forward it to 127.0.0.1 on port 16379 on my computer. Use compose.redisConnect, wait for approval, then verify the tunnel.
+
+Review the target and parameters under **AI / MCP → 操作记录**. The workflow reuses a matching healthy deployment. It preserves installed data if forwarding fails. Check `forward.list` before retrying. The PING check accepts a response requiring authentication and never sends a password. Docker installation and changes to existing bindings require separate plans.
+
+| Tool | Purpose |
+| --- | --- |
+| `starssh_actions` | Use `search` to discover actions, arguments and prerequisites. |
+| `starssh_query` | Supply `id`, `action`, `args`, and a group member’s `serverId` when applicable. Lists support `offset` and `limit`. |
+| `starssh_plan` | Preview a change on the same target and obtain a ten-minute `planId`. |
+| `starssh_apply` | Pass the original target and the plan ID as `taskId`. Repeating the same request returns the same task. |
+| `starssh_task_status` | Check progress. Inspect actual state before retrying a partial or unknown outcome. Finish handed-off requests in the desktop app. |
+| `starssh_task_cancel` | Cancel a pending request or ask a supported running step to stop. Earlier changes remain in place. |
+
+Routine access covers approved program lifecycle actions. Destructive operations, certificate distribution, shell commands and other sensitive changes require desktop review. Review scripts, scheduled jobs, file writes and container privileges as carefully as shell access. Log tools return summaries. Text excerpts require approval. Arguments are limited to 96 KiB. Use transfers for larger files. Manual DNS returns TXT records and an `orderId` to pass back with the original parameters.
+
+Enable local resources separately for connections, keys, scripts, transfers and sync. Enter secrets only in StarSSH. Keep the desktop running for store operations, cluster signing, forwards and approvals. Pairing a new cluster member requires grants for both targets. See [module coverage](mcp-coverage.md).
+
+### Optional raw SSH and SFTP
+
+The session tools below require raw SSH access. It permits direct commands and file access as the remote account and is independent of management approvals.
+
 **Before your first check**, note that a successful `ssh_session_status` call can start the SSH gateway on your computer. For WSL support, it listens on a random port on all local IPv4 interfaces. The client receives connection identifiers and a local key path even if you ask it to omit them from its reply.
 
 Paste this prompt into your assistant, replacing the placeholder with the ID you just copied.
@@ -94,7 +127,7 @@ The second task requires a client that can run local commands. MCP handles sessi
 <details>
 <summary>Troubleshooting details for MCP tools and the local gateway</summary>
 
-Reload the MCP configuration. The `star-ssh` server exposes [three tools](../src-tauri/src/mcp_server.rs).
+Reload the MCP configuration. The `star-ssh` server exposes the six management tools above and [three connection tools](../src-tauri/src/mcp_server.rs).
 
 | Tool | Parameters | Behavior |
 | --- | --- | --- |
@@ -110,7 +143,7 @@ Reload the MCP configuration. The `star-ssh` server exposes [three tools](../src
 
 ## Access and revocation
 
-- Asking an agent to read only is a request. Enforce permissions with the SSH account on the server.
+- Inspection limits management calls through this ID. If the client can use raw SSH, another grant or local credentials, also enforce permissions on the server.
 - A group grant includes hosts added later. Removing a connection from one group leaves access through its other authorized groups and individual IDs intact.
 - Files, logs and metadata may reach the AI provider. Keep IDs, local configuration and sensitive output out of public chats, issues and repositories.
 - Restrict gateway access to trusted local environments and protect the app data directory. See [security notes](../SECURITY.md#ai--mcp-授权).

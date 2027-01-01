@@ -340,22 +340,30 @@ pub(super) fn review(
 fn cancellable(name: &str) -> bool {
     matches!(
         name,
-        "cert.issue" | "cert.origin" | "file.upload" | "file.download"
+        "cert.issue" | "cert.origin" | "file.upload" | "file.download" | "docker.image.pull"
     )
 }
+pub(super) async fn wait_cancel(dir: &Path, entry: &Entry) {
+    loop {
+        if change(
+            dir,
+            |rows| Ok(rows.iter().any(|r| r.id == entry.id && r.cancel_requested)),
+            false,
+        ) == Ok(true)
+        {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    }
+}
+
 async fn monitor_cancel(dir: &Path, app: Option<&AppHandle>, entry: &Entry) {
     use tauri::Manager;
-    if let Some(app) = app.filter(|_| cancellable(&entry.action)) {
+    if let Some(app) =
+        app.filter(|_| cancellable(&entry.action) && entry.action != "docker.image.pull")
+    {
         loop {
-            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-            let cancel = change(
-                dir,
-                |rows| Ok(rows.iter().any(|r| r.id == entry.id && r.cancel_requested)),
-                false,
-            );
-            if cancel != Ok(true) {
-                continue;
-            }
+            wait_cancel(dir, entry).await;
             let sent = if entry.action.starts_with("cert.") {
                 crate::site_certs::progress::site_certs_issue_cancel(app.state(), entry.id.clone())
             } else {
@@ -364,6 +372,7 @@ async fn monitor_cancel(dir: &Path, app: Option<&AppHandle>, entry: &Entry) {
             if sent == Ok(true) {
                 break;
             }
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         }
     }
     std::future::pending::<()>().await;

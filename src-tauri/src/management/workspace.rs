@@ -352,7 +352,7 @@ pub(super) async fn execute(
             } else {
                 string(args, "command")
             };
-            command_summary(s, &cmd).await
+            command_summary(s, non_interactive(&cmd)?, 180, std::future::pending()).await
         }
         name if name.starts_with("ssh.") => ssh_action(t, a, args, app, job).await,
         name if name.starts_with("file.") || name.starts_with("hosts.") => {
@@ -369,15 +369,22 @@ fn non_interactive(source: &str) -> Result<String, String> {
     Ok(cmd)
 }
 
-async fn command_summary(s: &SharedSshSession, source: &str) -> Result<Value, String> {
+pub(super) async fn command_summary(
+    s: &SharedSshSession,
+    cmd: String,
+    seconds: u64,
+    cancel: impl std::future::Future<Output = ()>,
+) -> Result<Value, String> {
     use russh::ChannelMsg;
     use tokio::time::{timeout, Duration};
-    let cmd = non_interactive(source)?;
     let mut channel = timeout(Duration::from_secs(10), s.channel_open_session())
         .await
         .map_err(|_| "timeout")?
         .map_err(|e| e.to_string())?;
-    let response = timeout(Duration::from_secs(180), async {
+    let response = tokio::select! {
+        biased;
+        _ = cancel => Err("已请求关闭执行通道，请核实远端结果".into()),
+        response = timeout(Duration::from_secs(seconds), async {
         channel
             .exec(true, cmd.into_bytes())
             .await
@@ -395,10 +402,10 @@ async fn command_summary(s: &SharedSshSession, source: &str) -> Result<Value, St
         }
         code.ok_or("closed")?;
         Ok::<_, String>(json!({"exitStatus":code,"stdoutBytes":stdout,"stderrBytes":stderr}))
-    })
-    .await;
+    }) => response.map_err(|_| String::from("timeout")).and_then(|v| v),
+    };
     let _ = timeout(Duration::from_secs(1), channel.close()).await;
-    response.map_err(|_| "timeout")?
+    response
 }
 
 #[test]

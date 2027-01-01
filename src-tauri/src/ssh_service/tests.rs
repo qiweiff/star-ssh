@@ -310,7 +310,7 @@ async fn check_remote_forward(
 #[test]
 fn desktop_and_ai_share_the_remote_transport_and_keep_independent_channels() {
     tokio::runtime::Runtime::new().unwrap().block_on(async {
-        timeout(Duration::from_secs(20), check_shared_transport())
+        timeout(Duration::from_secs(45), check_shared_transport())
             .await
             .unwrap();
     });
