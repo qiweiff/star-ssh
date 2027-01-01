@@ -16,7 +16,7 @@
 - 下次大版本升级时，按[兼容清理清单](docs/releasing.md#下次大版本升级)移除旧版兼容处理。
 - 自动补全规避规则：`docs/autocomplete-guidelines.md`
 - 第三方工作流接入 Nginx 切流：`docs/nginx-upstream-cli.md`
-- 应用商店安装流程和新应用接入见 `docs/app-store-install.md`。受管服务在 `helper/store-apps.json` 登记，由前端、Rust 和 Go 共同读取。
+- 应用商店安装流程和新应用接入见 `docs/app-store-install.md`。受管服务在 `helper/store-apps.json` 登记，由前端、桌面端和远端 helper 共同读取。
 
 ## MCP 管理能力
 
@@ -66,11 +66,11 @@
 | host 管理器 | hosts 文件管理面板 | `src/components/HostManagerPanel.tsx` | `HostManagerPanel`、`host-manager-panel` |
 | 环境变量 | 远端环境变量面板 | `src/components/EnvironmentManagerPanel.tsx` | `EnvironmentManagerPanel`、`list_remote_environment` |
 | 系统、服务器设置、远端数据目录 | 工作区「系统」下的「服务器设置」集中管理当前服务器的设置，包括远端数据目录与迁移 | `src/workspace/WorkspaceSidebar.tsx`、`src/utils/workspaceTabs.ts`、`src/components/ServerSettingsPanel.tsx`、`src/components/RemoteDataDirModal.tsx` | `WORKSPACE_SIDEBAR_SYSTEM_KEYS`、`ServerSettingsPanel`、`get_remote_data_dir`、`set_remote_data_dir` |
-| 概览、服务器状态、实时监控 | 工作区概览页，显示负载、CPU、内存、磁盘和网络 | `src/components/overview/`、`src/styles/overview.css`、`src-tauri/src/helper_transfer.rs`、`helper/overview.go` | `OverviewPanel`、`get_star_ssh_overview` |
+| 概览、服务器状态、实时监控 | 工作区概览页，显示负载、CPU、内存、磁盘和网络 | `src/components/overview/`、`src/styles/overview.css`、`src-tauri/src/helper_transfer.rs`、`helper/src/system.rs` | `OverviewPanel`、`get_star_ssh_overview` |
 | 进程管理器 | 远端进程管理面板 | `src/components/ProcessManagerPanel.tsx` | `ProcessManagerPanel`、`get_star_ssh_process_list` |
-| 程序运行 | 由 systemd 或 OpenRC 管理的远端程序及其日志 | `src/components/ProgramsPanel.tsx`、`src-tauri/src/programs.rs`、`helper/programs.go`、`helper/program_runner.go` | `ProgramsPanel`、`programs_action`、`programService` |
-| 应用商店 | 签名目录、统一安装流程、受管服务、Xray-core、frp 和 Nginx 管理 | `src/components/app-store/`、`src-tauri/src/app_store/`、`helper/app_store.go` | `AppStorePanel`、`CatalogInstaller`、`useAppManager`、`storeAdapter`、`app_store_install`、`app_store_action`、`storeCommand` |
-| 集群 | 服务器配对、用户授权、配置和证书分发 | `docs/clusters.md`、`src/components/clusters/`、`src-tauri/src/clusters.rs`、`helper/cluster*.go` | `ClustersPanel`、`cluster_action`、`clusterStore`、`reconcileClusters` |
+| 程序运行 | 由 systemd 或 OpenRC 管理的远端程序及其日志 | `src/components/ProgramsPanel.tsx`、`src-tauri/src/programs.rs`、`helper/src/programs.rs`、`helper/src/service.rs` | `ProgramsPanel`、`programs_action`、`Service` |
+| 应用商店 | 签名目录、统一安装流程、受管服务、Xray-core、frp 和 Nginx 管理 | `src/components/app-store/`、`src-tauri/src/app_store/`、`helper/src/store/mod.rs` | `AppStorePanel`、`CatalogInstaller`、`useAppManager`、`store::run`、`app_store_install`、`app_store_action`、`storeCommand` |
+| 集群 | 服务器配对、用户授权、配置和证书分发 | `docs/clusters.md`、`src/components/clusters/`、`src-tauri/src/clusters.rs`、`helper/src/cluster/` | `ClustersPanel`、`cluster_action`、`cluster::run`、`reconcile` |
 | Docker | Docker 面板 | `src/components/DockerPanel.tsx`、后端在 `src-tauri/src/docker.rs` | `DockerPanel`、`docker_container_list` |
 | 端口转发 | SSH 端口转发规则面板 | `src/components/PortForwardPanel.tsx`、规则管理在 `src-tauri/src/port_forward/rules.rs` | `PortForwardPanel`、`set_ssh_port_forward_enabled` |
 | Tmux | Tmux 会话面板 | `src/components/TmuxPanel.tsx`、后端在 `src-tauri/src/tmux.rs` | `TmuxPanel`、`tmux_list`、`tmux_session_create` |

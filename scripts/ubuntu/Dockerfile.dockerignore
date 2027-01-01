@@ -11,6 +11,8 @@
 !src/**
 !public/**
 !helper/**
+helper/target/
+!tmp/remote-helper/**
 !scripts/build-helper.mjs
 !scripts/build-notices.mjs
 !scripts/prepare-nginx.mjs

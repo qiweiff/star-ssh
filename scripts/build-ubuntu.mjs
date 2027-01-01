@@ -24,6 +24,7 @@ if (dockerOs !== "linux") {
 }
 
 execFileSync(process.execPath, [join(import.meta.dirname, "prepare-nginx.mjs")], options);
+execFileSync(process.execPath, [join(import.meta.dirname, "build-helper.mjs")], options);
 
 mkdirSync(outputDir, { recursive: true });
 const staging = mkdtempSync(join(outputDir, ".ubuntu-build-"));

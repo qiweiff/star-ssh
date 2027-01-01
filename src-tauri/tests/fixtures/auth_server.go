@@ -1,5 +1,5 @@
 // Independent SSH server for Rust authentication regression tests. Run from
-// helper/ to reuse the project's existing golang.org/x/crypto dependency.
+// backend/ to reuse the project's existing golang.org/x/crypto dependency.
 package main
 
 import (

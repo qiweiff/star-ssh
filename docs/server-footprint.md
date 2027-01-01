@@ -1,6 +1,23 @@
 # StarSSH 服务器端占用实测
 
-[首页](../README.md) · [English summary](#english-summary) · [测量数据 JSON](benchmarks/v0.1.1-linux-amd64.json) · [对应版本 v0.1.1](https://github.com/qiweiff/star-ssh/releases/tag/v0.1.1)
+[首页](../README.md) · [English summary](#english-summary) · [Rust 版实测数据](benchmarks/helper-rust-amd64.txt)
+
+## v0.2.32 的远端 Helper
+
+只使用 SSH 和 SFTP 时可以关闭 Helper。启用后，桌面端按需上传一个独立的 Linux 程序，普通查询完成后进程退出。Nginx 和其他由用户安装的服务单独占用磁盘和内存。
+
+在同一台机器上对比原 Go 版与本次 Rust 候选构建，amd64 程序从 9.22 MiB 增至 12.03 MiB。11 个场景的单次峰值内存中位数下降了 44.9% 至 58.2%。以下是两个常用场景。
+
+| 查询 | Go 耗时 | Rust 耗时 | Go 峰值内存 | Rust 峰值内存 |
+| --- | ---: | ---: | ---: | ---: |
+| 概览 | 26.88 ms | 7.58 ms | 8.50 MiB | 4.63 MiB |
+| 进程列表 | 363.65 ms | 328.70 ms | 9.00 MiB | 4.63 MiB |
+
+测试在 WSL2 的 Ubuntu 22.04 amd64 容器中进行，限 1 核、512 MiB。每项测 3 轮，每轮 31 次，表中取三轮中位数的中位数。耗时包括进程启动和命令执行，进程列表含约 300 ms 的 CPU 采样。SSH 往返时间和桌面渲染不计入。内存按单个进程的峰值 RSS 统计。[查看全部场景、测试方法和限制](helper-rust.md#实测结果)
+
+## 历史测试 · v0.1.1
+
+[测量数据 JSON](benchmarks/v0.1.1-linux-amd64.json) · [对应版本 v0.1.1](https://github.com/qiweiff/star-ssh/releases/tag/v0.1.1)
 
 **只用 SSH 终端和 SFTP 时，服务器需要多装什么？** 在这次 Debian 12 测试中，我们使用已有的 OpenSSH 服务，未安装 StarSSH 程序，未新增监听端口。启用可选的管理功能后，服务器保留了约 **7.49 MiB** 文件。查询结束后，空闲期间没有观察到常驻的 `star-ssh-helper` 进程。
 
@@ -57,7 +74,9 @@
 
 ## English summary
 
-We tested StarSSH v0.1.1 against an isolated Debian 12.15 amd64 container with OpenSSH 9.2p1, a one-core quota and a 512 MiB memory limit. We used the project's Rust SSH backend and the Linux helper from the Windows x64 release. The measurements describe the **remote server**.
+The Rust helper for v0.2.32 runs on demand. In an isolated Ubuntu 22.04 amd64 container, median overview time fell from 26.88 to 7.58 ms and median peak RSS fell from 8.50 to 4.63 MiB compared with the Go helper. The executable grew from 9.22 to 12.03 MiB. These [candidate build measurements](benchmarks/helper-rust-amd64.txt) exclude SSH latency and desktop rendering.
+
+**Historical baseline.** We tested StarSSH v0.1.1 against an isolated Debian 12.15 amd64 container with OpenSSH 9.2p1, a one-core quota and a 512 MiB memory limit. We used the project's Rust SSH backend and the Linux helper from the Windows x64 release. The measurements describe the **remote server**.
 
 - A shell plus SFTP used the existing SSH service. There was no StarSSH data directory. SSH login records still changed.
 - After enabling the optional helper and running system and process checks, the helper and two metadata files totaled **7,856,342 bytes (7.49 MiB)**. No helper process was present in either 60-second idle sample. Only TCP 22 was listening at the start and end of each phase.

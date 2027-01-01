@@ -3,3 +3,5 @@ LICENSE text eol=lf
 scripts/nginx/Dockerfile text eol=lf
 scripts/nginx/sources.txt text eol=lf
 helper/nginx-keys/* text eol=lf
+helper/src/** text eol=lf
+helper/tests/** text eol=lf

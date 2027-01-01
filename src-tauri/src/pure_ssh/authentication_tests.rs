@@ -28,7 +28,7 @@ fn server_binary() -> &'static PathBuf {
         let binary = directory.join(format!("auth-server{}", std::env::consts::EXE_SUFFIX));
         let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let status = Command::new("go")
-            .current_dir(manifest.join("../helper"))
+            .current_dir(manifest.join("../backend"))
             .arg("build")
             .arg("-o")
             .arg(&binary)

@@ -29,17 +29,16 @@ StarSSH puts the SFTP file manager and SSH terminal side by side. Drag files in 
 
 StarSSH is free to use and requires no account. You can also let Codex, Claude Code or Cursor reuse an authenticated SSH connection while you keep working on the same server.
 
-Everyday use relies on the server’s existing SSH and SFTP services. There’s no extra port to open or persistent agent to install. The process and Docker panels use an optional Linux helper that you can enable per connection.
+For terminal and file access, all you need is the server’s existing SSH and SFTP services. There’s no extra port to open or persistent agent to install. Enable the optional Rust helper per connection to check resource usage, manage processes or work with Docker. It exits after each system query.
 
-| Server measurement | Result |
+| Server footprint | Linux amd64 |
 | --- | --- |
-| Shell and SFTP only | No StarSSH data directory created |
-| Additional listening ports | 0 |
-| Disk usage with the helper enabled | 7.49 MiB |
-| Average CPU usage while connected and idle | 0.013% |
-| Average CPU usage while refreshing processes every 2.5 seconds | 0.53% |
+| Terminal and SFTP only | No helper upload required |
+| Enable the helper | About 12 MiB per upload, updated when the version changes |
+| Server overview | About 4.6 MiB peak memory and 8 ms per query |
+| Process list | About 4.6 MiB peak memory, including a 300 ms CPU sampling interval |
 
-We tested StarSSH v0.1.1 against a Debian 12 container with one CPU core and 512 MiB of RAM. Both CPU figures cover the entire container with the helper enabled, averaged over 60 seconds each. We observed no idle helper process. Results vary with load and process count. [Method and measurements](docs/server-footprint.md#english-summary)
+These are median measurements of the Rust helper in a container limited to one CPU and 512 MiB of RAM. They exclude SSH round trips and the resources used by your applications. [Method and comparison with the previous helper](docs/server-footprint.md#english-summary)
 
 ## Features
 
@@ -80,7 +79,9 @@ Try “Plan a loopback-only Redis deployment, forward it to port 16379 on my com
 
 To use panels that need the helper, enable **传输 star-ssh-helper** under **高级功能** (Advanced features) for a connection and reconnect. The helper supports Linux amd64 and arm64. It exits after each system or process check.
 
-Disabling transfers leaves previously uploaded files in place. Websites, services and port forwards you configure have their own resource costs. [Installation and removal](SECURITY.md#远端-helper-和-nginx)
+**If several computers manage the same server, upgrade them all to v0.2.32 or later.** Once the server uses helper protocol 130, older clients disable helper-dependent features. Terminal and SFTP access still work.
+
+The bundled Nginx binary ships with the desktop client and is uploaded separately when you install it. Disabling transfers leaves uploaded files in place. Websites, services and port forwards have their own resource costs. [Installation and removal](SECURITY.md#远端-helper-和-nginx)
 
 ## Contributing
 

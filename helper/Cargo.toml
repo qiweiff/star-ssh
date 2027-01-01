@@ -1,0 +1,48 @@
+[package]
+name = "star-ssh-helper"
+edition = "2024"
+version = "0.0.0"
+publish = false
+license = "Apache-2.0"
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+ed25519-dalek = "2"
+flate2 = "1"
+glob = "0.3"
+hickory-proto = { version = "0.24", default-features = false }
+socket2 = "0.6"
+libc = "0.2"
+openssl = "0.10"
+rand = "0.8"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "native-tls"] }
+russh = { version = "0.61.1", default-features = false, features = ["ring"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.10"
+signal-hook = "0.3"
+tar = "0.4"
+tempfile = "3"
+tokio = { version = "1", features = ["rt", "time", "io-util", "net", "sync"] }
+url = "2"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(target_env = "musl")'.dependencies]
+# Keep the OpenSSL 3 source builder for Zig 0.14 cross-compilation.
+openssl = { version = "=0.10.82", features = ["vendored"] }
+openssl-sys = "=0.9.118"
+
+[build-dependencies]
+serde_json = "1"
+
+[profile.release]
+strip = true
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+
+[profile.dev]
+debug = 0
