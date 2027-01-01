@@ -6,6 +6,7 @@ import { copyTextToClipboard } from "../../../../utils/clipboard";
 import { ScopedModal, useScopedModal } from "../../../../utils/tabScopedModal";
 import type { EditorProps } from "../../registry";
 import { InboundForm } from "./InboundForm";
+import { TcpTargets } from "./TcpTargets";
 import { clientSecurity, clientSettings, decode, duplicateUsernames, encode, names, newUser, securityNames, securityOf, shareLink, userLabel, visionFlow, type Client, type Inbound } from "./model";
 import { inboundWarnings, localListener, socketListener } from "./warnings";
 import styles from "./Xray.module.css";
@@ -88,7 +89,7 @@ function ClientInfo({ row, user, client, qr, close }: {
   </ScopedModal>;
 }
 
-export function XrayEditor({ connection, text, dirty, locked, page, change, navigate, openJSON }: EditorProps) {
+export function XrayEditor({ connection, version, text, dirty, locked, page, change, navigate, openJSON }: EditorProps) {
   const modal = useScopedModal();
   const { message } = App.useApp();
   const model = useMemo(() => decode(text), [text]);
@@ -107,7 +108,7 @@ export function XrayEditor({ connection, text, dirty, locked, page, change, navi
     setDialog(current => current?.kind === "qr" || current?.kind === "params" ? undefined : current);
   }, [client, locked, dirty]);
   if (!model) return <Alert type="info" showIcon title="此配置包含可视化编辑器暂不支持的字段或规则"
-    description="为保留原配置，请在 JSON 配置中查看和修改。"
+    description="为保留原配置，请在 JSON 配置中查看和修改。若 SSH 不通，请检查实际监听端口的服务。即使未配置出站规则，Xray 也可能拦截私网连接。"
     action={<Button onClick={openJSON}>打开 JSON</Button>} />;
   function commit(inbounds: Inbound[]) {
     if (locked) return;
@@ -148,6 +149,7 @@ export function XrayEditor({ connection, text, dirty, locked, page, change, navi
       <Space wrap>{create}<Button onClick={openJSON}>导入 JSON</Button></Space>
     </Empty> : page === "routes" ? <section className={styles.rules}>
       <strong>入站与出站</strong>
+      <div className={styles.hint}>默认直连，StarSSH 不添加出站限制。Xray 可能拦截对私网或回环地址的访问。需要通过代理连接内网 SSH 时，可为对应入站放行目标 IP 和端口。</div>
       {rows.map((r, i) => <div className={styles.rule} key={r.tag}>
         <div><strong>{r.tag}</strong><div className={styles.hint}>{names[r.protocol]} · {r.port}</div></div>
         <ArrowRight size={16} />
@@ -155,8 +157,9 @@ export function XrayEditor({ connection, text, dirty, locked, page, change, navi
           options={[{ value: "direct", label: "直连" }, { value: "block", label: "阻断" }]}
           onChange={exit => replace(i, { ...r, exit })} />
         <ArrowRight size={16} />
-        <Space>{r.exit === "direct" ? <ArrowUpRight size={16} /> : <Ban size={16} />}{r.exit}</Space>
+        <TcpTargets row={r} version={version} locked={locked} save={next => replace(i, next)} />
       </div>)}
+      <div className={styles.hint}>这里只管理 star-ssh-xray.service。若规则未生效，请确认代理端口由此服务监听，并核对「运行日志」。</div>
     </section> : <div className={styles.layout}>
       <aside className={styles.side}>
         <div className={styles.head}><strong>入站　{rows.length}</strong>

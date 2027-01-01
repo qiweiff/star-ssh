@@ -137,6 +137,18 @@ fn merge(dest: &mut Value, patch: &Value) {
         *dest = patch.clone()
     }
 }
+fn has_outbound_firewall(outbound: &Value) -> bool {
+    if !matches!(outbound["protocol"].as_str(), Some("freedom" | "direct")) {
+        return false;
+    }
+    let settings = &outbound["settings"];
+    // The snapshot has no binary version. Report presence, not effective policy.
+    ["firewall", "finalRules"].iter().any(|&field| {
+        settings[field]
+            .as_array()
+            .is_some_and(|rules| !rules.is_empty())
+    })
+}
 fn describe_config(v: &Value) -> Value {
     let mut info = project(v, "revision state");
     if let Ok(doc) = serde_json::from_str::<Value>(&string(v, "text")) {
@@ -146,6 +158,14 @@ fn describe_config(v: &Value) -> Value {
                 &doc[k],
                 "name tag type protocol port listen localIP localPort remotePort",
             );
+        }
+        if let Some(outbounds) = doc["outbounds"].as_array() {
+            for (index, outbound) in outbounds.iter().enumerate() {
+                if has_outbound_firewall(outbound) {
+                    info["outbounds"][index]["hasFirewall"] = json!(true);
+                    info["warning"] = json!("直连出站含手写或手动放行规则。若 HTTPS 正常但 SSH 不通，请核对目标 IP（含节点自身）、SSH 端口、Xray 版本及 firewall 或 finalRules 的规则顺序。");
+                }
+            }
         }
     }
     info
@@ -394,6 +414,53 @@ mod tests {
         assert!(!describe_config(&json!({"text":config.to_string()}))
             .to_string()
             .contains("secret"));
+    }
+
+    #[test]
+    fn store_config_flags_only_explicit_direct_firewalls_without_revealing_rules() {
+        let doc = json!({"outbounds":[
+            {"protocol":"freedom","tag":"a","settings":{"firewall":[{"ip":"192.0.2.1"}],"password":"secret"}},
+            {"protocol":"direct","settings":{"finalRules":[{"action":"reject"}]}},
+            {"protocol":"freedom","settings":{"firewall":null,"finalRules":[{"action":"reject"}]}},
+            {"protocol":"direct","settings":{"firewall":[],"finalRules":[{"action":"reject"}]}},
+            {"protocol":"freedom","settings":{"firewall":false,"finalRules":[{"action":"reject"}]}},
+            {"protocol":"vless","settings":{"firewall":[{"action":"reject"}],"id":"secret"}},
+            {"protocol":"freedom"}
+        ]});
+        let info = describe_config(&json!({"text":doc.to_string()}));
+        assert_eq!(
+            info["outbounds"],
+            json!([
+                {"protocol":"freedom","tag":"a","hasFirewall":true},
+                {"protocol":"direct","hasFirewall":true},
+                {"protocol":"freedom","hasFirewall":true},
+                {"protocol":"direct","hasFirewall":true},
+                {"protocol":"freedom","hasFirewall":true},
+                {"protocol":"vless"},
+                {"protocol":"freedom"}
+            ])
+        );
+        let warning = info["warning"].as_str().unwrap();
+        for key in ["目标 IP", "SSH 端口", "规则顺序"] {
+            assert!(warning.contains(key));
+        }
+        for value in ["192.0.2.1", "secret", "reject"] {
+            assert!(!info.to_string().contains(value));
+        }
+    }
+
+    #[test]
+    fn store_patch_preserves_outbounds_unless_explicitly_replaced() {
+        let mut doc = json!({"outbounds":[{"protocol":"freedom","settings":{"firewall":[{"action":"reject"}]}}]});
+        let original = doc["outbounds"].clone();
+        merge(&mut doc, &json!({"log":{"loglevel":"warning"}}));
+        assert_eq!(doc["outbounds"], original);
+        let replacement = json!({"outbounds":[{"protocol":"freedom"}]});
+        merge(&mut doc, &replacement);
+        assert_eq!(doc["outbounds"], replacement["outbounds"]);
+        let info = describe_config(&json!({"text":doc.to_string()}));
+        assert_eq!(info["outbounds"], replacement["outbounds"]);
+        assert!(info.get("warning").is_none());
     }
     #[test]
     fn upgrade_preview_binds_current_state_and_only_accepts_catalog_targets() {

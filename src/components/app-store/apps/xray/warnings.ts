@@ -102,12 +102,77 @@ export function inboundWarnings(row: Inbound, others: Inbound[], index: number, 
   return result;
 }
 
-// Check hand-written JSON too. Only fixed messages reach the review dialog.
-export function configWarnings(text: string): string[] {
-  let rows;
-  try { rows = JSON.parse(text).inbounds; } catch { return []; }
-  if (!Array.isArray(rows)) return [];
+type Outbound = {
+  protocol?: string; tag?: string; settings?: { firewall?: unknown; finalRules?: unknown };
+};
+type Config = { outbounds?: Outbound[]; routing?: { rules?: { outboundTag?: string }[] } };
+
+export const usesFinalRules = (version?: string) => version === "26.11.9";
+
+export function logWarning(text: string) {
+  if (/target blocked by a (?:firewall rule|finalrule)/i.test(text)) {
+    return "日志中有 Xray 出站拦截记录。请核对目标 IP 和 SSH 端口。Xray 的内建规则也可能拦截私网连接。需要放行时，请查看「路由规则」，自定义配置请核对 JSON。";
+  }
+}
+
+function firewallInfo(doc: Config, legacy: boolean) {
+  let configured = false, filters = false, unsupported = false, mixed = false;
+  if (Array.isArray(doc?.outbounds)) for (const row of doc.outbounds) {
+    if (row?.protocol !== "freedom" && row?.protocol !== "direct") continue;
+    const { firewall, finalRules } = row.settings ?? {};
+    if (Array.isArray(firewall) && Array.isArray(finalRules)) mixed = true;
+    if (legacy && Array.isArray(firewall) && firewall.length) unsupported = true;
+    const rules = legacy ? finalRules : firewall ?? finalRules;
+    if (!Array.isArray(rules) || !rules.length) continue;
+    configured = true;
+    if (rules.some(rule => rule?.action !== "allow")) filters = true;
+  }
+  return { configured, filters, unsupported, mixed };
+}
+
+// A declared but unused blackhole is part of the default visual configuration.
+function hasBlockingRoute(doc: Config) {
+  if (!Array.isArray(doc.outbounds)) return false;
+  const blocked = new Set<string>();
+  for (const [index, row] of doc.outbounds.entries()) {
+    if (row?.protocol !== "blackhole" && row?.protocol !== "block") continue;
+    if (index === 0) return true;
+    if (typeof row.tag === "string" && row.tag) blocked.add(row.tag);
+  }
+  return Array.isArray(doc.routing?.rules) && doc.routing.rules.some(rule =>
+    typeof rule?.outboundTag === "string" && blocked.has(rule.outboundTag));
+}
+
+// Never echo credentials or user-defined rules into a notice. Detect configuration,
+// not whether a particular connection will match it.
+export function configWarnings(text: string, context?: { original: string; review: boolean; version?: string }): string[] {
+  let doc;
+  try { doc = JSON.parse(text); } catch { return []; }
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return [];
   const messages = new Set<string>();
+  const legacy = usesFinalRules(context?.version);
+  const firewall = firewallInfo(doc, legacy);
+  if (firewall.mixed) {
+    messages.add("同一出站同时配置了 firewall 和 finalRules。26.11.9 只读 finalRules，26.12.22 优先读取 firewall，即使它是空数组。");
+  } else if (firewall.unsupported) {
+    messages.add("Xray 26.11.9 不读取 firewall。请切换到支持该字段的版本，或在 JSON 中核对规则后手动改用 finalRules。");
+  }
+  if (firewall.configured) {
+    if (firewall.filters) {
+      messages.add("直连出站配置了防火墙。若 HTTPS 正常但 SSH 不通，请在 JSON 中按顺序检查 firewall 或 finalRules，核对目标 IP（含节点自身）和 SSH 端口（通常为 TCP 22）。");
+    } else {
+      messages.add("直连出站包含放行规则。请确认使用该出站的所有用户都应能访问这些目标。未匹配的私网连接仍可能被 Xray 拦截。");
+    }
+  } else if (context?.review && context.original !== text && context.original) {
+    try {
+      if (firewallInfo(JSON.parse(context.original), legacy).configured) messages.add("新配置将移除原有的出站防火墙规则。请确认这是你希望的更改。");
+    } catch { /* The original file may not be valid JSON. */ }
+  }
+  if (hasBlockingRoute(doc)) {
+    messages.add("默认出站或路由规则使用了阻断出站。若 SSH 不通，请检查对应入站和目标地址是否匹配阻断规则。");
+  }
+  const rows = doc.inbounds;
+  if (context?.review === false || !Array.isArray(rows)) return [...messages];
   const binds: Listener[] = [];
   for (const row of rows) {
     if (!["vless", "vmess", "trojan", "socks"].includes(row?.protocol)) continue;

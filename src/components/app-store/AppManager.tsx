@@ -28,6 +28,10 @@ export function AppManager(props: AppManagerProps) {
   useStoreMenuGuard(!!pending, dirty);
   const changes = useMemo(() => dirty && baseline && (review || page !== "json")
     ? entry.editor?.describe(baseline.text, text) ?? ["替换配置文件"] : [], [dirty, baseline, entry, text, review, page]);
+  const warnings = useMemo(() => baseline && (review || page !== "logs")
+    ? entry.editor?.warnings?.(text, { original: baseline.text, review, version: status.version }).map(item =>
+      <Alert key={item} showIcon type="warning" title={item} />) : null, [baseline, entry, text, review, page, status.version]);
+  const logWarning = page === "logs" && entry.editor?.logWarning?.(controller.logs.data?.text ?? "");
   function change(value?: string) {
     setDraft(value);
     setValidated(false);
@@ -93,6 +97,8 @@ export function AppManager(props: AppManagerProps) {
         { key: "logs", label: <Space><ScrollText size={15} />运行日志</Space> },
         { key: "json", label: <Space><Braces size={15} />JSON 配置</Space> },
       ]} />
+      {!review && warnings}
+      {logWarning && <Alert showIcon type="warning" title={logWarning} />}
       {page === "logs" ? <ServiceLogs logs={controller.logs} /> : !baseline ? (controller.config.loading && <PanelLoading layout="editor" label="正在读取服务配置"
       startedAt={controller.config.startedAt} stopWaiting={controller.config.stopWaiting} />) : page === "json" || !Editor ? <>
         <div className={styles.header}>
@@ -106,7 +112,7 @@ export function AppManager(props: AppManagerProps) {
         </div>
         <Input.TextArea spellCheck={false} className={styles.code} rows={16} value={text} readOnly={editLocked}
           onChange={e => change(e.target.value)} placeholder="粘贴或导入 JSON 配置" aria-label="JSON 配置" />
-      </> : <Editor connection={connection} text={text} dirty={dirty} locked={editLocked}
+      </> : <Editor connection={connection} version={status.version} text={text} dirty={dirty} locked={editLocked}
         page={page} change={change} navigate={setPage} openJSON={showJSON} />}
       {dirty && <div className={styles.draft}>
         <Space><FileClock size={16} />{page === "json" ? "JSON 配置尚未应用" : `${changes.length} 项更改尚未应用`}</Space>
@@ -124,7 +130,7 @@ export function AppManager(props: AppManagerProps) {
         onOk={() => void submit()}>
         <div className={styles.dialog}>
           <ul className={styles.changes}>{changes.map((item, i) => <li key={i}>{item}</li>)}</ul>
-          {review && entry.editor?.warnings?.(text).map(item => <Alert key={item} showIcon type="warning" title={item} />)}
+          {review && warnings}
           {validated && <Alert type="success" showIcon title="服务器已校验草稿" />}
           <Alert type="info" showIcon title={running ? "应用时将重启服务，现有连接会短暂中断。新配置启动失败时会尝试恢复原配置。" : "应用后服务保持停止，可手动启动。"} />
           {alert && <Alert type="error" showIcon title={alert} />}

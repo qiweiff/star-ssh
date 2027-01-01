@@ -150,6 +150,8 @@ def exercise(root):
             return call(app, "status")["services"][role]
 
         old = act("read")
+        if app == "xray":
+            check(not old["text"], "fresh install should not generate Xray rules")
         if role == "frps":
             check(len(json.loads(old["text"])["auth"]["token"]) == 48, "missing initial token")
         else:
@@ -183,6 +185,7 @@ def exercise(root):
             check(key.exists() and act("read") == current, "failed upgrade must restore active release")
             install(app, "1.2.4")
             check(status()["state"] == "running" and key.exists(), "live upgrade")
+            check(act("read")["text"] == current["text"], "upgrade changed Xray config")
         else:
             call(app, "prepare", fail=True)
         act("restart")
@@ -196,9 +199,17 @@ def exercise(root):
     prefix = "/run/star-ssh-xray/app/starssh-tls-ZGVtbw"
     pair = {"certificateFile": prefix+".crt", "keyFile": prefix+".key"}
     xray = install("xray", "1.2.3")
-    service("xray", "xray", {"inbounds": [{"streamSettings": {"tlsSettings": {"certificates": [pair]}}}]})
+    firewall = [{"action": "allow", "network": "tcp", "port": 443}, {"action": "block"}]
+    service("xray", "xray", {
+        "inbounds": [{"streamSettings": {"tlsSettings": {"certificates": [pair]}}}],
+        "outbounds": [{"protocol": "freedom", "settings": {"firewall": firewall}}],
+    })
     call("xray", "uninstall")
     check((xray / "config.json").exists() and not (xray / "active").is_symlink(), "Xray uninstall")
+    install("xray", "1.2.4")
+    restored = json.loads(call("xray", "xray", "read")["text"])
+    check(restored["outbounds"][0]["settings"]["firewall"] == firewall, "reinstall changed firewall")
+    call("xray", "uninstall")
     frp = install("frp", "0.73.0")
     auth = dict(method="token", token="fixture")
     service("frp", "frps", dict(auth=auth, bindPort=7000))

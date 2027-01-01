@@ -6,6 +6,7 @@ import { InboundForm } from "./InboundForm";
 import { decode, encode, newInbound, newUser, type Inbound } from "./model";
 import { newReality } from "./reality";
 import { XrayEditor } from "./XrayEditor";
+import { TcpTargets } from "./TcpTargets";
 
 vi.mock("react", async original => ({
   ...await original<typeof import("react")>(), ...(await import("../../../../test/hookDriver")).hookDriver.react,
@@ -40,6 +41,38 @@ function find(node: ReactNode, match: (props: Control) => boolean): Control | un
   if (!isValidElement<Control>(node)) return;
   return match(node.props) ? node.props : find(node.props.children, match);
 }
+
+it.each(["26.11.9", "26.12.22"])("only adds a specific TCP exception on manual confirmation in %s", version => {
+  let row = inbound("test", 8443);
+  const save = vi.fn((next: Inbound) => { row = next; });
+  const render = () => hookDriver.render(() => TcpTargets({ row, version, locked: false, save }));
+  const pick = (label: string) => find(render(), p => p["aria-label"] === label)!;
+  pick("为 test 放行目标").onClick();
+  const submit = () => (render().props.children[1]).props.onOk();
+  submit();
+  expect(save).not.toHaveBeenCalled();
+  pick("目标 IP").onChange({ target: { value: "127.0.0.1" } });
+  submit();
+  expect(save).toHaveBeenCalledOnce();
+  const field = version === "26.11.9" ? "finalRules" : "firewall";
+  expect(JSON.parse(encode({ inbounds: [row] })).outbounds[2].settings[field]).toEqual([
+    { action: "allow", network: "tcp", ip: ["127.0.0.1"], port: 22 },
+  ]);
+  pick("为 test 放行目标").onClick();
+  pick("目标 IP").onChange({ target: { value: "127.0.0.1" } });
+  submit();
+  expect(save).toHaveBeenCalledOnce();
+  pick("移除 test 的放行目标 127.0.0.1:22").onClick();
+  expect(encode({ inbounds: [row] })).not.toContain(field);
+});
+
+it("does not silently activate or extend unsupported rules after a downgrade", () => {
+  const row = { ...inbound("test", 8443), tcpTargets: [{ ip: "127.0.0.1", port: 22 }] };
+  const save = vi.fn();
+  const view = hookDriver.render(() => TcpTargets({ row, version: "26.11.9", locked: false, save }));
+  expect(find(view, p => p["aria-label"] === "为 test 放行目标")).toBeUndefined();
+  expect(save).not.toHaveBeenCalled();
+});
 
 it("closes sharing on refresh even when switching inbounds and returning to the same one", () => {
   const text = encode({ inbounds: [inbound("A", 8443), inbound("B", 9443)] });
