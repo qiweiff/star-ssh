@@ -1,29 +1,33 @@
-#!/usr/bin/env sh
-set -eu
+#!/usr/bin/env bash
+set -euo pipefail
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROOT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 BACKEND_DIR="$ROOT_DIR/backend"
 
-if ! command -v go >/dev/null 2>&1; then
-  echo "go is required but was not found in PATH" >&2
-  exit 1
-fi
-
-GOOS_VALUE=${GOOS:-$(go env GOOS)}
-GOARCH_VALUE=${GOARCH:-$(go env GOARCH)}
-CGO_ENABLED_VALUE=${CGO_ENABLED:-0}
 OUTPUT=${OUTPUT:-"$BACKEND_DIR/bin/star-ssh-backend"}
-
 mkdir -p "$(dirname -- "$OUTPUT")"
+OUTPUT="$(cd "$(dirname -- "$OUTPUT")" && pwd)/$(basename -- "$OUTPUT")"
+cd "$BACKEND_DIR"
 
-echo "Building backend for ${GOOS_VALUE}/${GOARCH_VALUE}"
-(
-  cd "$BACKEND_DIR"
-  GOOS="$GOOS_VALUE" \
-    GOARCH="$GOARCH_VALUE" \
-    CGO_ENABLED="$CGO_ENABLED_VALUE" \
-    go build -trimpath -ldflags "-s -w" -o "$OUTPUT" ./cmd
-)
+# Preserve Linux cross-build invocations of the previous script.
+if [[ -n "${GOOS:-}${GOARCH:-}" ]]; then
+  case "${GOOS:-linux}/${GOARCH:-$(uname -m)}" in
+    linux/amd64|linux/x86_64) arch=x86_64 ;;
+    linux/arm64|linux/aarch64) arch=aarch64 ;;
+    *) echo 'Supported cross-builds: linux/amd64 or linux/arm64' >&2; exit 1 ;;
+  esac
+  source "$SCRIPT_DIR/musl-toolchain.sh"
+  prepare_musl_toolchain star-ssh-sync
+  build_musl_binary "$arch" star-ssh-sync "$OUTPUT"
+else
+  target_dir=${CARGO_TARGET_DIR:-target}
+  cargo build --release --locked --bin star-ssh-sync --target-dir "$target_dir"
+  binary="$target_dir/${CARGO_BUILD_TARGET:+$CARGO_BUILD_TARGET/}release/star-ssh-sync"
+  case "${CARGO_BUILD_TARGET:-$(rustc -vV | sed -n 's/^host: //p')}" in
+    *-windows-*) binary+=.exe ;;
+  esac
+  cp "$binary" "$OUTPUT"
+fi
 
 echo "Built: $OUTPUT"

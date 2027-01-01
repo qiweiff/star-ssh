@@ -1,15 +1,16 @@
-FROM golang:1.26.1-alpine3.23 AS go-dependencies
+# Local source builds compile natively for the target Alpine platform.
+# Releases consume prebuilt musl archives and skip this stage entirely.
+FROM rust:1.95-alpine3.23 AS backend-builder
+RUN apk add --no-cache musl-dev gcc
 WORKDIR /app
-COPY go.mod go.sum ./
-RUN go mod download
-
-FROM golang:1.26.1-alpine3.23 AS backend-builder
-WORKDIR /app
-COPY --from=go-dependencies /go/pkg/mod /go/pkg/mod
-COPY go.mod go.sum ./
-COPY . .
-ARG TARGETARCH=amd64
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/star-ssh-sync ./cmd
+COPY Cargo.toml Cargo.lock ./
+COPY src/ src/
+ARG TARGETARCH
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,id=star-ssh-sync-${TARGETARCH},target=/app/target,sharing=locked \
+    find src -name '*.rs' -exec touch {} + && \
+    cargo build --release --locked --bin star-ssh-sync && \
+    mkdir /out && cp target/release/star-ssh-sync /out/
 
 FROM alpine:3.23.3 AS runtime
 RUN apk add --no-cache ca-certificates su-exec tzdata wget && \
@@ -32,7 +33,7 @@ RUN --network=none --mount=type=tmpfs,target=/app/data \
     test -x ./star-ssh-sync; \
     ./docker-entrypoint.sh & pid=$!; \
     wget --retry-connrefused -q -t 10 -T 3 -O - http://127.0.0.1:14403/health | grep -q '"ok":true'; \
-    kill "$pid"
+    kill "$pid"; wait "$pid"
 
 FROM runtime AS runner
 COPY --from=backend-builder /out/star-ssh-sync ./star-ssh-sync

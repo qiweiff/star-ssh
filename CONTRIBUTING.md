@@ -58,8 +58,8 @@ git push -u origin docs/install-guide
 | 检查 | 覆盖范围 |
 | --- | --- |
 | `frontend` | 类型检查、前端测试和构建 |
-| `go` | Linux helper 和同步服务测试 |
-| `desktop` | Rust 测试、OpenSSH 文件操作和双设备同步测试 |
+| `go` | SSH 认证测试服务、Rust Helper 和 Rust 同步后端测试 |
+| `desktop` | Linux 双架构打包、同步接口、桌面端、OpenSSH 文件操作和双设备同步测试 |
 
 如需修改，请在同一分支重复检查、审查和推送，等最新一轮 CI 通过。维护者确认后合并 PR，GitHub 不强制要求额外账号批准。
 
@@ -81,7 +81,7 @@ git push origin --delete docs/install-guide
 | Node.js 22.12+ 和 npm | 前端与构建脚本 |
 | Rust stable | Tauri 桌面端。Windows 使用 MSVC 工具链 |
 | Rust stable、Zig 0.14.1、Perl 和 Make（Linux 或 WSL） | 编译 Linux amd64 和 arm64 的静态 helper，见[构建和测试](docs/helper-rust.md) |
-| Go 1.26.1+ | 可选同步后端与双设备集成测试，开发全部组件时直接安装此版本即可 |
+| Go 1.26.1+ | 仅用于桌面端 SSH 认证测试的[独立测试服务](src-tauri/tests/fixtures/)。同步后端使用 Rust 和内嵌的 SQLite，编译时需 C 工具链 |
 | Docker Buildx | 从源码构建正式版内置的 Nginx，或通过容器生成 Ubuntu 安装包 |
 
 按 [Tauri 2 环境说明](https://v2.tauri.app/start/prerequisites/) 安装平台依赖。Windows 需要 C++ 构建工具和 WebView2。Ubuntu 需要 WebKitGTK 4.1 开发库，桌面端读写凭据依赖可用的 Secret Service。
@@ -102,7 +102,7 @@ npm run tauri dev
 | [src/](src/) | React 界面。工作区布局在 `workspace/`，终端和传输状态在 `hooks/`，样式在 `styles/`，主题在 `theme/` |
 | [src-tauri/](src-tauri/) | Rust 的 SSH、SFTP、凭据存储、同步客户端与桌面命令 |
 | [helper/](helper/) | 远端 Linux 辅助程序 |
-| [backend/](backend/) | 自建同步服务，见[部署说明](backend/README.md) |
+| [backend/](backend/) | 自建同步服务，见[部署说明](backend/README.md)和[兼容性与性能验证](docs/sync-rust.md) |
 | [scripts/](scripts/) | 构建资源、打包和依赖许可声明 |
 | [docs/](docs/) | 使用说明、开发约定与设计文档 |
 
@@ -118,11 +118,12 @@ npm test
 npm exec -- vite build
 cargo check --locked --manifest-path src-tauri/Cargo.toml
 cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
-go -C backend test -mod=readonly ./...
+cargo test --locked --manifest-path backend/Cargo.toml
+go -C src-tauri/tests/fixtures test -mod=readonly ./...
 cargo test --locked --manifest-path helper/Cargo.toml
 ```
 
-普通 Rust 测试会跳过需要外部程序的用例。Ubuntu 上安装 `openssh-sftp-server` 并准备好后端所需的 Go 工具链后，可以运行与 [CI](.github/workflows/ci.yml) 相同的完整 Rust 测试。它会启动临时 SFTP 子进程和本机回环地址上的 Go 服务。
+普通 Rust 测试会跳过需要外部程序的用例。Ubuntu 上安装 `openssh-sftp-server` 并准备好 SSH 测试所需的 Go 工具链后，可以运行与 [CI](.github/workflows/ci.yml) 相同的完整 Rust 测试。它会启动临时 SFTP 子进程和本机回环地址上的 Rust 同步服务。变更同步协议或存储时，请再执行[跨版本读写测试](backend/tests/interop/README.md)。
 
 ```sh
 export STAR_SSH_TEST_SFTP_SERVER=/usr/lib/openssh/sftp-server

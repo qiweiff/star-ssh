@@ -42,7 +42,7 @@ docker compose ps
 
 ## 方式二　直接运行 Linux 可执行文件
 
-适合不使用 Docker 的服务器。运行 `uname -m` 确认架构，下载对应压缩包和同一版本的 `SHA256SUMS`。服务自带 SQLite，无需安装 Go 或单独的数据库。
+适合不使用 Docker 的服务器。运行 `uname -m` 确认架构，下载对应压缩包和同一版本的 `SHA256SUMS`。服务自带 SQLite，运行时无需安装 Rust 或单独的数据库。
 
 | 服务器架构 | 下载 |
 | --- | --- |
@@ -74,4 +74,12 @@ tar -xzf star-ssh-sync-linux-amd64.tar.gz &&
 - **Compose**　执行 `docker compose stop`，备份后用新版本的 `compose.yaml` 替换原文件，保留原目录和 `.env`。执行 `docker compose pull && docker compose up -d`。
 - **可执行文件**　停服备份后校验并解压新包，替换程序，从原工作目录启动。再次检查 `/health`。
 
-源码构建、账号和协议说明见 [English](README_EN.md#development)。
+### 从 Go 版升级到 Rust 版
+
+Rust 版继续使用原来的 `v2/sync.sqlite`、主密钥和 `/v3` 接口。停服备份后，沿用同一个数据目录、启动参数和密钥即可。账号、双重验证、未过期的会话和配置历史都能保留。正在进行的登录或改密需重新开始。
+
+升级后，使用原账号检查历史版本，再同步一条测试记录。若需要回退到 v0.2.32，请先停服备份当前数据，换回原程序或镜像，保持数据目录和主密钥不变。直接覆盖为升级前的数据库会丢失此后的更改。
+
+启动时报主密钥缺失或无法解锁时，先核对工作目录、挂载目录和 `STAR_SSH_SYNC_MASTER_KEY`。不要删除数据库或生成替代密钥。如果使用 `.env`，请保留原文件。解析失败会停止启动，以免创建空库。
+
+[跨版本兼容与性能报告](https://github.com/qiweiff/star-ssh/blob/main/docs/sync-rust.md) · [源码构建与协议说明](README_EN.md#development)
