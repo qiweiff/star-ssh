@@ -43,6 +43,7 @@ impl Action {
             };
             let valid = match ty {
                 "bool" => v.is_boolean(),
+                "hour" => v.as_i64().is_some_and(|h| (-1..=23).contains(&h)),
                 "u32" => v.as_u64().is_some_and(|n| n <= u32::MAX as u64),
                 "port" => v.as_u64().is_some_and(|n| (1..=65535).contains(&n)),
                 "object" => v.is_object(),
@@ -73,6 +74,87 @@ macro_rules! actions {
     }
 }
 actions! {
+"docker.dashboard","Docker概览",Read,true,"";
+"docker.engine.status","检查Docker引擎",Read,true,"";
+"docker.engine.versions","Docker可安装版本",Read,true,"";
+"docker.engine.install","安装Docker与插件",Review,true,"version dataRoot mirrors:strings boot:bool";
+"docker.engine.compose","安装Compose插件",Review,true,"";
+"docker.engine.start","启动Docker服务",Review,true,"";
+"docker.container.list","容器列表",Read,true,"includeStats?:bool";
+"docker.container.inspect","容器详情",Read,true,"name";
+"docker.container.logs","查看容器日志摘要",Review,true,"name tail:u32";
+"docker.container.control","容器操作",Review,true,"name action:start|stop|restart|pause|unpause|kill";
+"docker.container.delete","删除容器",Review,true,"name force:bool";
+"docker.container.run","运行新容器",Review,true,"container:object";
+"docker.image.list","镜像列表",Read,true,"";
+"docker.image.delete","删除镜像",Review,true,"reference force:bool";
+"docker.image.pull","拉取镜像",Review,true,"reference";
+"docker.image.prune","清理悬空镜像",Review,true,"";
+"docker.compose.list","Compose项目列表",Read,true,"";
+"docker.compose.ps","查询Compose服务",Read,true,"configFiles?:text project";
+"docker.compose.logs","查看Compose日志摘要",Review,true,"configFiles?:text project tail:u32";
+"docker.compose.control","管理Compose项目或服务",Review,true,"configFiles?:text project service?:text action:stop|restart|kill|pause|unpause|up|down|recreate";
+"docker.system.df","Docker空间使用",Read,true,"";
+"docker.prune","清理未使用的Docker资源",Review,true,"kind:image|container|network|system";
+"docker.network.list","容器网络列表",Read,true,"";
+"docker.network.inspect","查询网络详情",Read,true,"name";
+"docker.network.create","创建容器网络",Review,true,"network:object";
+"docker.network.delete","删除网络",Review,true,"name";
+"docker.network.connect","连接网络",Review,true,"network container";
+"docker.network.disconnect","断开网络",Review,true,"network container";
+"docker.volume.list","数据卷列表",Read,true,"";
+"docker.volume.inspect","查询数据卷",Read,true,"name";
+"docker.volume.create","创建数据卷",Review,true,"name driver";
+"docker.volume.delete","永久删除非商店数据卷",Review,true,"name";
+"program.list","受管程序列表",Read,true,"";
+"program.create","新建受管程序",Review,true,"name command:text workingDirectory note?:text";
+"program.update","修改受管程序",Review,true,"id name command:text workingDirectory note?:text";
+"program.start","启动受管程序",Routine,true,"id";
+"program.stop","停止受管程序",Routine,true,"id";
+"program.restart","重启受管程序",Routine,true,"id";
+"program.delete","删除受管程序",Review,true,"id";
+"program.logs","查看程序日志摘要",Review,true,"id";
+"forward.list","端口转发列表",Read,false,"";
+"forward.create","创建端口转发",Review,false,"forwardType:local|remote listenAddr targetAddr";
+"forward.enable","启用端口转发",Review,false,"id";
+"forward.disable","停止端口转发",Review,false,"id";
+"forward.delete","删除端口转发",Review,false,"id";
+"store.catalog","查询已验签应用目录",Read,false,"";
+"store.install","安装或升级原生应用",Review,true,"id revision:u32 version arch expected:text";
+"store.status","原生应用状态",Read,true,"id";
+"store.uninstall","卸载原生应用",Review,true,"id";
+"store.start","启动原生服务",Review,true,"id service";
+"store.stop","停止原生服务",Review,true,"id service";
+"store.restart","重启原生服务",Review,true,"id service";
+"store.enable","原生服务开机启动",Review,true,"id service";
+"store.disable","关闭服务开机启动",Review,true,"id service";
+"store.logs","查看原生服务日志摘要",Review,true,"id service";
+"store.config","查询应用配置结构和版本",Read,true,"id service";
+"store.patch","合并应用配置并校验后生效",Review,true,"id service expected patch:object";
+"store.validate","验证应用配置",Review,true,"id service expected text:text";
+"store.apply","应用完整配置",Review,true,"id service expected text:text";
+"compose.status","查询商店应用实例",Read,true,"id revision:u32";
+"compose.install","安装Compose应用",Review,true,"id revision:u32 binding:object";
+"compose.rebind","修改监听方式",Review,true,"id revision:u32 instance previous:object binding:object";
+"compose.recover","恢复上次部署",Review,true,"id revision:u32 instance rollback:object";
+"compose.start","启动Compose应用",Review,true,"id revision:u32 instance previous:object";
+"compose.stop","停止Compose应用",Review,true,"id revision:u32 instance";
+"compose.restart","重启Compose应用",Review,true,"id revision:u32 instance previous:object";
+"compose.uninstall","卸载应用并保留数据",Review,true,"id revision:u32 instance";
+"compose.deleteVolume","永久删除应用数据卷",Review,true,"id revision:u32 instance";
+"compose.clearVolumeRecord","清除丢失的数据卷记录",Review,true,"id revision:u32 instance";
+"compose.logs","查看应用日志摘要",Review,true,"id revision:u32 instance";
+"database.overview","查看数据库与备份",Read,true,"id revision:u32 instance";
+"database.rotate","轮换数据库密码",Review,true,"id revision:u32 instance";
+"database.create","创建数据库",Review,true,"id revision:u32 instance name";
+"database.drop","删除数据库",Review,true,"id revision:u32 instance name";
+"database.grant","授权数据库用户",Review,true,"id revision:u32 instance name";
+"database.revoke","撤销数据库授权",Review,true,"id revision:u32 instance name";
+"database.backup","创建数据库备份",Review,true,"id revision:u32 instance name:text";
+"database.restore","从备份恢复数据库",Review,true,"id revision:u32 instance name:text file";
+"database.removeBackup","删除数据库备份",Review,true,"id revision:u32 instance file";
+"database.schedule","设置定时备份",Review,true,"id revision:u32 instance hour:hour keep:u32";
+"database.configure","更新数据库参数",Review,true,"id revision:u32 instance text:text expected";
 "system.overview","查看服务器概览",Read,true,"details?:bool";
 "helper.status","检查远端 helper 兼容性",Read,false,"";
 "helper.prepare","安装或更新远端 helper",Review,false,"";
@@ -84,13 +166,60 @@ pub(super) fn get(name: &str) -> Result<Action, String> {
         .copied()
         .ok_or_else(|| "未知操作，请先调用 starssh_actions".to_owned())
 }
+fn requires(name: &str) -> &'static [&'static str] {
+    match name {
+        "store.install" => &["store.status", "store.catalog"],
+        "store.status" | "store.catalog" | "compose.status" | "forward.list" | "cluster.list" => {
+            &[]
+        }
+        _ => match module(name) {
+            "store" => &["store.status"],
+            "compose" | "database" => &["compose.status"],
+            "forward" => &["forward.list"],
+            "cluster" => &["cluster.list"],
+            _ => &[],
+        },
+    }
+}
 pub(super) fn discover(search: &str) -> Value {
     let term = search.trim().to_lowercase();
     let actions: Vec<_> = ACTIONS
         .iter()
         .filter(|a| a.name.contains(&term) || a.label.to_lowercase().contains(&term))
         .collect();
-    json!({"actions":actions,"usage":"字段之间用空格分隔，? 表示可选，省略类型为字符串。read 用 starssh_query，其余用 starssh_plan 和 starssh_apply。review、private 需在桌面「AI / MCP → 操作记录」确认。helper=true 需已启用且版本兼容。"})
+    let examples = [
+        (
+            "compose.install",
+            json!({"id":"compose-redis","revision":6,"binding":{"mode":"local","port":6379}}),
+        ),
+        (
+            "docker.container.run",
+            json!({"container":{"name":"web","image":"nginx:alpine","ports":["127.0.0.1:8080:80"],"env":[],"volumes":[]}}),
+        ),
+        (
+            "docker.network.create",
+            json!({"network":{"name":"demo","driver":"bridge"}}),
+        ),
+        (
+            "forward.create",
+            json!({"forwardType":"local","listenAddr":"127.0.0.1:16379","targetAddr":"127.0.0.1:6379"}),
+        ),
+    ];
+    let relevant = |name: &str| actions.iter().any(|a| a.name == name);
+    let examples: Map<_, _> = examples
+        .into_iter()
+        .filter(|(name, _)| relevant(name))
+        .map(|(name, data)| (name.to_owned(), data))
+        .collect();
+    let actions: Vec<_> = actions
+        .iter()
+        .map(|a| {
+            let mut v = json!(a);
+            v["requires"] = json!(requires(a.name));
+            v
+        })
+        .collect();
+    json!({"actions":actions,"examples":examples,"notes":"store.install 的 expected 为当前 version@state。store.patch 用配置 revision，按 JSON Merge Patch 合并，数组整体替换。database.configure 用 configRevision。Compose binding.mode 为 local/all/ip/none，除 none 均需 port，ip 需 ip。应用、转发和集群需打开桌面端，自定义授权同时选择相应状态查询。","usage":"字段之间用空格分隔，? 表示可选，省略类型为字符串。read 用 starssh_query，其余用 starssh_plan 和 starssh_apply。review、private 需在桌面「AI / MCP → 操作记录」确认。helper=true 需已启用且版本兼容。"})
 }
 pub(super) fn project(v: &Value, fields: &str) -> Value {
     if let Some(a) = v.as_array() {

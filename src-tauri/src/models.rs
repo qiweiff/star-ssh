@@ -20,7 +20,7 @@ pub(crate) struct ConnectRequest {
     pub(crate) rows: u32,
 }
 
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ConnectionConfig {
     pub(crate) id: Option<String>,

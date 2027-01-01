@@ -8,7 +8,7 @@ import { PanelLoading } from "./PanelData";
 
 const modes = { off: "关闭管理", inspect: "只读巡检", operate: "日常运维", full: "完整管理", custom: "自定义" };
 const legacy: AiPolicy = { mode: "off", raw: true, actions: [] };
-type Operation = { name: string; label: string; kind: string };
+type Operation = { name: string; label: string; kind: string; requires: string[] };
 export function accessLabel(p = legacy) {
   if (p.raw) return p.mode === "off" ? "SSH / SFTP" : "管理 + SSH / SFTP";
   return modes[p.mode];
@@ -22,6 +22,8 @@ export function AccessButton({ item, refresh, disabled }: {
   const [policy, setPolicy] = useState<AiPolicy>(legacy);
   const [options, setOptions] = useState<Operation[]>([]);
   const [busy, setBusy] = useState(false);
+  const prerequisites = options.filter(o => policy.actions.includes(o.name)).flatMap(o => o.requires);
+  const missing = [...new Set(prerequisites.filter(n => !policy.actions.includes(n)))];
   function open() {
     setSnapshot(item);
     setPolicy(item.management ?? legacy);
@@ -42,7 +44,7 @@ export function AccessButton({ item, refresh, disabled }: {
   return <>
     <Button type="text" size="small" icon={<ShieldCheck size={14} />} disabled={disabled} onClick={open}>管理权限</Button>
     <Modal open={!!snapshot} title="管理权限" onCancel={() => setSnapshot(undefined)} onOk={() => void save()}
-      confirmLoading={busy} okText="保存到本机" cancelText="取消" okButtonProps={{ disabled: policy.mode === "custom" && !policy.actions.length }}>
+      confirmLoading={busy} okText="保存到本机" cancelText="取消" okButtonProps={{ disabled: policy.mode === "custom" && (!policy.actions.length || missing.length > 0) }}>
       <div className="mcp-create-id-form">
         <Typography.Text>{snapshot?.label} · 仅对本机生效{snapshot?.group !== undefined ? "，适用于分组当前和后续加入的服务器" : ""}</Typography.Text>
         <label>StarSSH 管理操作
@@ -52,6 +54,9 @@ export function AccessButton({ item, refresh, disabled }: {
         {policy.mode === "custom" && <Select mode="multiple" placeholder="选择允许的操作" optionFilterProp="label"
           options={options.map(o => ({ value: o.name, label: o.label + " · " + o.name }))}
           value={policy.actions} onChange={actions => setPolicy({ ...policy, actions })} />}
+        {policy.mode === "custom" && missing.length > 0 && <Alert type="warning" showIcon
+          title={"请同时选择预检需要的查询操作 " + missing.join("、")}
+          action={<Button size="small" onClick={() => setPolicy({ ...policy, actions: policy.actions.concat(missing) })}>补齐查询</Button>} />}
         <Typography.Text type="secondary">
           {({ off: "不允许调用管理操作。", inspect: "仅查看状态与摘要。", operate: "允许巡检和日常启停等操作，日常操作无需再次确认。",
             full: "允许发起所有管理操作。敏感变更需要你在操作记录中核对。", custom: "只能发起所选操作。执行敏感变更前仍需核对。" })[policy.mode]}

@@ -3,6 +3,10 @@ use crate::helper_transfer as helper;
 
 pub(super) fn safe_error(error: &str) -> String {
     for (needle, description) in [
+        ("参数", "参数无效，请检查操作定义"),
+        ("商店数据卷", "请使用应用商店的数据卷管理操作"),
+        ("多个匹配", "请仅保留一个对应的桌面终端"),
+        ("Docker", "请先检查 Docker 与 Compose 运行状态"),
         (
             "helper",
             "远端 helper 不可用，请先检查 helper.status、授权与协议版本",
@@ -43,7 +47,7 @@ pub(super) async fn check_helper(s: &SharedSshSession) -> Result<(), String> {
 pub(super) async fn preview(
     t: &Target,
     a: Action,
-    _args: &Value,
+    args: &Value,
     pool: &Arc<SshPool>,
 ) -> Result<(Target, Value), String> {
     let lease = pool
@@ -59,25 +63,63 @@ pub(super) async fn preview(
     {
         return Err("预检期间连接或指纹变化".into());
     }
-    Ok((current, json!({"summary":a.label})))
+    let mut report = json!({"summary":a.label,"target":t.display,"approval":a.approval(),"resources":catalog::project(args,"id name service reference instance project path version revision action kind listenAddr targetAddr forwardType file")});
+    let key = SshConnectionParams::from(&current.connection).cache_key();
+    SESSION
+        .scope(
+            Scoped {
+                key,
+                session: lease.session.handle.clone(),
+                action: a,
+            },
+            async {
+                match module(a.name) {
+                    "docker" | "program" | "forward" => {
+                        operations::preview(&current, a, args, &mut report).await?
+                    }
+                    "store" | "compose" | "database" => {
+                        applications::preview(&current, a, args, &mut report).await?
+                    }
+                    _ => {}
+                }
+                Ok::<_, String>(())
+            },
+        )
+        .await?;
+    Ok((current, report))
 }
 pub(super) async fn local(
-    _t: &Target,
-    _a: Action,
-    _args: &Value,
-    _app: Option<&AppHandle>,
+    t: &Target,
+    a: Action,
+    args: &Value,
+    app: Option<&AppHandle>,
     _job: Option<&Entry>,
 ) -> Option<Result<Value, String>> {
-    None
+    match module(a.name) {
+        "forward" => Some(operations::forward(t, a, args, app).await),
+        "store" if a.name == "store.catalog" => Some(applications::catalog_read(app).await),
+        _ => None,
+    }
 }
 pub(super) async fn remote(
     t: &Target,
     a: Action,
     args: &Value,
     s: &SharedSshSession,
-    _app: Option<AppHandle>,
+    app: Option<AppHandle>,
     job: Option<&Entry>,
 ) -> Result<Value, String> {
+    if let Some(e) = job {
+        e.progress(&t.dir, a.label)
+    }
+    match module(a.name) {
+        "docker" => return operations::docker(t, a, args, s, job).await,
+        "program" => return operations::program(t, a, args, job).await,
+        "store" | "compose" | "database" => {
+            return applications::execute(t, a, args, app, job).await
+        }
+        _ => {}
+    }
     let connection = t.connection.clone();
     match a.name {
         "system.overview" => {

@@ -1,6 +1,11 @@
 //! Local, explicitly granted management actions. Neither MCP nor remote data
 //! can select a Tauri command or supply the SSH login for a managed action.
+mod applications;
 mod catalog;
+mod operations;
+mod shared;
+use shared::*;
+pub(crate) use shared::{desktop_lookup, Lookup};
 mod execute;
 mod journal;
 #[cfg(test)]
@@ -296,7 +301,11 @@ pub(crate) async fn handle(
             let selector = ai_ssh::ssh_target_id(c.id, c.server_id.as_deref())?;
             let t = resolve(root, &selector, a)?;
             let value = if a.read() {
-                let result = run(&t, a, &args, Some(pool), None, None).await;
+                let result = if shared::via_desktop(a.name) {
+                    shared::lookup(&t, a.name, &args).await
+                } else {
+                    run(&t, a, &args, Some(pool), None, None).await
+                };
                 journal::audit(&t, a, result.is_ok())?;
                 let data = result.map_err(|e| execute::safe_error(&e))?;
                 if let Some(list) = data.as_array() {

@@ -34,6 +34,12 @@ pub(super) struct Entry {
     result: Value,
 }
 impl Entry {
+    pub(super) fn confirmation(&self) -> Option<&str> {
+        self.preview["confirmation"].as_str()
+    }
+    pub(super) fn preview(&self) -> &Value {
+        &self.preview
+    }
     fn new(
         t: &Target,
         a: Action,
