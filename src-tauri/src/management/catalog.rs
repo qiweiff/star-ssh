@@ -19,6 +19,24 @@ pub(super) struct Action {
     pub helper: bool,
 }
 impl Action {
+    pub fn device(self) -> bool {
+        matches!(
+            module(self.name),
+            "key" | "connection" | "preferences" | "script" | "sync" | "group" | "ca"
+        ) || matches!(
+            self.name,
+            "desktop.update"
+                | "desktop.install"
+                | "file.upload"
+                | "file.download"
+                | "ssh.installKey"
+                | "ssh.verifyKey"
+                | "ssh.revokeKey"
+                | "ssh.passwordPolicy"
+                | "ssh.enableKey"
+                | "cert.self"
+        )
+    }
     pub fn read(self) -> bool {
         self.kind == Read
     }
@@ -74,6 +92,74 @@ macro_rules! actions {
     }
 }
 actions! {
+"process.list","查看进程",Read,true,"";
+"process.signal","向指定进程发信号",Review,true,"pid:u32 signal:TERM|KILL|HUP|INT";
+"environment.keys","查看环境变量名称",Read,false,"";
+"server.directory","查询远端数据目录",Read,false,"";
+"server.migrate","设置或迁移远端数据目录",Review,false,"path";
+"tmux.list","查看Tmux会话和窗口",Read,false,"";
+"tmux.create","新建Tmux会话",Review,false,"name";
+"tmux.window.create","新建Tmux窗口",Review,false,"session:u32 windowName command?:text";
+"tmux.window.select","切换Tmux窗口",Review,false,"session:u32 window:u32";
+"tmux.window.rename","重命名Tmux窗口",Review,false,"session:u32 window:u32 name";
+"tmux.window.close","关闭Tmux窗口",Review,false,"session:u32 window:u32";
+"cron.status","检查定时任务服务",Read,false,"";
+"cron.list","查看定时任务时间和版本",Read,false,"";
+"cron.saveUser","修改用户定时任务",Review,false,"user expectedRevision content:text";
+"cron.saveFile","修改系统定时任务",Review,false,"path expectedRevision content:text";
+"file.list","查看远端文件列表",Review,false,"path offset?:u32";
+"file.read","允许AI读取指定文本片段",Review,false,"path offset?:u32 length?:u32";
+"file.write","保存远端文本",Review,false,"path expectedRevision content:text";
+"file.create","新建远端文件或目录",Review,false,"path isDirectory:bool";
+"file.copy","复制远端文件",Review,false,"sourcePath targetPath overwrite:bool";
+"file.rename","移动远端文件",Review,false,"oldPath newPath overwrite:bool";
+"file.permissions","查看文件权限",Review,false,"path";
+"file.chmod","修改远端文件权限",Review,false,"path permissions ownerUid?:u32 recursive:bool";
+"file.delete","永久删除远端文件或目录",Review,false,"path isDirectory:bool";
+"file.upload","选择本机文件上传",Private,false,"remotePath";
+"file.download","选择本机保存位置下载",Private,false,"remotePath";
+"hosts.list","查看服务器hosts",Review,false,"";
+"hosts.save","更新服务器hosts",Review,false,"expectedRevision content:text";
+"ssh.policy","查看当前账号登录策略",Read,false,"";
+"ssh.rules","核对SSH登录规则",Review,false,"";
+"ssh.authorized","查看服务器公钥授权",Read,false,"";
+"ssh.installKey","安装本机公钥",Review,false,"id repair?:bool";
+"ssh.verifyKey","用本机密钥验证登录",Private,false,"keyId?";
+"ssh.revokeKey","撤销公钥授权",Private,false,"path fingerprint keyId?";
+"ssh.passwordPolicy","修改密码登录策略",Private,false,"disable:bool keyId?";
+"ssh.enableKey","启用公钥登录",Private,false,"mode:account|allowlist revision addresses?:strings keyId?";
+"key.list","查看本机密钥库摘要",Review,false,"";
+"key.generate","本机生成SSH密钥",Private,false,"name";
+"key.export","导出密钥到本机",Private,false,"id public:bool";
+"key.delete","删除本机密钥",Review,false,"id";
+"script.list","查询本机脚本库摘要",Review,false,"";
+"script.save","创建或修改脚本",Review,false,"name content:text description?:text id? expectedRevision?";
+"script.delete","删除脚本",Review,false,"id expectedRevision";
+"script.order","调整脚本顺序",Review,false,"ids:strings expectedRevision";
+"script.run","在目标执行已核对脚本",Review,false,"id expectedRevision";
+"connection.list","查看本机连接摘要和分组",Review,false,"";
+"connection.create","新增本机连接",Private,false,"name host port:port username groups:strings authType:password|privateKey";
+"connection.edit","更改连接名称或分组",Review,false,"id expectedRevision name? groups?:strings notes?:text";
+"connection.import","从本机文件导入连接",Private,false,"";
+"connection.export","导出明文连接到本机",Private,false,"id";
+"connection.delete","删除本机连接",Review,false,"id expectedRevision";
+"connection.move","在分组内移动连接",Review,false,"id target:object";
+"group.list","查看本机分组",Review,false,"";
+"group.save","新建或排序分组",Review,false,"groups:strings expected:strings";
+"group.rename","重命名分组",Review,false,"oldName newName";
+"group.delete","删除分组",Review,false,"group";
+"sync.status","查看配置同步状态",Review,false,"";
+"sync.run","同步本机配置",Review,false,"";
+"sync.history","查询同步历史",Review,false,"";
+"sync.restore","恢复同步历史版本",Review,false,"revision:u32";
+"sync.inspect","查询冲突版本",Review,false,"id";
+"sync.resolve","解决同步冲突",Review,false,"id version useSaved:bool";
+"preferences.get","查看偏好设置",Review,false,"";
+"preferences.set","修改偏好设置",Review,false,"name:restoreWorkspaceOnStartup|notifyAiAuthentication|autoConfirmSyncedHostKeys|autoConfirmNewAiHostKeys|autoDownloadUpdates|notifyAppUpdates enabled:bool";
+"desktop.version","查询StarSSH版本",Read,false,"";
+"desktop.update","检查并准备StarSSH更新",Review,false,"";
+"desktop.install","安装已准备的更新",Review,false,"version";
+"terminal.run","执行单次远端命令并返回摘要",Review,false,"command:text";
 "nginx.status","查询Nginx状态",Read,true,"";
 "nginx.versions","查询Nginx发行版本",Read,true,"kind:official|starssh";
 "nginx.install","安装或切换Nginx版本",Review,true,"choice:object";
@@ -263,6 +349,7 @@ pub(super) fn discover(search: &str) -> Value {
         .iter()
         .map(|a| {
             let mut v = json!(a);
+            v["device"] = json!(a.device());
             v["requires"] = json!(requires(a.name));
             v
         })

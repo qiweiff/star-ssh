@@ -3,9 +3,11 @@
 mod applications;
 mod catalog;
 mod cluster;
+mod device;
 mod operations;
 mod shared;
 mod web;
+mod workspace;
 use shared::*;
 pub(crate) use shared::{desktop_lookup, Lookup};
 mod execute;
@@ -45,6 +47,8 @@ pub(crate) enum Mode {
 pub(crate) struct Policy {
     mode: Mode,
     pub(crate) raw: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    device: bool,
     #[serde(default)]
     actions: Vec<String>,
     #[serde(default)]
@@ -55,11 +59,15 @@ impl Policy {
         Self {
             mode: Mode::Inspect,
             raw: false,
+            device: false,
             actions: vec![],
             generation: String::new(),
         }
     }
     fn allows(&self, a: Action) -> bool {
+        if a.device() && !self.device {
+            return false;
+        }
         match self.mode {
             Mode::Off => false,
             Mode::Inspect => a.read(),
@@ -134,6 +142,7 @@ pub(crate) fn actions(term: &str) -> Value {
     catalog::discover(term)
 }
 
+#[derive(Clone)]
 struct Target {
     root: PathBuf,
     dir: PathBuf,
@@ -201,12 +210,23 @@ impl Target {
         Ok(())
     }
 }
+#[derive(Clone)]
 struct Scoped {
     key: String,
     session: SharedSshSession,
     action: Action,
 }
 tokio::task_local!(static SESSION:Scoped);
+// SFTP calls use a dedicated blocking runtime. Preserve the target and lease.
+pub(crate) fn bind_blocking<R>(
+    f: impl FnOnce() -> R + Send + 'static,
+) -> impl FnOnce() -> R + Send + 'static {
+    let captured = SESSION.try_with(Clone::clone).ok();
+    move || match captured {
+        Some(scope) => SESSION.sync_scope(scope, f),
+        None => f(),
+    }
+}
 pub(crate) fn scoped_session(
     params: &SshConnectionParams,
 ) -> Option<Result<SharedSshSession, String>> {
@@ -342,7 +362,14 @@ pub(crate) fn management_options() -> Value {
 
 #[tauri::command]
 pub(crate) fn management_tasks(app: AppHandle) -> Result<Vec<Value>, String> {
-    journal::list(&config_sync::ensure_configuration_dir(&app)?)
+    let mut tasks = journal::list(&config_sync::ensure_configuration_dir(&app)?)?;
+    for task in &mut tasks {
+        if task["action"] == "script.run" && task["args"].is_object() {
+            task["args"]["scriptPreview"] = json!(device::script_text(app.clone(), &task["args"])
+                .unwrap_or_else(|_| "脚本不存在或已修改，请拒绝".into()));
+        }
+    }
+    Ok(tasks)
 }
 #[tauri::command]
 pub(crate) async fn management_review(

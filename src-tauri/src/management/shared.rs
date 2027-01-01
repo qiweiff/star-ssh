@@ -47,6 +47,12 @@ pub(super) fn local_fields(job: Option<&Entry>) -> Value {
 pub(super) fn private_fields(name: &str) -> &'static str {
     match name {
         "cert.origin" | "cert.token.verify" => "cloudflareToken",
+        "cert.issue" | "cert.autoRenew" => "cloudflareToken?",
+        "ssh.verifyKey" | "ssh.revokeKey" | "ssh.passwordPolicy" | "ssh.enableKey"
+        | "key.generate" => "passphrase?",
+        "connection.create" => "password? privateKeyPath? passphrase?",
+        "connection.import" | "connection.export" | "key.export" | "file.upload"
+        | "file.download" => "localPath",
         "cert.account.save" => {
             "email? directoryUrl? zone? region? accessId? secret? eabKid? eabHmac?"
         }

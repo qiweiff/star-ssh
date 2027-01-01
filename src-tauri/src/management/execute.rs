@@ -55,6 +55,12 @@ pub(super) async fn preview(
     args: &Value,
     pool: &Arc<SshPool>,
 ) -> Result<(Target, Value), String> {
+    if device::local_only(a.name) {
+        let mut p = json!({"summary":a.label,"scope":"本机当前配置","approval":true,"resource":catalog::project(args,"name id group oldName newName revision version")});
+        device::preview(t, a, args, &mut p)?;
+        t.verify(a)?;
+        return Ok((t.clone(), p));
+    }
     let lease = pool
         .ai_channel(&t.root, &t.selector, Some(format!("预检 · {}", a.label)))
         .await?;
@@ -89,7 +95,7 @@ pub(super) async fn preview(
                         web::preview(&current, a, args, &mut report).await?
                     }
                     "cluster" => cluster::preview(&current, a, args, &mut report).await?,
-                    _ => {}
+                    _ => workspace::preview(&current, a, args, &mut report).await?,
                 }
                 Ok::<_, String>(())
             },
@@ -106,6 +112,9 @@ pub(super) async fn local(
 ) -> Option<Result<Value, String>> {
     match module(a.name) {
         "ca" if !a.helper => Some(web::local(a, args, app, job)),
+        _ if device::local_only(a.name) => {
+            Some(device::execute(t, a, args, app.cloned(), job).await)
+        }
         "forward" => Some(operations::forward(t, a, args, app).await),
         "store" if a.name == "store.catalog" => Some(applications::catalog_read(app).await),
         _ => None,
@@ -157,6 +166,6 @@ pub(super) async fn remote(
                 json!({"installed":result.installed,"version":result.version,"platform":result.platform}),
             )
         }
-        _ => Err("未实现的操作".into()),
+        _ => workspace::execute(t, a, args, s, app, job).await,
     }
 }

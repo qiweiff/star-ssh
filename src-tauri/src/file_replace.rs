@@ -61,6 +61,14 @@ impl LocalDownload {
             dest: dest.into(),
         })
     }
+    pub(crate) fn commit_new(mut self) -> io::Result<()> {
+        if let Some(file) = self.file.take() {
+            file.sync_all()?;
+        }
+        // Install in the same directory without replacing an existing destination.
+        // Drop unlinks the temporary name even when the new link failed.
+        fs::hard_link(&self.temp, &self.dest)
+    }
     pub(crate) fn commit(mut self) -> io::Result<()> {
         if let Some(file) = self.file.take() {
             file.sync_all()?;
@@ -80,6 +88,15 @@ impl Drop for LocalDownload {
 mod tests {
     use super::*;
     use std::{cell::RefCell, collections::HashMap, io::Write};
+    #[test]
+    fn managed_download_does_not_replace_a_racing_destination() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sample");
+        let incoming = LocalDownload::new(&path).unwrap();
+        fs::write(&path, b"original").unwrap();
+        assert!(incoming.commit_new().is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+    }
     #[test]
     fn interrupted_download_preserves_original_and_cleans_temp() {
         let dir = std::env::temp_dir().join(format!("starssh-replace-{}", uuid::Uuid::new_v4()));

@@ -8,7 +8,7 @@ import { PanelLoading } from "./PanelData";
 
 const modes = { off: "关闭管理", inspect: "只读巡检", operate: "日常运维", full: "完整管理", custom: "自定义" };
 const legacy: AiPolicy = { mode: "off", raw: true, actions: [] };
-type Operation = { name: string; label: string; kind: string; requires: string[] };
+type Operation = { name: string; label: string; kind: string; device: boolean; requires: string[] };
 export function accessLabel(p = legacy) {
   if (p.raw) return p.mode === "off" ? "SSH / SFTP" : "管理 + SSH / SFTP";
   return modes[p.mode];
@@ -52,7 +52,7 @@ export function AccessButton({ item, refresh, disabled }: {
             onChange={mode => setPolicy({ ...policy, mode, actions: [] })} />
         </label>
         {policy.mode === "custom" && <Select mode="multiple" placeholder="选择允许的操作" optionFilterProp="label"
-          options={options.map(o => ({ value: o.name, label: o.label + " · " + o.name }))}
+          options={options.map(o => ({ value: o.name, label: (o.device ? "本机 · " : "") + o.label + " · " + o.name }))}
           value={policy.actions} onChange={actions => setPolicy({ ...policy, actions })} />}
         {policy.mode === "custom" && missing.length > 0 && <Alert type="warning" showIcon
           title={"请同时选择预检需要的查询操作 " + missing.join("、")}
@@ -61,6 +61,10 @@ export function AccessButton({ item, refresh, disabled }: {
           {({ off: "不允许调用管理操作。", inspect: "仅查看状态与摘要。", operate: "允许巡检和日常启停等操作，日常操作无需再次确认。",
             full: "允许发起所有管理操作。敏感变更需要你在操作记录中核对。", custom: "只能发起所选操作。执行敏感变更前仍需核对。" })[policy.mode]}
         </Typography.Text>
+        {(policy.mode === "custom" || policy.mode === "full") && <>
+          <Space><Switch aria-label="本机资源" checked={!!policy.device} onChange={device => setPolicy({ ...policy, device })} />允许申请使用本机资源</Space>
+          <Typography.Text type="secondary">涉及连接库、密钥、脚本、同步、文件传输、SSH 授权和应用更新。每次均需本机确认。</Typography.Text>
+        </>}
         <Space><Switch aria-label="原始 SSH 和 SFTP" checked={policy.raw} onChange={raw => setPolicy({ ...policy, raw })} />原始 SSH / SFTP</Space>
         {policy.raw && <Alert showIcon type="warning" title="AI 可直接以登录账号执行命令和读写文件" description="原始 SSH 不受上方的管理范围和审批限制。只读巡检请关闭此项。旧版本已建立的连接请主动断开。" />}
       </div>

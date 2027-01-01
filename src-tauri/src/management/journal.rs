@@ -57,7 +57,11 @@ impl Entry {
         Ok(Self {
             id: Uuid::new_v4().to_string(),
             created: current_timestamp()?,
-            selector: t.selector.clone(),
+            selector: if state == State::Planned {
+                t.selector.clone()
+            } else {
+                digest(&json!(t.selector))
+            },
             target: t.display.clone(),
             stamp: t.stamp.clone(),
             action: a.name.into(),
@@ -75,6 +79,7 @@ impl Entry {
     }
     fn finish(&mut self, state: State) {
         self.state = state;
+        self.selector = digest(&json!(self.selector));
         self.args = Value::Null;
         self.preview = Value::Null;
     }
@@ -235,7 +240,10 @@ pub(super) fn transition(
         |rows| {
             let e = rows
                 .iter_mut()
-                .find(|e| e.id == task.task_id && e.selector == selector)
+                .find(|e| {
+                    e.id == task.task_id
+                        && (e.selector == selector || e.selector == digest(&json!(selector)))
+                })
                 .ok_or("找不到该目标的任务")?;
             let a = catalog::get(&e.action)?;
             let t = resolve(root, &selector, a)?;
@@ -303,7 +311,7 @@ pub(super) fn review(
                 }
             }
             let mut work = e.clone();
-            if a.kind == Kind::Private {
+            if a.kind == Kind::Private || !private_fields(a.name).is_empty() {
                 let values = local.as_ref().ok_or("请填写本机字段")?;
                 work.local = json!({});
                 for field in private_fields(a.name).split_whitespace() {
@@ -378,8 +386,16 @@ fn start(
                 let record = rows.iter_mut().find(|x| x.id == e.id).ok_or("任务不存在")?;
                 match outcome {
                     Ok(v) => {
-                        record.finish(State::Succeeded);
-                        record.detail = "操作已完成".into();
+                        if let Some(code) = v["exitStatus"].as_u64().filter(|code| *code != 0) {
+                            record.finish(State::Failed);
+                            record.detail = format!("命令退出码 {code}");
+                        } else if v.to_string().len() >= 32 * 1024 {
+                            record.finish(State::Unknown);
+                            record.detail = "操作返回内容过大，请核实状态并缩小查询范围".into();
+                        } else {
+                            record.finish(State::Succeeded);
+                            record.detail = "操作已完成".into();
+                        }
                         if v.to_string().len() < 32 * 1024 {
                             record.result = v;
                         }

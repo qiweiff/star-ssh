@@ -102,6 +102,7 @@ export type SavedConnection = ConnectionPayload & {
 export type AiPolicy = {
   mode: "off" | "inspect" | "operate" | "full" | "custom";
   raw: boolean;
+  device?: boolean;
   actions: string[];
   generation?: string;
 };

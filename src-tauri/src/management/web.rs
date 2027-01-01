@@ -295,6 +295,7 @@ pub(super) async fn execute(
             }
             let mut v = args.clone();
             v["record"] = record;
+            v["cloudflareToken"] = input["cloudflareToken"].clone();
             match a.name {
                 "cert.status" => Ok(project(
                     &value(site_certs_cert_remote_status(request(t, &v)?).await?)?,

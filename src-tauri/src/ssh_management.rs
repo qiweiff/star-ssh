@@ -580,7 +580,7 @@ async fn verify_connection(
 ) -> Result<(), String> {
     let context = KeyboardInteractiveContext {
         data_dir: ensure_data_dir(app)?,
-        from_ai: false,
+        from_ai: crate::management::in_managed_scope(),
         command: None,
         attempt_id: None,
         bridge: crate::keyboard_interactive::desktop_bridge(),

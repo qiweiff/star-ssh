@@ -151,9 +151,43 @@ async fn lookup_remote_data_dir(sftp: &SftpSession) -> Result<RemoteDataDirInfo,
     Ok(remote_data_dir_info(configured, recorded.as_deref()))
 }
 
+fn describe_change(change: &DataDirChange) -> serde_json::Value {
+    use serde_json::json;
+    let mode = match &change.action {
+        TargetAction::Initialize => "initialize",
+        TargetAction::UseExisting => "useExisting",
+        TargetAction::CopyFromSource(_) => "copy",
+    };
+    let mut summary = json!({"source": change.source, "mode": mode});
+    if let TargetAction::CopyFromSource(names) = &change.action {
+        let mut names = names.clone();
+        names.sort();
+        summary["entries"] = json!(names);
+    }
+    summary
+}
+
+pub(crate) async fn preview_remote_data_dir(
+    request: RemoteDataDirRequest,
+) -> Result<serde_json::Value, String> {
+    let path = request.path.as_deref().unwrap_or("").trim();
+    validate_remote_path(path)?;
+    let session = connect_cached(&SshConnectionParams::from(&request.connection)).await?;
+    let sftp = open_sftp(&session).await?;
+    let change = plan_data_dir_change(&sftp, &normalize_data_path(path)).await?;
+    Ok(describe_change(&change))
+}
+
 #[tauri::command]
 pub(crate) async fn set_remote_data_dir(
     request: RemoteDataDirRequest,
+) -> Result<RemoteDataDirUpdate, String> {
+    apply_remote_data_dir(request, None).await
+}
+
+pub(crate) async fn apply_remote_data_dir(
+    request: RemoteDataDirRequest,
+    expected: Option<&serde_json::Value>,
 ) -> Result<RemoteDataDirUpdate, String> {
     let path = request
         .path
@@ -169,6 +203,9 @@ pub(crate) async fn set_remote_data_dir(
     let sftp = open_sftp(&session).await?;
     let _update = DATA_DIR_UPDATES.lock().await;
     let change = plan_data_dir_change(&sftp, path).await?;
+    if expected.is_some_and(|v| v != &describe_change(&change)) {
+        return Err("目录变化，请重新预检迁移方案".into());
+    }
     let source = change.source.as_str();
     let switching_data = source != path && change.action != TargetAction::Initialize;
     // Service units and database bind mounts reference a specific absolute path.

@@ -193,27 +193,28 @@ pub(crate) async fn file_download(
 ) -> Result<(), String> {
     let task_id = request.task_id.clone();
     let cancelled = state.register(task_id.as_deref());
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        let progress_task_id = request.task_id.clone();
-        let cancellation = Arc::clone(&cancelled);
-        sftp_files::file_download(
-            &request.connection,
-            &request.remote_path,
-            &request.local_path,
-            move |transferred_bytes, total_bytes, phase| {
-                emit_transfer_progress(
-                    &app,
-                    progress_task_id.as_deref(),
-                    transferred_bytes,
-                    total_bytes,
-                    phase,
-                );
-            },
-            move || cancellation.load(Ordering::Relaxed),
-        )
-    })
-    .await
-    .map_err(|error| format!("Could not run download task: {error}"))?;
+    let result =
+        tauri::async_runtime::spawn_blocking(crate::management::bind_blocking(move || {
+            let progress_task_id = request.task_id.clone();
+            let cancellation = Arc::clone(&cancelled);
+            sftp_files::file_download(
+                &request.connection,
+                &request.remote_path,
+                &request.local_path,
+                move |transferred_bytes, total_bytes, phase| {
+                    emit_transfer_progress(
+                        &app,
+                        progress_task_id.as_deref(),
+                        transferred_bytes,
+                        total_bytes,
+                        phase,
+                    );
+                },
+                move || cancellation.load(Ordering::Relaxed),
+            )
+        }))
+        .await
+        .map_err(|error| format!("Could not run download task: {error}"))?;
     state.finish(task_id.as_deref());
     result
 }
@@ -226,27 +227,28 @@ pub(crate) async fn file_upload(
 ) -> Result<(), String> {
     let task_id = request.task_id.clone();
     let cancelled = state.register(task_id.as_deref());
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        let progress_task_id = request.task_id.clone();
-        let cancellation = Arc::clone(&cancelled);
-        sftp_files::file_upload(
-            &request.connection,
-            &request.local_path,
-            &request.remote_path,
-            move |transferred_bytes, total_bytes, phase| {
-                emit_transfer_progress(
-                    &app,
-                    progress_task_id.as_deref(),
-                    transferred_bytes,
-                    total_bytes,
-                    phase,
-                );
-            },
-            move || cancellation.load(Ordering::Relaxed),
-        )
-    })
-    .await
-    .map_err(|error| format!("Could not run upload task: {error}"))?;
+    let result =
+        tauri::async_runtime::spawn_blocking(crate::management::bind_blocking(move || {
+            let progress_task_id = request.task_id.clone();
+            let cancellation = Arc::clone(&cancelled);
+            sftp_files::file_upload(
+                &request.connection,
+                &request.local_path,
+                &request.remote_path,
+                move |transferred_bytes, total_bytes, phase| {
+                    emit_transfer_progress(
+                        &app,
+                        progress_task_id.as_deref(),
+                        transferred_bytes,
+                        total_bytes,
+                        phase,
+                    );
+                },
+                move || cancellation.load(Ordering::Relaxed),
+            )
+        }))
+        .await
+        .map_err(|error| format!("Could not run upload task: {error}"))?;
     state.finish(task_id.as_deref());
     result
 }
@@ -278,7 +280,7 @@ async fn run_file_task<T>(
 where
     T: Send + 'static,
 {
-    tauri::async_runtime::spawn_blocking(task)
+    tauri::async_runtime::spawn_blocking(crate::management::bind_blocking(task))
         .await
         .map_err(|error| format!("Could not run file task: {error}"))?
 }

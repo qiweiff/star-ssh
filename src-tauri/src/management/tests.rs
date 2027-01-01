@@ -7,6 +7,7 @@ fn permissions_and_shapes_are_explicit() {
     let mut p = Policy {
         mode: Mode::Inspect,
         raw: false,
+        device: false,
         actions: vec![],
         generation: String::new(),
     };
