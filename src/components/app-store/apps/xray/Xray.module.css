@@ -143,11 +143,15 @@
 .rules { gap: 10px; }
 .rule {
   display: grid;
-  grid-template-columns: 1fr auto minmax(120px, 220px) auto 1fr;
+  grid-template-columns: 1fr auto minmax(120px, 220px) auto 1.5fr;
   gap: 18px;
   align-items: center;
   padding: 12px;
   border-bottom: 1px solid var(--app-border-soft);
+}
+.targets {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .address,
 .address label {
@@ -280,4 +284,5 @@
     grid-template-columns: minmax(0, 1fr) 108px;
     gap: 6px;
   }
+  .targets { grid-column: 1 / -1; }
 }

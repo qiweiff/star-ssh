@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { hookDriver } from "../../test/hookDriver";
 import type { ConnectionPayload } from "../../types";
 import { AppManager } from "./AppManager";
+import { configWarnings } from "./apps/xray/warnings";
 import { ServiceControls } from "./ServiceControls";
 import type { EditorProps, AppDefinition } from "./registry";
 import type { PackageStatus } from "./store";
@@ -57,7 +58,7 @@ function fixture(service: boolean, multi = false) {
   const refresh = vi.fn(async () => {});
   const render = (current = connection) => hookDriver.render(() => AppManager({ app, entry, connection: current, status, loading: false, refresh, close }));
   return {
-    render, close, refresh, status, connection,
+    render, close, refresh, status, connection, entry,
     editor: () => find<EditorProps>(render(), DemoEditor)!,
     click: (label: string) => find<{ onClick: () => void }>(render(), "button", label)!.onClick(),
     dialog: () => find<{ open: boolean; okText: string; onOk: () => void }>(render(), "dialog")!,
@@ -119,6 +120,40 @@ it("keeps a draft on validation failure and requires a second confirmation for t
     { type: "read" }, { type: "validate", text, expected: "r1" },
     { type: "validate", text, expected: "r1" }, { type: "apply", text, expected: "r1" },
   ]);
+});
+
+it("shows the same outbound warning during import and review and applies the original text unchanged", async () => {
+  const initial = { text: "{}", revision: "r1", state: "running" };
+  const text = ' { "outbounds": [{"protocol":"freedom","settings":{"firewall":[{"action":"block"}]}}] }\n';
+  ipc.invoke.mockResolvedValueOnce(initial).mockResolvedValueOnce({ ok: true })
+    .mockResolvedValueOnce({ ...initial, text, revision: "r2" });
+  const { entry, render, editor, click, dialog } = fixture(true);
+  entry.editor!.warnings = configWarnings;
+  const warning = () => {
+    const alert = find<{ type: string; title: string }>(render(), "alert");
+    return alert?.type === "warning" ? alert.title : undefined;
+  };
+  await vi.waitFor(() => expect(editor()?.page).toBe("settings"));
+  expect(warning()).toBeUndefined();
+  editor().openJSON();
+  find<{ onChange: (event: unknown) => void }>(render(), "input")!.onChange({
+    target: { files: [{ size: text.length, text: async () => text }] },
+  });
+  await vi.waitFor(() => expect(warning()).toContain("防火墙"));
+  expect(find<{ value: string }>(render(), "textarea")?.value).toBe(text);
+  find<{ onChange: (page: string) => void }>(render(), "tabs")!.onChange("settings");
+  expect(warning()).toContain("防火墙");
+  click("查看并应用");
+  expect(warning()).toContain("防火墙");
+  dialog().onOk();
+  await vi.waitFor(() => expect(dialog().okText).toBe("应用并重启"));
+  dialog().onOk();
+  await vi.waitFor(() => expect(editor().dirty).toBe(false));
+  expect(ipc.invoke.mock.calls.map(([, args]) => args.action)).toEqual([
+    { type: "read" }, { type: "validate", text, expected: "r1" }, { type: "apply", text, expected: "r1" },
+  ]);
+  editor().change("{}");
+  expect(warning()).toBeUndefined();
 });
 
 it("isolates late reads, revisions and actions between sibling services", async () => {

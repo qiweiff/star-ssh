@@ -39,7 +39,18 @@
 
 Xray 的可视化表单和 JSON 共用一份草稿。只对能完整往返转换的配置开放表单，复杂配置保留在 JSON 模式。校验在临时隔离环境中进行，应用时再次核对原配置、版本和服务状态。运行中的服务重启失败时，helper 尝试恢复原配置与证书副本。TLS 证书引用只允许来自服务器上的托管记录，证书私钥副本留在远端应用私有目录。证书续期后需在商店停止并重新启动 Xray 以更新副本。
 
-是否对外监听和是否使用传输保护分别配置。`editor.warnings` 可以为应用前的核对窗口提供非阻断提示，包括手写 JSON。REALITY 私钥随服务端 JSON 保存，变更摘要只说明密钥是否更换。分享链接由当前入站的客户端参数在本机生成，只使用派生的公钥。临时分享地址不写入 JSON。
+是否对外监听和是否使用传输保护分别配置。`editor.warnings` 为编辑页和应用前的核对窗口提供非阻断提示，包括手写 JSON。`editor.logWarning` 可根据运行日志给出诊断。REALITY 私钥随服务端 JSON 保存，变更摘要只说明密钥是否更换。分享链接由当前入站的客户端参数在本机生成，只使用派生的公钥。临时分享地址不写入 JSON。
+
+### Xray 能访问 HTTPS，但 SSH 连不上
+
+新入站默认直连。StarSSH 不自动写入出站防火墙规则，也不自动放行私网。经 VLESS 访问私网或回环地址时，Xray 自身的默认策略仍可能拦截连接。省略 `settings` 或设置空数组都不等于放行。
+
+1. 确认客户端使用的端口由 `star-ssh-xray.service` 监听。商店只管理这个实例。其他工具启动的 Xray 需另行核对服务、配置文件和日志。
+2. 在「运行日志」核对失败时间和目标地址。`target blocked by a firewall rule` 或 `target blocked by a finalrule` 表示 Xray 记录到了出站拦截。仅有超时无法确定原因。
+3. 在「路由规则」检查入站是否选择了阻断。使用自定义 JSON 时，沿 `routing.rules` 找到实际出站，按顺序核对 `outbounds[].settings` 中的规则，尤其是节点自身 IP、目标网段和 SSH 的实际 TCP 端口。允许 HTTPS 的 443 端口不代表允许 SSH 的 22 端口。
+4. 确需访问时，在对应直连入站点「放行目标」，填写单个 IPv4 或 IPv6 地址和 TCP 端口，保存到草稿后核对并应用。该入站的**所有用户**共享这条例外，其他入站不变。移除目标后再次应用即可撤销。切换为阻断时例外暂停，切回直连后恢复。复杂手写配置请在 JSON 中自行核对和修改，StarSSH 不会替换为可视化模板。
+
+商店的 Xray 26.11.9 使用 `finalRules`，26.12.22 支持 `firewall`，也可读取旧字段。两个字段同时存在时，26.12.22 优先使用 `firewall`，即使它是空数组。切换版本前请先检查这些规则。MCP 的 `store.config` 用出站上的 `hasFirewall` 标记发现的非空规则数组，不返回规则内容。标记不代表某条连接一定被拦截。
 
 ## 在一台服务器上管理 frp
 
@@ -111,6 +122,7 @@ Nginx 保留独立的来源选择界面，使用同一个 `InstallDialog` 和 `a
 
 - [前端测试](../src/components/app-store/CatalogInstaller.test.tsx) 用虚拟应用覆盖确认安装、收起弹窗和刷新，同时测试 Xray 草稿、分享和自定义配置保护。运行 `npm test -- src/components/app-store src/components/InstallProgress.test.tsx`。
 - 在 Linux 上运行 `cargo test --locked --manifest-path helper/Cargo.toml`，覆盖单文件安装、证书隔离、草稿冲突和重启失败回滚。
+- 按 [VLESS 回环测试](../helper/tests/xray_vless.py) 文件开头的说明在无外部网络的容器中分别运行两个商店版本，核对默认行为和按入站、地址与端口放行的范围。
 - 在独立的一次性 Docker-in-Docker 环境中运行 [数据库集成测试](../helper/tests/store_dind.py)，可用 `--catalog` 指定已审查的目录。覆盖数据读写、授权、备份恢复、数据卷清理及保留数据重装，详见[隔离要求](helper-rust.md)。
 - 在 `src-tauri` 运行 `cargo test --locked --lib app_store::`，用本机 HTTP 服务验证下载、缓存和校验失败。
 - 如需实测从 GitHub 下载，在测试进程中设置 `STARSSH_STORE_TEST_DOWNLOAD=1` 并运行 `cargo test --locked --lib -- --ignored app_store::smoke::signed_package_cache`。测试会验证本地签名目录指定的 Xray-core 安装包并复用临时缓存，不运行安装包。

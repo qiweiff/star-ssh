@@ -11,9 +11,11 @@ import type { AppManagerProps } from "./useAppManager";
 import { FrpManager } from "./apps/frp/FrpManager";
 import { XrayEditor } from "./apps/xray/XrayEditor";
 import { configWarnings, describeChanges } from "./apps/xray/model";
+import { logWarning } from "./apps/xray/warnings";
 
 export type EditorProps = {
   connection: ConnectionPayload;
+  version?: string;
   text: string;
   dirty: boolean;
   locked: boolean;
@@ -33,7 +35,8 @@ export type AppDefinition = {
     component: ComponentType<EditorProps>;
     tabs: { key: string; label: string; icon: LucideIcon }[];
     describe: (before: string, after: string) => string[];
-    warnings?: (text: string) => string[];
+    warnings?: (text: string, context: { original: string; review: boolean; version: string }) => string[];
+    logWarning?: (text: string) => string | undefined;
   };
 };
 
@@ -41,6 +44,7 @@ const xray: AppDefinition = {
   icon: Network, category: "网络工具", kind: "service",
   editor: {
     component: XrayEditor, describe: describeChanges, warnings: configWarnings,
+    logWarning,
     tabs: [
       { key: "inbounds", label: "入站管理", icon: ArrowDownToLine },
       { key: "routes", label: "路由规则", icon: Split },
@@ -49,9 +53,10 @@ const xray: AppDefinition = {
   details: (_, status) => ({
     source: "XTLS / Xray-core · 本机校验后上传",
     service: "star-ssh-xray.service · systemd 临时用户",
-    notice: status.state === "running"
+    notice: (status.state === "running"
       ? "切换版本会重启服务并中断现有连接。新版本启动失败时将尝试恢复旧版本。"
-      : "安装后保持停止，不修改防火墙。已有配置会先校验并保留。",
+      : "安装后保持停止，不修改系统防火墙。已有配置会先校验并保留。")
+      + (status.services.xray?.configured ? "请先核对出站规则。26.11.9 只读取 finalRules，26.12.22 优先读取 firewall。" : ""),
     success: status.services.xray?.configured ? undefined : "安装成功，打开管理页面添加入站或导入 JSON",
   }),
 };

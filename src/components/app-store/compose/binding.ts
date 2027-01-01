@@ -1,3 +1,5 @@
+import { ipLiteral } from "../../../utils/ipLiteral";
+
 export type Binding =
   | { mode: "local" | "all"; port: number }
   | { mode: "ip"; ip: string; port: number }
@@ -15,28 +17,13 @@ export function draftBinding(port: number, binding?: Binding): BindingDraft {
   };
 }
 
-function literal(input: string) {
-  const ip = input.trim();
-  if (ip.includes(":")) {
-    if (!/^[a-f\d:.]+$/i.test(ip)) return;
-    try {
-      const host = new URL(`http://[${ip}]`).hostname.slice(1, -1);
-      if (host !== "::" && !host.startsWith("::ffff:") && !/^ff[\da-f]{2}:/.test(host)) return host;
-    } catch { /* Not an IPv6 literal. */ }
-    return;
-  }
-  const octets = ip.split(".");
-  if (octets.length !== 4 || octets.some(s => !/^(0|[1-9]\d{0,2})$/.test(s) || Number(s) > 255)) return;
-  if (ip !== "0.0.0.0" && ip !== "255.255.255.255" && (Number(octets[0]) & 240) !== 224) return ip;
-}
-
 // Only the fields of the selected mode may reach the helper. A hidden IP or
 // port is kept in the draft while switching options, never in the request.
 export function bindingFromDraft({ mode, port, ip }: BindingDraft): Binding | undefined {
   if (mode === "none") return { mode };
   if (!port || !Number.isInteger(port) || port < 1 || port > 65535) return;
   if (mode !== "ip") return { mode, port };
-  const host = literal(ip);
+  const host = ipLiteral(ip);
   if (host) return { mode, ip: host, port };
 }
 
@@ -63,5 +50,5 @@ export function sameBinding(a: Binding, b: Binding) {
 }
 
 export function externalBinding(b: BindingDraft | Binding) {
-  return b.mode === "all" || (b.mode === "ip" && !/^(127\.|::1$)/.test(literal(b.ip) ?? ""));
+  return b.mode === "all" || (b.mode === "ip" && !/^(127\.|::1$)/.test(ipLiteral(b.ip) ?? ""));
 }

@@ -1,3 +1,4 @@
+import { ipLiteral } from "../../../../utils/ipLiteral";
 import { endpoint, publicKeyForClient, validateReality, type RealitySettings } from "./reality";
 import { localListener, socketListener } from "./warnings";
 export { configWarnings } from "./warnings";
@@ -8,6 +9,7 @@ export const protocols = ["vless", "vmess", "trojan", "socks"] as const;
 export type Protocol = typeof protocols[number];
 export const names = { vless: "VLESS", vmess: "VMess", trojan: "Trojan", socks: "SOCKS" };
 export type Client = { name: string; secret: string };
+export type TcpTarget = { ip: string; port: number };
 export type Inbound = {
   tag: string;
   port: number | string;
@@ -23,6 +25,8 @@ export type Inbound = {
   users: Client[];
   clientKey?: "clients" | "users";
   exit: "direct" | "block";
+  tcpTargets?: TcpTarget[];
+  legacyTargets?: true;
 };
 export type Model = { inbounds: Inbound[]; log?: unknown };
 export type Security = "none" | "tls" | "reality";
@@ -45,7 +49,16 @@ export function defaultTag(row: Inbound, others: Inbound[]) {
   return tag;
 }
 const prefix = "/run/star-ssh-xray/app/starssh-tls-";
-const outbounds = [{ tag: "direct", protocol: "freedom" }, { tag: "block", protocol: "blackhole" }];
+const directTag = (tag: string) => `starssh-direct:${tag}`;
+
+export function tcpTargetLabel({ ip, port }: TcpTarget) {
+  return `${ip.includes(":") ? "[" + ip + "]" : ip}:${port}`;
+}
+
+export function tcpTarget(ip: string, port: number): TcpTarget | undefined {
+  const host = ipLiteral(ip);
+  if (host && Number.isInteger(port) && port >= 1 && port <= 65535) return { ip: host, port };
+}
 
 function base64(value: string) {
   return btoa(Array.from(new TextEncoder().encode(value), b => String.fromCharCode(b)).join(""));
@@ -115,7 +128,19 @@ export function encode(model: Model) {
       } }),
     },
   }));
-  const rules = model.inbounds.map(r => ({ type: "field", inboundTag: [r.tag], outboundTag: r.exit }));
+  // The shared direct outbound always inherits Xray's defaults. Opt-in exceptions
+  // belong to just one inbound and stay dormant while that inbound is blocked.
+  const outbounds = [
+    { tag: "direct", protocol: "freedom" }, { tag: "block", protocol: "blackhole" },
+    ...model.inbounds.flatMap(r => r.tcpTargets?.length ? [{
+      tag: directTag(r.tag), protocol: "freedom",
+      settings: { [r.legacyTargets ? "finalRules" : "firewall"]: r.tcpTargets.map(({ ip, port }) =>
+        ({ action: "allow", network: "tcp", ip: [ip], port })) },
+    }] : []),
+  ];
+  const rules = model.inbounds.map(r => ({
+    type: "field", inboundTag: [r.tag], outboundTag: r.exit === "direct" && r.tcpTargets?.length ? directTag(r.tag) : r.exit,
+  }));
   return JSON.stringify({ log: model.log, inbounds, outbounds, routing: { rules } }, null, 2);
 }
 
@@ -167,8 +192,24 @@ export function decode(text: string): Model | undefined {
   if (!text) return { inbounds: [] };
   try {
     const doc = JSON.parse(text);
-    const inbounds: Inbound[] = doc.inbounds.map((r: RawInbound, i: number) =>
-      decodeInbound(r, doc.routing.rules[i].outboundTag));
+    const targets = new Map<string, Pick<Inbound, "tcpTargets" | "legacyTargets">>();
+    for (const outbound of doc.outbounds.slice(2)) {
+      const { firewall, finalRules } = outbound.settings;
+      const list: TcpTarget[] = [];
+      for (const rule of firewall ?? finalRules) {
+        const target = tcpTarget(rule.ip[0], rule.port);
+        if (!target) return;
+        list.push(target);
+      }
+      if (new Set(list.map(tcpTargetLabel)).size !== list.length) return;
+      targets.set(outbound.tag, { tcpTargets: list, ...(finalRules && { legacyTargets: true }) });
+    }
+    const inbounds: Inbound[] = doc.inbounds.map((r: RawInbound, i: number) => {
+      const tag = directTag(r.tag);
+      const exit = doc.routing.rules[i].outboundTag;
+      const row = decodeInbound(r, exit === tag ? "direct" : exit);
+      return { ...row, ...targets.get(tag) };
+    });
     const model = { inbounds, log: doc.log };
     if (inbounds.some((r, i) => validateInbound(r, inbounds, i)) || !equal(doc, JSON.parse(encode(model)))) return;
     return model;
@@ -185,6 +226,10 @@ export function describeChanges(before: string, after: string): string[] {
   for (const r of next.inbounds) {
     const prior = old.inbounds.find(i => i.tag === r.tag);
     const label = `「${r.tag}」`;
+    const before = new Set(prior?.tcpTargets?.map(tcpTargetLabel));
+    const after = new Set(r.tcpTargets?.map(tcpTargetLabel));
+    for (const target of after) if (!before.has(target)) lines.push(`${label}为此入站的所有用户添加 TCP 放行目标 ${target}`);
+    for (const target of before) if (!after.has(target)) lines.push(`${label}移除 TCP 放行目标 ${target}`);
     if (!prior) {
       lines.push(`新增${label}${names[r.protocol]} · ${r.listen}:${r.port} · 传输安全 ${securityNames[securityOf(r)]} · ${r.users.length} 个用户`);
       continue;
