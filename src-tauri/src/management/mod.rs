@@ -2,8 +2,10 @@
 //! can select a Tauri command or supply the SSH login for a managed action.
 mod applications;
 mod catalog;
+mod cluster;
 mod operations;
 mod shared;
+mod web;
 use shared::*;
 pub(crate) use shared::{desktop_lookup, Lookup};
 mod execute;
@@ -348,7 +350,8 @@ pub(crate) async fn management_review(
     task_id: String,
     approve: bool,
     confirmation: Option<String>,
+    local: Option<Value>,
 ) -> Result<(), String> {
     let root = ensure_data_dir(&app)?;
-    journal::review(&root, app, task_id, approve, confirmation)
+    journal::review(&root, app, task_id, approve, confirmation, local)
 }

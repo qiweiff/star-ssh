@@ -3,6 +3,11 @@ use crate::helper_transfer as helper;
 
 pub(super) fn safe_error(error: &str) -> String {
     for (needle, description) in [
+        (
+            "配对待核实",
+            "成员已准备，请核实主节点是否接纳。若未接纳可在成员端取消待配对。",
+        ),
+        ("主节点发起", "请改由集群主节点发起配对"),
         ("参数", "参数无效，请检查操作定义"),
         ("商店数据卷", "请使用应用商店的数据卷管理操作"),
         ("多个匹配", "请仅保留一个对应的桌面终端"),
@@ -80,6 +85,10 @@ pub(super) async fn preview(
                     "store" | "compose" | "database" => {
                         applications::preview(&current, a, args, &mut report).await?
                     }
+                    "nginx" | "website" | "cert" | "ca" => {
+                        web::preview(&current, a, args, &mut report).await?
+                    }
+                    "cluster" => cluster::preview(&current, a, args, &mut report).await?,
                     _ => {}
                 }
                 Ok::<_, String>(())
@@ -93,9 +102,10 @@ pub(super) async fn local(
     a: Action,
     args: &Value,
     app: Option<&AppHandle>,
-    _job: Option<&Entry>,
+    job: Option<&Entry>,
 ) -> Option<Result<Value, String>> {
     match module(a.name) {
+        "ca" if !a.helper => Some(web::local(a, args, app, job)),
         "forward" => Some(operations::forward(t, a, args, app).await),
         "store" if a.name == "store.catalog" => Some(applications::catalog_read(app).await),
         _ => None,
@@ -113,6 +123,8 @@ pub(super) async fn remote(
         e.progress(&t.dir, a.label)
     }
     match module(a.name) {
+        "nginx" | "website" | "cert" | "ca" => return web::execute(t, a, args, app, job).await,
+        "cluster" => return cluster::execute(t, a, args, app, job).await,
         "docker" => return operations::docker(t, a, args, s, job).await,
         "program" => return operations::program(t, a, args, job).await,
         "store" | "compose" | "database" => {

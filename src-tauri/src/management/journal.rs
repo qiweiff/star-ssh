@@ -32,8 +32,15 @@ pub(super) struct Entry {
     state: State,
     detail: String,
     result: Value,
+    #[serde(skip)]
+    pub(super) local: Value,
+    #[serde(default)]
+    cancel_requested: bool,
 }
 impl Entry {
+    pub(super) fn task_id(&self) -> &str {
+        &self.id
+    }
     pub(super) fn confirmation(&self) -> Option<&str> {
         self.preview["confirmation"].as_str()
     }
@@ -59,6 +66,8 @@ impl Entry {
             state,
             detail: String::new(),
             result: Value::Null,
+            local: Value::Null,
+            cancel_requested: false,
         })
     }
     fn pending(&self) -> bool {
@@ -78,6 +87,10 @@ impl Entry {
                 .unwrap_or(&self.action));
             if self.state == State::Waiting {
                 v["args"] = self.args.clone();
+                if let Some(obj) = v["args"].as_object_mut() {
+                    obj.remove("memberId");
+                }
+                v["fields"] = json!(private_fields(&self.action));
                 v["confirmation"] = self.preview["confirmation"].clone();
             }
         } else {
@@ -241,6 +254,10 @@ pub(super) fn transition(
                     }
                 }
                 State::Cancelled if e.pending() => e.finish(State::Cancelled),
+                State::Cancelled if e.state == State::Running && cancellable(&e.action) => {
+                    e.cancel_requested = true;
+                    e.detail = "已请求取消，等待操作停止。已经生效的步骤不会撤销".into();
+                }
                 State::Cancelled if e.state == State::Running => {
                     return Err("已进入执行阶段，当前操作不能安全中断，请查询结果".into())
                 }
@@ -261,6 +278,7 @@ pub(super) fn review(
     id: String,
     approve: bool,
     confirmation: Option<String>,
+    local: Option<Value>,
 ) -> Result<(), String> {
     let dir = config_sync::configuration_dir(root)?;
     let work = change(
@@ -284,9 +302,23 @@ pub(super) fn review(
                     return Err("请准确输入完整的确认名称".into());
                 }
             }
+            let mut work = e.clone();
+            if a.kind == Kind::Private {
+                let values = local.as_ref().ok_or("请填写本机字段")?;
+                work.local = json!({});
+                for field in private_fields(a.name).split_whitespace() {
+                    let key = field.trim_end_matches('?');
+                    let v = string(values, key);
+                    if !v.trim().is_empty() {
+                        work.local[key] = json!(v);
+                    } else if field == key {
+                        return Err(format!("请填写 {key}"));
+                    }
+                }
+            }
             let guard = claim(&dir)?;
             e.state = State::Running;
-            Ok(Some((t, a, e.clone(), guard)))
+            Ok(Some((t, a, work, guard)))
         },
         true,
     )?;
@@ -294,6 +326,37 @@ pub(super) fn review(
         start(t, a, e, guard, None, Some(app))
     }
     Ok(())
+}
+fn cancellable(name: &str) -> bool {
+    matches!(
+        name,
+        "cert.issue" | "cert.origin" | "file.upload" | "file.download"
+    )
+}
+async fn monitor_cancel(dir: &Path, app: Option<&AppHandle>, entry: &Entry) {
+    use tauri::Manager;
+    if let Some(app) = app.filter(|_| cancellable(&entry.action)) {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            let cancel = change(
+                dir,
+                |rows| Ok(rows.iter().any(|r| r.id == entry.id && r.cancel_requested)),
+                false,
+            );
+            if cancel != Ok(true) {
+                continue;
+            }
+            let sent = if entry.action.starts_with("cert.") {
+                crate::site_certs::progress::site_certs_issue_cancel(app.state(), entry.id.clone())
+            } else {
+                crate::remote_files::file_transfer_cancel(app.state(), entry.id.clone())
+            };
+            if sent == Ok(true) {
+                break;
+            }
+        }
+    }
+    std::future::pending::<()>().await;
 }
 fn start(
     t: Target,
@@ -305,7 +368,10 @@ fn start(
 ) {
     tokio::spawn(async move {
         let _guard = guard;
-        let outcome = run(&t, a, &e.args, pool, app.clone(), Some(&e)).await;
+        let outcome = tokio::select! {
+            result=run(&t, a, &e.args, pool, app.clone(), Some(&e))=>result,
+            _=monitor_cancel(&t.dir,app.as_ref(),&e)=>unreachable!(),
+        };
         let saved = change(
             &t.dir,
             |rows| {
@@ -320,7 +386,9 @@ fn start(
                     }
                     Err(error) => {
                         record.finish(
-                            if error.contains("timeout")
+                            if record.cancel_requested
+                                || error.contains("配对待核实")
+                                || error.contains("timeout")
                                 || error.contains("closed")
                                 || error.contains("timed out")
                             {
@@ -329,7 +397,11 @@ fn start(
                                 State::Failed
                             },
                         );
-                        record.detail = execute::safe_error(&error);
+                        record.detail = if record.cancel_requested {
+                            "已请求取消，请核实实际结果".into()
+                        } else {
+                            execute::safe_error(&error)
+                        };
                     }
                 }
                 Ok(())
@@ -363,6 +435,8 @@ mod tests {
             state: State::Waiting,
             detail: String::new(),
             result: Value::Null,
+            local: Value::Null,
+            cancel_requested: false,
         };
         let guard = claim(dir).unwrap();
         assert!(claim(dir).is_err());

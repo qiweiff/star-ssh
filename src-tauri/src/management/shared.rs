@@ -12,10 +12,11 @@ pub(crate) struct Lookup {
     args: Value,
 }
 pub(super) fn via_desktop(name: &str) -> bool {
-    matches!(
-        module(name),
-        "store" | "compose" | "database" | "forward" | "cluster"
-    )
+    name == "nginx.versions"
+        || matches!(
+            module(name),
+            "store" | "compose" | "database" | "forward" | "cluster"
+        )
 }
 pub(super) async fn lookup(t: &Target, name: &str, args: &Value) -> Result<Value, String> {
     let request = Lookup {
@@ -39,6 +40,20 @@ pub(crate) async fn desktop_lookup(app: AppHandle, request: Lookup) -> Result<Va
     run(&t, action, &request.args, None, Some(app), None)
         .await
         .map_err(|e| execute::safe_error(&e))
+}
+pub(super) fn local_fields(job: Option<&Entry>) -> Value {
+    job.map(|e| e.local.clone()).unwrap_or(Value::Null)
+}
+pub(super) fn private_fields(name: &str) -> &'static str {
+    match name {
+        "cert.origin" | "cert.token.verify" => "cloudflareToken",
+        "cert.account.save" => {
+            "email? directoryUrl? zone? region? accessId? secret? eabKid? eabHmac?"
+        }
+        "ca.import" => "certPath keyPath",
+        "ca.export" => "targetPath",
+        _ => "",
+    }
 }
 pub(super) fn module(name: &str) -> &str {
     name.split('.').next().unwrap_or_default()

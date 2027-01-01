@@ -70,13 +70,15 @@ export function AccessButton({ item, refresh, disabled }: {
 
 const states = { planned: "已预检", waiting: "待确认", running: "执行中", succeeded: "已完成", failed: "失败", expired: "已过期", cancelled: "已取消", unknown: "需核实" };
 type Task = { taskId: string; action: string; label: string; target: string; state: keyof typeof states;
-  detail: string; args?: unknown; preview?: unknown; created: number; confirmation?: string };
+  detail: string; args?: unknown; preview?: unknown; created: number; confirmation?: string; fields?: string };
 
 export function ManagementTasks({ active }: {active: boolean}) {
   const { message } = App.useApp();
   const [rows, setRows] = useState<Task[]>();
   const [error, setError] = useState("");
   const [current, setCurrent] = useState<Task>();
+  const [local, setLocal] = useState<Record<string,string>>({});
+  const dismiss = () => { setCurrent(undefined); setLocal({}); setConfirmation(""); };
   const [confirmation, setConfirmation] = useState("");
   const [busy, setBusy] = useState(false);
   const sequence = useRef(0);
@@ -97,8 +99,8 @@ export function ManagementTasks({ active }: {active: boolean}) {
     if (!current || busy) return;
     setBusy(true);
     try {
-      await invoke("management_review", { taskId: current.taskId, approve, confirmation });
-      setCurrent(undefined);
+      await invoke("management_review", { taskId: current.taskId, approve, confirmation, local });
+      dismiss();
       await load();
     } catch(e) { message.error(String(e)); }
     finally { setBusy(false); }
@@ -119,13 +121,22 @@ export function ManagementTasks({ active }: {active: boolean}) {
             r.state === "running" ? "processing" : ["waiting","unknown"].includes(r.state) ? "warning" : "default"}>{states[r.state]}</Tag> },
           { title: "详情", render: (_,r) => r.state === "waiting" ? <Button type="primary" size="small" onClick={() => { setConfirmation(""); setCurrent(r); }}>核对变更</Button> : r.detail || "—" },
         ]} />}
-    <Modal open={!!current} width={640} title="核对 AI 请求的变更" onCancel={() => setCurrent(undefined)}
+    <Modal open={!!current} width={640} title="核对 AI 请求的变更" onCancel={() => { if (!busy) dismiss(); }}
       footer={<Space>
         <Button disabled={busy} onClick={() => void decide(false)}>拒绝</Button>
         <Button type="primary" danger loading={busy} disabled={!!current?.confirmation && confirmation !== current.confirmation} onClick={() => void decide(true)}>确认执行</Button>
       </Space>}>
       <Alert showIcon type="warning" title={current?.label} description={current?.target} />
       <pre className="mcp-config-code">{JSON.stringify({ 影响: current?.preview, 参数: current?.args }, null, 2)}</pre>
+      {current?.fields && <div className="mcp-create-id-form">
+        <Typography.Text type="secondary">下列信息仅在本机填入，不返回给 AI。带 ? 的字段可留空。</Typography.Text>
+        {current.fields.split(" ").map(field => {
+          const key = field.replace("?", "");
+          const Control = /secret|token|password|hmac|passphrase/i.test(key) ? Input.Password : Input;
+          return <label key={key}>{field}<Control autoComplete="off" value={local[key] ?? ""}
+            onChange={e => setLocal({ ...local, [key]: e.target.value })} /></label>;
+        })}
+      </div>}
       {current?.confirmation && <label>输入完整名称「{current.confirmation}」确认不可撤销的操作
         <Input autoComplete="off" value={confirmation} onChange={e => setConfirmation(e.target.value)} />
       </label>}

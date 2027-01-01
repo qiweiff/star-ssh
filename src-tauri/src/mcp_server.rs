@@ -126,7 +126,7 @@ impl StarSshMcpServer {
     }
     #[tool(
         name = "starssh_task_cancel",
-        description = "取消尚未开始的计划。不会撤销已经生效的更改。"
+        description = "取消待执行的计划，或请求停止证书申请和文件传输。查询状态确认结果，已生效的更改不会撤销。"
     )]
     async fn starssh_task_cancel(
         &self,
