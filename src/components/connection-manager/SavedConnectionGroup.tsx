@@ -51,7 +51,7 @@ function DisclosureIcon({ expanded }: { expanded: boolean }) {
 }
 
 type SavedGroupPanelProps = {
-  group: ConnectionGroup;
+  group: ConnectionGroup & { totalCount?: number };
   renderConnection: (connection: SavedConnection, group: string) => React.ReactNode;
   expanded: boolean;
   dropTarget?: ConnectionDropTarget;
@@ -59,7 +59,7 @@ type SavedGroupPanelProps = {
   groupDropTarget?: GroupDropTarget;
   onToggle: () => void;
   onManageGroupMcp: (groupName: string) => void;
-  onGroupDragMouseDown: (e: React.MouseEvent<HTMLElement>, groupName: string) => void;
+  onGroupDragMouseDown?: (e: React.MouseEvent<HTMLElement>, groupName: string) => void;
   onDeleteGroup: (groupName: string) => void;
   onRenameGroup: (groupName: string) => void;
   saving: boolean;
@@ -82,6 +82,8 @@ export function SavedGroupPanel({
   const isDropTarget = dropTarget?.group === group.name && dropTarget.anchorId === undefined;
   const isEmpty = group.connections.length === 0;
   const isNamedGroup = group.name !== "";
+  const manageMcp = () => onManageGroupMcp(group.name);
+  const rename = () => onRenameGroup(group.name);
   const isGroupDragging = groupDragName === group.name;
   const isGroupDropAbove = groupDropTarget?.name === group.name && groupDropTarget.above;
   const isGroupDropBelow = groupDropTarget?.name === group.name && !groupDropTarget.above;
@@ -106,14 +108,14 @@ export function SavedGroupPanel({
               label: "MCP 连接 ID",
               icon: <Bot size={14} />,
               disabled: saving,
-              onClick: () => onManageGroupMcp(group.name),
+              onClick: manageMcp,
             },
             {
               key: "rename",
               label: "重命名",
               icon: <Pencil size={14} />,
               disabled: !isNamedGroup || saving,
-              onClick: () => onRenameGroup(group.name),
+              onClick: rename,
             },
           ],
         }}
@@ -128,7 +130,7 @@ export function SavedGroupPanel({
             .join(" ")}
           data-group-name={group.name}
         >
-          <DragHandle onMouseDown={(event) => onGroupDragMouseDown(event, group.name)} />
+          {onGroupDragMouseDown && <DragHandle onMouseDown={(event) => onGroupDragMouseDown(event, group.name)} />}
           <button type="button" className="saved-group-toggle" aria-expanded={expanded} onClick={onToggle}>
             <DisclosureIcon expanded={expanded} />
             {expanded ? (
@@ -136,13 +138,37 @@ export function SavedGroupPanel({
             ) : (
               <Folder size={15} className="group-icon" />
             )}
-            <Typography.Text strong className="group-label">
+            <Typography.Text strong className="group-label" ellipsis={{ tooltip: group.label }}>
               {group.label}
             </Typography.Text>
             <Typography.Text type="secondary" className="group-count">
-              {group.connections.length}
+              {group.totalCount ? `${group.connections.length} / ${group.totalCount}` : group.connections.length}
             </Typography.Text>
           </button>
+          <Tooltip title={group.totalCount === undefined ? "管理分组 MCP 连接 ID" : "MCP 授权适用于整个分组，包括未显示的连接"}>
+            <Button
+              size="small"
+              type="text"
+              icon={<Bot size={14} />}
+              aria-label={`管理分组 ${group.label} 的 MCP 连接 ID`}
+              disabled={saving}
+              onClick={manageMcp}
+            >
+              MCP
+            </Button>
+          </Tooltip>
+          {isNamedGroup && (
+            <Button
+              size="small"
+              type="text"
+              icon={<Pencil size={13} />}
+              aria-label={`重命名分组 ${group.label}`}
+              disabled={saving}
+              onClick={rename}
+            >
+              重命名
+            </Button>
+          )}
           {isEmpty && isNamedGroup && (
             <Popconfirm
               title="删除分组"
@@ -151,20 +177,23 @@ export function SavedGroupPanel({
               cancelText="取消"
               onConfirm={() => onDeleteGroup(group.name)}
             >
-              <Button
-                size="small"
-                type="text"
-                danger
-                icon={<Trash2 size={12} />}
-                onClick={(e) => e.stopPropagation()}
-                aria-label="删除分组"
-              />
+              <Tooltip title="删除空分组">
+                <Button
+                  size="small"
+                  type="text"
+                  danger
+                  disabled={saving}
+                  icon={<Trash2 size={14} />}
+                  aria-label="删除分组"
+                />
+              </Tooltip>
             </Popconfirm>
           )}
         </div>
       </Dropdown>
       {expanded && (
         <div className="saved-group-items">
+          {isEmpty && <div className="saved-group-empty">暂无连接</div>}
           {group.connections.map((conn) => renderConnection(conn, group.name))}
         </div>
       )}
@@ -179,7 +208,7 @@ export function SavedGroupPanel({
 type SavedConnectionRowProps = {
   connection: SavedConnection;
   fingerprint: React.ReactNode;
-  groupName?: string;
+  groupName: string;
   dragId?: string;
   dropTarget?: ConnectionDropTarget;
   onConnect: () => void;
@@ -187,7 +216,7 @@ type SavedConnectionRowProps = {
   onManageMcp: () => void;
   onDelete: () => void;
   onExport: () => void;
-  onDragMouseDown: (e: React.MouseEvent<HTMLElement>, connId: string, groupName: string) => void;
+  onDragMouseDown?: (e: React.MouseEvent<HTMLElement>, connId: string, groupName: string) => void;
 };
 
 export function SavedConnectionRow({
@@ -217,26 +246,27 @@ export function SavedConnectionRow({
       <Collapse
         ghost
         className="saved-conn-collapse"
-        expandIcon={({ isActive }) => groupName !== undefined && (
+        expandIcon={({ isActive }) => (
           <span className="saved-conn-controls">
-            <DragHandle
-              hint="拖动排序或移至其他分组，按住 Ctrl 拖动可同时加入另一组"
-              onMouseDown={(event) => onDragMouseDown(event, connection.id, groupName)}
-            />
+            {onDragMouseDown && (
+              <DragHandle
+                hint="拖动排序或移至其他分组，按住 Ctrl 拖动可同时加入另一组"
+                onMouseDown={(event) => onDragMouseDown(event, connection.id, groupName)}
+              />
+            )}
             <DisclosureIcon expanded={Boolean(isActive)} />
           </span>
         )}
         items={[
           {
             key: connection.id,
-            showArrow: groupName !== undefined,
             label: (
               <div className="saved-conn-summary">
                 <div className="saved-conn-name">
                   <span className="saved-conn-icon"><Server size={16} /></span>
                   <div className="saved-conn-identity">
                     <Typography.Text strong ellipsis={{ tooltip: connection.name }}>{connection.name}</Typography.Text>
-                    {(groupName === undefined || groups.length > 1) && (
+                    {groups.length > 1 && (
                       <Typography.Text type="secondary" ellipsis={{ tooltip: groupSummary }}>{groupSummary}</Typography.Text>
                     )}
                   </div>

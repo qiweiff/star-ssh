@@ -322,11 +322,6 @@ it("respects disabled startup checks, allows retry and distinguishes unpublished
   expect(ipc.openUrl).not.toHaveBeenCalled();
 });
 
-function openGroupManager(page: ReactNode) {
-  const header = element<{ actions: ReactNode }>(page, (p) => p.section === "connections" && "actions" in p);
-  click(header.actions, (p) => p.children === "分组管理");
-}
-
 it("keeps the selected host on unrelated uploads but rejects a new fingerprint and an account change", async () => {
   const connections = [{ id: "one", host: "example.com", port: 22, name: "First" }] as Parameters<typeof useConnectionFingerprints>[2];
   const row = { id: "one", name: "First", endpoint: "[example.com]:22", fingerprint: "key", eligible: true };
@@ -362,15 +357,119 @@ it("keeps the security dialog across section switches and closes it for a differ
   expect(dialog()).toBeUndefined();
 });
 
+function isGroupPanel(name: string) {
+  return (p: Props) => "onManageGroupMcp" in p && (p.group as { name: string }).name === name;
+}
+
+function groupPanel(page: ReactNode, name: string) {
+  return element<Parameters<typeof SavedGroupPanel>[0]>(page, isGroupPanel(name));
+}
+
+function groupedConnections() {
+  const storage = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: storage.get.bind(storage), setItem: storage.set.bind(storage) });
+  const base = { port: 22, username: "demo", notes: "", group: "Lab", order: 0 };
+  const shared = { ...base, id: "one", name: "Gateway", host: "one.example.org", defaultGroupOrder: 0 };
+  const second = { ...base, id: "two", name: "Web", host: "two.example.org", order: 1 };
+  const third = { ...base, id: "three", name: "Logs", host: "three.example.org", group: "" };
+  const rows = [shared, second].map(({ id, name, host }) => ({
+    id, name, endpoint: `[${host}]:22`, fingerprint: id, eligible: true,
+  }));
+  const sync = { status: { username: "demo", server: "local" }, action: async () => ({ profile: "demo", rows }) };
+  ipc.invoke.mockImplementation(async (cmd) => cmd === "connection_group_catalog"
+    ? { groups: ["", "Lab"], ids: { Lab: "lab-id" } } : []);
+  const props = { active: true, activeSection: "connections", savedConnections: [shared, second, third],
+    recentConnections: [], sync, form, updater: {} } as unknown as Parameters<typeof ConnectionManagerPage>[0];
+  const render = () => hookDriver.render(() => ConnectionManagerPage(props));
+  const search = (value: string) => element<{ onChange: (event: { target: { value: string } }) => void }>(
+    render(), (p) => p["aria-label"] === "搜索已保存连接",
+  ).onChange({ target: { value } });
+  return { render, search, shared, second, rows };
+}
+
+it("shows grouped connections by default and restores collapsed groups after searching", () => {
+  const { render, search, shared, second } = groupedConnections();
+  const header = element<{ actions: ReactNode; subtitle: string }>(render(), (p) => p.section === "connections");
+  expect(header.subtitle).toBe("3 个连接 · 2 个分组");
+  expect(find(header.actions, (p) => p.children === "新建分组")).toBeDefined();
+  expect(find(header.actions, (p) => p.children === "分组管理")).toBeUndefined();
+  expect(groupPanel(render(), "").expanded).toBe(true);
+  const lab = groupPanel(render(), "Lab");
+  expect(lab.expanded).toBe(true);
+  expect(lab.onGroupDragMouseDown).toBeTypeOf("function");
+  lab.onToggle();
+  expect(groupPanel(render(), "Lab").expanded).toBe(false);
+  search("GATEWAY");
+  for (const name of ["", "Lab"]) {
+    const panel = groupPanel(render(), name);
+    expect(panel.expanded).toBe(true);
+    expect(panel.onGroupDragMouseDown).toBeUndefined();
+    expect(panel.group.connections).toEqual([shared]);
+    expect(panel.group.totalCount).toBe(2);
+    expect(find(SavedGroupPanel(panel), (p) => p.className === "group-count")?.children).toBe("1 / 2");
+  }
+  groupPanel(render(), "").onToggle();
+  expect(groupPanel(render(), "").expanded).toBe(false);
+  search("lab");
+  expect(groupPanel(render(), "Lab").group.connections).toEqual([shared, second]);
+  expect(find(render(), isGroupPanel(""))).toBeUndefined();
+  search("");
+  expect(groupPanel(render(), "Lab").expanded).toBe(false);
+  expect(groupPanel(render(), "").expanded).toBe(true);
+  hookDriver.reset();
+  expect(groupPanel(render(), "Lab").expanded).toBe(false);
+  expect(groupPanel(render(), "").expanded).toBe(true);
+});
+
+it("collapses or expands all groups and opens rename from a named group header", () => {
+  const { render } = groupedConnections();
+  click(render(), (p) => p.children === "全部折叠");
+  for (const name of ["", "Lab"]) expect(groupPanel(render(), name).expanded).toBe(false);
+  click(render(), (p) => p.children === "全部展开");
+  for (const name of ["", "Lab"]) expect(groupPanel(render(), name).expanded).toBe(true);
+  click(SavedGroupPanel(groupPanel(render(), "Lab")), (p) => p["aria-label"] === "重命名分组 Lab");
+  expect(find(render(), (p) => p.title === "重命名分组")?.open).toBe(true);
+  expect(find(render(), (p) => p["aria-label"] === "分组名称")?.value).toBe("Lab");
+});
+
+it("only forgets an empty group's collapsed state after deletion succeeds", async () => {
+  const onDeleteGroup = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  ipc.invoke.mockImplementation(async (cmd) => cmd === "connection_group_catalog"
+    ? { groups: ["", "Archive"], ids: {} } : []);
+  const props = { active: true, activeSection: "connections", savedConnections: [], recentConnections: [],
+    sync: { action: vi.fn() }, form, updater: {}, onDeleteGroup } as unknown as Parameters<typeof ConnectionManagerPage>[0];
+  const render = () => hookDriver.render(() => ConnectionManagerPage(props));
+  const archive = () => groupPanel(render(), "Archive");
+  await vi.waitFor(() => expect(archive().expanded).toBe(true));
+  archive().onToggle();
+  await archive().onDeleteGroup("Archive");
+  expect(archive().expanded).toBe(false);
+  await archive().onDeleteGroup("Archive");
+  expect(archive().expanded).toBe(true);
+});
+
+it("counts shared connections once and reviews each matching host once across groups", async () => {
+  const { render, shared, second, rows } = groupedConnections();
+  const pending = () => find(render(), (p) => p.className === "fingerprint-filter");
+  await vi.waitFor(() => expect(pending()).toBeDefined());
+  expect(pending()?.children).toEqual(["需核对 ", 2]);
+  click(render(), (p) => p.className === "fingerprint-filter");
+  expect(groupPanel(render(), "").group.connections).toEqual([shared]);
+  expect(groupPanel(render(), "Lab").group.connections).toEqual([shared, second]);
+  click(render(), (p) => p.children === "批量核对");
+  expect(find(render(), (p) => "selection" in p)?.selection).toEqual({ profile: "demo", rows });
+});
+
 it("offers MCP for the empty default group without enabling rename", async () => {
   ipc.invoke.mockImplementation(async (cmd) => cmd === "connection_group_catalog"
     ? { groups: [""], ids: {} } : []);
   const props = { active: true, activeSection: "connections", savedConnections: [], recentConnections: [], sync: { action: vi.fn() }, form, updater: {} } as unknown as Parameters<typeof ConnectionManagerPage>[0];
   const render = () => hookDriver.render(() => ConnectionManagerPage(props));
-  openGroupManager(render());
-  const panel = element<Parameters<typeof SavedGroupPanel>[0]>(render(), (p) => "onManageGroupMcp" in p);
+  const header = SavedGroupPanel(groupPanel(render(), ""));
+  expect(find(header, (p) => p["aria-label"] === "重命名分组 默认分组")).toBeUndefined();
+  expect(find(header, (p) => p["aria-label"] === "管理分组 默认分组 的 MCP 连接 ID")).toBeDefined();
   type Menu = { menu: { items: Array<{ key: string; disabled: boolean; onClick: () => void }> } };
-  const { menu } = element<Menu>(SavedGroupPanel(panel), (p) => "menu" in p);
+  const { menu } = element<Menu>(header, (p) => "menu" in p);
   expect(menu.items.find((item) => item.key === "rename")?.disabled).toBe(true);
   const mcp = menu.items.find((item) => item.key === "mcp")!;
   expect(mcp.disabled).toBeFalsy();
@@ -406,9 +505,8 @@ it("keeps an open MCP dialog on its group across a rename and closes it after de
     ? { groups: name ? [name] : [], ids: name ? { [name]: "same-id" } : {} } : []);
   const props = { active: true, activeSection: "connections", savedConnections: [], recentConnections: [], sync: { action: vi.fn() }, form, updater: {} } as unknown as Parameters<typeof ConnectionManagerPage>[0];
   const render = () => hookDriver.render(() => ConnectionManagerPage({ ...props, refreshKey }));
-  openGroupManager(render());
-  await vi.waitFor(() => expect(Boolean(find(render(), (p) => "onManageGroupMcp" in p))).toBe(true));
-  element<{ onManageGroupMcp: (name: string) => void }>(render(), (p) => "onManageGroupMcp" in p).onManageGroupMcp(name);
+  const panel = await vi.waitFor(() => groupPanel(render(), name));
+  click(SavedGroupPanel(panel), (p) => p["aria-label"] === "管理分组 old 的 MCP 连接 ID");
   type Target = { target: { group: string } };
   const dialog = () => find(render(), (p) => "controller" in p && "target" in p) as Target | undefined;
   expect(dialog()?.target.group).toBe("old");
