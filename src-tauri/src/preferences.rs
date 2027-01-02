@@ -1,6 +1,9 @@
 use crate::file_replace::LocalDownload;
 use serde::{Deserialize, Serialize};
-use std::{fs, io, path::PathBuf};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
 use tauri::{AppHandle, Emitter, State};
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -8,6 +11,7 @@ use tauri::{AppHandle, Emitter, State};
 pub(crate) struct AppPreferences {
     pub(crate) restore_workspace_on_startup: bool,
     pub(crate) notify_ai_authentication: bool,
+    pub(crate) reduce_ai_confirmations: bool,
     pub(crate) auto_confirm_synced_host_keys: bool,
     pub(crate) auto_confirm_new_ai_host_keys: bool,
     pub(crate) auto_download_updates: bool,
@@ -19,6 +23,7 @@ impl Default for AppPreferences {
         Self {
             restore_workspace_on_startup: true,
             notify_ai_authentication: true,
+            reduce_ai_confirmations: false,
             auto_confirm_synced_host_keys: true,
             auto_confirm_new_ai_host_keys: false,
             auto_download_updates: true,
@@ -32,6 +37,7 @@ impl Default for AppPreferences {
 pub(crate) enum PreferenceChange {
     RestoreWorkspaceOnStartup(bool),
     NotifyAiAuthentication(bool),
+    ReduceAiConfirmations(bool),
     AutoConfirmSyncedHostKeys(bool),
     AutoConfirmNewAiHostKeys(bool),
     AutoDownloadUpdates(bool),
@@ -47,6 +53,10 @@ impl PreferencesState {
         Self { path }
     }
 
+    pub(crate) fn in_config_dir(dir: &Path) -> Self {
+        Self::new(dir.join("_preferences.json"))
+    }
+
     // MCP may reach a different desktop instance from the one that changed
     // the trust policy. Read the atomically replaced file for each decision.
     pub(crate) fn get(&self) -> AppPreferences {
@@ -57,6 +67,12 @@ impl PreferencesState {
             ..AppPreferences::default()
         };
         match fs::read(&self.path) {
+            // Serde also accepts positional arrays for structs. A boolean
+            // without an explicit preference name must never grant consent.
+            Ok(bytes) if !bytes.trim_ascii_start().starts_with(b"{") => {
+                eprintln!("Could not parse app preferences: expected a JSON object");
+                offline
+            }
             Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
                 eprintln!("Could not parse app preferences: {error}");
                 offline
@@ -88,6 +104,7 @@ impl PreferencesState {
         match change {
             RestoreWorkspaceOnStartup(v) => preferences.restore_workspace_on_startup = v,
             NotifyAiAuthentication(v) => preferences.notify_ai_authentication = v,
+            ReduceAiConfirmations(v) => preferences.reduce_ai_confirmations = v,
             AutoConfirmSyncedHostKeys(v) => preferences.auto_confirm_synced_host_keys = v,
             AutoConfirmNewAiHostKeys(v) => preferences.auto_confirm_new_ai_host_keys = v,
             AutoDownloadUpdates(v) => preferences.auto_download_updates = v,
@@ -142,6 +159,7 @@ mod tests {
         assert!(!unreadable.auto_download_updates);
         assert!(!unreadable.auto_confirm_synced_host_keys);
         assert!(!unreadable.auto_confirm_new_ai_host_keys);
+        assert!(!unreadable.reduce_ai_confirmations);
         assert!(
             !PreferencesState::new(dir.path().to_owned())
                 .get()
@@ -157,6 +175,33 @@ mod tests {
         assert!(prefs.notify_app_updates);
         assert!(prefs.auto_confirm_synced_host_keys);
         assert!(!prefs.auto_confirm_new_ai_host_keys);
+        assert!(!prefs.reduce_ai_confirmations);
+    }
+
+    #[test]
+    fn prompt_preference_is_opt_in_and_does_not_affect_host_key_policy() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = PreferencesState::in_config_dir(dir.path());
+        let original = state.get();
+        assert!(!original.reduce_ai_confirmations);
+        let change = serde_json::from_str(r#"{"reduceAiConfirmations":true}"#).unwrap();
+        state.save(change).unwrap();
+        let stored = PreferencesState::in_config_dir(dir.path()).get();
+        assert_eq!(
+            stored,
+            AppPreferences {
+                reduce_ai_confirmations: true,
+                ..original
+            }
+        );
+        assert_eq!(
+            serde_json::to_value(stored).unwrap()["reduceAiConfirmations"],
+            true
+        );
+        state
+            .save(PreferenceChange::ReduceAiConfirmations(false))
+            .unwrap();
+        assert_eq!(state.get(), original);
     }
 
     #[test]

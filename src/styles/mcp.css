@@ -72,6 +72,234 @@
   overflow-wrap: anywhere;
 }
 
+.ant-modal.mcp-access-modal .ant-modal-container {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 80px);
+  overflow: hidden;
+  background: var(--app-panel);
+  border-radius: 12px;
+}
+
+.ant-modal.mcp-access-modal .ant-modal-header {
+  background: transparent;
+}
+
+body .ant-modal.mcp-access-modal .ant-modal-body {
+  padding-block: 16px 18px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+
+.mcp-access-fields {
+  display: grid;
+  grid-auto-rows: max-content;
+  gap: 16px;
+}
+
+.ant-modal.mcp-access-modal .ant-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.mcp-access-title,
+.mcp-access-switch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mcp-access-emblem {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+}
+
+.mcp-access-title > div,
+.mcp-access-switch > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.mcp-access-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  margin-top: 2px;
+  color: var(--app-text-muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.mcp-access-caption {
+  margin-bottom: 7px;
+  color: var(--app-text-muted);
+}
+
+.mcp-access-card,
+.mcp-access-modes {
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--app-panel-soft);
+}
+
+.mcp-access-modes {
+  display: grid;
+  grid-template-columns: max-content fit-content(32%) minmax(0, 1fr) max-content;
+  column-gap: 12px;
+}
+
+.mcp-access-mode {
+  position: relative;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 45px;
+  padding: 9px 14px;
+  cursor: pointer;
+}
+
+.mcp-access-mode + .mcp-access-mode::before {
+  position: absolute;
+  inset: 0 14px auto;
+  height: 1px;
+  background: var(--app-border-soft);
+  content: "";
+}
+
+.mcp-access-mode :is(strong, small),
+.mcp-access-switch :is(strong, small) {
+  display: block;
+  line-height: 1.55;
+}
+
+.mcp-access-modal strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.mcp-access-modal small,
+.mcp-access-mode > svg,
+.mcp-access-switch > svg {
+  font-size: 13px;
+  color: var(--app-text-muted);
+}
+
+.mcp-access-mode input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--app-accent);
+  cursor: pointer;
+}
+
+.mcp-access-mode:hover,
+.mcp-access-action:hover {
+  background: var(--app-hover);
+}
+
+.mcp-access-mode:has(:checked) {
+  background: var(--app-accent-soft);
+}
+
+.mcp-access-mode:has(:checked) :is(strong, svg),
+.mcp-access-local {
+  color: var(--app-accent);
+}
+
+.mcp-access-switch {
+  padding: 12px 14px;
+  cursor: pointer;
+}
+
+.mcp-access-switch > :is(svg, button) {
+  flex: none;
+}
+
+.mcp-access-warning,
+.mcp-access-dependency {
+  padding: 10px 14px;
+  line-height: 1.6;
+  color: var(--app-warning);
+  background: var(--app-warning-soft);
+}
+
+.mcp-access-warning {
+  display: flex;
+  gap: 9px;
+}
+
+.mcp-access-warning svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.mcp-access-custom {
+  display: grid;
+  gap: 9px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--app-border-soft);
+}
+
+.mcp-access-filter,
+.mcp-access-dependency {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.mcp-access-filter .ant-input-affix-wrapper {
+  flex: 1 1 180px;
+}
+
+.mcp-access-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+  gap: 2px 8px;
+  max-height: 168px;
+  overflow-y: auto;
+}
+
+.mcp-access-actions .mcp-access-action {
+  min-width: 0;
+  padding: 5px;
+  border-radius: var(--app-radius);
+}
+
+.mcp-access-action code {
+  display: block;
+  color: var(--app-text-dim);
+  font: 11px/1.5 var(--app-mono);
+  white-space: normal;
+}
+
+@container (max-width: 455px) {
+  .mcp-access-modes {
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    column-gap: 9px;
+  }
+
+  .mcp-access-mode small {
+    grid-column: 2;
+  }
+
+  .mcp-access-mode input {
+    grid-area: 1 / 3 / 3 / 4;
+  }
+}
+
 .mcp-card-header {
   display: flex;
   align-items: flex-start;

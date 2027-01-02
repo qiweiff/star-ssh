@@ -77,11 +77,33 @@ export function preferenceGroups(menuLabels: string[]) {
     title: tr("关于"),
     items: [{ key: "about", label: "StarSSH", description: tr("在主窗口中查看更新和项目链接") }],
   };
+  const confirmation = {
+    title: tr("开启后，仍需先征得同意的情况"),
+    cases: [
+      { key: "scope", label: tr("目标或范围不明确"), description: tr("例如，未指定服务器，或需要操作授权范围外的服务器。") },
+      { key: "risk", label: tr("新增高风险操作"), description: tr("例如，从排查故障转为重启服务或删除数据。") },
+      { key: "ssh", label: tr("使用原始 SSH / SFTP"), description: tr("仅在你明确要求且连接 ID 已授权时使用。") },
+    ] as const,
+    note: tr("仅通过 MCP 提示词引导"),
+    behavior: tr("AI 是否遵守取决于模型能力和客户端规则。"),
+    limits: tr("此设置不会扩大连接权限，也不会跳过 StarSSH 或客户端的审批。"),
+    reconnect: tr("更改后，请在 AI 客户端重新连接 StarSSH MCP。"),
+  };
+  const mcp: PreferenceGroup = {
+    title: tr("操作确认"), category: "AI / MCP",
+    items: [{
+      key: "reduceAiConfirmations", label: tr("同一任务内减少重复确认"),
+      description: tr("开启后，提示 AI 在你已授权的服务器和任务范围内连续操作，不再逐步询问。"),
+      keywords: [confirmation.title, confirmation.note, confirmation.behavior, confirmation.limits, confirmation.reconnect,
+        ...confirmation.cases.flatMap(rule => [rule.label, rule.description])],
+    }],
+  };
   return {
     general,
     security: [fingerprints, { title: workspace, items: [notifications] }],
+    mcp: [mcp], confirmation,
     about: [about, updates],
-    searchable: [...general.map(group => ({ ...group, category: tr("通用") })), fingerprints, about],
+    searchable: [...general.map(group => ({ ...group, category: tr("通用") })), fingerprints, mcp, about],
   };
 }
 

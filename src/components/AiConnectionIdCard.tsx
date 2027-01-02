@@ -1,7 +1,7 @@
 import { errorText } from "../utils/errors";
 import { localizeMessage, tr } from "../i18n";
 import { App as AntApp, Button, Switch, Tag, Tooltip, Typography } from "antd";
-import { AccessButton, accessLabel } from "./McpManagement";
+import { AccessButton, accessLabel } from "./McpAccess";
 import { Clipboard, Folder, Server, Trash2 } from "lucide-react";
 import type { AiConnectionIdRecord, SavedConnection } from "../types";
 import type { AiConnectionIdsController } from "../hooks/useAiConnectionIds";

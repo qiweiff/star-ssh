@@ -39,6 +39,7 @@ type ConnectionManagerPageProps = {
   activeSection: Exclude<ConnectionManagerSection, "preferences">;
   onSectionChange: (section: ConnectionManagerSection) => void;
   refreshKey: number;
+  tabMcp?: { connection: SavedConnection; onClose: () => void };
   form: FormInstance<ConnectionForm>;
   savedConnections: SavedConnection[];
   recentConnections: readonly SavedConnection[];
@@ -81,6 +82,7 @@ export function ConnectionManagerPage({
   activeSection,
   onSectionChange,
   refreshKey,
+  tabMcp,
   form,
   savedConnections,
   recentConnections,
@@ -130,7 +132,7 @@ export function ConnectionManagerPage({
   const reviewing = pendingOnly && fingerprints.pendingCount > 0;
   const { filtered, collapsed, setCollapsed, toggle, expand, rename } = useGroupExpansion(query, reviewing);
   const [importDropFeedback, setImportDropFeedback] = useState<"ready" | "unsupported" | null>(null);
-  const connectionIds = useAiConnectionIds(active, refreshKey);
+  const connectionIds = useAiConnectionIds(active || !!tabMcp, refreshKey);
   const mcpGroups = useMemo(
     () => new Set(connectionIds.items.flatMap((item) => item.group === undefined ? [] : [item.group])),
     [connectionIds.items],
@@ -407,7 +409,7 @@ export function ConnectionManagerPage({
     );
   }
 
-  return (
+  return <>
     <WorkspaceContainerProvider value={getModalLayer}>
       <section className="connection-manager" aria-label={tr("配置中心")} ref={pageRef}>
         <SettingsSidebar current={activeSection} onChange={onSectionChange} newVersion={updater.newVersion} />
@@ -622,5 +624,14 @@ export function ConnectionManagerPage({
         <div className="workspace-modal-layer" ref={modalLayer} />
       </section>
     </WorkspaceContainerProvider>
-  );
+    {/* The tab menu is global. Its dialog must remain visible when this page is hidden. */}
+    {tabMcp && (
+      <SavedConnectionMcpModal
+        key={tabMcp.connection.id}
+        target={{ connection: tabMcp.connection }}
+        controller={connectionIds}
+        onClose={tabMcp.onClose}
+      />
+    )}
+  </>;
 }

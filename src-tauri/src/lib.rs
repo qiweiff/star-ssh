@@ -194,8 +194,9 @@ pub fn run() {
             if let Err(error) = config_sync::recover_on_start(&data_dir) {
                 eprintln!("Could not recover configuration sync: {error}");
             }
-            let preferences_path = app.path().app_config_dir()?.join("_preferences.json");
-            app.manage(PreferencesState::new(preferences_path));
+            app.manage(PreferencesState::in_config_dir(
+                &app.path().app_config_dir()?,
+            ));
             keyboard_interactive::initialize(app.handle().clone(), &data_dir)
                 .map_err(std::io::Error::other)?;
             ssh_service::set_desktop_data_dir(data_dir).map_err(std::io::Error::other)?;

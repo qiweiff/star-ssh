@@ -5676,10 +5676,11 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
 name = "star-ssh"
-version = "0.2.38"
+version = "0.2.39"
 dependencies = [
  "base64 0.22.1",
  "data-encoding",
+ "dirs",
  "hex",
  "instant-acme",
  "ipnet",

@@ -7,6 +7,7 @@ import type { TmuxAction } from "./TmuxDialog";
 import { HostManagerPanel } from "./HostManagerPanel";
 import { CronPanel } from "./CronPanel";
 import { ConnectionManagerPage } from "./ConnectionManagerPage";
+import { AccessButton } from "./McpAccess";
 import { McpSettingsPanel } from "./McpSettingsPanel";
 import { McpGroupNotice } from "./McpGroupNotice";
 import { useConnectionFingerprints } from "./connection-manager/ConnectionFingerprints";
@@ -17,7 +18,7 @@ import { useAppUpdate } from "../hooks/useAppUpdate";
 import { useAppPreferences } from "../hooks/useAppPreferences";
 import { SyncSettingsPanel } from "./SyncSettingsPanel";
 import { useConfigSync, type ConfigSync } from "../hooks/useConfigSync";
-import type { ConnectionPayload, CronEntry, ScriptLibraryItem } from "../types";
+import type { AiConnectionIdRecord, AiPolicy, ConnectionPayload, CronEntry, ScriptLibraryItem } from "../types";
 
 const ipc = vi.hoisted(() => ({ invoke: vi.fn(), openUrl: vi.fn(), confirm: vi.fn(), message: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("react", async (original) => {
@@ -304,7 +305,7 @@ it("keeps automatic trust and update checks off if the preferences request fails
   ipc.invoke.mockRejectedValueOnce("preferences unavailable");
   const render = () => hookDriver.render(() => useAppPreferences());
   await vi.waitFor(() => expect(render()?.values).toMatchObject({
-    autoDownloadUpdates: false, autoConfirmSyncedHostKeys: false, autoConfirmNewAiHostKeys: false,
+    autoDownloadUpdates: false, autoConfirmSyncedHostKeys: false, autoConfirmNewAiHostKeys: false, reduceAiConfirmations: false,
   }));
   expect(ipc.message.error).toHaveBeenCalledOnce();
 });
@@ -496,6 +497,63 @@ it("distinguishes an unselected MCP target from the default group and warns befo
   expect(dialog().okButtonProps.disabled).toBe(false);
   dialog().onOk();
   expect(createGroup).toHaveBeenCalledWith("", "", "inspect");
+});
+
+function openAccess(item: AiConnectionIdRecord) {
+  const refresh = vi.fn().mockResolvedValue(undefined);
+  const render = () => hookDriver.render(() => AccessButton({ item, disabled: false, refresh }));
+  click(render(), p => p.children === "管理权限");
+  return {
+    render,
+    mode: () => element<{ mode: string; onChange: (mode: AiPolicy["mode"]) => void }>(render(), p => "mode" in p),
+    dialog: () => element<{ okButtonProps: { disabled: boolean }; onOk: () => void }>(render(), p => p.className === "mcp-access-modal"),
+  };
+}
+
+it("keeps raw SSH independent of management mode and saves against the original grant", async () => {
+  const item = { id: "id", label: "demo", enabled: true, connectionId: "conn", createdAt: 1 };
+  const { render, mode, dialog } = openAccess(item);
+  const raw = () => element<{ checked: boolean; onChange: (enabled: boolean) => void }>(render(), p => p["aria-label"] === "原始 SSH 和 SFTP");
+  expect(mode().mode).toBe("off");
+  expect(raw().checked).toBe(true);
+  mode().onChange("inspect");
+  expect(raw().checked).toBe(true);
+  expect(find(render(), p => String(p.text).includes("当前并非只读"))).toBeDefined();
+  raw().onChange(false);
+  expect(find(render(), p => String(p.text).includes("请手动断开"))).toBeDefined();
+  expect(ipc.invoke).not.toHaveBeenCalled();
+  dialog().onOk();
+  expect(find(render(), p => p.className === "mcp-access-fields")?.inert).toBe(true);
+  expect(ipc.invoke).toHaveBeenCalledWith("set_ai_management", {
+    id: item.id, expected: item, policy: { mode: "inspect", raw: false, actions: [] },
+  });
+  await vi.waitFor(() => expect(find(render(), p => p.className === "mcp-access-modal")?.open).toBe(false));
+});
+
+it("preserves custom selections across modes and requires a complete catalog and prerequisites to save", async () => {
+  const item: AiConnectionIdRecord = {
+    id: "id", group: "", label: "demo", enabled: true, connectionId: "", createdAt: 1,
+    management: { mode: "custom", raw: false, actions: ["store.install"], generation: "v1" },
+  };
+  ipc.invoke.mockResolvedValue({ actions: [
+    { name: "store.install", requires: ["store.status", "store.catalog"] },
+    { name: "store.status", requires: [] }, { name: "store.catalog", requires: [] },
+  ] });
+  const { render, mode, dialog } = openAccess(item);
+  expect(dialog().okButtonProps.disabled).toBe(true);
+  dialog().onOk();
+  expect(ipc.invoke.mock.calls.map(([command]) => command)).toEqual(["management_options"]);
+  await vi.waitFor(() => expect(find(render(), p => p.children === "补齐操作")).toBeDefined());
+  expect(dialog().okButtonProps.disabled).toBe(true);
+  click(render(), p => p.children === "补齐操作");
+  mode().onChange("full");
+  mode().onChange("custom");
+  await vi.waitFor(() => expect(dialog().okButtonProps.disabled).toBe(false));
+  dialog().onOk();
+  expect(ipc.invoke).toHaveBeenCalledWith("set_ai_management", {
+    id: item.id, expected: item, policy: { ...item.management, actions: ["store.install", "store.status", "store.catalog"] },
+  });
+  expect(item.management?.actions).toEqual(["store.install"]);
 });
 
 it("keeps an open MCP dialog on its group across a rename and closes it after deletion", async () => {

@@ -1,6 +1,6 @@
 [package]
 name = "star-ssh"
-version = "0.2.38"
+version = "0.2.39"
 description = "StarSSH desktop workspace for SSH, SFTP and server management"
 authors = ["StarSSH contributors"]
 license = "Apache-2.0"
@@ -40,6 +40,7 @@ hex = "0.4.3"
 time = "0.3"
 base64 = "0.22"
 data-encoding = "2"
+dirs = "7"
 instant-acme = { version = "0.8.5", default-features = false, features = ["hyper-rustls", "rcgen", "ring"] }
 ipnet = "2"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
