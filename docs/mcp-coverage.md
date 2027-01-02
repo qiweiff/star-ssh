@@ -8,12 +8,12 @@
 | 认证交互 | `desktop.open` | 登录验证由桌面完成。无需向 AI 发送验证码。 | `list_keyboard_interactive_requests`、`respond_keyboard_interactive`、`ssh_totp::validate_ssh_totp` |
 | MCP 与授权 | `desktop.open` | 原有分组查询、会话和连接工具继续可用。授权、扩权和操作审批只在桌面完成，AI 只能请求打开设置。 | `get_ai_mcp_config`、`list_ai_connection_ids`、`create_ai_connection_id`、`create_ai_group_id`、`set_ai_connection_id_enabled`、`delete_ai_connection_id`、`management::set_ai_management`、`management::management_tasks`、`management::management_options`、`management::management_review` |
 | SSH 会话 | `terminal.run` | 只对独立通道执行命令。交互式输入、尺寸和标签页归用户。原始网关另授权。 | `ssh_connect`、`ssh_service::ssh_pool_status`、`ssh_cancel_connect`、`ssh_write`、`ssh_resize`、`ssh_disconnect` |
-| 端口转发 | `forward.*` | 复用唯一匹配的已连接桌面终端及同一份规则。 | `list_ssh_port_forwards`、`create_ssh_port_forward`、`set_ssh_port_forward_enabled`、`delete_ssh_port_forward` |
+| 端口转发 | `forward.*` | 与桌面共用规则。MCP 在后台建立或复用 SSH 连接，无需打开终端或授权原始网关。仅能控制当前授权和目标持有的活动转发，用户可在「端口转发」停用或删除。 | `list_ssh_port_forwards`、`create_ssh_port_forward`、`set_ssh_port_forward_enabled`、`delete_ssh_port_forward` |
 | 准备 helper | `helper.*` | 状态检查不上传，需明确执行准备计划。 | `install_star_ssh_helper` |
 | 概览和进程 | `system.*`、`process.*` | 按进程身份复核，信号单独审批。 | `get_star_ssh_overview`、`get_star_ssh_process_list`、`kill_star_ssh_process` |
 | 程序运行 | `program.*` | 按配置版本预检并管理生命周期。日志只返回摘要。 | `programs::programs_action` |
 | 集群 | `cluster.*` | 主节点和新成员分别核验。已有成员依据集群签名与域名授权分发。 | `clusters::cluster_action` |
-| 应用商店 | `store.*`、`compose.*`、`database.*` | 已验签目录、原生应用和 Compose 模板共用已有后端。配置合并时数组整体替换。 | `app_store::app_store_catalog`、`app_store::app_store_action`、`app_store::compose::app_store_compose`、`app_store::install::app_store_install` |
+| 应用商店 | `store.*`、`compose.*`、`database.*` | 已验签目录、原生应用和 Compose 模板共用已有后端。配置合并时数组整体替换。`compose.redisConnect` 复用后台转发流程和权限检查。 | `app_store::app_store_catalog`、`app_store::app_store_action`、`app_store::compose::app_store_compose`、`app_store::install::app_store_install` |
 | 环境变量 | `environment.*` | 只返回变量名。 | `list_remote_environment` |
 | Docker 容器和日志 | `docker.container.*` | 日志按限定行数统计。桌面保留持续日志流。 | `docker_container_list`、`docker_container_inspect`、`docker_container_logs`、`docker_container_control`、`docker_container_delete`、`docker_container_run`、`docker_log_stream_start`、`docker_log_stream_stop` |
 | Docker 概览与引擎 | `docker.dashboard`、`docker.engine.*` | 检查状态与可安装版本，安装前单独确认。 | `docker_dashboard`、`docker_engine_status`、`docker_engine_versions`、`docker_engine_apply` |

@@ -2,7 +2,7 @@
 
 [StarSSH home](../README_EN.md) · [简体中文](ssh-mcp.md) · [First connection](getting-started.en.md) · [Revoke access](#access-and-revocation)
 
-StarSSH lets your AI assistant reuse an authenticated SSH connection through MCP. After setup, **ask in your usual AI client**. StarSSH handles sign-in and one-time passwords. You won’t need another service or an extra open port on the host.
+Your AI assistant uses MCP to access the servers you authorize. StarSSH opens or reuses SSH connections in the background, so you don’t need to open a terminal first. After setup, **ask in your usual AI client**. StarSSH handles sign-in and one-time passwords. You won’t need another service or an extra open port on the host.
 
 Use a trusted client that supports local MCP tools. Raw gateway access also requires local tools such as `ssh`. Start with a restricted test account. Consider which files and logs your AI provider might receive.
 
@@ -100,7 +100,7 @@ Discovery is local. The version check tests authorization. The helper check conn
 
 ### Review a change
 
-With Docker and Compose ready, keep one matching terminal open. Grant **Full management** or choose `compose.redisConnect` and its dependencies. You can leave raw SSH off.
+For this Redis example, have Docker and Compose running on the test host. Keep the StarSSH desktop app running. Under **Management permissions → Custom**, grant `compose.redisConnect` and its dependencies. You can leave **Raw SSH / SFTP** off.
 
 > Look up the signed catalog revision and Redis status. Plan a local-only Redis deployment on port 6379 and forward it to 127.0.0.1 on port 16379 on my computer. Use compose.redisConnect, wait for approval, then verify the tunnel.
 
@@ -118,6 +118,14 @@ Review the target and parameters under **AI / MCP → Activity log**. The workfl
 Routine access covers approved program lifecycle actions. Destructive operations, certificate distribution, shell commands and other sensitive changes require desktop review. Review scripts, scheduled jobs, file writes and container privileges as carefully as shell access. Log tools return summaries. Text excerpts require approval. Arguments are limited to 96 KiB. Use transfers for larger files. Manual DNS returns TXT records and an `orderId` to pass back with the original parameters.
 
 For connections, keys, scripts, transfers and sync, turn on **Allow requests to use local resources** separately. Enter secrets only in StarSSH. Keep the desktop running for store operations, cluster signing, forwards and approvals. Pairing a new cluster member requires grants for both targets. See [module coverage](mcp-coverage.md).
+
+### Background port forwarding
+
+StarSSH runs forwards started by `forward.*` or `compose.redisConnect` in the background. Before approving a new forward or enabling a saved rule, check the listening address, destination and direction under **AI / MCP → Activity log**. For custom permissions, select `forward.list` along with the forwarding actions you need. Closing a server tab or ending the AI conversation leaves these forwards running.
+
+- **Check or stop a forward.** Ask the assistant to use the original connection ID to find the rule with `forward.list` and request approval for `forward.disable`. In the server’s **Port forwarding** panel, look for the **MCP background** tag. Click **Disable** to keep the rule or **Delete** to remove it.
+- **Resolve a conflict.** The assistant cannot take over a running forward owned by a desktop terminal or a different grant. Check who’s using the port before stopping anything.
+- **After a disconnect or restart.** Background forwards stop when the SSH connection drops, the grant becomes invalid or you quit StarSSH. Saved rules stay disabled when you reopen StarSSH. Ask the assistant to request approval for `forward.enable` when you need one again.
 
 ### Optional raw SSH and SFTP
 
@@ -160,4 +168,4 @@ Reload the MCP configuration. The `star-ssh` server exposes the six management t
 - A group grant includes hosts added later. Removing a connection from one group leaves access through its other authorized groups and individual IDs intact.
 - Files, logs and metadata may reach the AI provider. Keep IDs, local configuration and sensitive output out of public chats, issues and repositories.
 - Restrict gateway access to trusted local environments and protect the app data directory. See [security notes](../SECURITY.md#ai--mcp-授权).
-- In **AI / MCP → Connection ID**, turn off **Allow on this device** to block new access on this computer. Choose **Delete ID from all devices** and confirm with **Delete from all devices** to revoke it on other devices when they next sync. To end ongoing work, close the relevant client, disconnect active sessions and check remote jobs.
+- In **AI / MCP → Connection ID**, turn off **Allow on this device** to block new access and stop background forwards for that ID on this computer. Choose **Delete ID from all devices** and confirm with **Delete from all devices** to revoke it on other devices when they next sync. To end ongoing work, close the relevant client, disconnect active sessions and check remote jobs.

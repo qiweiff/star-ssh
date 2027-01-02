@@ -24,6 +24,17 @@ it("creates a local dynamic tunnel without reusing a public, remote or different
   });
 });
 
+it("reuses an active MCP tunnel and keeps its owner visible when connecting from the database panel", async () => {
+  const managed = { ...active, mcpManaged: true };
+  expect(databaseForward([managed], target)).toEqual(managed);
+  call.mockResolvedValueOnce([managed]);
+  await toggleForward("ssh", target);
+  expect(call).toHaveBeenCalledTimes(1);
+  call.mockResolvedValueOnce([managed]);
+  await toggleForward("ssh", target, managed.id);
+  expect(call).toHaveBeenLastCalledWith("set_ssh_port_forward_enabled", { sessionId: "ssh", id: managed.id, enabled: false });
+});
+
 it("reuses a disabled dynamic rule, and closes only the previously observed active tunnel", async () => {
   const stopped = { ...active, enabled: false, listenAddr: "127.0.0.1:0" };
   expect(databaseForward([stopped, active], target)?.listenAddr).toBe(active.listenAddr);

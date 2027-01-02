@@ -33,11 +33,12 @@ use tokio::{
 };
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
-// A v3 service does not understand management policies. Let it finish existing sessions.
-const ENDPOINT_FILE: &str = "_ssh_service_v4.json";
-const LOCK_FILE: &str = "_ssh_service_v4.lock";
+// A v4 service would silently treat a forward-only request as a full command
+// link. Let existing sessions finish while new processes use isolated bindings.
+const ENDPOINT_FILE: &str = "_ssh_service_v5.json";
+const LOCK_FILE: &str = "_ssh_service_v5.lock";
 const SESSION_USER: &str = "star-ssh-session";
 const MCP_USER: &str = "star-ssh-mcp";
 const SERVICE_IDLE: Duration = Duration::from_secs(60);
@@ -72,6 +73,8 @@ enum Request {
         target: String,
         key: String,
         action: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        forward_only: bool,
     },
     AiStatus {
         id: String,
@@ -212,8 +215,7 @@ impl McpClient {
     }
 }
 
-// A management operation owns its local IPC link. Its control channel keeps
-// an AI slot leased on the service, even after the last exec channel closes.
+// The owner keeps the IPC link alive for the operation or running forward.
 pub(crate) struct ManagedLink(pub(crate) SharedSshSession);
 
 impl Drop for ManagedLink {
@@ -231,16 +233,41 @@ pub(crate) async fn managed_link(
     key: String,
     action: String,
 ) -> Result<ManagedLink, String> {
-    let (link, _) = connect_session(
+    managed_session(root, target, key, action, None).await
+}
+
+pub(crate) async fn managed_forward_link(
+    root: &Path,
+    target: String,
+    key: String,
+    action: String,
+    pin: &crate::host_keys::TrustedHost,
+) -> Result<ManagedLink, String> {
+    managed_session(root, target, key, action, Some(pin)).await
+}
+
+async fn managed_session(
+    root: &Path,
+    target: String,
+    key: String,
+    action: String,
+    forward_pin: Option<&crate::host_keys::TrustedHost>,
+) -> Result<ManagedLink, String> {
+    let (link, trusted) = connect_session(
         root,
         Request::ManagedSession {
             target,
             key,
             action,
+            forward_only: forward_pin.is_some(),
         },
     )
     .await?;
-    Ok(ManagedLink(Arc::new(link)))
+    let link = ManagedLink(Arc::new(link));
+    if forward_pin.is_some_and(|pin| pin != &trusted) {
+        return Err("SSH 服务器指纹已变化，请重新生成计划".into());
+    }
+    Ok(link)
 }
 
 async fn exchange(
@@ -438,6 +465,7 @@ enum Scope {
 
 struct Binding {
     _managed: Option<crate::ssh_pool::AiChannelLease>,
+    forward_only: bool,
     session: Arc<PooledSession>,
     x11: bool,
 }
@@ -480,6 +508,11 @@ impl server::Handler for Handler {
             let Some(binding) = binding.get() else {
                 return Ok(false);
             };
+            // Exec, shell and SFTP all use session channels. Tunnels use only
+            // direct-tcpip and the private reverse-forward control channel.
+            if binding.forward_only {
+                return Ok(false);
+            }
             let Some(lease) = binding.session.desktop_channel() else {
                 return Ok(false);
             };
@@ -576,7 +609,10 @@ async fn serve_remote_forward(control: Channel<Msg>, lease: DesktopChannelLease)
     };
     let session = &lease.session;
     let routes = &session.remote_forwards;
-    let (listen, stop) = match routes.start(&session.handle, listen, target).await {
+    let (listen, stop) = match routes
+        .start(&session.handle, session.retired.subscribe(), listen, target)
+        .await
+    {
         Ok(forward) => forward,
         Err(error) => {
             let _ = write_json_frame(&mut control, &Err::<u16, _>(error)).await;
@@ -676,6 +712,7 @@ async fn serve_request(
             let _ = binding.set(Binding {
                 session,
                 x11,
+                forward_only: false,
                 _managed: None,
             });
             Ok((Response::Ready(trusted), Some(retired)))
@@ -686,6 +723,7 @@ async fn serve_request(
                 target,
                 key,
                 action,
+                forward_only,
             },
         ) => {
             let lease = service
@@ -702,7 +740,10 @@ async fn serve_request(
             let _ = binding.set(Binding {
                 session,
                 x11: false,
-                _managed: Some(lease),
+                forward_only,
+                // The binding's Arc pins the transport. A long-lived tunnel must
+                // not reserve an AI command slot after authentication.
+                _managed: (!forward_only).then_some(lease),
             });
             Ok((Response::Ready(trusted), Some(retired)))
         }

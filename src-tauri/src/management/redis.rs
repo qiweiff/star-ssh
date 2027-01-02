@@ -123,7 +123,7 @@ pub(super) async fn execute(
     let p = job.preview();
     let redirect = rule(args);
     let list = catalog::get("forward.list")?;
-    let current = operations::forward(t, list, &json!({}), Some(&app)).await?;
+    let current = operations::forward(t, list, &json!({}), Some(&app), None).await?;
     if json!(matching(&current, &redirect)?) != p["existingRule"] {
         return Err("转发规则变化".into());
     }
@@ -154,9 +154,16 @@ pub(super) async fn execute(
     let second = async {
         t.verify(a)?;
         let rows = if p["existingRule"].is_null() {
-            operations::forward(t, catalog::get("forward.create")?, &redirect, Some(&app)).await?
+            operations::forward(
+                t,
+                catalog::get("forward.create")?,
+                &redirect,
+                Some(&app),
+                None,
+            )
+            .await?
         } else {
-            operations::forward(t, list, &json!({}), Some(&app)).await?
+            operations::forward(t, list, &json!({}), Some(&app), None).await?
         };
         let saved = matching(&rows, &redirect)?.ok_or("转发未启用")?;
         if !p["existingRule"].is_null() && saved != p["existingRule"] {
@@ -166,7 +173,7 @@ pub(super) async fn execute(
         t.verify(a)?;
         job.progress(&t.dir, "检查 Redis 连接");
         ping(&string(&redirect, "listenAddr")).await?;
-        let after = operations::forward(t, list, &json!({}), Some(&app)).await?;
+        let after = operations::forward(t, list, &json!({}), Some(&app), None).await?;
         if matching(&after, &redirect)?.as_ref() != Some(&saved) {
             return Err("转发规则变化".into());
         }

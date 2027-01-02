@@ -1,19 +1,24 @@
 pub(crate) mod rules;
 
 use crate::{local_ipc::read_json_frame, pure_ssh::SharedSshSession, ssh_service};
+use crate::{management::ForwardGrant, session::SshState};
 use russh::{client, Channel, ChannelStream};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
 };
-use tauri::{AppHandle, Manager};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
     sync::{oneshot, watch, Mutex as AsyncMutex},
     task::JoinSet,
+    time::{timeout, Duration},
 };
+
+// Bound both the per-transport route lock and the desktop rule update lock.
+const REMOTE_REPLY_TIMEOUT: Duration = Duration::from_secs(10);
+const FORWARD_CONTROL_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub(crate) type StopAck = oneshot::Sender<Result<(), String>>;
 
@@ -48,6 +53,7 @@ impl RemoteForwardRoutes {
     pub(crate) async fn start(
         &self,
         session: &SharedSshSession,
+        mut retired: watch::Receiver<bool>,
         mut listen: ForwardAddr,
         target: ForwardAddr,
     ) -> Result<(ForwardAddr, watch::Sender<()>), String> {
@@ -55,10 +61,38 @@ impl RemoteForwardRoutes {
         if routes.contains_key(&listen) {
             return Err(format!("Remote address {listen} is already forwarded"));
         }
-        let port = session
-            .tcpip_forward(&listen.host, u32::from(listen.port))
-            .await
-            .map_err(|error| format!("SSH server could not listen on {listen}: {error}"))?;
+        let mut request = Box::pin({
+            let session = session.clone();
+            let addr = listen.clone();
+            async move { session.tcpip_forward(addr.host, u32::from(addr.port)).await }
+        });
+        let port = match timeout(REMOTE_REPLY_TIMEOUT, &mut request).await {
+            Ok(result) => result
+                .map_err(|error| format!("SSH server could not listen on {listen}: {error}"))?,
+            Err(_) => {
+                // A late success can allocate a real listener even after the caller gave up.
+                let session = session.clone();
+                tokio::spawn(async move {
+                    let result = tokio::select! {
+                        _ = retired.wait_for(|closed| *closed) => return,
+                        result = request => result,
+                    };
+                    if let Ok(port) = result {
+                        let port = if listen.port == 0 {
+                            port
+                        } else {
+                            u32::from(listen.port)
+                        };
+                        let _ = timeout(
+                            REMOTE_REPLY_TIMEOUT,
+                            session.cancel_tcpip_forward(listen.host, port),
+                        )
+                        .await;
+                    }
+                });
+                return Err("远端端口转发启动超时，请核实监听状态".into());
+            }
+        };
         if listen.port == 0 {
             listen.port = u16::try_from(port)
                 .ok()
@@ -84,10 +118,13 @@ impl RemoteForwardRoutes {
         drop(stop);
         let mut routes = self.routes.lock().await;
         routes.remove(listen);
-        session
-            .cancel_tcpip_forward(&listen.host, u32::from(listen.port))
-            .await
-            .map_err(|error| format!("SSH server could not release {listen}: {error}"))
+        timeout(
+            REMOTE_REPLY_TIMEOUT,
+            session.cancel_tcpip_forward(&listen.host, u32::from(listen.port)),
+        )
+        .await
+        .map_err(|_| "远端端口转发停止超时，请核实监听状态".to_owned())?
+        .map_err(|error| format!("SSH server could not release {listen}: {error}"))
     }
 
     pub(crate) fn relay(self: Arc<Self>, channel: Channel<client::Msg>, host: String, port: u16) {
@@ -139,7 +176,7 @@ struct ForwardRecord {
 pub(crate) struct RunningForward {
     id: String,
     rule_id: String,
-    pub(crate) session_id: String,
+    owner: ForwardOwner,
     listen_addr: ForwardAddr,
 }
 
@@ -162,7 +199,7 @@ impl PortForwardState {
         self.forwards
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .retain(|_, record| record.info.session_id != session_id);
+            .retain(|_, record| !matches!(&record.info.owner, ForwardOwner::Desktop(id) if id == session_id));
     }
 
     fn running(&self, rule_id: &str) -> Option<RunningForward> {
@@ -247,7 +284,9 @@ async fn run_remote_forward(
         stop = stop_rx => stop,
         _ = control.read(&mut byte) => return,
     };
-    let result = stop_remote_forward(&mut control).await;
+    let result = timeout(FORWARD_CONTROL_TIMEOUT, stop_remote_forward(&mut control))
+        .await
+        .unwrap_or_else(|_| Err("远端端口转发停止超时，请核实监听状态".into()));
     if let Ok(ack) = stop {
         let _ = ack.send(result);
     } else if let Err(error) = result {
@@ -288,29 +327,68 @@ fn generate_forward_id() -> String {
     format!("pf-{id:016x}")
 }
 
+#[derive(Clone)]
+pub(crate) enum ForwardOwner {
+    Desktop(String),
+    Mcp(ForwardGrant),
+}
+
+impl ForwardOwner {
+    fn matches(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Desktop(a), Self::Desktop(b)) => a == b,
+            (Self::Mcp(a), Self::Mcp(b)) => a.same_target(b),
+            _ => false,
+        }
+    }
+}
+
+enum ForwardLink {
+    Desktop(SharedSshSession),
+    Mcp(ssh_service::ManagedLink),
+}
+
+impl ForwardLink {
+    fn session(&self) -> &SharedSshSession {
+        match self {
+            Self::Desktop(session) => session,
+            Self::Mcp(link) => &link.0,
+        }
+    }
+}
+
 async fn start_port_forward(
-    app: &AppHandle,
-    session: SharedSshSession,
-    session_id: String,
+    state: &SshState,
+    owner: &ForwardOwner,
+    link: ForwardLink,
     rule: &rules::PortForwardRule,
 ) -> Result<RunningForward, String> {
+    let session = link.session();
     let mut listen = rule.listen_addr.clone();
     let target = rule.target_addr.clone();
 
     let forward = match rule.forward_type {
         rules::ForwardType::Local => {
-            let listener = TcpListener::bind((listen.host.as_str(), listen.port))
-                .await
-                .map_err(|error| format!("Cannot bind local address {listen}: {error}"))?;
+            let listener = timeout(
+                FORWARD_CONTROL_TIMEOUT,
+                TcpListener::bind((listen.host.as_str(), listen.port)),
+            )
+            .await
+            .map_err(|_| "本地端口转发启动超时，请核实监听状态".to_owned())?
+            .map_err(|error| format!("Cannot bind local address {listen}: {error}"))?;
             listen.port = listener
                 .local_addr()
                 .map_err(|error| error.to_string())?
                 .port();
-            Forward::Local(listener, session, target)
+            Forward::Local(listener, session.clone(), target)
         }
         rules::ForwardType::Remote => {
-            let (port, control) =
-                ssh_service::open_remote_forward(&session, &listen, &target).await?;
+            let (port, control) = timeout(
+                FORWARD_CONTROL_TIMEOUT,
+                ssh_service::open_remote_forward(session, &listen, &target),
+            )
+            .await
+            .map_err(|_| "远端端口转发启动超时，请核实监听状态".to_owned())??;
             listen.port = port;
             Forward::Remote(control)
         }
@@ -321,23 +399,45 @@ async fn start_port_forward(
     let info = RunningForward {
         id: id.clone(),
         rule_id: rule.id.clone(),
-        session_id,
+        owner: owner.clone(),
         listen_addr: listen,
     };
 
-    if let Err(error) = app
-        .state::<crate::session::SshState>()
-        .register_port_forward(stop_tx, info.clone())
-    {
+    let registered = match owner {
+        ForwardOwner::Desktop(session_id) => {
+            state.register_port_forward(session_id, stop_tx, info.clone())
+        }
+        ForwardOwner::Mcp(grant) => grant
+            .verify()
+            .map(|()| state.port_forward_state.insert(stop_tx, info.clone())),
+    };
+    if let Err(error) = registered {
+        // A remote listener may already exist. Send the normal shutdown request.
         forward.run(stop_rx).await;
         return Err(error);
     }
-    let app = app.clone();
+    let forwards = Arc::downgrade(&state.port_forward_state);
+    let owner = owner.clone();
     tokio::spawn(async move {
-        forward.run(stop_rx).await;
-        app.state::<crate::session::SshState>()
-            .port_forward_state
-            .remove(&id);
+        // Keep the IPC lease until the listener and its active relays have stopped.
+        let run = forward.run(stop_rx);
+        tokio::pin!(run);
+        if let ForwardOwner::Mcp(grant) = owner {
+            tokio::select! {
+                _ = &mut run => {}
+                _ = grant.wait_invalid(link.session()) => {
+                    if let Some(state) = forwards.upgrade() {
+                        state.remove(&id);
+                    }
+                    run.await;
+                }
+            }
+        } else {
+            run.await;
+        }
+        if let Some(state) = forwards.upgrade() {
+            state.remove(&id);
+        }
     });
     Ok(info)
 }

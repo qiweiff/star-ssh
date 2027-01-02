@@ -120,6 +120,9 @@ pub(super) async fn preview(
                     .and_then(|rows| rows.iter().find(|r| r["id"] == args["id"]))
                     .ok_or("规则不存在")?
                     .clone();
+                if p["current"]["enabled"] == true && p["current"]["inThisSession"] != true {
+                    return Err("转发由其他会话持有".into());
+                }
             }
         }
         _ => {}
@@ -161,57 +164,114 @@ pub(super) async fn program(
     Ok(json!({"id":id,"current":row.map(|r|project(r,"id name state"))}))
 }
 
+// A persistent listener carries the authorization identity, never the login
+// credentials. Group membership, profile, connection, policy generation and
+// trusted host are all part of the resolved target and must remain unchanged.
+#[derive(Clone)]
+pub(crate) struct ForwardGrant {
+    root: PathBuf,
+    selector: String,
+    stamp: String,
+    action: Action,
+}
+
+impl ForwardGrant {
+    pub(crate) fn same_target(&self, other: &Self) -> bool {
+        self.selector == other.selector && self.stamp == other.stamp
+    }
+
+    fn current(&self) -> Result<Target, String> {
+        let t = resolve(&self.root, &self.selector, self.action)?;
+        if t.stamp != self.stamp {
+            return Err("连接、指纹或授权已变化，请重新生成计划".into());
+        }
+        Ok(t)
+    }
+
+    pub(crate) fn verify(&self) -> Result<(), String> {
+        self.current().map(|_| ())
+    }
+
+    pub(crate) async fn connect(&self) -> Result<crate::ssh_service::ManagedLink, String> {
+        let t = self.current()?;
+        let pin = t.pin.as_ref().ok_or("请先核对服务器指纹")?;
+        crate::ssh_service::managed_forward_link(
+            &self.root,
+            self.selector.clone(),
+            SshConnectionParams::from(&t.connection).cache_key(),
+            self.action.label.into(),
+            pin,
+        )
+        .await
+    }
+
+    pub(crate) async fn wait_invalid(&self, link: &SharedSshSession) {
+        // Changes may come from sync or a different process. Check the actual
+        // grant on disk even if no new TCP connections are being accepted.
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            if link.is_closed() {
+                return;
+            }
+            let grant = self.clone();
+            if !matches!(
+                tokio::task::spawn_blocking(move || grant.verify()).await,
+                Ok(Ok(()))
+            ) {
+                return;
+            }
+        }
+    }
+}
+
 pub(super) async fn forward(
     t: &Target,
     a: Action,
     args: &Value,
     app: Option<&AppHandle>,
+    job: Option<&Entry>,
 ) -> Result<Value, String> {
-    let app = app.ok_or("桌面不可用")?;
-    let state = app.state::<SshState>();
-    let link = crate::pure_ssh::current_desktop_session(
-        &SshConnectionParams::from(&t.connection),
-        t.pin.as_ref(),
-    )
-    .await?;
-    let session = state.managed_forward_session(&link)?;
-    t.verify(a)?;
-    let id = string(args, "id");
-    let list = || {
-        value(f::list_ssh_port_forwards(
-            app.clone(),
-            state.clone(),
-            session.clone(),
-        )?)
+    let state = app.ok_or("桌面不可用")?.state::<SshState>();
+    let expected = job
+        .and_then(|entry| entry.preview().get("current"))
+        .cloned()
+        .map(parse)
+        .transpose()?;
+    forward_with_state(t, a, args, &state, expected.as_ref()).await
+}
+
+pub(super) async fn forward_with_state(
+    t: &Target,
+    a: Action,
+    args: &Value,
+    state: &SshState,
+    expected: Option<&f::PortForwardRuleInfo>,
+) -> Result<Value, String> {
+    let connection = f::PortForwardConnection {
+        host: t.connection.host.clone(),
+        username: t.connection.username.clone(),
+        port: t.connection.port,
     };
+    let grant = ForwardGrant {
+        root: t.root.clone(),
+        selector: t.selector.clone(),
+        stamp: t.stamp.clone(),
+        action: a,
+    };
+    let rules = f::RuleContext::background(state, &t.root, connection, grant);
+    let id = string(args, "id");
     match a.name {
-        "forward.list" => return list(),
-        "forward.create" => {
-            f::create_ssh_port_forward(
-                app.clone(),
-                state.clone(),
-                session.clone(),
-                parse(args.clone())?,
-            )
-            .await?
-        }
+        "forward.list" => return value(rules.list()?),
+        "forward.create" => rules.create(parse(args.clone())?).await?,
         "forward.enable" | "forward.disable" => {
-            f::change_forward(
-                app.clone(),
-                state.clone(),
-                session.clone(),
-                id,
-                a.name == "forward.enable",
-                true,
-            )
-            .await?
+            rules
+                .change(&id, a.name == "forward.enable", expected)
+                .await?
         }
-        "forward.delete" => {
-            f::remove_forward(app.clone(), state.clone(), session.clone(), id, true).await?
-        }
+        "forward.delete" => rules.remove(&id, expected).await?,
         _ => return Err("未知转发操作".into()),
     }
-    list().map_err(|_| "操作已提交，回读 timeout".into())
+    value(rules.list().map_err(|_| "操作已提交，回读 timeout")?)
 }
 
 pub(super) async fn docker(

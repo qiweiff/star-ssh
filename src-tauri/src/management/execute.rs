@@ -64,7 +64,10 @@ pub(super) fn safe_error(error: &str) -> String {
             "重新查询 compose.status",
             "更新条件已变化，请重新查询 compose.status",
         ),
-        ("多个匹配", "请仅保留一个对应的桌面终端"),
+        (
+            "转发由其他会话持有",
+            "请在端口转发面板核实，不能操作其他终端或 MCP 授权持有的转发",
+        ),
         (
             "Compose 操作已提交",
             "操作已提交，请先用 compose.status 核实结果",
@@ -74,10 +77,6 @@ pub(super) fn safe_error(error: &str) -> String {
             "仍有证书使用此账户，请先更换证书账户或移除关联",
         ),
         ("已允许公钥认证", "当前登录账号已允许公钥认证，无需重复启用"),
-        (
-            "请重新打开桌面终端",
-            "请重新打开目标服务器的桌面终端并核对指纹",
-        ),
         ("D-Bus", "请检查服务器的 D-Bus 系统总线与 systemd 是否可用"),
         (
             "frp 配置含有不支持",
@@ -105,9 +104,13 @@ pub(super) fn safe_error(error: &str) -> String {
         ),
         ("权限", "权限不足，请检查账号与本机授权"),
         ("permission", "权限不足，请检查账号与本机授权"),
+        (
+            "转发规则已变化",
+            "转发规则已变化，请用 forward.list 核实并重新生成计划",
+        ),
         ("变化", "状态已变化，请重新查询"),
         ("占用", "资源正在使用"),
-        ("桌面", "请打开 StarSSH 并连接目标服务器"),
+        ("桌面", "请确认 StarSSH 桌面端正在运行，无需打开服务器终端"),
         ("not found", "资源不存在"),
         ("不存在", "资源不存在"),
         ("已存在", "资源已存在"),
@@ -144,6 +147,13 @@ pub(super) async fn preview(
         device::preview(t, a, args, &mut p)?;
         t.verify(a)?;
         return Ok((t.clone(), p));
+    }
+    // Stopping or deleting a rule must work even if the server is offline.
+    if matches!(a.name, "forward.disable" | "forward.delete") {
+        let mut report = json!({"summary":a.label,"target":t.display,"approval":a.approval(),"resources":{"id":args["id"]}});
+        operations::preview(t, a, args, &mut report).await?;
+        t.verify(a)?;
+        return Ok((t.clone(), report));
     }
     let lease = pool
         .ai_channel(&t.root, &t.selector, Some(format!("预检 · {}", a.label)))
@@ -202,7 +212,7 @@ pub(super) async fn local(
         _ if device::local_only(a.name) => {
             Some(device::execute(t, a, args, app.cloned(), job).await)
         }
-        "forward" => Some(operations::forward(t, a, args, app).await),
+        "forward" => Some(operations::forward(t, a, args, app, job).await),
         "store" if a.name == "store.catalog" => {
             Some(applications::catalog_read(app, args["refresh"] == true).await)
         }

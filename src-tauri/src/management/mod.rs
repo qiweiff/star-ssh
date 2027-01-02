@@ -5,6 +5,7 @@ mod catalog;
 mod cluster;
 mod device;
 mod operations;
+pub(crate) use operations::ForwardGrant;
 mod redis;
 mod shared;
 mod web;
@@ -15,6 +16,8 @@ mod execute;
 mod journal;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod forward_tests;
 use crate::{
     ai_ssh, config_sync, connection_file,
     models::ConnectionConfig,
@@ -162,6 +165,13 @@ fn resolve(root: &Path, selector: &str, action: Action) -> Result<Target, String
         return Err(
             "操作未授权。请在「AI / MCP → 连接 ID → 管理权限」核对，不要改用 SSH 绕过。".into(),
         );
+    }
+    // All forwarding actions return the current rule list, including create.
+    if module(action.name) == "forward" && action.name != "forward.list" {
+        let list = catalog::get("forward.list")?;
+        if !access.management.as_ref().is_some_and(|p| p.allows(list)) {
+            return Err("端口转发需要同时授权 forward.list，请核对管理权限。".into());
+        }
     }
     let display = format!(
         "{} · {}@{}:{}",
