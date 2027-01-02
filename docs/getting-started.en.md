@@ -88,7 +88,9 @@ To try an upload, choose a test folder you can write to. Drag in a small `.txt` 
 
 New connections start in **默认分组** (Default group). Under **分组** (Groups), select **Production** and **Web services**, then keep or deselect the default group. To create a group, type a name and press Enter. Each group has its own order. Editing the connection updates it everywhere.
 
-- **Add to another group.** Open **分组管理** (Manage groups) in **连接管理**. Hold Ctrl and drag the handle beside a connection to another group. Dragging without Ctrl replaces only the group you dragged from.
+**连接管理** (Connections) shows saved connections by group. Click **新建分组** to create a group or use the rename button on the right of a custom group’s header. Searching expands matching groups. Clearing the search restores your previous view.
+
+- **Add to another group.** Clear any search and turn off the **需核对** filter first. Hold Ctrl and drag the handle beside a connection to another group. Dragging without Ctrl replaces only the group you dragged from.
 - **Remove from a group.** Edit the connection and deselect that group. Every connection needs at least one group. Removing the last one returns the connection to **默认分组** (Default group). Deleting the connection removes it from every group.
 - **Sync across devices.** Memberships and their positions sync with the connection. Update all devices first. Version v0.2.2 hides the default group when a connection also belongs to other groups. Versions up to v0.2.1 show only one group. Saving edits in older versions may discard hidden memberships.
 

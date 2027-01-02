@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Alert, App as AntApp, Button, Drawer, Empty, Form, type FormInstance, Input, Popover, Select, Space, Tooltip, Typography } from "antd";
-import { FileDown, Fingerprint, Folder, FolderTree, History, List, Plus, Search } from "lucide-react";
+import { Alert, App as AntApp, Button, Drawer, Empty, Form, type FormInstance, Input, Popover, Space, Tooltip, Typography } from "antd";
+import { ChevronsDownUp, ChevronsUpDown, FileDown, Fingerprint, FolderPlus, History, Plus, Search } from "lucide-react";
 import type { ConnectionForm, SavedConnection, ScriptLibraryItem } from "../types";
 import type { PanelDataStatus } from "../hooks/usePanelData";
 import { ScriptLibraryPanel } from "./ScriptLibraryPanel";
@@ -27,6 +27,7 @@ import { SettingsPage, SettingsSidebar, type ConnectionManagerSection } from "./
 import { AdvancedConnectionOptions, ConnectionFields } from "./connection-manager/ConnectionFormFields";
 import { PreferencesPanel, type PreferencesPanelProps } from "./connection-manager/PreferencesPanel";
 import { RecentConnections } from "./connection-manager/RecentConnections";
+import { useGroupExpansion } from "./connection-manager/useGroupExpansion";
 import { useConnectionFingerprints } from "./connection-manager/ConnectionFingerprints";
 import { needsReview } from "../utils/connectionFingerprints";
 import { SavedConnectionRow, SavedGroupPanel, type ConnectionDropTarget, type GroupDropTarget } from "./connection-manager/SavedConnectionGroup";
@@ -60,7 +61,7 @@ type ConnectionManagerPageProps = {
   onSaveOnly: () => void;
   onConnectFromForm: () => void;
   onMoveConnection: (id: string, target: ConnectionDropTarget) => Promise<void>;
-  onDeleteGroup: (groupName: string) => void;
+  onDeleteGroup: (groupName: string) => Promise<boolean>;
   onRenameGroup: (oldName: string, newName: string) => Promise<string[]>;
   onSaveScripts: (scripts: ScriptLibraryItem[]) => void | Promise<void>;
   sync: ConfigSync;
@@ -115,12 +116,9 @@ export function ConnectionManagerPage({
   const pageRef = useRef<HTMLElement>(null);
   const modalLayer = useRef<HTMLDivElement>(null);
   const getModalLayer = useCallback(() => modalLayer.current, []);
-  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set([""]));
   const [customGroups, setCustomGroups] = useState<string[]>([""]);
   const [groupIds, setGroupIds] = useState<Record<string, string>>({});
   const [connectionQuery, setConnectionQuery] = useState("");
-  const [grouped, setGrouped] = useState(false);
-  const [filterGroup, setFilterGroup] = useState<string>();
   const [pendingOnly, setPendingOnly] = useState(false);
   const [showRecent, setShowRecent] = useState(false);
   // Toolbar shortcuts can switch sections while the dialog is displaying recovery codes.
@@ -129,6 +127,9 @@ export function ConnectionManagerPage({
   useEffect(() => setSecurityFor(undefined), [account]);
   const fingerprints = useConnectionFingerprints(active && activeSection === "connections", sync, savedConnections);
   const { records } = fingerprints;
+  const query = connectionQuery.trim().toLowerCase();
+  const reviewing = pendingOnly && fingerprints.pendingCount > 0;
+  const { filtered, collapsed, setCollapsed, toggle, expand, rename } = useGroupExpansion(query, reviewing);
   const [importDropFeedback, setImportDropFeedback] = useState<"ready" | "unsupported" | null>(null);
   const connectionIds = useAiConnectionIds(active, refreshKey);
   const mcpGroups = useMemo(
@@ -178,7 +179,9 @@ export function ConnectionManagerPage({
         try {
           const connection = await onImportConnection(path);
           const names = connectionGroupNames(connection);
-          setExpandedGroups((groups) => new Set([...groups, ...names]));
+          setConnectionQuery("");
+          setPendingOnly(false);
+          expand(names);
           const shared = names.filter((name) => mcpGroups.has(name));
           if (shared.length) {
             message.warning(`已导入「${connection.name}」，已授权的 AI 可通过「${shared.map(connectionGroupLabel).join("」、「")}」的分组 ID 访问此连接。`);
@@ -230,7 +233,7 @@ export function ConnectionManagerPage({
       document.removeEventListener("visibilitychange", clearDragFeedback);
       unlisten?.();
     };
-  }, [active, activeSection, editorOpen, message, onImportConnection, mcpGroups]);
+  }, [active, activeSection, editorOpen, message, onImportConnection, mcpGroups, expand]);
 
   const [groupDialog, setGroupDialog] = useState<{ originalName?: string } | null>(null);
   const [newGroupName, setNewGroupName] = useState("");
@@ -248,28 +251,30 @@ export function ConnectionManagerPage({
     () => allGroups.map((group) => group.name),
     [allGroups],
   );
-  const selectedGroup = filterGroup !== undefined && groupNames.includes(filterGroup) ? filterGroup : undefined;
-  const reviewing = pendingOnly && fingerprints.pendingCount > 0;
-  const filtered = !!connectionQuery.trim() || reviewing || selectedGroup !== undefined;
   useEffect(() => {
     if (!active || activeSection !== "connections") setShowRecent(false);
   }, [active, activeSection]);
   useEffect(() => {
     if (!fingerprints.pendingCount && records.size) setPendingOnly(false);
   }, [fingerprints.pendingCount, records]);
-  const visibleConnections = useMemo(() => {
-    const query = connectionQuery.trim().toLowerCase();
-    const source = allGroups.find((group) => group.name === selectedGroup)?.connections ?? savedConnections;
-    return source.filter((connection) => {
-      const record = records.get(connection.id);
-      if (reviewing && (!record || !needsReview(record))) return false;
-      return !query || [connection.name, connection.host, connection.username, connection.notes,
-        ...connectionGroupNames(connection).map(connectionGroupLabel)]
-        .some((value) => value?.toLowerCase().includes(query));
+  const visibleGroups = useMemo(() => {
+    if (!filtered) return allGroups;
+    return allGroups.flatMap((group) => {
+      const groupMatches = group.label.toLowerCase().includes(query);
+      const totalCount = group.connections.length;
+      if (groupMatches && !reviewing) return [{ ...group, totalCount }];
+      const connections = group.connections.filter((connection) => {
+        const record = records.get(connection.id);
+        if (reviewing && (!record || !needsReview(record))) return false;
+        return groupMatches || [connection.name, connection.host, connection.username, connection.notes]
+          .some((value) => value?.toLowerCase().includes(query));
+      });
+      return connections.length ? [{ ...group, connections, totalCount }] : [];
     });
-  }, [allGroups, savedConnections, connectionQuery, selectedGroup, reviewing, records]);
+  }, [allGroups, filtered, query, reviewing, records]);
+  const anyExpanded = visibleGroups.some((group) => !collapsed.has(group.name));
 
-  const canDrag = active && activeSection === "connections" && grouped
+  const canDrag = active && activeSection === "connections" && !filtered
     && !editorOpen && !saving && !groupDialog && !dragSaving;
 
   async function saveDrag(change: () => Promise<void>) {
@@ -304,7 +309,7 @@ export function ConnectionManagerPage({
         }
       }
       await onMoveConnection(id, target);
-      setExpandedGroups((groups) => new Set(groups).add(target.group));
+      expand([target.group]);
     });
   }, canDrag);
   const groupDrag = useMouseDrag<string, GroupDropTarget>((name, target) => {
@@ -334,7 +339,7 @@ export function ConnectionManagerPage({
     if (!canDrag || event.button !== 0) return;
     event.preventDefault();
     connectionDrag.start(event, { id, group }, (point) => {
-      const hit = mouseDropTarget(groupListRef.current, "[data-conn-id], [data-group-name]", point);
+      const hit = mouseDropTarget(groupListRef.current, "[data-conn-id], [data-saved-group]", point);
       if (!hit) return;
       const anchorId = hit.element.dataset.connId;
       const groupName = hit.element.closest<HTMLElement>("[data-saved-group]")?.dataset.savedGroup;
@@ -365,16 +370,14 @@ export function ConnectionManagerPage({
         setCustomGroups(await onRenameGroup(originalName, name));
         setMcpGroup((current) => current?.name === originalName ? { ...current, name } : current);
         void connectionIds.refresh();
-        setExpandedGroups((prev) => {
-          const next = new Set(prev);
-          if (next.delete(originalName)) next.add(name);
-          return next;
-        });
+        rename(originalName, name);
       } else {
         const next = [...customGroups, name];
         await invoke("save_custom_groups", { groups: next, expected: customGroups });
         setCustomGroups(next);
-        setExpandedGroups((prev) => new Set(prev).add(name));
+        setConnectionQuery("");
+        setPendingOnly(false);
+        expand([name]);
       }
       setGroupDialog(null);
     } catch (error) {
@@ -384,7 +387,7 @@ export function ConnectionManagerPage({
     }
   }
 
-  function renderConnection(connection: SavedConnection, groupName?: string) {
+  function renderConnection(connection: SavedConnection, groupName: string) {
     const { source, target } = connectionDrag.drag ?? {};
     return (
       <SavedConnectionRow
@@ -392,24 +395,16 @@ export function ConnectionManagerPage({
         connection={connection}
         fingerprint={fingerprints.review(connection)}
         groupName={groupName}
-        dragId={source?.group === groupName ? source?.id : undefined}
+        dragId={source?.group === groupName ? source.id : undefined}
         dropTarget={target?.group === groupName ? target : undefined}
         onConnect={() => onConnectSaved(connection)}
         onEdit={() => onEditSaved(connection)}
         onManageMcp={() => setMcpConnectionId(connection.id)}
         onDelete={() => onDeleteSaved(connection.id)}
         onExport={() => onExportConnectionFile(connection.id)}
-        onDragMouseDown={handleDragMouseDown}
+        onDragMouseDown={canDrag ? handleDragMouseDown : undefined}
       />
     );
-  }
-
-  function toggleGroup(name: string) {
-    setExpandedGroups((prev) => {
-      const next = new Set(prev);
-      next.has(name) ? next.delete(name) : next.add(name);
-      return next;
-    });
   }
 
   return (
@@ -421,22 +416,13 @@ export function ConnectionManagerPage({
             <SettingsPage
               section="connections"
               subtitle={`${savedConnections.length} 个连接 · ${groupNames.length} 个分组`}
-              help="点击指纹状态可核对服务器身份。进入分组管理可拖动排序或移动连接，按住 Ctrl 拖动可加入另一组。拖入 StarSSH 的 JSON 文件可导入连接。"
+              help="点击指纹状态可核对服务器身份。拖动左侧手柄可排序或移动连接，按住 Ctrl 拖动可加入另一组。筛选时暂停拖动。拖入 StarSSH 的 JSON 文件可导入连接。"
               bodyClassName="connection-manager-connections"
               actions={
                 <Space>
-                  <Button
-                    icon={grouped ? <List size={15} /> : <FolderTree size={15} />}
-                    onClick={() => { setGrouped(!grouped); setShowRecent(false); }}
-                    disabled={dragSaving}
-                  >
-                    {grouped ? "返回列表" : "分组管理"}
+                  <Button icon={<FolderPlus size={15} />} disabled={dragSaving} onClick={() => openGroupModal()}>
+                    新建分组
                   </Button>
-                  {grouped && (
-                    <Button icon={<Plus size={14} />} disabled={dragSaving} onClick={() => openGroupModal()}>
-                      新建分组
-                    </Button>
-                  )}
                   <Button type="primary" icon={<Plus size={14} />} disabled={dragSaving} onClick={onNewConnection}>
                     新建连接
                   </Button>
@@ -444,78 +430,71 @@ export function ConnectionManagerPage({
               }
             >
               <section className="saved-connections-pane" aria-label="已保存连接">
-                {!grouped && (
-                  <div className="connection-list-tools">
-                    <Input
-                      allowClear
-                      autoComplete="off"
-                      prefix={<Search size={14} aria-hidden="true" />}
-                      aria-label="搜索已保存连接"
-                      placeholder="搜索名称、主机、用户、分组或备注"
-                      value={connectionQuery}
-                      onChange={(event) => setConnectionQuery(event.target.value)}
-                    />
-                    <Select
-                      className="connection-group-filter"
-                      aria-label="筛选连接分组"
-                      prefix={<Folder size={15} />}
-                      value={selectedGroup === undefined ? -1 : groupNames.indexOf(selectedGroup)}
-                      options={[{ label: "全部分组", value: -1 }, ...allGroups.map((g, i) => ({ label: g.label, value: i }))]}
-                      onChange={(index) => setFilterGroup(groupNames[index])}
-                    />
-                    <div className="connection-list-shortcuts">
-                      {reviewing && !connectionQuery.trim() && selectedGroup === undefined && fingerprints.batchCount > 1 && (
-                        <Button onClick={fingerprints.reviewBatch} disabled={!!fingerprints.error}>批量核对</Button>
-                      )}
-                      {fingerprints.pendingCount > 0 && (
-                        <Button className="fingerprint-filter" aria-pressed={reviewing} icon={<Fingerprint size={15} />}
-                          onClick={() => {
-                            if (!reviewing) {
-                              setFilterGroup(undefined);
-                              setConnectionQuery("");
-                            }
-                            setPendingOnly(!reviewing);
-                          }}>
-                          需核对 {fingerprints.pendingCount}
-                        </Button>
-                      )}
-                      <Popover trigger="click" placement="bottomRight" open={showRecent} onOpenChange={setShowRecent}
-                        content={<RecentConnections className="connection-manager-recent" connections={recentConnections}
-                          onConnect={(connection) => { setShowRecent(false); onConnectSaved(connection); }} />}>
-                        <Button icon={<History size={15} />}>最近连接</Button>
-                      </Popover>
-                    </div>
+                <div className="connection-list-tools">
+                  <Input
+                    allowClear
+                    autoComplete="off"
+                    prefix={<Search size={14} aria-hidden="true" />}
+                    aria-label="搜索已保存连接"
+                    placeholder="搜索名称、主机、用户、分组或备注"
+                    value={connectionQuery}
+                    onChange={(event) => setConnectionQuery(event.target.value)}
+                  />
+                  <div className="connection-list-shortcuts">
+                    {reviewing && !query && fingerprints.batchCount > 1 && (
+                      <Button onClick={fingerprints.reviewBatch} disabled={!!fingerprints.error}>批量核对</Button>
+                    )}
+                    {fingerprints.pendingCount > 0 && (
+                      <Button className="fingerprint-filter" aria-pressed={reviewing} icon={<Fingerprint size={15} />}
+                        onClick={() => {
+                          if (!reviewing) setConnectionQuery("");
+                          setPendingOnly(!reviewing);
+                        }}>
+                        需核对 {fingerprints.pendingCount}
+                      </Button>
+                    )}
+                    <Button
+                      icon={anyExpanded ? <ChevronsDownUp size={15} /> : <ChevronsUpDown size={15} />}
+                      disabled={!visibleGroups.length}
+                      onClick={() => setCollapsed(new Set(anyExpanded ? visibleGroups.map((group) => group.name) : []))}
+                    >
+                      {anyExpanded ? "全部折叠" : "全部展开"}
+                    </Button>
+                    <Popover trigger="click" placement="bottomRight" open={showRecent} onOpenChange={setShowRecent}
+                      content={<RecentConnections className="connection-manager-recent" connections={recentConnections}
+                        onConnect={(connection) => { setShowRecent(false); onConnectSaved(connection); }} />}>
+                      <Button icon={<History size={15} />}>最近连接</Button>
+                    </Popover>
                   </div>
-                )}
+                </div>
                 {fingerprints.error && <Alert showIcon type="warning" title="无法读取服务器指纹" description={fingerprints.error}
                   action={<Button size="small" onClick={() => void fingerprints.refresh()}>重试</Button>} />}
-                {!grouped && visibleConnections.length === 0 ? (
-                  <Empty
-                    image={Empty.PRESENTED_IMAGE_SIMPLE}
-                    description={filtered ? "没有匹配的连接" : "暂无保存连接"}
-                  />
+                {visibleGroups.length === 0 ? (
+                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有匹配的连接" />
                 ) : (
-                  <div ref={groupListRef} className={classNames("saved-group-list", !grouped && "is-flat", !!(connectionDrag.drag || groupDrag.drag) && "is-dragging")}>
+                  <div ref={groupListRef} className={classNames("saved-group-list", !!(connectionDrag.drag || groupDrag.drag) && "is-dragging")}>
                     <div className="connection-columns" aria-hidden="true">
                       <span>连接名称</span><span>主机地址</span><span>用户名</span><span>服务器指纹</span><span>操作</span>
                     </div>
-                    {grouped ? allGroups.map((group) => (
+                    {visibleGroups.map((group) => (
                       <SavedGroupPanel
                         key={group.name}
                         group={group}
-                        expanded={expandedGroups.has(group.name)}
+                        expanded={!collapsed.has(group.name)}
                         renderConnection={renderConnection}
                         dropTarget={connectionDrag.drag?.target}
                         groupDragName={groupDrag.drag?.source}
                         groupDropTarget={groupDrag.drag?.target}
-                        onToggle={() => toggleGroup(group.name)}
+                        onToggle={() => toggle(group.name)}
                         onManageGroupMcp={(name) => setMcpGroup({ name, id: groupIds[name] })}
-                        onGroupDragMouseDown={handleGroupDragMouseDown}
-                        onDeleteGroup={onDeleteGroup}
+                        onGroupDragMouseDown={canDrag ? handleGroupDragMouseDown : undefined}
+                        onDeleteGroup={async (name) => {
+                          if (await onDeleteGroup(name)) expand([name]);
+                        }}
                         onRenameGroup={openGroupModal}
-                        saving={saving}
+                        saving={saving || dragSaving || groupSaving}
                       />
-                    )) : visibleConnections.map((connection) => renderConnection(connection))}
+                    ))}
                   </div>
                 )}
               </section>

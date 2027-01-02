@@ -483,8 +483,10 @@ export function useConnectionManager(
       await invoke("delete_custom_group", { group: groupName });
       updateDraftGroups(groupName);
       setCustomGroupsRefreshKey((k) => k + 1);
+      return true;
     } catch (e) {
       message.error(String(e));
+      return false;
     }
   }
 
