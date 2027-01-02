@@ -179,6 +179,7 @@ function DesktopWorkspace({ preferences }: { preferences: AppPreferences }) {
         { key: "rename", label: tr("重命名") },
         { key: "copy", label: tr("复制") },
         { key: "copy-ip", label: tr("复制IP"), disabled: !host },
+        { key: "mcp", label: tr("打开 MCP"), disabled: !connections.canOpenTabMcp(tab) },
         {
           key: "close-right",
           label: tr("关闭右边"),
@@ -210,6 +211,10 @@ function DesktopWorkspace({ preferences }: { preferences: AppPreferences }) {
               .then(() => message.success(tr("IP 已复制")))
               .catch(() => message.error(tr("复制失败")));
           }
+          return;
+        }
+        if (key === "mcp") {
+          void connections.openTabMcp(tab);
           return;
         }
         if (key === "close-right") {

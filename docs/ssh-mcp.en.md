@@ -14,6 +14,8 @@ This guide uses English labels. Under **StarSSH → Preferences → General → 
 2. Click **StarSSH** at the top left. Go to **AI / MCP → Connection ID → Generate ID**. Select **Single server**, pick your test host in the **Save connection** dropdown and enter a recognizable **Display name**. Click **Generate**.
 3. Find the new entry and check for **Available locally**. You’ll use **Copy ID** to [verify the connection](#verify-the-connection). Treat this ID as sensitive and share it only with a trusted client.
 
+For a saved connection, right-click its SSH tab at the top of the window and choose **Open MCP** to view and manage its IDs. Opening the dialog does not generate an ID or change permissions.
+
 <p align="center">
   <img src="screenshots/ai-host.png" width="460" alt="The AI connection dialog with a single test server selected and a label for log analysis">
 </p>
@@ -78,6 +80,14 @@ Merge the `star-ssh` entry into `mcpServers` in [Cursor's MCP settings](https://
 ## Verify the connection
 
 Reload your MCP configuration and check that `star-ssh` appears. Copy the test host’s ID from **Connection ID** in StarSSH.
+
+### Reduce repeated questions during a task
+
+**Preferences → AI / MCP → Reduce repeated confirmations for the same task** is off by default and applies only on this device. After changing it, reconnect to StarSSH MCP in your AI client to load the updated instructions.
+
+When enabled, StarSSH asks the AI to continue routine steps within the hosts and task you explicitly authorized. For example, it can check status and read log summaries while troubleshooting a server. It should ask first if the target is unclear, it needs to work on a host outside the approved scope, or it wants to take a new high-risk action such as restarting a service or deleting data. Raw SSH / SFTP still requires an explicit request and a connection ID with raw access.
+
+**This option only changes the MCP prompt.** Whether the AI follows it depends on the model and client. Connection permissions, StarSSH approvals and the client's own confirmation requirements stay in effect.
 
 ### Start with inspection
 

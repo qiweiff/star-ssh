@@ -1,80 +1,12 @@
 import { errorText } from "../utils/errors";
-import { listSeparator, getLocale, localizeMessage, tr } from "../i18n";
+import { getLocale, localizeMessage, tr } from "../i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
-import { Alert, App, Button, Empty, Input, Select, Space, Switch, Table, Tag, Typography } from "antd";
-import { RefreshCw, ShieldCheck } from "lucide-react";
-import type { AiConnectionIdRecord, AiPolicy } from "../types";
+import { Alert, App, Button, Empty, Input, Space, Table, Tag, Typography } from "antd";
+import { RefreshCw } from "lucide-react";
 import { ScopedModal as Modal } from "../utils/tabScopedModal";
-import { aiConnectionLabel } from "../utils/connections";
 import { PanelLoading } from "./PanelData";
-
-const modes = { get off() { return tr("关闭管理"); }, get inspect() { return tr("只读巡检"); }, get operate() { return tr("日常运维"); }, get full() { return tr("完整管理"); }, get custom() { return tr("自定义"); } };
-const legacy: AiPolicy = { mode: "off", raw: true, actions: [] };
-type Operation = { name: string; label: string; kind: string; device: boolean; requires: string[] };
-export function accessLabel(p = legacy) {
-  if (p.raw) return p.mode === "off" ? "SSH / SFTP" : tr("管理 + SSH / SFTP");
-  return modes[p.mode];
-}
-
-export function AccessButton({ item, refresh, disabled }: {
-  item: AiConnectionIdRecord; refresh: () => Promise<void>; disabled: boolean;
-}) {
-  const { message } = App.useApp();
-  const [snapshot, setSnapshot] = useState<AiConnectionIdRecord>();
-  const [policy, setPolicy] = useState<AiPolicy>(legacy);
-  const [options, setOptions] = useState<Operation[]>([]);
-  const [busy, setBusy] = useState(false);
-  const prerequisites = options.filter(o => policy.actions.includes(o.name)).flatMap(o => o.requires);
-  const missing = [...new Set(prerequisites.filter(n => !policy.actions.includes(n)))];
-  function open() {
-    setSnapshot(item);
-    setPolicy(item.management ?? legacy);
-    void invoke<{ actions: Operation[] }>("management_options")
-      .then(v => setOptions(v.actions)).catch(e => message.error(localizeMessage(errorText(e))));
-  }
-  async function save() {
-    if (!snapshot || busy) return;
-    setBusy(true);
-    try {
-      await invoke("set_ai_management", { id: snapshot.id, policy, expected: snapshot });
-      setSnapshot(undefined);
-      await refresh();
-      message.success(tr("本机管理权限已保存"));
-    } catch (e) { message.error(localizeMessage(errorText(e))); }
-    finally { setBusy(false); }
-  }
-  return <>
-    <Button type="text" size="small" icon={<ShieldCheck size={14} />} disabled={disabled} onClick={open}>{tr("管理权限")}</Button>
-    <Modal open={!!snapshot} title={tr("管理权限")} onCancel={() => setSnapshot(undefined)} onOk={() => void save()}
-      confirmLoading={busy} okText={tr("保存到本机")} cancelText={tr("取消")} okButtonProps={{ disabled: policy.mode === "custom" && (!policy.actions.length || missing.length > 0) }}>
-      <div className="mcp-create-id-form">
-        <Typography.Text>{snapshot && aiConnectionLabel(snapshot)} {snapshot?.group !== undefined ? tr("· 仅对本机生效，适用于分组当前和后续加入的服务器") : tr("· 仅对本机生效")}</Typography.Text>
-        <label>{tr("StarSSH 管理操作")}
-          <Select value={policy.mode} options={Object.entries(modes).map(([value,label]) => ({value,label}))}
-            onChange={mode => setPolicy({ ...policy, mode, actions: [] })} />
-        </label>
-        {policy.mode === "custom" && <Select mode="multiple" placeholder={tr("选择允许的操作")} optionFilterProp="label"
-          options={options.map(o => ({ value: o.name, label: (o.device ? tr("本机 ·") + " " : "") + localizeMessage(o.label) + " · " + o.name }))}
-          value={policy.actions} onChange={actions => setPolicy({ ...policy, actions })} />}
-        {policy.mode === "custom" && missing.length > 0 && <Alert type="warning" showIcon
-          title={tr("请同时选择所需的关联操作") + " " + missing.join(listSeparator())}
-          action={<Button size="small" onClick={() => setPolicy({ ...policy, actions: policy.actions.concat(missing) })}>{tr("补齐操作")}</Button>} />}
-        <Typography.Text type="secondary">
-          {({ off: tr("不允许调用管理操作。"), inspect: tr("仅查看状态与摘要。"), operate: tr("允许巡检和日常启停等操作，日常操作无需再次确认。"),
-            full: tr("允许发起所有管理操作。敏感变更需要你在操作记录中核对。"), custom: tr("只能发起所选操作。执行敏感变更前仍需核对。") })[policy.mode]}
-        </Typography.Text>
-        {(policy.mode === "custom" || policy.mode === "full") && <>
-          <Space><Switch aria-label={tr("本机资源")} checked={!!policy.device} onChange={device => setPolicy({ ...policy, device })} />{tr("允许申请使用本机资源")}</Space>
-          <Typography.Text type="secondary">{tr("涉及连接库、密钥、脚本、同步、文件传输、SSH 授权和应用更新。每次均需本机确认。")}</Typography.Text>
-        </>}
-        <Space><Switch aria-label={tr("原始 SSH 和 SFTP")} checked={policy.raw} onChange={raw => setPolicy({ ...policy, raw })} />{tr("原始 SSH / SFTP")}</Space>
-        {policy.raw && <Alert showIcon type="warning" title={tr("AI 可直接以登录账号执行命令和读写文件")} description={tr("原始 SSH 不受上方的管理范围和审批限制。只读巡检请关闭此项。旧版本已建立的连接请主动断开。")} />}
-      </div>
-    </Modal>
-  </>;
-}
 
 const fieldNames: Record<string, string> = {
   get password() { return tr("登录密码"); }, get passphrase() { return tr("私钥口令"); }, get privateKeyPath() { return tr("本机私钥路径"); }, get localPath() { return tr("本机路径"); },

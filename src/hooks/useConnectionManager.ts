@@ -13,12 +13,14 @@ import type {
   SaveConnectionRequest,
   SavedConnection,
   ScriptLibraryItem,
+  TerminalTab,
 } from "../types";
 import {
   connectionGroupNames, matchesSavedConnectionForm, normalizeGroupNames,
   sameGroupSelection, toConnectionForm, toConnectionPayload,
 } from "../utils/connections";
 import { appErrorMessage } from "../utils/errors";
+import { connectionTarget } from "../utils/terminalSessions";
 import { useConfigSync } from "./useConfigSync";
 import { useScopedModal } from "../utils/tabScopedModal";
 import { usePanelData } from "./usePanelData";
@@ -32,13 +34,22 @@ type ConnectionEditorOptions = {
 };
 type ConnectionDraft = { values: ConnectionForm; base?: SavedConnection };
 
+// A terminal title can be renamed and a temporary connection can reuse a host
+// fingerprint. Only a saved profile for the same endpoint can own MCP IDs.
+function tabMcpTarget(tab: TerminalTab, saved: SavedConnection[]) {
+  const id = tab.connection ? tab.connection.id : tab.connectionId;
+  // A restored tab may still show its previous target until it reconnects.
+  if (!id || (tab.connection && connectionTarget(tab.connection) !== tab.target)) return;
+  return saved.find(item => item.id === id && connectionTarget(item) === tab.target);
+}
+
 function onlyGroupFieldsChanged(base: SavedConnection, current: SavedConnection) {
   const keys = Object.keys({ ...base, ...current }) as (keyof SavedConnection)[];
   return keys.every((key) => ["group", "extraGroups", "defaultGroupOrder", "order", "updatedAt"].includes(key) || base[key] === current[key]);
 }
 
 export function useConnectionManager(
-  terminalTabs: Pick<TerminalTabs, "connect" | "restoreWorkspace">,
+  terminalTabs: Pick<TerminalTabs, "connect" | "restoreWorkspace" | "tabs">,
   active: boolean,
   showConfiguration: () => void,
   restoreWorkspaceOnStartup: boolean,
@@ -55,6 +66,16 @@ export function useConnectionManager(
   const [connectionManagerSection, setConnectionManagerSection] = useState<Exclude<ConnectionManagerSection, "preferences">>("connections");
   const [syncPrefill, setSyncPrefill] = useState<{ url: string }>();
   const [savedConnections, setSavedConnections] = useState<SavedConnection[]>([]);
+  const [mcpSource, setMcpSource] = useState<{ tabId: string; id: string; target: string }>();
+  const mcpRequest = useRef(0);
+  const mcpTab = mcpSource && terminalTabs.tabs.find(tab => tab.id === mcpSource.tabId);
+  const mcpConnection = mcpTab && tabMcpTarget(mcpTab, savedConnections);
+  const tabMcp = mcpSource && mcpConnection?.id === mcpSource.id && mcpTab?.target === mcpSource.target
+    ? mcpConnection
+    : undefined;
+  useEffect(() => {
+    if (mcpSource && !tabMcp) setMcpSource(undefined);
+  }, [mcpSource, tabMcp]);
   const latestConnectionRead = useRef<Promise<SavedConnection[]> | null>(null);
   const readScripts = useCallback(() => invoke<ScriptLibraryItem[]>("list_script_library"), []);
   const scriptLibrary = usePanelData("script-library", readScripts, { auto: false });
@@ -164,6 +185,22 @@ export function useConnectionManager(
     return connection;
   }, [loadSavedConnections]);
 
+  async function openTabMcp(tab: TerminalTab) {
+    const request = ++mcpRequest.current;
+    try {
+      const saved = await loadSavedConnections();
+      if (request !== mcpRequest.current) return;
+      const connection = tabMcpTarget(tab, saved);
+      if (!connection) {
+        message.warning(tr("连接已删除或目标已变更，请在连接管理中核对。"));
+        return;
+      }
+      setMcpSource({ tabId: tab.id, id: connection.id, target: tab.target });
+    } catch (error) {
+      if (request === mcpRequest.current) message.error(appErrorMessage(error));
+    }
+  }
+
   async function loadRecentConnectionMeta() {
     const request = ++recentRead.current;
     const metadata = await invoke<RecentConnectionMeta[]>("list_recent_connection_metadata");
@@ -194,6 +231,8 @@ export function useConnectionManager(
 
   const sync = useConfigSync((profileChanged) => {
     if (profileChanged) {
+      mcpRequest.current += 1;
+      setMcpSource(undefined);
       connectionDrafts.current.clear();
       draftBase.current = undefined;
       editorRevision.current += 1;
@@ -519,6 +558,7 @@ export function useConnectionManager(
   const pageProps: Omit<ComponentProps<typeof ConnectionManagerPage>, "updater"> = {
     active,
     activeSection: connectionManagerSection,
+    tabMcp: tabMcp && { connection: tabMcp, onClose: () => setMcpSource(undefined) },
     syncPrefill,
     onSyncPrefilled: () => setSyncPrefill(undefined),
     onSectionChange: (section) => {
@@ -559,6 +599,8 @@ export function useConnectionManager(
   };
   return {
     pageProps,
+    canOpenTabMcp: (tab: TerminalTab) => !!tabMcpTarget(tab, savedConnections),
+    openTabMcp,
     openPreferences,
     openConnectionManager,
     openNewConnectionPage,

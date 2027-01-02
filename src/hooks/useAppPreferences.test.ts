@@ -16,7 +16,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: ipc.listen }));
 const render = () => hookDriver.render(useAppPreferences);
 const initial: AppPreferences = {
   restoreWorkspaceOnStartup: true, notifyAiAuthentication: true, autoConfirmSyncedHostKeys: true,
-  autoConfirmNewAiHostKeys: false, autoDownloadUpdates: true, notifyAppUpdates: true,
+  autoConfirmNewAiHostKeys: false, reduceAiConfirmations: false, autoDownloadUpdates: true, notifyAppUpdates: true,
 };
 const stop = vi.fn();
 let changed: () => Promise<void>;
@@ -85,6 +85,20 @@ it("applies shared display preferences without echoing stale storage events or r
   send(lang);
   window.dispatchEvent(new Event("focus"));
   expect(getLocale()).toBe("zh-CN");
+});
+
+it("only saves the MCP prompt preference and keeps the last value if saving fails", async () => {
+  render();
+  await vi.waitFor(() => expect(render()?.values.reduceAiConfirmations).toBe(false));
+  const enabled = { ...initial, reduceAiConfirmations: true };
+  ipc.invoke.mockResolvedValueOnce(enabled);
+  await render()!.onChange("reduceAiConfirmations", true);
+  expect(ipc.invoke).toHaveBeenLastCalledWith("save_app_preferences", { change: { reduceAiConfirmations: true } });
+  expect(render()?.values).toEqual(enabled);
+  ipc.invoke.mockRejectedValueOnce("save failed");
+  await render()!.onChange("reduceAiConfirmations", false);
+  expect(render()?.values).toEqual(enabled);
+  expect(ipc.message.error).toHaveBeenCalledOnce();
 });
 
 it("discards stale reads and reloads once for concurrent saves while a local patch is in flight", async () => {

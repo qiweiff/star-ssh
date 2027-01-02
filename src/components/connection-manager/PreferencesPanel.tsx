@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { emitTo } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { App, Input, Select, Switch, type InputRef } from "antd";
 import {
-  ArrowUpRight, ChevronRight, ChevronsUpDown, Contrast, Fingerprint, Info, PanelsTopLeft, Search, SlidersHorizontal,
+  ArrowUpRight, Bot, ChevronRight, ChevronsUpDown, Contrast, Crosshair, Fingerprint, Info, PanelsTopLeft,
+  Search, ShieldAlert, SlidersHorizontal, SquareTerminal,
 } from "lucide-react";
 import { useAppPreferences } from "../../hooks/useAppPreferences";
 import { usePanelData } from "../../hooks/usePanelData";
@@ -42,12 +43,43 @@ function LanguageSetting() {
   />;
 }
 
+function McpConfirmationGuide({ copy }: { copy: ReturnType<typeof preferenceGroups>["confirmation"] }) {
+  const icons = { scope: Crosshair, risk: ShieldAlert, ssh: SquareTerminal };
+  return <>
+    <section className="preference-group">
+      <h2>{copy.title}</h2>
+      <div className="preference-list">
+        {copy.cases.map(({ key, label, description }) => {
+          const Icon = icons[key];
+          return <div key={key} className="preference-item preference-mcp-case">
+            <Icon size={20} aria-hidden />
+            <span className="preference-copy">
+              <span className="preference-name">{label}</span>
+              <span className="preference-description">{description}</span>
+            </span>
+          </div>;
+        })}
+      </div>
+    </section>
+    <aside className="preference-group preference-mcp-note" id="mcp-prompt-note" role="note">
+      <Info size={18} aria-hidden />
+      <div className="preference-copy">
+        <strong>{copy.note}</strong>
+        <span>{copy.behavior}</span>
+        <span>{copy.limits}</span>
+        <span>{copy.reconnect}</span>
+      </div>
+    </aside>
+  </>;
+}
+
 function PreferencesWindow({ preferences }: { preferences: NonNullable<ReturnType<typeof useAppPreferences>> }) {
   const pages = {
     general: { label: tr("通用"), icon: SlidersHorizontal },
     appearance: { label: tr("外观"), icon: Contrast },
     menu: { label: tr("工作区菜单"), icon: PanelsTopLeft },
     security: { label: tr("服务器指纹"), icon: Fingerprint },
+    mcp: { label: "AI / MCP", icon: Bot },
     about: { label: tr("关于"), icon: Info },
   };
   type Page = keyof typeof pages;
@@ -96,8 +128,9 @@ function PreferencesWindow({ preferences }: { preferences: NonNullable<ReturnTyp
   }
 
   function row({ key, label, description }: Preference) {
+    const mcp = key === "reduceAiConfirmations";
     const copy = <span className="preference-copy">
-      <span className="preference-name">{label}</span>
+      <span className="preference-name">{label}{mcp && <span className="preference-default">{tr("默认关闭")}</span>}</span>
       <span className="preference-description" id={`hint-${key}`}>{description}</span>
     </span>;
     if (key === "theme" || key === "menu" || key === "about") {
@@ -118,7 +151,7 @@ function PreferencesWindow({ preferences }: { preferences: NonNullable<ReturnTyp
         checked={preferences.values[key]}
         disabled={preferences.saving}
         aria-label={label}
-        aria-describedby={`hint-${key}`}
+        aria-describedby={`hint-${key}${mcp ? " mcp-prompt-note" : ""}`}
         onChange={enabled => preferences.onChange(key, enabled)}
       />}
     </div>;
@@ -132,11 +165,14 @@ function PreferencesWindow({ preferences }: { preferences: NonNullable<ReturnTyp
     else visible = groups[page];
 
     if (!visible.length) return <p className="preferences-empty" role="status">{tr("未找到匹配的设置")}</p>;
-    return visible.map(group => <section className="preference-group" key={group.title}>
-      <h2>{group.title}</h2>
-      <div className="preference-list">{group.items.map(row)}</div>
-      {group.hint && <p className="preference-hint">{group.hint}</p>}
-    </section>);
+    return visible.map(group => <Fragment key={group.title}>
+      <section className="preference-group">
+        <h2>{group.title}</h2>
+        <div className="preference-list">{group.items.map(row)}</div>
+        {group.hint && <p className="preference-hint">{group.hint}</p>}
+      </section>
+      {group.items.some(item => item.key === "reduceAiConfirmations") && <McpConfirmationGuide copy={groups.confirmation} />}
+    </Fragment>);
   }
 
   return <div className="preferences-window">

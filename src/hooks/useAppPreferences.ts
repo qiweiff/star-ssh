@@ -10,6 +10,7 @@ import { watchDefaultMenu } from "../workspace/menuPreferences";
 export type AppPreferences = {
   restoreWorkspaceOnStartup: boolean;
   notifyAiAuthentication: boolean;
+  reduceAiConfirmations: boolean;
   autoConfirmSyncedHostKeys: boolean;
   autoConfirmNewAiHostKeys: boolean;
   autoDownloadUpdates: boolean;
@@ -19,6 +20,7 @@ export type AppPreferences = {
 const readErrorPreferences: AppPreferences = {
   restoreWorkspaceOnStartup: true,
   notifyAiAuthentication: true,
+  reduceAiConfirmations: false,
   autoConfirmSyncedHostKeys: false,
   autoConfirmNewAiHostKeys: false,
   autoDownloadUpdates: false,

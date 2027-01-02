@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { hookDriver } from "../test/hookDriver";
-import type { ConnectionForm, SavedConnection } from "../types";
+import type { ConnectionForm, SavedConnection, TerminalTab } from "../types";
 import { initialConnectionFormValues, toConnectionPayload } from "../utils/connections";
+import { connectionTarget } from "../utils/terminalSessions";
 import { useConnectionManager } from "./useConnectionManager";
 
-const ipc = vi.hoisted(() => ({ invoke: vi.fn(), confirm: vi.fn() }));
+const ipc = vi.hoisted(() => ({ invoke: vi.fn(), confirm: vi.fn(), warning: vi.fn() }));
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(), ...(await import("../test/hookDriver")).hookDriver.react,
 }));
@@ -15,7 +16,7 @@ vi.mock("./useConfigSync", () => ({
   useConfigSync: (callback: typeof applied) => { applied = callback; return {}; },
 }));
 vi.mock("antd", () => ({
-  App: { useApp: () => ({ message: { info: vi.fn(), error: vi.fn(), success: vi.fn() } }) },
+  App: { useApp: () => ({ message: { info: vi.fn(), error: vi.fn(), success: vi.fn(), warning: ipc.warning } }) },
   Form: { useForm: () => [form], useWatch: () => values.authType },
 }));
 
@@ -36,7 +37,13 @@ const form = {
   resetFields: () => { values = structuredClone(initialConnectionFormValues); },
   validateFields: async () => structuredClone(values),
 };
-const tabs = { connect: vi.fn(), restoreWorkspace: vi.fn() };
+const tabs = { connect: vi.fn(), restoreWorkspace: vi.fn(), tabs: [] as TerminalTab[] };
+function savedTab(connection: SavedConnection): TerminalTab {
+  return {
+    id: "tab-" + connection.id, title: "Renamed", target: connectionTarget(connection),
+    connection, activeTerminalPaneId: "pane", terminalPanes: [],
+  };
+}
 let manager: ReturnType<typeof useConnectionManager>;
 function render() {
   manager = hookDriver.render(() => useConnectionManager(tabs, true, vi.fn(), false));
@@ -47,6 +54,8 @@ async function settle() {
 }
 
 beforeEach(async () => {
+  tabs.tabs = [];
+  ipc.warning.mockClear();
   stored = initial;
   nextRead = undefined;
   form.resetFields();
@@ -67,6 +76,83 @@ beforeEach(async () => {
   await settle();
 });
 afterEach(() => hookDriver.reset());
+
+it("opens MCP for the requested tab's saved ID even when titles and endpoints match", async () => {
+  const other = { ...initial, id: "other" };
+  const tab = savedTab(initial);
+  tabs.tabs = [savedTab(other), tab];
+  expect(manager.canOpenTabMcp(tab)).toBe(true);
+  expect(manager.canOpenTabMcp({ ...tab, connection: undefined, connectionId: initial.id })).toBe(true);
+  expect(manager.canOpenTabMcp(tabs.tabs[0])).toBe(false);
+  expect(manager.canOpenTabMcp({
+    ...tab, connection: { ...initial, id: undefined, hostKeyConnectionId: initial.id },
+  })).toBe(false);
+  nextRead = Promise.resolve([other, { ...initial, name: "Fresh" }]);
+  ipc.invoke.mockClear();
+  await manager.openTabMcp(tab);
+  render();
+  expect(manager.pageProps.tabMcp?.connection).toMatchObject({ id: initial.id, name: "Fresh" });
+  expect(ipc.invoke.mock.calls.map(([cmd]) => cmd)).toEqual(["list_saved_connections"]);
+  manager.pageProps.tabMcp!.onClose();
+  render();
+  expect(manager.pageProps.tabMcp).toBeUndefined();
+});
+
+it("disables MCP on a restored tab until the SSH target matches its saved profile", () => {
+  const tab = { ...savedTab(initial), connectionId: initial.id };
+  expect(manager.canOpenTabMcp({ ...tab, target: "ops@old.example.org:22" })).toBe(false);
+  expect(manager.canOpenTabMcp(tab)).toBe(true);
+});
+
+it.each([
+  { reason: "removed", connections: [] },
+  { reason: "host changed", connections: [{ ...initial, host: "new.example.org" }] },
+  { reason: "user changed", connections: [{ ...initial, username: "other" }] },
+  { reason: "port changed", connections: [{ ...initial, port: 2222 }] },
+])("rejects a stale tab on a fresh MCP lookup ($reason)", async ({ connections }) => {
+  const tab = savedTab(initial);
+  tabs.tabs = [tab];
+  nextRead = Promise.resolve(connections);
+  await manager.openTabMcp(tab);
+  render();
+  expect(ipc.warning).toHaveBeenCalledOnce();
+  expect(manager.pageProps.tabMcp).toBeUndefined();
+  expect(manager.canOpenTabMcp(tab)).toBe(false);
+});
+
+it("dismisses the MCP dialog when the tab closes or sync changes the target", async () => {
+  const tab = savedTab(initial);
+  tabs.tabs = [tab];
+  await manager.openTabMcp(tab);
+  render();
+  expect(manager.pageProps.tabMcp).toBeDefined();
+  tabs.tabs = [];
+  render();
+  expect(manager.pageProps.tabMcp).toBeUndefined();
+  tabs.tabs = [tab];
+  render();
+  expect(manager.pageProps.tabMcp).toBeUndefined();
+  await manager.openTabMcp(tab);
+  render();
+  expect(manager.pageProps.tabMcp).toBeDefined();
+  stored = { ...initial, port: 2222 };
+  applied(false);
+  await settle();
+  expect(manager.pageProps.tabMcp).toBeUndefined();
+});
+
+it("discards a pending tab MCP lookup when the sync profile switches", async () => {
+  const tab = savedTab(initial);
+  tabs.tabs = [tab];
+  let finish!: (connections: SavedConnection[]) => void;
+  nextRead = new Promise(resolve => { finish = resolve; });
+  const open = manager.openTabMcp(tab);
+  applied(true);
+  finish([initial]);
+  await open;
+  await settle();
+  expect(manager.pageProps.tabMcp).toBeUndefined();
+});
 
 it("opens preferences without replacing the active configuration section", async () => {
   manager.pageProps.onSectionChange("keys");
