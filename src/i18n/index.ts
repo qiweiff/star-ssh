@@ -1,5 +1,5 @@
 import { createElement, Fragment, useSyncExternalStore, type ReactNode } from "react";
-import { readStoredValue, writeStoredValue } from "../utils/appStorage";
+import { readStoredValue, watchStoredValue, writeStoredValue } from "../utils/appStorage";
 import en from "./en.json";
 import ja from "./ja.json";
 import ru from "./ru.json";
@@ -44,6 +44,10 @@ function apply(preference: Language) {
 export function selectLanguage(preference: Language) {
   apply(preference);
   return writeStoredValue(storageKey, preference);
+}
+
+export function watchLanguage() {
+  return watchStoredValue(storageKey, value => apply(parseLanguage(value)));
 }
 
 function followSystem() {

@@ -230,56 +230,7 @@
   }
 }
 
-.preference-group-title {
-  margin: 0 0 4px;
-  color: var(--app-text);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.preference-row + .preference-group-title {
-  margin-top: 24px;
-}
-
-.preference-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  max-width: var(--settings-form-width);
-  min-height: 52px;
-  padding-block: 8px;
-  border-bottom: 1px solid var(--app-border-soft);
-  color: var(--app-text);
-}
-
-.preference-label {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
-.language-setting {
-  margin-bottom: 20px;
-}
-
-.language-setting .ant-select {
-  width: 236px;
-}
-
-.preference-menu-label {
-  display: grid;
-  gap: 3px;
-}
-
-.preference-menu-label span + span {
-  color: var(--app-text-muted);
-  font-size: 12px;
-}
-
-.settings-page-title .settings-page-help,
-.preference-label .preference-help {
+.settings-page-title .settings-page-help {
   flex: none;
   color: var(--app-text-muted);
 }

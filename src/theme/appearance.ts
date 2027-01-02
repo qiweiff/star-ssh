@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { readStoredValue, writeStoredValue } from "../utils/appStorage";
+import { readStoredValue, watchStoredValue, writeStoredValue } from "../utils/appStorage";
 import { resolveTheme, type WorkbenchTheme } from "./palettes";
 
 const storageKey = "color-theme";
@@ -20,12 +20,20 @@ export function applyWorkbenchTheme() {
   root.style.colorScheme = current.scheme;
 }
 
-export function selectTheme(theme: WorkbenchTheme) {
+function applyTheme(theme: WorkbenchTheme) {
+  if (current === theme) return;
   current = theme;
   applyWorkbenchTheme();
-  const saved = writeStoredValue(storageKey, theme.id);
   listeners.forEach((listener) => listener());
-  return saved;
+}
+
+export function selectTheme(theme: WorkbenchTheme) {
+  applyTheme(theme);
+  return writeStoredValue(storageKey, theme.id);
+}
+
+export function watchTheme() {
+  return watchStoredValue(storageKey, value => applyTheme(resolveTheme(value)));
 }
 
 function subscribe(listener: () => void) {

@@ -13,6 +13,13 @@ it("classifies every production desktop command exactly once", () => {
   expect(column(4).sort()).toEqual(commands.sort());
 });
 
+it("maps the preferences window to the existing desktop.open section", () => {
+  const entry = rows.find(line => line.split("|")[4].includes("`open_preferences_window`"));
+  expect(entry?.split("|")[2]).toContain("`desktop.open`");
+  expect(read("src-tauri/src/management/catalog.rs"))
+    .toMatch(/"desktop\.open"[^;]*"section:[^"]*\bpreferences\b/);
+});
+
 it("keeps the management modules and the desktop map in sync", () => {
   const actions = Array.from(read("src-tauri/src/management/catalog.rs")
     .matchAll(/^\s*"([\w.]+)"\s*,\s*"[^"]+"\s*,\s*(?:Read|Routine|Review|Private)\s*,/gm), m => m[1]);

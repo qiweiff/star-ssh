@@ -27,7 +27,6 @@ import styles from "./ConnectionManagerPage.module.css";
 import { AboutPanel } from "./connection-manager/AboutPanel";
 import { SettingsPage, SettingsSidebar, type ConnectionManagerSection } from "./connection-manager/SettingsLayout";
 import { AdvancedConnectionOptions, ConnectionFields } from "./connection-manager/ConnectionFormFields";
-import { PreferencesPanel, type PreferencesPanelProps } from "./connection-manager/PreferencesPanel";
 import { RecentConnections } from "./connection-manager/RecentConnections";
 import { useGroupExpansion } from "./connection-manager/useGroupExpansion";
 import { useConnectionFingerprints } from "./connection-manager/ConnectionFingerprints";
@@ -37,8 +36,7 @@ import { SavedConnectionRow, SavedGroupPanel, type ConnectionDropTarget, type Gr
 type ConnectionManagerPageProps = {
   updater: AppUpdate;
   active: boolean;
-  activeSection: ConnectionManagerSection;
-  preferences: PreferencesPanelProps;
+  activeSection: Exclude<ConnectionManagerSection, "preferences">;
   onSectionChange: (section: ConnectionManagerSection) => void;
   refreshKey: number;
   form: FormInstance<ConnectionForm>;
@@ -81,7 +79,6 @@ export function ConnectionManagerPage({
   updater,
   active,
   activeSection,
-  preferences,
   onSectionChange,
   refreshKey,
   form,
@@ -515,8 +512,6 @@ export function ConnectionManagerPage({
               groupNames={groupNames}
               connectionIds={connectionIds}
             />
-          ) : activeSection === "preferences" ? (
-            <PreferencesPanel {...preferences} />
           ) : activeSection === "about" ? (
             <AboutPanel updater={updater} />
           ) : (

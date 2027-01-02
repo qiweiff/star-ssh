@@ -36,18 +36,10 @@ const form = {
   resetFields: () => { values = structuredClone(initialConnectionFormValues); },
   validateFields: async () => structuredClone(values),
 };
-const preferences = {
-  values: {
-    restoreWorkspaceOnStartup: false, notifyAiAuthentication: false,
-    autoConfirmSyncedHostKeys: true, autoConfirmNewAiHostKeys: false,
-    autoDownloadUpdates: false, notifyAppUpdates: false,
-  },
-  saving: false, onChange: vi.fn(),
-};
 const tabs = { connect: vi.fn(), restoreWorkspace: vi.fn() };
 let manager: ReturnType<typeof useConnectionManager>;
 function render() {
-  manager = hookDriver.render(() => useConnectionManager(tabs, true, vi.fn(), preferences));
+  manager = hookDriver.render(() => useConnectionManager(tabs, true, vi.fn(), false));
 }
 async function settle() {
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -75,6 +67,17 @@ beforeEach(async () => {
   await settle();
 });
 afterEach(() => hookDriver.reset());
+
+it("opens preferences without replacing the active configuration section", async () => {
+  manager.pageProps.onSectionChange("keys");
+  await settle();
+  manager.pageProps.onSectionChange("preferences");
+  expect(ipc.invoke).toHaveBeenCalledWith("open_preferences_window", { title: "偏好设置", appearance: false });
+  manager.openPreferences(true);
+  expect(ipc.invoke).toHaveBeenCalledWith("open_preferences_window", { title: "偏好设置", appearance: true });
+  await settle();
+  expect(manager.pageProps.activeSection).toBe("keys");
+});
 
 it("keeps only the selected library ID in the draft and resolves it on explicit save", async () => {
   manager.editWorkspaceConnection(initial, { id: "key-1", passphrase: "demo" });

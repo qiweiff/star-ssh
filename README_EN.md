@@ -44,7 +44,7 @@ These are median measurements of the Rust helper in a container limited to one C
 
 | Feature | Capabilities |
 | --- | --- |
-| Interface language | Choose Simplified Chinese, English, Russian or Japanese under **StarSSH → Preferences → Language**. The default follows your system. Your choice stays on this device. |
+| Interface language | Choose Simplified Chinese, English, Russian or Japanese under **StarSSH → Preferences → General → Language**. The default follows your system. Your choice stays on this device. |
 | Connections | Find hosts by name, address or group. Sign in with a password, private key or keyboard-interactive authentication. |
 | SSH terminal | Open multiple tabs and terminals, reconnect, forward ports and attach to tmux sessions. |
 | SFTP | Drag files in to upload, download files, track transfers, change permissions and open a terminal in a directory. |

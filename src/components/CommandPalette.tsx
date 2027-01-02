@@ -12,7 +12,7 @@ type Props = {
   openSyncSettings: () => void;
   openScriptManager: () => void;
   openScriptLibrary?: () => void;
-  openPreferences: () => void;
+  openPreferences: (appearance?: boolean) => void;
   reconnect?: () => void;
   openWorkspacePanel: (key: (typeof panelCommandKeys)[number]) => void;
 };
@@ -58,7 +58,8 @@ export function CommandPalette({
     { label: tr("打开同步设置"), keywords: "sync backup", run: openSyncSettings },
     ...(openScriptLibrary ? [{ label: tr("打开脚本库"), keywords: "scripts terminal", run: openScriptLibrary }] : []),
     { label: tr("管理脚本库"), keywords: "script command", run: openScriptManager },
-    { label: tr("切换颜色主题"), keywords: tr("theme color appearance 外观 配色 偏好"), run: openPreferences },
+    { label: tr("偏好设置"), keywords: "preferences settings", run: () => openPreferences() },
+    { label: tr("切换颜色主题"), keywords: tr("theme color appearance 外观 配色 偏好"), run: () => openPreferences(true) },
     ...(reconnect ? [{
       label: tr("重新连接 SSH"),
       keywords: "reconnect retry terminal",

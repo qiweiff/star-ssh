@@ -6,7 +6,7 @@ StarSSH lets your AI assistant reuse an authenticated SSH connection through MCP
 
 Use a trusted client that supports local MCP tools. Raw gateway access also requires local tools such as `ssh`. Start with a restricted test account. Consider which files and logs your AI provider might receive.
 
-This guide uses English labels. Under **StarSSH → Preferences → Language**, keep **System default** to follow your computer’s language or select **简体中文**, **English**, **Русский** or **日本語**. Changes take effect immediately on this device. The setting doesn’t sync or affect terminal input or output.
+This guide uses English labels. Under **StarSSH → Preferences → General → Language**, keep **System default** to follow your computer’s language or select **简体中文**, **English**, **Русский** or **日本語**. Changes take effect immediately on this device. The setting doesn’t sync or affect terminal input or output.
 
 ## Authorize a test host
 
@@ -18,7 +18,7 @@ This guide uses English labels. Under **StarSSH → Preferences → Language**, 
   <img src="screenshots/ai-host.png" width="460" alt="The AI connection dialog with a single test server selected and a label for log analysis">
 </p>
 
-If there is no recorded fingerprint for the host and port, AI connections ask for confirmation by default. Under **Preferences → Server fingerprint**, you can enable **Automatically trust unknown server fingerprints for AI connections**. This trusts and saves the first fingerprint received, which could belong to an impersonator. Changed fingerprints still require confirmation. Connection ID permissions and one-time password requirements still apply.
+If there is no recorded fingerprint for the host and port, AI connections ask for confirmation by default. Under **Preferences → Server fingerprint**, you can enable **Automatically trust fingerprints on the first AI connection**. This trusts and saves the first fingerprint received, which could belong to an impersonator. Changed fingerprints still require confirmation. Connection ID permissions and one-time password requirements still apply.
 
 ## Create an ID for the default group
 

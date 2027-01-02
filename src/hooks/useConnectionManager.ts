@@ -5,7 +5,6 @@ import { App, Form } from "antd";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type { ConnectionManagerPage, ConnectionManagerSection } from "../components/ConnectionManagerPage";
-import type { PreferencesPanelProps } from "../components/connection-manager/PreferencesPanel";
 import type { ConnectionDropTarget } from "../components/connection-manager/SavedConnectionGroup";
 import type {
   ConnectionForm,
@@ -42,7 +41,7 @@ export function useConnectionManager(
   terminalTabs: Pick<TerminalTabs, "connect" | "restoreWorkspace">,
   active: boolean,
   showConfiguration: () => void,
-  preferences: PreferencesPanelProps,
+  restoreWorkspaceOnStartup: boolean,
 ) {
   const { message } = App.useApp();
   const modal = useScopedModal();
@@ -53,7 +52,7 @@ export function useConnectionManager(
   const editorRevision = useRef(0);
   const activeDraftKey = useRef<string | undefined>(undefined);
   const connectionDrafts = useRef(new Map<string, ConnectionDraft>());
-  const [connectionManagerSection, setConnectionManagerSection] = useState<ConnectionManagerSection>("connections");
+  const [connectionManagerSection, setConnectionManagerSection] = useState<Exclude<ConnectionManagerSection, "preferences">>("connections");
   const [syncPrefill, setSyncPrefill] = useState<{ url: string }>();
   const [savedConnections, setSavedConnections] = useState<SavedConnection[]>([]);
   const latestConnectionRead = useRef<Promise<SavedConnection[]> | null>(null);
@@ -108,7 +107,7 @@ export function useConnectionManager(
     async function initialize() {
       const connections = await loadSavedConnections();
       if (disposed) return;
-      terminalTabs.restoreWorkspace(connections, preferences.values.restoreWorkspaceOnStartup);
+      terminalTabs.restoreWorkspace(connections, restoreWorkspaceOnStartup);
       await Promise.all([loadRecentConnectionMeta(), loadScripts()]);
 
     }
@@ -512,13 +511,20 @@ export function useConnectionManager(
     await loadRecentConnectionMeta();
   }
 
+  function openPreferences(appearance = false) {
+    void invoke("open_preferences_window", { title: tr("偏好设置"), appearance })
+      .catch(error => message.error(tr("无法打开偏好设置：{0}", appErrorMessage(error))));
+  }
+
   const pageProps: Omit<ComponentProps<typeof ConnectionManagerPage>, "updater"> = {
     active,
     activeSection: connectionManagerSection,
     syncPrefill,
     onSyncPrefilled: () => setSyncPrefill(undefined),
-    preferences,
-    onSectionChange: setConnectionManagerSection,
+    onSectionChange: (section) => {
+      if (section === "preferences") return openPreferences();
+      setConnectionManagerSection(section);
+    },
     refreshKey: customGroupsRefreshKey,
     form,
     savedConnections,
@@ -553,6 +559,7 @@ export function useConnectionManager(
   };
   return {
     pageProps,
+    openPreferences,
     openConnectionManager,
     openNewConnectionPage,
     openSyncSettings,

@@ -11,16 +11,7 @@ function signalWorkbenchReady() {
     .catch((error) => console.warn("Could not signal window readiness", error));
 }
 
-export function useWindowControls(
-  modal: ReturnType<typeof Modal.useModal>[0],
-  persist: () => void,
-  dirtyEditorTabs: ReadonlySet<string>,
-) {
-  const persistWorkspaceRef = useRef(persist);
-  persistWorkspaceRef.current = persist;
-  const closeConfirmedRef = useRef(false);
-  const closeModalOpenRef = useRef(false);
-
+export function useWindowReady() {
   useEffect(() => {
     // Allow a themed workspace frame to paint. Some hidden WebViews suspend frame callbacks.
     if (document.hidden) return signalWorkbenchReady();
@@ -36,6 +27,18 @@ export function useWindowControls(
     }
     return cancel;
   }, []);
+}
+
+export function useWindowControls(
+  modal: ReturnType<typeof Modal.useModal>[0],
+  persist: () => void,
+  dirtyEditorTabs: ReadonlySet<string>,
+) {
+  const persistWorkspaceRef = useRef(persist);
+  persistWorkspaceRef.current = persist;
+  const closeConfirmedRef = useRef(false);
+  const closeModalOpenRef = useRef(false);
+  useWindowReady();
 
   useEffect(() => {
     let disposed = false;

@@ -330,6 +330,7 @@ pub(super) async fn execute(
         "preferences.get" => return value(prefs::get_app_preferences(app.state())),
         "preferences.set" => {
             return value(prefs::save_app_preferences(
+                app.clone(),
                 app.state(),
                 parse(json!({(string(args,"name")):args["enabled"]}))?,
             )?)

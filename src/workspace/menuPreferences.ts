@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import manifest from "../../helper/store-apps.json";
 import type { StoreApp } from "../components/app-store/store";
 import type { TerminalTab } from "../types";
-import { connectionStorageKey, readStoredValue, removeStoredValue, writeStoredValue } from "../utils/appStorage";
+import { connectionStorageKey, readStoredValue, removeStoredValue, watchStoredValue, writeStoredValue } from "../utils/appStorage";
 import { WORKSPACE_SIDEBAR_TOOL_KEYS } from "../utils/workspaceTabs";
 import type { WorkspaceSidebarView } from "./layout";
 
@@ -76,6 +76,18 @@ function readMenu(key: string) {
     cache.set(key, Array.isArray(value) && value.some(validKey) ? normalizeMenu(value) : undefined);
   }
   return cache.get(key);
+}
+
+// Only the shared default lives in Preferences. Keep each server's override
+// and its identity intact, even when it happens to equal the previous default.
+export function watchDefaultMenu() {
+  return watchStoredValue(storage, value => {
+    const next = normalizeMenu(value);
+    const previous = cache.get(storage) ?? defaultMenu;
+    if (previous === next || (previous !== defaultMenu && next !== defaultMenu && sameOrder(previous, next))) return;
+    cache.set(storage, next === defaultMenu ? undefined : next);
+    listeners.forEach(listener => listener());
+  });
 }
 
 // Only explicit overrides have a server key. Inheriting servers share the live default snapshot.
