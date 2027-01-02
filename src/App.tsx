@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { App as AntApp, Modal, Tabs, Tooltip, type TabsProps } from "antd";
 import { CommandPalette } from "./components/CommandPalette";
 import { ConnectionManagerPage, type ConnectionManagerSection } from "./components/ConnectionManagerPage";
+import { McpApprovalProvider } from "./components/McpApprovalDock";
 import { KeyLibraryProvider } from "./components/ssh-keys/KeyLibraryContext";
 import { AppUpdateDialog } from "./components/AppUpdateDialog";
 import { PanelLoading } from "./components/PanelData";
@@ -116,11 +117,6 @@ function DesktopWorkspace({ settings }: { settings: PreferencesController }) {
   useEffect(() => {
     const listeners = [
       listen<Parameters<typeof handoff.current>[0]>("management-desktop", ({ payload }) => handoff.current(payload)),
-      listen<string>("management-changed", ({ payload }) => {
-        if (!payload.startsWith("desktop.") && !document.hidden) {
-          message.info({ key: "management-result", content: tr("AI 请求已处理。可查看操作记录，或刷新对应面板核实结果。") });
-        }
-      }),
     ];
     return () => { for (const pending of listeners) void pending.then(stop => stop()).catch(() => {}); };
   }, [message]);
@@ -291,59 +287,62 @@ function DesktopWorkspace({ settings }: { settings: PreferencesController }) {
       {modalContextHolder}
       <AppUpdateDialog updater={updater} />
       {authentication.dialog && <KeyboardInteractiveModal key={authentication.dialog.request.requestId} {...authentication.dialog} />}
-      <KeyLibraryProvider tabs={terminalTabs.tabs} openLibrary={openKeyLibrary} openServer={openServerKeys}>
-        <Tabs
-          className="workspace-tab-group terminal-tabs"
-          type="editable-card"
-          activeKey={configurationActive ? CONFIGURATION_TAB : terminalTabs.activeTabId}
-          onChange={(key) => {
-            if (key === CONFIGURATION_TAB) {
-              showConfiguration();
-            } else {
-              leaveConfiguration();
-              terminalTabs.setActiveTabId(key);
-            }
-          }}
-          onWheelCapture={handleTabsHorizontalWheel}
-          onFocus={(event) => {
-            if (event.target.matches('[role="tab"]')) revealTerminalTab(event.target);
-          }}
-          onKeyDown={(event) => {
-            if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && event.target instanceof Element
-              && event.target.closest(ROOT_TAB_SELECTOR)) {
-              event.preventDefault();
-            }
-          }}
-          onContextMenuCapture={handleRootTabsContextMenu}
-          onMouseDownCapture={handleRootTabMouseDown}
-          onEdit={(key, action) => {
-            if (action === "add") connections.openNewConnectionPage();
-            else if (typeof key === "string" && key !== CONFIGURATION_TAB) closeTerminalTabs([key]);
-          }}
-          items={[
-            {
-              key: CONFIGURATION_TAB,
-              closable: false,
-              forceRender: true,
-              label: (
-                <Tooltip
-                  title={updater.newVersion ? tr("发现新版本 v{0}，在「关于」中查看", updater.newVersion) : tr("配置中心")}
-                  placement="bottom"
-                >
-                  <span className="configuration-tab">
-                    StarSSH
-                    {updater.newVersion && (
-                      <span className="configuration-update-dot" role="img" aria-label={tr("有新版本 v{0}", updater.newVersion)} />
-                    )}
-                  </span>
-                </Tooltip>
-              ),
-              children: <ConnectionManagerPage {...connections.pageProps} updater={updater} preferences={settings} />,
-            },
-            ...rootItems,
-          ]}
-        />
-      </KeyLibraryProvider>
+      <McpApprovalProvider account={JSON.stringify([connections.pageProps.sync.status?.server, connections.pageProps.sync.status?.username])}
+        updateVersion={updater.newVersion} openUpdate={() => handoff.current({ action: "desktop.open", section: "about" })}>
+        <KeyLibraryProvider tabs={terminalTabs.tabs} openLibrary={openKeyLibrary} openServer={openServerKeys}>
+          <Tabs
+            className="workspace-tab-group terminal-tabs"
+            type="editable-card"
+            activeKey={configurationActive ? CONFIGURATION_TAB : terminalTabs.activeTabId}
+            onChange={(key) => {
+              if (key === CONFIGURATION_TAB) {
+                showConfiguration();
+              } else {
+                leaveConfiguration();
+                terminalTabs.setActiveTabId(key);
+              }
+            }}
+            onWheelCapture={handleTabsHorizontalWheel}
+            onFocus={(event) => {
+              if (event.target.matches('[role="tab"]')) revealTerminalTab(event.target);
+            }}
+            onKeyDown={(event) => {
+              if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && event.target instanceof Element
+                && event.target.closest(ROOT_TAB_SELECTOR)) {
+                event.preventDefault();
+              }
+            }}
+            onContextMenuCapture={handleRootTabsContextMenu}
+            onMouseDownCapture={handleRootTabMouseDown}
+            onEdit={(key, action) => {
+              if (action === "add") connections.openNewConnectionPage();
+              else if (typeof key === "string" && key !== CONFIGURATION_TAB) closeTerminalTabs([key]);
+            }}
+            items={[
+              {
+                key: CONFIGURATION_TAB,
+                closable: false,
+                forceRender: true,
+                label: (
+                  <Tooltip
+                    title={updater.newVersion ? tr("发现新版本 v{0}，在「关于」中查看", updater.newVersion) : tr("配置中心")}
+                    placement="bottom"
+                  >
+                    <span className="configuration-tab">
+                      StarSSH
+                      {updater.newVersion && (
+                        <span className="configuration-update-dot" role="img" aria-label={tr("有新版本 v{0}", updater.newVersion)} />
+                      )}
+                    </span>
+                  </Tooltip>
+                ),
+                children: <ConnectionManagerPage {...connections.pageProps} updater={updater} preferences={settings} />,
+              },
+              ...rootItems,
+            ]}
+          />
+        </KeyLibraryProvider>
+      </McpApprovalProvider>
     </main>
   );
 }

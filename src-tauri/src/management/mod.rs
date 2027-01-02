@@ -4,6 +4,7 @@ mod applications;
 mod catalog;
 mod cluster;
 mod device;
+pub(crate) mod local_id;
 mod operations;
 pub(crate) use operations::ForwardGrant;
 mod redis;
@@ -14,6 +15,7 @@ use shared::*;
 pub(crate) use shared::{desktop_lookup, Lookup};
 mod execute;
 mod journal;
+pub(crate) use journal::watch;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -52,7 +54,11 @@ pub(crate) struct Policy {
     mode: Mode,
     pub(crate) raw: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    device: bool,
+    device: bool, // Legacy mixed grant. Never grants access to the desktop catalog.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    server_resources: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    auto_approve: bool,
     #[serde(default)]
     actions: Vec<String>,
     #[serde(default)]
@@ -64,12 +70,16 @@ impl Policy {
             mode: Mode::Inspect,
             raw: false,
             device: false,
+            server_resources: false,
+            auto_approve: false,
             actions: vec![],
             generation: String::new(),
         }
     }
     fn allows(&self, a: Action) -> bool {
-        if a.device() && !self.device {
+        if a.local_scope().is_some()
+            || (a.uses_local_input() && !self.device && !self.server_resources)
+        {
             return false;
         }
         match self.mode {
@@ -79,6 +89,18 @@ impl Policy {
             Mode::Full => true,
             Mode::Custom => self.actions.iter().any(|s| s == a.name),
         }
+    }
+    pub(crate) fn prepare_server_grant(&mut self) -> Result<(), String> {
+        for name in &self.actions {
+            if catalog::get(name)?.local_scope().is_some() {
+                return Err("本机操作只能通过独立的本机 MCP ID 授权".into());
+            }
+        }
+        self.device = false;
+        self.server_resources = matches!(self.mode, Mode::Full | Mode::Custom);
+        self.auto_approve &= self.server_resources;
+        self.renew();
+        Ok(())
     }
     pub(crate) fn renew(&mut self) {
         self.generation = Uuid::new_v4().to_string();
@@ -102,10 +124,7 @@ pub(crate) fn set_ai_management(
     if serde_json::to_value(&*r).map_err(|e| e.to_string())? != expected {
         return Err("授权已变化，请刷新后重试".into());
     }
-    for name in &policy.actions {
-        catalog::get(name)?;
-    }
-    policy.renew();
+    policy.prepare_server_grant()?;
     r.management = Some(policy);
     ai_ssh::write_connection_ids(&dir, &entries)
 }
@@ -113,7 +132,7 @@ pub(crate) fn set_ai_management(
 #[derive(Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Call {
-    /// 用户提供的单机或分组 ID
+    /// 本机操作仅传 starssh-local- 开头的本机 ID。服务器操作传单机或分组 ID
     id: String,
     /// 分组目标的 serverId
     server_id: Option<String>,
@@ -129,6 +148,7 @@ pub(crate) struct Call {
 #[derive(Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Task {
+    /// 沿用计划的原始 ID，本机任务不传 serverId
     id: String,
     server_id: Option<String>,
     /// 计划返回的 planId 即 taskId
@@ -147,19 +167,73 @@ pub(crate) fn actions(term: &str) -> Value {
 }
 
 #[derive(Clone)]
-struct Target {
+struct Grant {
     root: PathBuf,
     dir: PathBuf,
     selector: String,
     display: String,
+    auto_approve: bool,
     stamp: String,
+}
+#[derive(Clone)]
+struct Target {
+    grant: Grant,
     binding: String,
     pin: Option<crate::host_keys::TrustedHost>,
     connection: ConnectionConfig,
     helper: bool,
 }
-fn resolve(root: &Path, selector: &str, action: Action) -> Result<Target, String> {
+impl std::ops::Deref for Target {
+    type Target = Grant;
+    fn deref(&self) -> &Grant {
+        &self.grant
+    }
+}
+
+fn management_selector(id: String, server_id: Option<&str>) -> Result<String, String> {
+    if id.starts_with(local_id::PREFIX) {
+        if server_id.is_some() || !local_id::valid_id(&id) {
+            return Err("请提供完整的本机 MCP ID，不要传 serverId".into());
+        }
+        return Ok(id);
+    }
+    ai_ssh::ssh_target_id(id, server_id)
+}
+
+fn local_stamp(dir: &Path, access: &local_id::LocalMcpId) -> String {
+    digest(&json!([env!("CARGO_PKG_VERSION"), dir, access]))
+}
+
+fn resolve_grant(root: &Path, selector: &str, action: Action) -> Result<Grant, String> {
+    let Some(scope) = action.local_scope() else {
+        return resolve(root, selector, action).map(|t| t.grant);
+    };
+    if !local_id::valid_id(selector) {
+        return Err("此操作需要独立的本机 MCP ID，请在「AI / MCP → 本机管理」中核对".into());
+    }
     let dir = config_sync::configuration_dir(root)?;
+    let access = local_id::load_active(root, &dir)?
+        .filter(|a| a.enabled && a.id == selector && a.scopes.contains(&scope))
+        .ok_or("本机 MCP ID 未启用或操作未授权，请在「AI / MCP → 本机管理」中核对")?;
+    if !action.approval() || action.helper || dir != config_sync::configuration_dir(root)? {
+        return Err("本机授权或配置已变化，请重新核对".into());
+    }
+    let stamp = local_stamp(&dir, &access);
+    Ok(Grant {
+        root: root.into(),
+        dir,
+        selector: selector.into(),
+        display: "本机管理".into(),
+        auto_approve: false,
+        stamp,
+    })
+}
+
+fn resolve(root: &Path, selector: &str, action: Action) -> Result<Target, String> {
+    if action.local_scope().is_some() || selector.starts_with(local_id::PREFIX) {
+        return Err("本机 MCP ID 与服务器、分组 ID 不可混用".into());
+    }
+    let (dir, owner) = config_sync::configuration_profile(root)?;
     let (access, saved) = ai_ssh::resolve_ssh_target(root, selector)?;
     if !access.management.as_ref().is_some_and(|p| p.allows(action)) {
         return Err(
@@ -186,22 +260,29 @@ fn resolve(root: &Path, selector: &str, action: Action) -> Result<Target, String
     let binding = digest(&json!([
         env!("CARGO_PKG_VERSION"),
         dir,
+        owner,
         access,
         params.cache_key(),
         helper
     ]));
     let pin = params.trusted_host(root)?;
-    let stamp = digest(&json!([binding, pin]));
-    if dir != config_sync::configuration_dir(root)? {
+    let stamp = digest(&json!(["server-v2", binding, pin]));
+    if (dir.clone(), owner) != config_sync::configuration_profile(root)? {
         return Err("配置已切换".into());
     }
     Ok(Target {
-        root: root.into(),
-        dir,
-        selector: selector.into(),
+        grant: Grant {
+            root: root.into(),
+            dir,
+            selector: selector.into(),
+            display,
+            auto_approve: access
+                .management
+                .as_ref()
+                .is_some_and(|p| p.auto_approve && matches!(p.mode, Mode::Full | Mode::Custom)),
+            stamp,
+        },
         connection,
-        display,
-        stamp,
         binding,
         pin,
         helper,
@@ -213,9 +294,9 @@ fn digest(v: &Value) -> String {
         v.to_string().as_bytes(),
     ))
 }
-impl Target {
+impl Grant {
     fn verify(&self, a: Action) -> Result<(), String> {
-        if resolve(&self.root, &self.selector, a)?.stamp != self.stamp {
+        if resolve_grant(&self.root, &self.selector, a)?.stamp != self.stamp {
             return Err("连接、指纹或授权已变化，请重新生成计划".into());
         }
         Ok(())
@@ -258,6 +339,36 @@ pub(crate) fn preparing_helper() -> bool {
     SESSION
         .try_with(|s| s.action.name == "helper.prepare")
         .unwrap_or(false)
+}
+
+async fn run_job(
+    grant: &Grant,
+    a: Action,
+    job: &Entry,
+    pool: Option<Arc<SshPool>>,
+    app: Option<AppHandle>,
+) -> Result<Value, String> {
+    if a.local_scope().is_some() {
+        let desktop = app.ok_or("请打开桌面端确认本机操作")?;
+        // Keep profile-bound operations in the same account until completion.
+        // sync.* rechecks inside the sync engine after it acquires this lock.
+        let _profile = matches!(
+            module(a.name),
+            "ca" | "connection" | "group" | "key" | "script"
+        )
+        .then(|| config_sync::process_lock(&grant.root))
+        .transpose()?;
+        grant.verify(a)?;
+        if module(a.name) == "ca" {
+            return web::local(a, &job.args, Some(&desktop), Some(job));
+        }
+        return device::execute(grant, a, &job.args, Some(desktop), Some(job)).await;
+    }
+    let target = resolve(&grant.root, &grant.selector, a)?;
+    if target.stamp != grant.stamp {
+        return Err("授权变化".into());
+    }
+    run(&target, a, &job.args, pool, app, Some(job)).await
 }
 
 async fn run(
@@ -333,7 +444,13 @@ pub(crate) async fn handle(
             }
             let args = c.args.unwrap_or_else(|| json!({}));
             a.validate(&args)?;
-            let selector = ai_ssh::ssh_target_id(c.id, c.server_id.as_deref())?;
+            let selector = management_selector(c.id, c.server_id.as_deref())?;
+            if a.local_scope().is_some() {
+                let grant = resolve_grant(root, &selector, a)?;
+                let mut preview = json!({"summary":a.label,"scope":"本机当前配置","approval":true,"resource":catalog::project(&args,"name id group oldName newName revision version")});
+                device::preview(a, &args, &mut preview)?;
+                return journal::plan(&grant, a, args, preview);
+            }
             let t = resolve(root, &selector, a)?;
             let value = if a.read() {
                 let result = if shared::via_desktop(a.name) {
@@ -374,15 +491,15 @@ pub(crate) fn management_options() -> Value {
 }
 
 #[tauri::command]
+pub(crate) fn management_script_choices(app: AppHandle) -> Result<Value, String> {
+    device::script_choices(app)
+}
+#[tauri::command]
 pub(crate) fn management_tasks(app: AppHandle) -> Result<Vec<Value>, String> {
-    let mut tasks = journal::list(&config_sync::ensure_configuration_dir(&app)?)?;
-    for task in &mut tasks {
-        if task["action"] == "script.run" && task["args"].is_object() {
-            task["args"]["scriptPreview"] = json!(device::script_text(app.clone(), &task["args"])
-                .unwrap_or_else(|_| "脚本不存在或已修改，请拒绝".into()));
-        }
-    }
-    Ok(tasks)
+    journal::list(
+        &ensure_data_dir(&app)?,
+        &config_sync::ensure_configuration_dir(&app)?,
+    )
 }
 #[tauri::command]
 pub(crate) async fn management_review(

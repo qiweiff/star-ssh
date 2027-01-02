@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { App, Button, Checkbox, Input, Switch, Tag, Typography } from "antd";
-import { CircleOff, Monitor, ScanEye, Search, ShieldCheck, SlidersHorizontal, SquareTerminal, TriangleAlert, Wrench } from "lucide-react";
+import { BadgeCheck, CircleOff, Info, ScanEye, Search, ShieldCheck, SlidersHorizontal, SquareTerminal, TriangleAlert, Wrench } from "lucide-react";
 import { usePanelData } from "../hooks/usePanelData";
 import { listSeparator, localizeMessage, tr } from "../i18n";
 import type { AiConnectionIdRecord, AiPolicy } from "../types";
@@ -15,13 +15,17 @@ const modes = {
   off: { icon: CircleOff, label: () => tr("关闭管理"), hint: () => tr("不允许调用 StarSSH 管理操作") },
   inspect: { icon: ScanEye, label: () => tr("只读巡检"), hint: () => tr("仅查看状态和摘要") },
   operate: { icon: Wrench, label: () => tr("日常运维"), hint: () => tr("允许巡检和日常启停，无需逐次确认") },
-  full: { icon: ShieldCheck, label: () => tr("完整管理"), hint: () => tr("可发起全部管理操作，敏感变更需确认") },
-  custom: { icon: SlidersHorizontal, label: () => tr("自定义"), hint: () => tr("逐项授权，敏感变更仍需确认") },
+  full: { icon: ShieldCheck, label: () => tr("完整管理"), hint: () => tr("允许申请全部服务器管理操作") },
+  custom: { icon: SlidersHorizontal, label: () => tr("自定义"), hint: () => tr("逐项选择允许的操作") },
 };
 
+function supportsAutoApproval(mode: AiPolicy["mode"]) {
+  return mode === "full" || mode === "custom";
+}
+
 export function accessLabel(p = legacy) {
-  if (p.raw) return p.mode === "off" ? "SSH / SFTP" : tr("管理 + SSH / SFTP");
-  return modes[p.mode].label();
+  const label = p.raw ? (p.mode === "off" ? "SSH / SFTP" : tr("管理 + SSH / SFTP")) : modes[p.mode].label();
+  return p.autoApprove && supportsAutoApproval(p.mode) ? tr("{0} · 自动同意", label) : label;
 }
 
 function ModeList({ mode, onChange }: { mode: AiPolicy["mode"]; onChange: (mode: AiPolicy["mode"]) => void }) {
@@ -56,10 +60,10 @@ function Notice({ text }: { text: string }) {
   </div>;
 }
 
-type Operation = { name: string; label: string; device: boolean; requires: string[] };
+type Operation = { name: string; label: string; target: "server" | "local"; requires: string[] };
 async function loadOperations() {
   const { actions } = await invoke<{ actions: Operation[] }>("management_options");
-  return actions;
+  return actions.filter(action => action.target !== "local");
 }
 
 function ActionList({ options, selected, onChange }: {
@@ -83,7 +87,7 @@ function ActionList({ options, selected, onChange }: {
     <div className="mcp-access-actions" role="group" aria-label={tr("选择允许的操作")}>
       {matches.map(o => <Checkbox key={o.name} className="mcp-access-action" checked={checked.has(o.name)}
         onChange={e => onChange(e.target.checked ? [...selected, o.name] : selected.filter(name => name !== o.name))}>
-        {o.device && <span className="mcp-access-local">{tr("本机 ·")} </span>}{localizeMessage(o.label)}
+        {localizeMessage(o.label)}
         <code>{o.name}</code>
       </Checkbox>)}
       {!matches.length && <span>{tr("没有匹配的操作")}</span>}
@@ -99,6 +103,8 @@ export function AccessButton({ item, refresh, disabled }: {
   const [policy, setPolicy] = useState<AiPolicy>(legacy);
   const [busy, setBusy] = useState(false);
   const custom = policy.mode === "custom";
+  const canAutoApprove = supportsAutoApproval(policy.mode);
+  const autoApprove = canAutoApprove && policy.autoApprove === true;
   const catalog = usePanelData(snapshot && custom ? snapshot.id : undefined, loadOperations);
   const options = catalog.data ?? [];
   const selected = options.filter(o => policy.actions.includes(o.name));
@@ -106,6 +112,8 @@ export function AccessButton({ item, refresh, disabled }: {
   // Keep removed actions visible for review, never silently drop a saved grant.
   const unknown = policy.actions.filter(name => !options.some(o => o.name === name));
   const invalid = custom && (!catalog.loaded || !policy.actions.length || !!missing.length || !!unknown.length);
+  const old = snapshot?.management;
+  const needsRenewal = old && (old.mode === "full" || old.mode === "custom") && !old.device && !old.serverResources;
   const warning = rawWarning(policy, snapshot ?? item);
 
   function open() {
@@ -118,11 +126,11 @@ export function AccessButton({ item, refresh, disabled }: {
     setBusy(true);
     try {
       // Preserve the custom selection while comparing modes, only save the active grant.
-      const grant = custom ? policy : { ...policy, actions: [] };
+      const grant = { ...policy, autoApprove, actions: custom ? policy.actions : [] };
       await invoke("set_ai_management", { id: snapshot.id, policy: grant, expected: snapshot });
       setSnapshot(undefined);
       await refresh();
-      message.success(tr("本机管理权限已保存"));
+      message.success(tr("服务器管理权限已保存"));
     } catch (e) { message.error(appErrorMessage(e)); }
     finally { setBusy(false); }
   }
@@ -137,16 +145,15 @@ export function AccessButton({ item, refresh, disabled }: {
           <div className="mcp-access-scope">
             <Typography.Text ellipsis={{ tooltip: true }}>{snapshot && aiConnectionLabel(snapshot)}</Typography.Text>
             {snapshot && !snapshot.enabled && <Tag>{tr("本机未授权")}</Tag>}
-            <span>{snapshot?.group !== undefined ? tr("· 仅对本机生效，适用于分组当前和后续加入的服务器") : tr("· 仅对本机生效")}</span>
+            <span>{snapshot?.group !== undefined ? tr("· 仅对本机生效，适用于分组当前和后续加入的服务器") : tr("· 单台服务器 · 仅对本机生效")}</span>
           </div>
         </div>
       </div>}
       onCancel={() => { if (!busy) setSnapshot(undefined); }} onOk={() => void save()} confirmLoading={busy}
       okText={tr("保存到本机")} cancelText={tr("取消")} okButtonProps={{ disabled: invalid }} cancelButtonProps={{ disabled: busy }}>
       <div className="mcp-access-fields" inert={busy}>
-        <ModeList mode={policy.mode} onChange={mode => setPolicy({ ...policy, mode })} />
-        {(custom || policy.mode === "full") && <div className="mcp-access-card">
-          {custom && <div className="mcp-access-custom">
+        <ModeList mode={policy.mode} onChange={mode => setPolicy({ ...policy, mode, autoApprove: false })} />
+        {custom && <div className="mcp-access-card mcp-access-custom">
             <PanelData state={catalog} layout="list">
               <ActionList options={options} selected={policy.actions} onChange={actions => setPolicy({ ...policy, actions })} />
               {!policy.actions.length && <small>{tr("请至少选择一项操作")}</small>}
@@ -159,14 +166,26 @@ export function AccessButton({ item, refresh, disabled }: {
                 <Button size="small" onClick={() => setPolicy({ ...policy, actions: policy.actions.concat(missing) })}>{tr("补齐操作")}</Button>
               </div>}
             </PanelData>
-          </div>}
-          <label className="mcp-access-switch">
-            <Monitor size={17} aria-hidden />
-            <span><strong>{tr("允许申请使用本机资源")}</strong>
-              <small>{tr("涉及连接库、密钥、脚本、同步、文件传输、SSH 授权和应用更新。每次均需本机确认。")}</small></span>
-            <Switch aria-label={tr("本机资源")} checked={!!policy.device} onChange={device => setPolicy({ ...policy, device })} />
+        </div>}
+        <div className="mcp-access-card">
+          <label className="mcp-access-switch mcp-access-auto">
+            <BadgeCheck size={17} aria-hidden />
+            <span><strong>{tr("自动同意管理请求")}</strong>
+              <small>{canAutoApprove
+                ? tr("仅限此 ID 已获授权的操作，无需逐次审批。")
+                : tr("当前管理范围没有需要审批的操作。")}</small></span>
+            <Switch aria-label={tr("自动同意管理请求")} disabled={!canAutoApprove} checked={autoApprove}
+              onChange={checked => setPolicy({ ...policy, autoApprove: checked })} />
           </label>
-          {custom && !policy.device && selected.some(o => o.device) && <Notice text={tr("未开启本机资源，已选的本机操作不会生效。")} />}
+          {autoApprove && <Notice text={snapshot?.group !== undefined
+            ? tr("分组内当前和后续加入的服务器均会自动执行已授权的敏感操作，并记入操作记录。")
+            : tr("已授权的敏感操作也会直接执行，并记入操作记录。")} />}
+        </div>
+        {canAutoApprove && <div className="mcp-access-hint">
+          <Info size={16} aria-hidden />
+          <span>{tr("需要选择本机资源、补充信息或输入确认内容时，仍需手动核对。此 ID 无权管理本机资源库。")}
+            {needsRenewal && <div>{tr("旧授权未开放这些操作，重新保存后可按所选权限申请。")}</div>}
+          </span>
         </div>}
         <div className="mcp-access-card">
           <label className="mcp-access-switch">

@@ -73,14 +73,19 @@ fn scope(s: &Session) -> String {
     ))
 }
 pub(crate) fn configuration_dir(root: &Path) -> Result<PathBuf, String> {
+    configuration_profile(root).map(|(dir, _)| dir)
+}
+// The first synchronized profile shares the pre-login directory. Access grants
+// must distinguish these two owners even when their paths are identical.
+pub(crate) fn configuration_profile(root: &Path) -> Result<(PathBuf, String), String> {
     let p: Profile = local::read_optional(&root.join(PROFILE))?;
     if p.active == p.first {
-        return Ok(root.into());
+        return Ok((root.into(), p.active));
     }
     if !is_profile_scope(&p.active) {
         return Err("配置账号目录无效".into());
     }
-    Ok(root.join(PROFILES_DIR).join(p.active))
+    Ok((root.join(PROFILES_DIR).join(&p.active), p.active))
 }
 fn is_profile_scope(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
@@ -122,7 +127,7 @@ fn bound_dir(root: &Path, s: &Session) -> Result<PathBuf, String> {
     }
     configuration_dir(root)
 }
-fn process_lock(root: &Path) -> Result<fs::File, String> {
+pub(crate) fn process_lock(root: &Path) -> Result<fs::File, String> {
     let file = fs::OpenOptions::new()
         .write(true)
         .read(true)
@@ -185,15 +190,14 @@ pub(crate) async fn sync_status(app: AppHandle) -> Result<Value, String> {
 
 pub(crate) async fn sync_status_for(
     app: AppHandle,
-    expected_dir: Option<&Path>,
+    recheck: Option<&(dyn Fn() -> Result<(), String> + Sync)>,
 ) -> Result<Value, String> {
     let _engine = ENGINE.lock().await;
     let root = ensure_data_dir(&app)?;
-    let _file = expected_dir.map(|_| process_lock(&root)).transpose()?;
-    if let Some(expected) = expected_dir {
-        if configuration_dir(&root)? != expected {
-            return Err("同步账号已变化".into());
-        }
+    let _file = recheck.map(|_| process_lock(&root)).transpose()?;
+    if let Some(check) = recheck {
+        // Initial sign-in may bind a new account to the same directory while queued.
+        check()?;
     }
     let Some(s) = read_sealed::<Session>(&configuration_dir(&root)?, account::SESSION)? else {
         return Ok(Value::Null);
@@ -252,15 +256,14 @@ pub(crate) async fn sync_action_for(
     app: AppHandle,
     action: String,
     params: Value,
-    expected_dir: Option<&Path>,
+    recheck: Option<&(dyn Fn() -> Result<(), String> + Sync)>,
 ) -> Result<Value, String> {
     let _engine = ENGINE.lock().await;
     let root = ensure_data_dir(&app)?;
     let _file = process_lock(&root)?;
-    if let Some(expected) = expected_dir {
-        if configuration_dir(&root)? != expected {
-            return Err("同步账号已变化".into());
-        }
+    if let Some(check) = recheck {
+        // Initial sign-in may bind a new account to the same directory while queued.
+        check()?;
     }
     if action == "hostKeys" {
         let dir = configuration_dir(&root)?;

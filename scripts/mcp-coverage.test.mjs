@@ -20,6 +20,18 @@ it("maps the preferences page to the existing desktop.open section", () => {
     .toMatch(/"desktop\.open"[^;]*"section:[^"]*\bpreferences\b/);
 });
 
+it("reserves local MCP ID management and script selection for the desktop", () => {
+  for (const command of [
+    "management::local_id::get_local_mcp_id",
+    "management::local_id::set_local_mcp_id",
+    "management::management_script_choices",
+    "mcp_notification::notify_mcp_approval",
+  ]) {
+    const entry = rows.find(line => line.split("|")[4].includes("`" + command + "`"));
+    expect(entry?.split("|")[2].trim(), command).toBe("仅桌面");
+  }
+});
+
 it("keeps the management modules and the desktop map in sync", () => {
   const actions = Array.from(read("src-tauri/src/management/catalog.rs")
     .matchAll(/^\s*"([\w.]+)"\s*,\s*"[^"]+"\s*,\s*(?:Read|Routine|Review|Private)\s*,/gm), m => m[1]);

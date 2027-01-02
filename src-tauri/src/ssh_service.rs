@@ -35,10 +35,9 @@ use tokio::{
 #[cfg(test)]
 pub(crate) mod tests;
 
-// A v4 service would silently treat a forward-only request as a full command
-// link. Let existing sessions finish while new processes use isolated bindings.
-const ENDPOINT_FILE: &str = "_ssh_service_v5.json";
-const LOCK_FILE: &str = "_ssh_service_v5.lock";
+// Earlier workers authorize desktop resources through server IDs. Isolate updated clients.
+const ENDPOINT_FILE: &str = "_ssh_service_v6.json";
+const LOCK_FILE: &str = "_ssh_service_v6.lock";
 const SESSION_USER: &str = "star-ssh-session";
 const MCP_USER: &str = "star-ssh-mcp";
 const SERVICE_IDLE: Duration = Duration::from_secs(60);

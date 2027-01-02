@@ -22,7 +22,7 @@ const sections = {
   mcp: {
     title: "AI / MCP",
     icon: Bot,
-    get description() { return tr("按连接授权 AI 巡检或管理服务器，在操作记录中核对敏感请求。"); },
+    get description() { return tr("配置 AI 客户端，管理访问权限和操作记录。"); },
   },
   scripts: {
     get title() { return tr("脚本库管理"); },

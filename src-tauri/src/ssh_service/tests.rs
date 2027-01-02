@@ -679,10 +679,7 @@ async fn check_shared_transport() {
             .status(&data_dir, access.id.clone(), true)
             .await
             .is_err());
-        assert_eq!(
-            mcp.manage(&data_dir, version()).await.unwrap()["data"]["version"],
-            env!("CARGO_PKG_VERSION")
-        );
+        assert!(mcp.manage(&data_dir, version()).await.is_err());
         assert!(mcp.manage(&data_dir, change()).await.is_err());
         records[i].management = Some(from_value(json!({"mode":"full","raw":false})).unwrap());
         ai_ssh::write_connection_ids(&data_dir, &records).unwrap();
@@ -690,9 +687,21 @@ async fn check_shared_transport() {
         records[i].management =
             Some(from_value(json!({"mode":"full","raw":false,"device":true})).unwrap());
         ai_ssh::write_connection_ids(&data_dir, &records).unwrap();
+        assert!(mcp.manage(&data_dir, change()).await.is_err());
+        let local = crate::management::local_id::save(
+            &data_dir,
+            None,
+            Some(from_value(json!({"enabled":true,"scopes":["preferences"]})).unwrap()),
+        )
+        .unwrap()
+        .unwrap();
+        let id = json!(local)["id"].clone();
+        let change = || {
+            M::Plan(from_value(json!({"id":id,"action":"preferences.set","args":{"name":"notifyAppUpdates","enabled":false}})).unwrap())
+        };
         let plan = mcp.manage(&data_dir, change()).await.unwrap();
         assert_eq!(plan["requiresApproval"], true);
-        let task = || from_value(json!({"id":access.id,"taskId":plan["planId"]})).unwrap();
+        let task = || from_value(json!({"id":id,"taskId":plan["planId"]})).unwrap();
         for (request, state) in [
             (M::Apply(task()), "waiting"),
             (M::Apply(task()), "waiting"),
@@ -706,6 +715,8 @@ async fn check_shared_transport() {
             );
         }
         ai_ssh::write_connection_ids(&data_dir, &before).unwrap();
+        assert!(mcp.manage(&data_dir, M::Status(task())).await.is_ok());
+        crate::management::local_id::save(&data_dir, Some(local), None).unwrap();
         assert!(mcp.manage(&data_dir, M::Status(task())).await.is_err());
     }
     assert_eq!(count.load(Ordering::Relaxed), 0);

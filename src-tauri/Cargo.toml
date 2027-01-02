@@ -1,6 +1,6 @@
 [package]
 name = "star-ssh"
-version = "0.2.39"
+version = "0.2.40"
 description = "StarSSH desktop workspace for SSH, SFTP and server management"
 authors = ["StarSSH contributors"]
 license = "Apache-2.0"
@@ -61,8 +61,10 @@ keyring = { version = "3.6.3", features = ["apple-native"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3.6.3", features = ["sync-secret-service", "crypto-rust", "vendored"] }
+notify-rust = "4.18.2"
 
 [target.'cfg(windows)'.dependencies]
+tauri-winrt-notification = "0.8.1"
 windows = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",

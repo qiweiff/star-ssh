@@ -19,25 +19,46 @@ pub(super) struct Action {
     pub helper: bool,
 }
 impl Action {
-    pub fn device(self) -> bool {
-        matches!(
-            module(self.name),
-            "key" | "connection" | "preferences" | "script" | "sync" | "group" | "ca"
-        ) || matches!(
-            self.name,
-            "desktop.update"
-                | "desktop.open"
-                | "desktop.exit"
-                | "desktop.install"
-                | "file.upload"
-                | "file.download"
-                | "ssh.installKey"
-                | "ssh.verifyKey"
-                | "ssh.revokeKey"
-                | "ssh.passwordPolicy"
-                | "ssh.enableKey"
-                | "cert.self"
-        )
+    // Keep desktop-only actions out of the server catalog, including mode Full.
+    pub fn local_scope(self) -> Option<local_id::LocalMcpScope> {
+        use local_id::LocalMcpScope::*;
+        Some(match module(self.name) {
+            "connection" | "group" => Connections,
+            "key" => Keys,
+            "script" if self.name != "script.run" => Scripts,
+            "ca" if matches!(
+                self.name,
+                "ca.list" | "ca.create" | "ca.import" | "ca.export"
+            ) =>
+            {
+                Ca
+            }
+            "sync" => Sync,
+            "preferences" => Preferences,
+            "desktop" => Desktop,
+            _ => return None,
+        })
+    }
+
+    // These operations require a server and a local approval, never a local ID.
+    pub fn selection(self) -> Option<(&'static str, bool)> {
+        match self.name {
+            "script.run" => Some(("script", true)),
+            "ssh.installKey" => Some(("key", true)),
+            "ssh.verifyKey" | "ssh.revokeKey" | "ssh.passwordPolicy" | "ssh.enableKey" => {
+                Some(("key", false))
+            }
+            "ca.trust.check" | "ca.trust.install" | "cert.self" => Some(("ca", true)),
+            _ => None,
+        }
+    }
+
+    pub fn selection_for(self, preview: &Value) -> Option<(&'static str, bool)> {
+        let (kind, required) = self.selection()?;
+        Some((kind, required || preview["requiresKeySelection"] == true))
+    }
+    pub fn uses_local_input(self) -> bool {
+        self.selection().is_some() || matches!(self.name, "file.upload" | "file.download")
     }
     pub fn read(self) -> bool {
         self.kind == Read
@@ -125,11 +146,11 @@ actions! {
 "ssh.policy","查看当前账号登录策略",Read,false,"";
 "ssh.rules","核对SSH登录规则",Review,false,"";
 "ssh.authorized","查看服务器公钥授权",Read,false,"";
-"ssh.installKey","安装本机公钥",Review,false,"id repair?:bool";
-"ssh.verifyKey","用本机密钥验证登录",Private,false,"keyId?";
-"ssh.revokeKey","撤销公钥授权",Private,false,"path fingerprint keyId?";
-"ssh.passwordPolicy","修改密码登录策略",Private,false,"disable:bool keyId?";
-"ssh.enableKey","启用公钥登录",Private,false,"mode:account|allowlist revision addresses?:strings keyId?";
+"ssh.installKey","安装本机公钥",Review,false,"repair?:bool";
+"ssh.verifyKey","用本机密钥验证登录",Private,false,"";
+"ssh.revokeKey","撤销公钥授权",Private,false,"path fingerprint";
+"ssh.passwordPolicy","修改密码登录策略",Private,false,"disable:bool";
+"ssh.enableKey","启用公钥登录",Private,false,"mode:account|allowlist revision addresses?:strings";
 "key.list","查看本机密钥库摘要",Review,false,"";
 "key.generate","本机生成SSH密钥",Private,false,"name";
 "key.export","导出密钥到本机",Private,false,"id public:bool";
@@ -138,7 +159,7 @@ actions! {
 "script.save","创建或修改脚本",Review,false,"name content:text description?:text id? expectedRevision?";
 "script.delete","删除脚本",Review,false,"id expectedRevision";
 "script.order","调整脚本顺序",Review,false,"ids:strings expectedRevision";
-"script.run","在目标执行已核对脚本",Review,false,"id expectedRevision";
+"script.run","在目标执行已核对脚本",Review,false,"";
 "connection.list","查看本机连接摘要和分组",Review,false,"";
 "connection.create","新增本机连接",Private,false,"name host port:port username groups:strings authType:password|privateKey";
 "connection.edit","更改连接名称或分组",Review,false,"id expectedRevision name? groups?:strings notes?:text";
@@ -158,7 +179,7 @@ actions! {
 "sync.resolve","解决同步冲突",Review,false,"id version useSaved:bool";
 "preferences.get","查看偏好设置",Review,false,"";
 "preferences.set","修改偏好设置",Review,false,"name:restoreWorkspaceOnStartup|notifyAiAuthentication|reduceAiConfirmations|allowAiSshFallback|autoConfirmSyncedHostKeys|autoConfirmNewAiHostKeys|autoDownloadUpdates|notifyAppUpdates enabled:bool";
-"desktop.version","查询StarSSH版本",Read,false,"";
+"desktop.version","查询StarSSH版本",Review,false,"";
 "desktop.update","检查并准备StarSSH更新",Review,false,"";
 "desktop.open","在桌面继续设置或授权",Review,false,"section:connections|keys|sync|mcp|scripts|preferences|about";
 "desktop.exit","在桌面确认退出",Review,false,"";
@@ -182,13 +203,13 @@ actions! {
 "ca.create","生成本机CA",Review,false,"commonName?";
 "ca.import","导入本机CA",Private,false,"";
 "ca.export","导出本机CA公钥证书",Private,false,"caId";
-"ca.trust.check","检查服务器CA信任",Review,true,"caId";
-"ca.trust.install","将CA安装到服务器信任库",Review,true,"caId";
+"ca.trust.check","检查服务器CA信任",Review,true,"";
+"ca.trust.install","将CA安装到服务器信任库",Review,true,"";
 "cert.list","证书列表",Read,true,"";
 "cert.status","检查证书文件",Read,true,"id";
 "cert.issue","申请或继续验证公网证书",Review,true,"name domains:strings ca method:http|dns|manual keyType?:EC256|EC384|RSA2048|RSA3072|RSA4096 acmeAccountId? dnsAccountId? autoRenewEnabled?:bool renewBeforeDays?:u32 httpPort?:port orderId? directories?:strings script?:text";
 "cert.origin","申请Cloudflare源站证书",Private,true,"name domains:strings directories?:strings script?:text";
-"cert.self","签发自建CA证书",Review,true,"name hosts:strings caId previousCaCertPath?";
+"cert.self","签发自建CA证书",Review,true,"name hosts:strings previousCaCertPath?";
 "cert.external","引用服务器上已有证书",Review,true,"name certPath keyPath";
 "cert.autoRenew","保存自动续期",Review,true,"id enabled:bool renewBeforeDays:u32 httpPort:port";
 "cert.deleteRecord","删除证书记录并保留文件",Review,true,"id";
@@ -373,12 +394,20 @@ pub(super) fn discover(search: &str) -> Value {
         .iter()
         .map(|a| {
             let mut v = json!(a);
-            v["device"] = json!(a.device());
+            if let Some(scope) = a.local_scope() {
+                v["target"] = json!("local");
+                v["localScope"] = json!(scope);
+            } else {
+                v["target"] = json!("server");
+                if let Some((kind, required)) = a.selection() {
+                    v["desktopSelection"] = json!({"kind":kind,"required":required});
+                }
+            }
             v["requires"] = json!(requires(a.name));
             v
         })
         .collect();
-    json!({"actions":actions,"examples":examples,"notes":"compose.redisConnect 需要已运行的 Docker 和 Compose、应用安装和转发权限。已有不匹配实例先用 compose.rebind。先用 store.catalog 的 refresh=true 获取目录版本，再查 compose.status。只在有 updateTag 时使用 compose.upgrade，fromTag 和 previous 分别取当前 tag 和 binding，健康运行时 running=true，已停止时为 false。若有 pendingUpgrade，核实操作已中断后原样传给 compose.recoverUpgrade。store.install 的 expected 为当前 version@state。store.patch 用配置 revision，按 JSON Merge Patch 合并，数组整体替换。database.configure 用 configRevision。Compose binding.mode 为 local/all/ip/none，除 none 均需 port，ip 需 ip。应用、转发和集群需保持 StarSSH 桌面端运行，不必手动连接服务器。forward.* 和 compose.redisConnect 由 MCP 在后台建立转发，关闭终端不会停止，使用完请按需停止或删除。inThisSession 表示当前授权持有的活动转发。自定义授权同时选择相应状态查询。","usage":"字段之间用空格分隔，? 表示可选，省略类型为字符串。read 用 starssh_query，其余用 starssh_plan 和 starssh_apply。review、private 需在桌面「AI / MCP → 操作记录」确认。helper=true 需已启用且版本兼容。"})
+    json!({"actions":actions,"examples":examples,"notes":"target=local 仅使用本机 MCP ID（starssh-local-），不传 serverId。按 localScope 授权，每次都要在本机确认。target=server 使用单台服务器或分组 ID，传输文件、安装公钥和运行指定脚本无需本机 ID。desktopSelection 表示用户审批时在本机选择的资源，不要自行传资源 ID。compose.redisConnect 需要已运行的 Docker 和 Compose、应用安装和转发权限。已有不匹配实例先用 compose.rebind。先用 store.catalog 的 refresh=true 获取目录版本，再查 compose.status。只在有 updateTag 时使用 compose.upgrade，fromTag 和 previous 分别取当前 tag 和 binding，健康运行时 running=true，已停止时为 false。若有 pendingUpgrade，核实操作已中断后原样传给 compose.recoverUpgrade。store.install 的 expected 为当前 version@state。store.patch 用配置 revision，按 JSON Merge Patch 合并，数组整体替换。database.configure 用 configRevision。Compose binding.mode 为 local/all/ip/none，除 none 均需 port，ip 需 ip。应用、转发和集群需保持 StarSSH 桌面端运行，不必手动连接服务器。forward.* 和 compose.redisConnect 由 MCP 在后台建立转发，关闭终端不会停止，使用完请按需停止或删除。inThisSession 表示当前授权持有的活动转发。自定义授权同时选择相应状态查询。","usage":"字段之间用空格分隔，? 表示可选，省略类型为字符串。read 用 starssh_query，其余用 starssh_plan 和 starssh_apply。以计划的 requiresApproval 和提交结果为准。waiting 需用户在桌面确认，queued 已自动同意，保持桌面运行并查询任务状态。helper=true 需已启用且版本兼容。"})
 }
 pub(super) fn project(v: &Value, fields: &str) -> Value {
     if let Some(a) = v.as_array() {

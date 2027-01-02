@@ -97,6 +97,7 @@ export function useAiConnectionIds(active: boolean, refreshKey = 0) {
         ? tr("AI 可查看分组「{0}」中服务器的名称和备注，并连接组内当前及后续加入的服务器。", connectionGroupLabel(item.group))
         : tr("AI 可通过本机访问 {0}。", formatConnectionTarget(connection!)),
           (item.management ? tr("管理权限为{0}。", ({ off: tr("已关闭"), inspect: tr("只读巡检"), operate: tr("日常运维"), full: tr("完整管理"), custom: tr("自定义（{0}）", item.management.actions.join(listSeparator())) })[item.management.mode]) : ""),
+          (item.management?.autoApprove ? tr("已开启自动同意，已授权的敏感操作也可能直接执行。") : ""),
           (item.management?.raw === false ? tr("禁止原始 SSH / SFTP。") : tr("允许直接执行命令和读写文件。"))].filter(Boolean).join(" "),
       okText: tr("授权本机"),
       cancelText: tr("取消"),

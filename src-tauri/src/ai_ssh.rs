@@ -198,7 +198,7 @@ fn create_id(
 ) -> Result<AiConnectionIdRecord, String> {
     let mut records = list_connection_ids(data_dir)?;
     if let Some(p) = policy.as_mut() {
-        p.renew()
+        p.prepare_server_grant()?;
     }
     let prefix = connection_id_prefix(group.as_deref());
     let id = loop {
@@ -323,6 +323,9 @@ pub(crate) fn list_group_servers(data_dir: &Path, id: &str) -> Result<AiGroupSer
 }
 
 pub(crate) fn ssh_target_id(id: String, server_id: Option<&str>) -> Result<String, String> {
+    if id.starts_with(crate::management::local_id::PREFIX) {
+        return Err("本机 MCP ID 不能用于 SSH，请使用服务器或分组 ID".into());
+    }
     if id.contains('.') {
         return Err("Use the AI connection ID in id and the selected server ID in serverId".into());
     }
@@ -339,6 +342,9 @@ pub(crate) fn resolve_ssh_target(
     data_dir: &Path,
     id: &str,
 ) -> Result<(AiConnectionIdRecord, SavedConnection), String> {
+    if id.starts_with(crate::management::local_id::PREFIX) {
+        return Err("本机 MCP ID 不能用于 SSH".into());
+    }
     let profile = crate::config_sync::configuration_dir(data_dir)?;
     let data_dir = profile.as_path();
     let _files = connection_file::lock_writes(data_dir)?;

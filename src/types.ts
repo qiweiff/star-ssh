@@ -103,7 +103,10 @@ export type SavedConnection = ConnectionPayload & {
 export type AiPolicy = {
   mode: "off" | "inspect" | "operate" | "full" | "custom";
   raw: boolean;
+  /** Only present on legacy grants. */
   device?: boolean;
+  serverResources?: boolean;
+  autoApprove?: boolean;
   actions: string[];
   generation?: string;
 };

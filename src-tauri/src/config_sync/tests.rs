@@ -438,6 +438,16 @@ async fn two_devices_against_rust_backend() {
         fs::create_dir(d).unwrap();
         locked(d, || activate(d, s)).unwrap();
     }
+    // Even when both devices synchronize the same server and group IDs,
+    // a desktop grant belongs only to its own profile on this computer.
+    use crate::management::local_id;
+    let local_grant = local_id::save(
+        &left,
+        None,
+        Some(serde_json::from_value(json!({"enabled":true,"scopes":["scripts"]})).unwrap()),
+    )
+    .unwrap();
+    assert!(local_grant.is_some());
     let ca_ids = seed_connections_and_cas(&left);
     let single =
         create_connection_id(&left, "conn-fixture".into(), "private-id-label".into()).unwrap();
@@ -510,8 +520,16 @@ async fn two_devices_against_rust_backend() {
         Some(json!({"group":"默认分组"}))
     )
     .is_err());
+    assert_eq!(local_id::load(&left).unwrap(), local_grant);
+    assert!(local_id::load(&right).unwrap().is_none());
     let grant = crate::management::Policy::synced();
-    set_connection_id_enabled(&right, &default.id, true, Some(json!({"group":"","management":grant}))).unwrap();
+    set_connection_id_enabled(
+        &right,
+        &default.id,
+        true,
+        Some(json!({"group":"","management":grant})),
+    )
+    .unwrap();
     assert!(list_group_servers(&right, &default.id)
         .unwrap()
         .servers
@@ -526,7 +544,13 @@ async fn two_devices_against_rust_backend() {
         })),
     )
     .unwrap();
-    set_connection_id_enabled(&right, &group.id, true, Some(json!({"group":"team","management":grant}))).unwrap();
+    set_connection_id_enabled(
+        &right,
+        &group.id,
+        true,
+        Some(json!({"group":"team","management":grant})),
+    )
+    .unwrap();
     assert!(crate::ai_ssh::resolve_ssh_target(&right, &single.id).is_ok());
     assert!(validate_connection_id(&right, &single.id).is_err());
     assert_eq!(
@@ -651,6 +675,8 @@ async fn two_devices_against_rust_backend() {
         assert!(list_group_servers(device, &group.id).is_err());
         assert!(validate_connection_id(device, &single.id).is_err());
     }
+    assert_eq!(local_id::load(&left).unwrap(), local_grant);
+    assert!(local_id::load(&right).unwrap().is_none());
     let setup = api
         .security(&left, &mut a, "setup", &json!({"password":"correct-horse"}))
         .await

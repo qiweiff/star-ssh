@@ -15,6 +15,7 @@ mod keyboard_interactive;
 mod local_files;
 mod local_ipc;
 mod management;
+mod mcp_notification;
 mod mcp_server;
 mod mcp_ssh_gateway;
 mod models;
@@ -200,6 +201,7 @@ pub fn run() {
             ));
             keyboard_interactive::initialize(app.handle().clone(), &data_dir)
                 .map_err(std::io::Error::other)?;
+            management::watch(app.handle().clone(), data_dir.clone());
             ssh_service::set_desktop_data_dir(data_dir).map_err(std::io::Error::other)?;
             Ok(())
         })
@@ -212,7 +214,11 @@ pub fn run() {
             respond_keyboard_interactive,
             ssh_totp::validate_ssh_totp,
             get_ai_mcp_config,
+            mcp_notification::notify_mcp_approval,
             management::set_ai_management,
+            management::local_id::get_local_mcp_id,
+            management::local_id::set_local_mcp_id,
+            management::management_script_choices,
             management::management_tasks,
             management::management_options,
             management::management_review,
