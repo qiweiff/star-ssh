@@ -8,6 +8,8 @@ Use a trusted client that supports local MCP tools. Raw gateway access also requ
 
 This guide uses English labels. Under **StarSSH → Preferences → General → Language**, keep **System default** to follow your computer’s language or select **简体中文**, **English**, **Русский** or **日本語**. Changes take effect immediately on this device. The setting doesn’t sync or affect terminal input or output.
 
+To manage only StarSSH on this computer, [generate a local MCP ID](#local-management) and [configure your client](#configure-one-client). You can skip the server setup.
+
 ## Authorize a test host
 
 1. Follow the [first connection guide](getting-started.en.md) and choose **Save and connect**. If you previously chose **Connect only**, save the host first. Keep StarSSH open for any fingerprint or authentication prompts.
@@ -30,17 +32,33 @@ In **Connections**, click **MCP** on the right of the **Default group** header, 
 
 The AI can read the names and notes of group members and connect to them. New connections start in the default group. Removing the last group from a connection also returns it to the default group. To exclude a host, select another group first, then deselect **Default group**.
 
-## Use the same ID on another computer
+## Use the same connection ID on another computer
 
 Sign in to the same sync account. Under **AI / MCP → Connection ID**, find the ID marked **Unauthorized on this device**. Turn on **Allow on this device**, check the target and click **Authorize this device**. Group IDs follow group renames. Configure the local MCP launch path on each computer.
 
+## Local management
+
+Each profile on this device can have one local MCP ID. StarSSH starts with none. A local ID cannot connect to a host, use `ssh_group_list` or open the SSH / SFTP gateway. **The ID and its permissions stay on this device.** For server tasks, a connection ID is enough.
+
+1. Open **AI / MCP → Local management**. Choose what the assistant can request for connections and groups, SSH keys, scripts, local CAs, sync, preferences or the desktop client. To try it, select only **Client management**.
+2. Click **Generate and enable ID** and copy the ID starting with `starssh-local-`. Use the same MCP configuration described below. Share the ID only with a trusted client.
+3. Ask the assistant to check the app version using this ID. Review the target and action under **AI / MCP → Activity log**. **Each operation requires desktop approval, including version checks.**
+
+> Use my local ID to request desktop.version. Report the installed StarSSH version without checking for updates.
+
+After changing the scopes, click **Save permissions**. Turn off **Enable ID** to pause access and keep the permissions. Deleting and regenerating creates a new ID. A change to the grant requires a new plan for pending actions. Disabling or deleting a local ID leaves saved connections and server IDs in place. The connections and groups scope covers all saved hosts in the current profile. Changing membership can change which hosts an existing group ID can access.
+
+**When do I use a connection ID?** Use a local ID to manage the script library. Use a server or group ID to run a script on a host, transfer files, install a public key, check or install CA trust, or issue a certificate using a local CA. You choose the local script, file, key or CA in the **Activity log** at approval time. A connection ID cannot browse the local libraries or select a resource by its local ID.
+
+For example, ask the assistant to request `script.run` using the test host’s connection ID. Choose a script on the desktop and check its contents and the target account before approving. For password-based connections, choose a local key to verify key access, enable public-key login or change the password policy. Connections with a saved private key can reuse it by leaving the field blank. Revoking a key also supports password verification.
+
 ## Configure one client
 
-Choose **AI / MCP → MCP configuration → Copy configuration**. The configuration tells your client how to launch StarSSH’s local MCP server. The connection ID you just created grants access to a host.
+Choose **AI / MCP → MCP configuration → Copy configuration**. The configuration tells your client how to launch StarSSH’s local MCP server. Connection IDs and local IDs share this configuration.
 
 **Pick just your client**　[Codex](#codex) · [Claude Code](#claude-code) · [Cursor](#cursor)
 
-The examples use a fictional Ubuntu user named `alice`. Replace the executable (`command`) and the data directory (after `--data-dir`) with the actual paths you copied. Keep your other MCP servers. Leave SSH credentials and the connection ID out of these settings.
+The examples use a fictional Ubuntu user named `alice`. Replace the executable (`command`) and the data directory (after `--data-dir`) with the actual paths you copied. Keep your other MCP servers. Keep SSH credentials and all access IDs out of these settings.
 
 ### Codex
 
@@ -79,7 +97,7 @@ Merge the `star-ssh` entry into `mcpServers` in [Cursor's MCP settings](https://
 
 ## Verify the connection
 
-Reload your MCP configuration and check that `star-ssh` appears. Copy the test host’s ID from **Connection ID** in StarSSH.
+Reload your MCP configuration and check that `star-ssh` appears. To test host access, copy the test host’s ID from **Connection ID** in StarSSH. To test local access only, use the `desktop.version` example above.
 
 ### Reduce repeated questions during a task
 
@@ -92,11 +110,29 @@ The AI must not switch to SSH / SFTP if an existing action lacks authorization, 
 
 ### Start with inspection
 
-New IDs default to **Read-only monitoring**. Under **Management permissions**, you can choose **Routine operations**, **Full management** or **Custom** for individual actions. Existing raw SSH grants keep their previous access. Enable synced IDs on each new device and review the management policy, local resources and raw access separately.
+New server and group IDs default to **Read-only monitoring**. Under **Management permissions**, you can choose **Routine operations**, **Full management** or **Custom** for individual actions. Enable synced IDs on each new device and review the management policy and raw SSH access separately.
 
-> Look up supported operations with starssh_actions. Use my test host ID to query desktop.version and helper.status. Report the local version and whether the helper is ready. Do not install anything.
+**Upgrading an existing ID**　The upgrade does not grant local management or generate a local ID. If **Allow requests to use local resources** was off for a full or custom grant, review and save the server or group permissions again before requesting previously restricted actions such as file transfers or public key installation. Existing raw SSH access stays unchanged.
 
-Discovery is local. The version check tests authorization. The helper check connects to the target. For operations that require the helper, enable **Advanced → Upload star-ssh-helper** in the saved connection and approve a separate `helper.prepare` plan if needed.
+> Look up supported operations with starssh_actions. Use my test host ID to query helper.status. Tell me whether the helper is ready. Do not install anything.
+
+Discovery is local. The helper check connects to the target. For operations that require the helper, enable **Advanced → Upload star-ssh-helper** in the saved connection and request a separate `helper.prepare` plan if needed.
+
+### Automatically approve management requests
+
+Under **AI / MCP → Connection ID**, open **Management permissions** for a server or group. Select **Full management** or **Custom**, turn on **Auto-approve management requests** and click **Save on this device**. **This switch is off by default and applies only to this ID on this device.** Start with **Custom** and grant only the actions you need. A group ID also covers servers added later.
+
+StarSSH rechecks the target and permissions before it automatically approves an eligible request. The activity log records the decision. Authorized commands and file writes may run without another prompt. This switch grants no extra access. Raw SSH / SFTP and your AI client's confirmation settings stay separate.
+
+- A local MCP ID still requires your approval for every action.
+- You still review requests that require you to select a local resource, fill in local fields or type a confirmation. For example, you must enter the path to delete a file or the process ID to send a signal.
+- To add a cluster member (`cluster.add`) without a prompt, enable automatic approval on both IDs, one for the primary and one for the new member.
+
+### Review pending requests
+
+StarSSH shows a prompt in the lower-right corner when a request needs review. System notifications omit targets, commands and arguments. If you miss a notification, click the bell in the lower-right corner or open **AI / MCP → Activity log**.
+
+Check the target, action and arguments before approving or rejecting the request. If it needs more information, open the review dialog and enter or select it in StarSSH. Keep credentials out of the AI chat.
 
 ### Review a change
 
@@ -104,20 +140,30 @@ For this Redis example, have Docker and Compose running on the test host. Keep t
 
 > Look up the signed catalog revision and Redis status. Plan a local-only Redis deployment on port 6379 and forward it to 127.0.0.1 on port 16379 on my computer. Use compose.redisConnect, wait for approval, then verify the tunnel.
 
-Review the target and parameters under **AI / MCP → Activity log**. The workflow reuses a matching healthy deployment. It preserves installed data if forwarding fails. Check `forward.list` before retrying. The PING check accepts a response requiring authentication and never sends a password. Docker installation and changes to existing bindings require separate plans.
+With the default approval settings, review the target and arguments under **AI / MCP → Activity log**. The workflow reuses a matching healthy deployment. It preserves installed data if forwarding fails. Check `forward.list` before retrying. The PING check accepts a response requiring authentication and never sends a password. Docker installation and changes to existing bindings require separate plans.
 
 | Tool | Purpose |
 | --- | --- |
 | `starssh_actions` | Use `search` to discover actions, arguments and prerequisites. |
 | `starssh_query` | Supply `id`, `action`, `args`, and a group member’s `serverId` when applicable. Lists support `offset` and `limit`. |
-| `starssh_plan` | Preview a change on the same target and obtain a ten-minute `planId`. |
+| `starssh_plan` | Preview a change and obtain a ten-minute `planId`. Automatically approved plans return `requiresApproval=false` and still require `starssh_apply`. |
 | `starssh_apply` | Pass the original target and the plan ID as `taskId`. Repeating the same request returns the same task. |
 | `starssh_task_status` | Check progress. Inspect actual state before retrying a partial or unknown outcome. Finish handed-off requests in the desktop app. |
 | `starssh_task_cancel` | Cancel a pending request or ask a supported running step to stop. Earlier changes remain in place. |
 
-Routine access covers approved program lifecycle actions. Destructive operations, certificate distribution, shell commands and other sensitive changes require desktop review. Review scripts, scheduled jobs, file writes and container privileges as carefully as shell access. Log tools return summaries. Text excerpts require approval. Arguments are limited to 96 KiB. Use transfers for larger files. Manual DNS returns TXT records and an `orderId` to pass back with the original parameters.
+After applying a plan, call `starssh_task_status` with the same target and `taskId`.
 
-For connections, keys, scripts, transfers and sync, turn on **Allow requests to use local resources** separately. Enter secrets only in StarSSH. Keep the desktop running for store operations, cluster signing, forwards and approvals. Pairing a new cluster member requires grants for both targets. See [module coverage](mcp-coverage.md).
+- `running` means the task is in progress.
+- `queued` means the task is waiting for the desktop app to run it. If StarSSH is busy, it will retry. Keep the app running and check status without submitting another plan.
+- Only `waiting` means the task is waiting for your approval.
+
+Routine access covers approved program lifecycle actions. Certificate distribution, shell commands and other sensitive changes require desktop review by default. Review scripts, scheduled jobs, file writes and container privileges as carefully as shell access. Log tools return summaries. Request text excerpts separately. Arguments are limited to 96 KiB. Use transfers for larger files. Manual DNS returns TXT records and an `orderId` to pass back with the original parameters.
+
+When `starssh_actions` returns `target: server`, use a connection ID. If `desktopSelection` is present, the user chooses the resource on the desktop during approval. Its `kind` identifies the resource and `required` indicates whether the user must make a selection. Omit local resource IDs from the request.
+
+For `target: local`, check `localScope`, supply the [local ID](#local-management) without `serverId` and use `starssh_plan` and `starssh_apply` to request approval.
+
+Enter secrets only in StarSSH. Keep the desktop running for store operations, cluster signing, forwards and approvals. Pairing a new cluster member requires grants for both targets. See [module coverage](mcp-coverage.md).
 
 ### Background port forwarding
 

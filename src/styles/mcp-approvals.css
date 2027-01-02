@@ -1,0 +1,158 @@
+.mcp-approval-dock {
+  grid-row: 2;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  height: 30px;
+  padding-inline: 12px;
+  border-top: 1px solid var(--app-border-soft);
+  background: var(--app-panel);
+}
+
+.mcp-approval-bell.ant-btn {
+  width: 32px;
+  padding: 0;
+}
+
+.mcp-approval-bell .ant-badge {
+  display: flex;
+  color: var(--app-text-muted);
+}
+
+.mcp-approval-bell .ant-badge-count {
+  background: var(--app-accent);
+  color: var(--app-bg);
+  box-shadow: 0 0 0 1px var(--app-panel);
+}
+
+.mcp-approval-bell[aria-expanded="true"] {
+  background: var(--app-hover);
+}
+
+.mcp-approval-panel {
+  position: absolute;
+  right: 12px;
+  bottom: calc(100% + 12px);
+  z-index: 950;
+  display: grid;
+  gap: 12px;
+  width: min(378px, calc(100vw - 26px));
+  max-height: calc(100vh - 58px);
+  padding: 13px 15px 14px;
+  overflow: auto;
+  border: 1px solid var(--app-border);
+  border-radius: 9px;
+  background: var(--app-panel-raised);
+  box-shadow: var(--app-shadow);
+  color: var(--app-text);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.mcp-approval-panel > header,
+.mcp-approval-receipt,
+.mcp-approval-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.mcp-approval-panel > header > svg,
+.mcp-approval-receipt > svg {
+  flex: none;
+  color: var(--app-accent);
+}
+
+.mcp-approval-panel > header > strong,
+.mcp-approval-receipt > span {
+  flex: 1;
+}
+
+.mcp-approval-panel .mcp-pending-count {
+  color: var(--app-accent);
+  background: var(--app-accent-soft);
+  font-size: 12px;
+}
+
+.mcp-approval-body,
+.mcp-approval-list > :is(div, button) > div {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.mcp-approval-body > span,
+.mcp-approval-body > small,
+.mcp-approval-list small,
+.mcp-approval-list > span {
+  color: var(--app-text-muted);
+  font-size: 12px;
+}
+
+.mcp-approval-body pre {
+  margin: 5px 0;
+  padding: 9px 10px;
+  border-radius: var(--app-radius);
+  background: var(--app-bg);
+  font: 12px/1.55 var(--app-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mcp-approval-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.mcp-approval-actions .ant-btn-link {
+  margin-right: auto;
+  padding-inline: 0;
+  font-size: 13px;
+}
+
+.mcp-approval-list {
+  max-height: min(405px, 60vh);
+  overflow: auto;
+  margin: 0 -6px;
+}
+
+.mcp-approval-list > :is(div, button) {
+  display: flex;
+  width: 100%;
+  gap: 6px;
+  align-items: center;
+  border: none;
+  padding: 9px 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--app-border-soft);
+}
+
+.mcp-approval-list > :is(div, button) > span {
+  max-width: 42%;
+  margin-left: auto;
+  text-align: right;
+  color: var(--app-text-muted);
+  font-size: 12px;
+}
+
+.mcp-approval-list > button {
+  cursor: pointer;
+}
+
+.mcp-approval-list > button > span,
+.mcp-approval-list > button > svg {
+  flex: none;
+  color: var(--app-accent);
+}
+
+.mcp-approval-list > button:hover {
+  background: var(--app-hover);
+}

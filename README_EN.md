@@ -49,11 +49,11 @@ These are median measurements of the Rust helper in a container limited to one C
 | SSH terminal | Open multiple tabs and terminals, reconnect, forward ports and attach to tmux sessions. |
 | SFTP | Drag files in to upload, download files, track transfers, change permissions and open a terminal in a directory. |
 | Remote editing | Edit multiple files with syntax highlighting, find and replace, and checks for remote changes before saving. |
-| AI assistants | Authorize an MCP client for one server or a group. Enter one-time codes in StarSSH. |
+| AI assistants | Grant access to one server or a group. Managing StarSSH itself requires a [local MCP ID](docs/ssh-mcp.en.md#local-management) and desktop approval for each action. |
 | Script library | Save frequent commands and send them to the active terminal. |
 | Linux management | Monitor resources and processes, read Docker logs, and manage services, scheduled jobs and environment variables. |
 | Websites | Manage Nginx sites, reverse proxies, load balancing and certificates. |
-| Sync | Optionally sync saved connections, server fingerprints and MCP IDs. Approve access separately on each device. [Self-host encrypted sync](backend/README_EN.md) with Docker Compose or a Linux binary for amd64 or arm64. Registration is open, so restrict access to trusted clients. |
+| Sync | Optionally sync saved connections, server fingerprints and server or group IDs. Approve access on each device. Local IDs stay on the computer that created them. [Self-host encrypted sync](backend/README_EN.md) with Docker Compose or a Linux binary for amd64 or arm64. Registration is open, so restrict access to trusted clients. |
 
 Screenshots　[Connections](docs/screenshots/connections.png) · [Files and terminal](docs/screenshots/workspace.png) · [Remote editor](docs/screenshots/editor.png)
 
@@ -70,7 +70,9 @@ Click **新建连接** (New connection), enter the server address, port and user
 
 ## AI assistants
 
-Copy the local MCP configuration under **配置中心 → AI / MCP** and create an inspection ID for a test server. Ask your assistant about Docker, websites, certificates or cluster status. You can grant specific actions and review the proposed changes in StarSSH.
+Copy the local MCP configuration under **AI / MCP** and create an inspection ID for a test server. Ask your assistant about Docker, websites, certificates or cluster status. Grant specific actions as needed. Click the bell in the lower-right corner or open **AI / MCP → Activity log** to review, approve or reject a request.
+
+You can enable [automatic approval](docs/ssh-mcp.en.md#automatically-approve-management-requests) under **Management permissions** for each server or group ID. It is off by default and applies only on this device. Requests that require a local resource, additional input or typed confirmation still need your review.
 
 Try “Plan a loopback-only Redis deployment, forward it to port 16379 on my computer, and check connectivity after I approve.”
 

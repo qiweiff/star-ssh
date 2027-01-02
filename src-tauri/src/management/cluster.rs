@@ -118,6 +118,7 @@ pub(super) async fn preview(
         let m = peer(t, a, args)?;
         p["member"] = json!(m.display);
         p["memberStamp"] = json!(m.stamp);
+        p["memberAutoApprove"] = json!(m.auto_approve);
     }
     Ok(())
 }

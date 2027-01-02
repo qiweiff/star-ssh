@@ -88,7 +88,7 @@ pub(super) fn approved(job: Option<&Entry>, name: &str) -> Result<(), String> {
     Ok(())
 }
 pub(super) fn progress<T: Serialize + Send + 'static>(
-    t: &Target,
+    t: &Grant,
     job: Option<&Entry>,
 ) -> tauri::ipc::Channel<T> {
     let dir = t.dir.clone();

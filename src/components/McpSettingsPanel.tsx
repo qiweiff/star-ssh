@@ -17,6 +17,7 @@ import {
   Clipboard,
   KeyRound,
   MessageSquareText, History,
+  Monitor,
   Plus,
   TerminalSquare,
 } from "lucide-react";
@@ -27,12 +28,15 @@ import { connectionGroupLabel, formatConnectionTarget } from "../utils/connectio
 import { ScopedModal as Modal } from "../utils/tabScopedModal";
 import { AiConnectionIdCard } from "./AiConnectionIdCard";
 import { ManagementTasks } from "./McpManagement";
+import { McpLocalIdPanel } from "./McpLocalIdPanel";
 import { McpGroupNotice } from "./McpGroupNotice";
 import { PanelTabs } from "./PanelTabs";
 import { SettingsPage } from "./connection-manager/SettingsLayout";
 
 type McpSettingsPanelProps = {
   active: boolean;
+  account?: string;
+  refreshKey?: number;
   savedConnections: SavedConnection[];
   groupNames: string[];
   connectionIds: AiConnectionIdsController;
@@ -41,8 +45,9 @@ type McpSettingsPanelProps = {
 const wslMcpComment =
   () => tr("// 这是 star ssh 的 MCP 服务需要的配置\n// 如果是 WSL 环境，需要将 command 的 Windows 路径改为 /mnt/c/...；--data-dir 后的 Windows 路径保持不变。");
 
-export function McpSettingsPanel({ active, savedConnections, groupNames, connectionIds: controller }: McpSettingsPanelProps) {
+export function McpSettingsPanel({ active, account, refreshKey, savedConnections, groupNames, connectionIds: controller }: McpSettingsPanelProps) {
   const { message } = AntApp.useApp();
+  const [tab, setTab] = useState("config");
   const config = usePanelData(active ? "mcp" : undefined, () => invoke<string>("get_ai_mcp_config"));
   const mcpConfig = config.data;
   const [createOpen, setCreateOpen] = useState(false);
@@ -77,13 +82,15 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
   const stats = (
     <div className="mcp-overview-stats">
       <McpStat icon={<TerminalSquare size={16} />} value="9" label={tr("MCP 工具")} />
-      <McpStat icon={<KeyRound size={16} />} value={String(enabledIdCount)} label={tr("可用 ID")} />
+      <McpStat icon={<KeyRound size={16} />} value={String(enabledIdCount)} label={tr("可用连接 ID")} />
     </div>
   );
 
   return (
     <SettingsPage section="mcp" actions={stats}>
         <PanelTabs
+          activeKey={tab}
+          onChange={setTab}
           items={[
             {
               key: "config",
@@ -170,9 +177,14 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
               ),
             },
             {
+              key: "local",
+              label: <span className="mcp-tab-label"><Monitor size={14} />{tr("本机管理")}</span>,
+              children: <McpLocalIdPanel key={account ?? "local"} active={active && tab === "local"} refreshKey={refreshKey} />,
+            },
+            {
               key: "tasks",
               label: <span className="mcp-tab-label"><History size={14} />{tr("操作记录")}</span>,
-              children: <ManagementTasks active={active} />,
+              children: <ManagementTasks key={account ?? "local"} active={active && tab === "tasks"} />,
             },
           ]}
         />
@@ -220,7 +232,7 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
           </label>
           {createScope === "group" && <McpGroupNotice group={createTarget} />}
           <label>
-            <span>{tr("本机权限")}</span>
+            <span>{tr("服务器权限")}</span>
             <Select value={preset} onChange={setPreset} options={[
               { value: "inspect", label: tr("只读巡检 · 仅查看状态和摘要") },
               { value: "operate", label: tr("日常运维 · 允许巡检和日常启停") },

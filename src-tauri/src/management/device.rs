@@ -8,14 +8,7 @@ use crate::{
 use catalog::project;
 use tauri::{Emitter, Manager};
 
-pub(super) fn local_only(name: &str) -> bool {
-    matches!(
-        module(name),
-        "key" | "connection" | "group" | "sync" | "preferences" | "desktop"
-    ) || (module(name) == "script" && name != "script.run")
-        || matches!(name, "ca.list" | "ca.create" | "ca.import" | "ca.export")
-}
-pub(super) fn preview(_: &Target, a: Action, args: &Value, p: &mut Value) -> Result<(), String> {
+pub(super) fn preview(a: Action, args: &Value, p: &mut Value) -> Result<(), String> {
     match a.name {
         "key.delete" | "connection.delete" | "key.export" | "connection.export"
         | "script.delete" => p["confirmation"] = args["id"].clone(),
@@ -52,6 +45,11 @@ fn check_revision(args: &Value, rev: &str) -> Result<(), String> {
 }
 fn scripts_revision(s: &[ScriptLibraryItem]) -> String {
     digest(&json!(s))
+}
+// Only a local desktop approval may see script bodies. The MCP catalog exposes summaries.
+pub(super) fn script_choices(app: AppHandle) -> Result<Value, String> {
+    let rows = db::list_script_library(app)?;
+    Ok(json!({"revision":scripts_revision(&rows),"items":project(&json!(rows),"id name content")}))
 }
 pub(super) fn script_text(app: AppHandle, args: &Value) -> Result<String, String> {
     let rows = db::list_script_library(app)?;
@@ -272,7 +270,7 @@ fn connections(app: AppHandle, a: Action, args: &Value, local: &Value) -> Result
     Ok(json!({"completed":true}))
 }
 pub(super) async fn execute(
-    t: &Target,
+    t: &Grant,
     a: Action,
     args: &Value,
     app: Option<AppHandle>,
@@ -311,15 +309,19 @@ pub(super) async fn execute(
         )?,
         "key.delete" => ssh::ssh_management_delete_key(app, parse(args["id"].clone())?)?,
         "sync.status" => {
-            let v = config_sync::sync_status_for(app, Some(&t.dir)).await?;
+            let v = config_sync::sync_status_for(app, Some(&|| t.verify(a))).await?;
             return Ok(
                 json!({"loggedIn":v.is_object(),"status":project(&v,"mfa revision lastSync pending"),"conflicts":project(&v["conflicts"],"id name")}),
             );
         }
         "sync.history" | "sync.run" | "sync.restore" | "sync.inspect" | "sync.resolve" => {
-            let v =
-                config_sync::sync_action_for(app, verb(a.name).into(), args.clone(), Some(&t.dir))
-                    .await?;
+            let v = config_sync::sync_action_for(
+                app,
+                verb(a.name).into(),
+                args.clone(),
+                Some(&|| t.verify(a)),
+            )
+            .await?;
             if a.name == "sync.history" {
                 return Ok(project(&v, "revision stamp"));
             }

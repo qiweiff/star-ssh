@@ -114,6 +114,7 @@ it.each([
   expect(ipc.invoke).toHaveBeenCalledTimes(1);
   const confirm = ipc.ui.modal.confirm.mock.calls[0][0];
   expect(confirm.content).toContain(`「${label}」`);
+  expect(confirm.content).not.toContain("已开启自动同意");
   ipc.invoke.mockResolvedValueOnce({ ...group, enabled: true });
   await confirm.onOk();
   render();
@@ -121,6 +122,23 @@ it.each([
     id: group.id, enabled: true, expected: { group: name },
   });
   expect(controller.items[0].enabled).toBe(true);
+});
+
+it("discloses saved auto-approval before re-enabling a group and verifies its policy", async () => {
+  const management = { mode: "full" as const, raw: false, autoApprove: true, actions: [] };
+  const group = { ...existing, id: "starssh-group-112233445566", connectionId: "", group: "", enabled: false, management };
+  ipc.invoke.mockResolvedValueOnce([group]);
+  render();
+  await settle();
+  controller.confirmEnable(group);
+  expect(ipc.invoke).toHaveBeenCalledTimes(1);
+  const confirm = ipc.ui.modal.confirm.mock.calls[0][0];
+  expect(confirm.content).toContain("已开启自动同意");
+  expect(confirm.content).toContain("禁止原始 SSH / SFTP");
+  await confirm.onOk();
+  expect(ipc.invoke).toHaveBeenLastCalledWith("set_ai_connection_id_enabled", {
+    id: group.id, enabled: true, expected: { group: "", management },
+  });
 });
 
 it("reports loading failures and prevents generation until retry succeeds", async () => {

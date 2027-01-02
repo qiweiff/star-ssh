@@ -11,6 +11,7 @@
 
 .mcp-tab-label {
   display: inline-flex;
+  padding-inline: 6px;
   align-items: center;
   gap: 7px;
 }
@@ -63,6 +64,151 @@
   border: 1px solid var(--app-border-soft);
   border-radius: var(--app-radius);
   background: var(--app-panel);
+}
+
+.mcp-local {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding-block: 6px;
+  color: var(--app-text);
+  overflow-wrap: anywhere;
+}
+
+.mcp-local-heading,
+.mcp-local-title,
+.mcp-local-key,
+.mcp-local-label,
+.mcp-local footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.mcp-local-heading > div {
+  flex: 1 1 400px;
+}
+
+.mcp-local-title {
+  margin-bottom: 4px;
+}
+
+.mcp-local-title h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.mcp-local-toggle,
+.mcp-local footer > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mcp-local-toggle,
+.mcp-local-options label {
+  cursor: pointer;
+}
+
+.mcp-local-key,
+.mcp-local-options {
+  padding-inline: 16px;
+  border: 1px solid var(--app-border-soft);
+  border-radius: var(--app-radius);
+  background: var(--app-panel);
+}
+
+.mcp-local-key {
+  padding-block: 7px;
+  column-gap: 8px;
+}
+
+.mcp-local-key code {
+  flex: 1 1 240px;
+  font: 13px/1.55 var(--app-mono);
+  user-select: text;
+}
+
+.mcp-local-key + .ant-typography {
+  display: block;
+  margin-top: 8px;
+}
+
+.mcp-local-label {
+  justify-content: space-between;
+  margin: 3px 0 8px;
+}
+
+.mcp-local-label .ant-typography {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mcp-local-options {
+  display: grid;
+  grid-template-columns: auto minmax(104px, max-content) minmax(0, 1fr) auto;
+  column-gap: 12px;
+}
+
+.mcp-local-options label {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 49px;
+  padding-block: 11px;
+}
+
+.mcp-local-options label + label {
+  border-top: 1px solid var(--app-border-soft);
+}
+
+.mcp-local-options label > span,
+.mcp-local-options svg,
+.mcp-local footer > span {
+  color: var(--app-text-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.mcp-local-options label:is(:hover, :has([aria-checked="true"])) svg,
+.mcp-local footer > span svg {
+  color: var(--app-accent);
+}
+
+.mcp-local footer {
+  justify-content: flex-end;
+}
+
+.mcp-local footer > span {
+  flex: 1 1 210px;
+}
+
+.mcp-local svg {
+  flex: none;
+}
+
+@container (max-width: 620px) {
+  .mcp-local-options {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 9px;
+    padding-inline: 12px;
+  }
+
+  .mcp-local-options label > span {
+    grid-column: 2;
+  }
+
+  .mcp-local-options button {
+    grid-area: 1 / 3 / 3 / 4;
+  }
+
+  .mcp-local footer > span {
+    flex-basis: 100%;
+  }
 }
 
 .mcp-management-tasks .ant-table-cell :is(.ant-tag, .ant-btn) {
@@ -213,8 +359,24 @@ body .ant-modal.mcp-access-modal .ant-modal-body {
   background: var(--app-accent-soft);
 }
 
+.mcp-access-hint {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  color: var(--app-text-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.mcp-access-hint svg,
+.mcp-access-warning svg {
+  flex: none;
+  margin-top: 2px;
+}
+
 .mcp-access-mode:has(:checked) :is(strong, svg),
-.mcp-access-local {
+.mcp-access-auto:has([aria-checked="true"]) :is(strong, svg),
+.mcp-access-hint svg {
   color: var(--app-accent);
 }
 
@@ -225,6 +387,10 @@ body .ant-modal.mcp-access-modal .ant-modal-body {
 
 .mcp-access-switch > :is(svg, button) {
   flex: none;
+}
+
+.mcp-access-auto:has(:disabled) {
+  cursor: default;
 }
 
 .mcp-access-warning,
@@ -238,11 +404,6 @@ body .ant-modal.mcp-access-modal .ant-modal-body {
 .mcp-access-warning {
   display: flex;
   gap: 9px;
-}
-
-.mcp-access-warning svg {
-  flex: none;
-  margin-top: 2px;
 }
 
 .mcp-access-custom {
@@ -513,6 +674,18 @@ body .ant-modal.mcp-access-modal .ant-modal-body {
 
 .mcp-create-id-form .ant-select {
   width: 100%;
+}
+
+.mcp-approval-resource,
+.mcp-approval-resource label {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.mcp-approval-resource .mcp-config-code {
+  height: auto;
+  max-height: 30vh;
+  user-select: text;
 }
 
 @media (max-height: 460px) {

@@ -7,7 +7,7 @@ import type { TmuxAction } from "./TmuxDialog";
 import { HostManagerPanel } from "./HostManagerPanel";
 import { CronPanel } from "./CronPanel";
 import { ConnectionManagerPage } from "./ConnectionManagerPage";
-import { AccessButton } from "./McpAccess";
+import { AccessButton, accessLabel } from "./McpAccess";
 import { McpSettingsPanel } from "./McpSettingsPanel";
 import { McpGroupNotice } from "./McpGroupNotice";
 import { useConnectionFingerprints } from "./connection-manager/ConnectionFingerprints";
@@ -506,6 +506,7 @@ function openAccess(item: AiConnectionIdRecord) {
   return {
     render,
     mode: () => element<{ mode: string; onChange: (mode: AiPolicy["mode"]) => void }>(render(), p => "mode" in p),
+    auto: () => element<{ checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }>(render(), p => p["aria-label"] === "自动同意管理请求"),
     dialog: () => element<{ okButtonProps: { disabled: boolean }; onOk: () => void }>(render(), p => p.className === "mcp-access-modal"),
   };
 }
@@ -525,9 +526,45 @@ it("keeps raw SSH independent of management mode and saves against the original 
   dialog().onOk();
   expect(find(render(), p => p.className === "mcp-access-fields")?.inert).toBe(true);
   expect(ipc.invoke).toHaveBeenCalledWith("set_ai_management", {
-    id: item.id, expected: item, policy: { mode: "inspect", raw: false, actions: [] },
+    id: item.id, expected: item, policy: { mode: "inspect", raw: false, autoApprove: false, actions: [] },
   });
   await vi.waitFor(() => expect(find(render(), p => p.className === "mcp-access-modal")?.open).toBe(false));
+});
+
+it("requires an explicit opt-in for a legacy full grant and leaves raw SSH unchanged", async () => {
+  const item: AiConnectionIdRecord = {
+    id: "id", label: "demo", enabled: true, connectionId: "conn", createdAt: 1,
+    management: { mode: "full", raw: true, device: true, actions: [] },
+  };
+  const { render, auto, dialog } = openAccess(item);
+  expect(auto()).toMatchObject({ checked: false, disabled: false });
+  auto().onChange(true);
+  expect(find(render(), p => String(p.text).includes("已授权的敏感操作"))).toBeDefined();
+  expect(item.management?.autoApprove).toBeUndefined();
+  expect(ipc.invoke).not.toHaveBeenCalled();
+  dialog().onOk();
+  expect(ipc.invoke).toHaveBeenCalledWith("set_ai_management", {
+    id: item.id, expected: item, policy: { ...item.management, autoApprove: true },
+  });
+  await vi.waitFor(() => expect(find(render(), p => p.className === "mcp-access-modal")?.open).toBe(false));
+});
+
+it.each(["off", "inspect", "operate"] as const)("clears auto-approval when saving %s access", async mode => {
+  const item: AiConnectionIdRecord = {
+    id: "id", group: "", label: "demo", enabled: true, connectionId: "", createdAt: 1,
+    management: { mode: "full", raw: false, autoApprove: true, actions: [] },
+  };
+  const access = openAccess(item);
+  expect(access.auto().checked).toBe(true);
+  expect(accessLabel(item.management)).toContain("自动同意");
+  expect(find(access.render(), p => String(p.text).includes("后续加入的服务器"))).toBeDefined();
+  access.mode().onChange(mode);
+  expect(access.auto()).toMatchObject({ checked: false, disabled: true });
+  access.dialog().onOk();
+  expect(ipc.invoke).toHaveBeenCalledWith("set_ai_management", {
+    id: item.id, expected: item, policy: { ...item.management, mode, autoApprove: false },
+  });
+  await vi.waitFor(() => expect(find(access.render(), p => p.className === "mcp-access-modal")?.open).toBe(false));
 });
 
 it("preserves custom selections across modes and requires a complete catalog and prerequisites to save", async () => {
@@ -536,22 +573,30 @@ it("preserves custom selections across modes and requires a complete catalog and
     management: { mode: "custom", raw: false, actions: ["store.install"], generation: "v1" },
   };
   ipc.invoke.mockResolvedValue({ actions: [
-    { name: "store.install", requires: ["store.status", "store.catalog"] },
+    { name: "key.list", target: "local", requires: [] },
+    { name: "store.install", target: "server", requires: ["store.status", "store.catalog"] },
     { name: "store.status", requires: [] }, { name: "store.catalog", requires: [] },
   ] });
-  const { render, mode, dialog } = openAccess(item);
+  const { render, mode, dialog, auto } = openAccess(item);
   expect(dialog().okButtonProps.disabled).toBe(true);
   dialog().onOk();
   expect(ipc.invoke.mock.calls.map(([command]) => command)).toEqual(["management_options"]);
   await vi.waitFor(() => expect(find(render(), p => p.children === "补齐操作")).toBeDefined());
   expect(dialog().okButtonProps.disabled).toBe(true);
+  const actions = element<{ options: { name: string }[] }>(render(), p => "options" in p && "selected" in p);
+  expect(actions.options.map(action => action.name)).toEqual(["store.install", "store.status", "store.catalog"]);
+  expect(find(render(), p => p.children === "允许申请使用本机资源")).toBeUndefined();
   click(render(), p => p.children === "补齐操作");
+  auto().onChange(true);
   mode().onChange("full");
+  expect(auto().checked).toBe(false);
   mode().onChange("custom");
   await vi.waitFor(() => expect(dialog().okButtonProps.disabled).toBe(false));
+  expect(auto().disabled).toBe(false);
+  auto().onChange(true);
   dialog().onOk();
   expect(ipc.invoke).toHaveBeenCalledWith("set_ai_management", {
-    id: item.id, expected: item, policy: { ...item.management, actions: ["store.install", "store.status", "store.catalog"] },
+    id: item.id, expected: item, policy: { ...item.management, autoApprove: true, actions: ["store.install", "store.status", "store.catalog"] },
   });
   expect(item.management?.actions).toEqual(["store.install"]);
 });

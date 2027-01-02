@@ -516,6 +516,8 @@ export function ConnectionManagerPage({
           ) : activeSection === "mcp" ? (
             <McpSettingsPanel
               active={active}
+              account={account}
+              refreshKey={refreshKey}
               savedConnections={savedConnections}
               groupNames={groupNames}
               connectionIds={connectionIds}

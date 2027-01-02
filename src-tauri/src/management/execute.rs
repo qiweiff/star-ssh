@@ -142,12 +142,6 @@ pub(super) async fn preview(
     args: &Value,
     pool: &Arc<SshPool>,
 ) -> Result<(Target, Value), String> {
-    if device::local_only(a.name) {
-        let mut p = json!({"summary":a.label,"scope":"本机当前配置","approval":true,"resource":catalog::project(args,"name id group oldName newName revision version")});
-        device::preview(t, a, args, &mut p)?;
-        t.verify(a)?;
-        return Ok((t.clone(), p));
-    }
     // Stopping or deleting a rule must work even if the server is offline.
     if matches!(a.name, "forward.disable" | "forward.delete") {
         let mut report = json!({"summary":a.label,"target":t.display,"approval":a.approval(),"resources":{"id":args["id"]}});
@@ -169,6 +163,13 @@ pub(super) async fn preview(
         return Err("预检期间连接或指纹变化".into());
     }
     let mut report = json!({"summary":a.label,"target":t.display,"approval":a.approval(),"resources":catalog::project(args,"id name service reference instance project path version revision action kind listenAddr targetAddr forwardType file")});
+    if matches!(
+        a.name,
+        "ssh.verifyKey" | "ssh.enableKey" | "ssh.passwordPolicy"
+    ) && current.connection.auth_type != "privateKey"
+    {
+        report["requiresKeySelection"] = json!(true);
+    }
     let key = SshConnectionParams::from(&current.connection).cache_key();
     SESSION
         .scope(
@@ -208,10 +209,6 @@ pub(super) async fn local(
     job: Option<&Entry>,
 ) -> Option<Result<Value, String>> {
     match module(a.name) {
-        "ca" if !a.helper => Some(web::local(a, args, app, job)),
-        _ if device::local_only(a.name) => {
-            Some(device::execute(t, a, args, app.cloned(), job).await)
-        }
         "forward" => Some(operations::forward(t, a, args, app, job).await),
         "store" if a.name == "store.catalog" => {
             Some(applications::catalog_read(app, args["refresh"] == true).await)
