@@ -6,33 +6,35 @@ StarSSH lets your AI assistant reuse an authenticated SSH connection through MCP
 
 Use a trusted client that supports local MCP tools. Raw gateway access also requires local tools such as `ssh`. Start with a restricted test account. Consider which files and logs your AI provider might receive.
 
+This guide uses English labels. Under **StarSSH → Preferences → Language**, keep **System default** to follow your computer’s language or select **简体中文**, **English**, **Русский** or **日本語**. Changes take effect immediately on this device. The setting doesn’t sync or affect terminal input or output.
+
 ## Authorize a test host
 
-1. Follow the [first connection guide](getting-started.en.md) and choose **保存并连接** (Save and connect). If you previously chose **仅连接** (Connect only), save the host first. Keep StarSSH open for any fingerprint or authentication prompts.
-2. Click **StarSSH** at the top left. Go to **AI / MCP → 连接 ID → 生成 ID** (Generate ID). Select **单台服务器** (One server), pick your test host under **保存连接** and give it a recognizable **显示名称** (Label). Click **生成** (Generate).
-3. Find the new entry and check for **本机可用** (Enabled on this device). You’ll use **复制 ID** (Copy ID) to [verify the connection](#verify-the-connection). Treat this ID as sensitive and share it only with a trusted client.
+1. Follow the [first connection guide](getting-started.en.md) and choose **Save and connect**. If you previously chose **Connect only**, save the host first. Keep StarSSH open for any fingerprint or authentication prompts.
+2. Click **StarSSH** at the top left. Go to **AI / MCP → Connection ID → Generate ID**. Select **Single server**, pick your test host in the **Save connection** dropdown and enter a recognizable **Display name**. Click **Generate**.
+3. Find the new entry and check for **Available locally**. You’ll use **Copy ID** to [verify the connection](#verify-the-connection). Treat this ID as sensitive and share it only with a trusted client.
 
 <p align="center">
   <img src="screenshots/ai-host.png" width="460" alt="The AI connection dialog with a single test server selected and a label for log analysis">
 </p>
 
-If there is no recorded fingerprint for the host and port, AI connections ask for confirmation by default. Under **偏好设置 → 服务器指纹**, you can enable **AI 连接无指纹记录的服务器时自动确认**. This trusts and saves the first fingerprint received, which could belong to an impersonator. Changed fingerprints still require confirmation. Connection ID permissions and one-time password requirements still apply.
+If there is no recorded fingerprint for the host and port, AI connections ask for confirmation by default. Under **Preferences → Server fingerprint**, you can enable **Automatically trust unknown server fingerprints for AI connections**. This trusts and saves the first fingerprint received, which could belong to an impersonator. Changed fingerprints still require confirmation. Connection ID permissions and one-time password requirements still apply.
 
 ## Create an ID for the default group
 
 **Update all synced devices first.** Clients running v0.2.8 or earlier will stop syncing when they receive a default group ID. Upgrade those clients to resume syncing.
 
-In **连接管理** (Connections), click **MCP** on the right of the **默认分组** (Default group) header, then click **生成 ID**. You can also right-click the group header and select **MCP 连接 ID**, or go to **AI / MCP → 连接 ID → 生成 ID** and select **分组 → 默认分组**.
+In **Connections**, click **MCP** on the right of the **Default group** header, then click **Generate ID**. You can also right-click the group header and select **MCP connection ID**, or go to **AI / MCP → Connection ID → Generate ID** and select **Group → Default group**.
 
-The AI can read the names and notes of group members and connect to them. New connections start in the default group. Removing the last group from a connection also returns it to the default group. To exclude a host, select another group first, then deselect **默认分组**.
+The AI can read the names and notes of group members and connect to them. New connections start in the default group. Removing the last group from a connection also returns it to the default group. To exclude a host, select another group first, then deselect **Default group**.
 
 ## Use the same ID on another computer
 
-Sign in to the same sync account. Under **AI / MCP → 连接 ID**, find the ID marked **本机未授权** (Not authorized on this device). Turn on **允许本机使用**, check the target and click **授权本机**. Group IDs follow group renames. Configure the local MCP launch path on each computer.
+Sign in to the same sync account. Under **AI / MCP → Connection ID**, find the ID marked **Unauthorized on this device**. Turn on **Allow on this device**, check the target and click **Authorize this device**. Group IDs follow group renames. Configure the local MCP launch path on each computer.
 
 ## Configure one client
 
-Choose **AI / MCP → MCP 配置 → 复制配置** (Copy configuration). The configuration tells your client how to launch StarSSH’s local MCP server. The connection ID you just created grants access to a host.
+Choose **AI / MCP → MCP configuration → Copy configuration**. The configuration tells your client how to launch StarSSH’s local MCP server. The connection ID you just created grants access to a host.
 
 **Pick just your client**　[Codex](#codex) · [Claude Code](#claude-code) · [Cursor](#cursor)
 
@@ -75,23 +77,23 @@ Merge the `star-ssh` entry into `mcpServers` in [Cursor's MCP settings](https://
 
 ## Verify the connection
 
-Reload your MCP configuration and check that `star-ssh` appears. Copy the test host’s ID from **连接 ID** in StarSSH.
+Reload your MCP configuration and check that `star-ssh` appears. Copy the test host’s ID from **Connection ID** in StarSSH.
 
 ### Start with inspection
 
-New IDs default to **只读巡检** (inspection). Under **管理权限**, choose routine operations, full management, or individual actions. Existing raw SSH grants keep their previous access. Enable synced IDs on each new device and review the management policy, local resources and raw access separately.
+New IDs default to **Read-only monitoring**. Under **Management permissions**, you can choose **Routine operations**, **Full management** or **Custom** for individual actions. Existing raw SSH grants keep their previous access. Enable synced IDs on each new device and review the management policy, local resources and raw access separately.
 
 > Look up supported operations with starssh_actions. Use my test host ID to query desktop.version and helper.status. Report the local version and whether the helper is ready. Do not install anything.
 
-Discovery is local. The version check tests authorization. The helper check connects to the target. For operations that require the helper, enable **传输 star-ssh-helper** in the saved connection and approve a separate `helper.prepare` plan if needed.
+Discovery is local. The version check tests authorization. The helper check connects to the target. For operations that require the helper, enable **Advanced → Upload star-ssh-helper** in the saved connection and approve a separate `helper.prepare` plan if needed.
 
 ### Review a change
 
-With Docker and Compose ready, keep one matching terminal open. Grant full management or choose `compose.redisConnect` and its dependencies. You can leave raw SSH off.
+With Docker and Compose ready, keep one matching terminal open. Grant **Full management** or choose `compose.redisConnect` and its dependencies. You can leave raw SSH off.
 
 > Look up the signed catalog revision and Redis status. Plan a local-only Redis deployment on port 6379 and forward it to 127.0.0.1 on port 16379 on my computer. Use compose.redisConnect, wait for approval, then verify the tunnel.
 
-Review the target and parameters under **AI / MCP → 操作记录**. The workflow reuses a matching healthy deployment. It preserves installed data if forwarding fails. Check `forward.list` before retrying. The PING check accepts a response requiring authentication and never sends a password. Docker installation and changes to existing bindings require separate plans.
+Review the target and parameters under **AI / MCP → Activity log**. The workflow reuses a matching healthy deployment. It preserves installed data if forwarding fails. Check `forward.list` before retrying. The PING check accepts a response requiring authentication and never sends a password. Docker installation and changes to existing bindings require separate plans.
 
 | Tool | Purpose |
 | --- | --- |
@@ -104,11 +106,11 @@ Review the target and parameters under **AI / MCP → 操作记录**. The workfl
 
 Routine access covers approved program lifecycle actions. Destructive operations, certificate distribution, shell commands and other sensitive changes require desktop review. Review scripts, scheduled jobs, file writes and container privileges as carefully as shell access. Log tools return summaries. Text excerpts require approval. Arguments are limited to 96 KiB. Use transfers for larger files. Manual DNS returns TXT records and an `orderId` to pass back with the original parameters.
 
-Enable local resources separately for connections, keys, scripts, transfers and sync. Enter secrets only in StarSSH. Keep the desktop running for store operations, cluster signing, forwards and approvals. Pairing a new cluster member requires grants for both targets. See [module coverage](mcp-coverage.md).
+For connections, keys, scripts, transfers and sync, turn on **Allow requests to use local resources** separately. Enter secrets only in StarSSH. Keep the desktop running for store operations, cluster signing, forwards and approvals. Pairing a new cluster member requires grants for both targets. See [module coverage](mcp-coverage.md).
 
 ### Optional raw SSH and SFTP
 
-The session tools below require raw SSH access. It permits direct commands and file access as the remote account and is independent of management approvals.
+The session tools below require **Raw SSH / SFTP**. It permits direct commands and file access as the remote account and is independent of management approvals.
 
 **Before your first check**, note that a successful `ssh_session_status` call can start the SSH gateway on your computer. For WSL support, it listens on a random port on all local IPv4 interfaces. The client receives connection identifiers and a local key path even if you ask it to omit them from its reply.
 
@@ -116,7 +118,7 @@ Paste this prompt into your assistant, replacing the placeholder with the ID you
 
 > Only call StarSSH's ssh_session_status with id set to `<my test host ID>`. Tell me whether the connection is ready for reuse. Do not open a session or print gateway details.
 
-If there is no session to reuse, the server may still be online. Once the ID shows **本机可用**, try a remote task. The assistant can call `ssh_session_open` directly to open or reuse a session without checking status first.
+If there is no session to reuse, the server may still be online. Once the ID shows **Available locally**, try a remote task. The assistant can call `ssh_session_open` directly to open or reuse a session without checking status first.
 
 Choose a log that contains no credentials or personal information. Replace the path below with the actual file path.
 
@@ -143,8 +145,8 @@ Reload the MCP configuration. The `star-ssh` server exposes the six management t
 
 ## Access and revocation
 
-- Inspection limits management calls through this ID. If the client can use raw SSH, another grant or local credentials, also enforce permissions on the server.
+- **Read-only monitoring** limits management calls through this ID. If the client can use raw SSH, another grant or local credentials, also enforce permissions on the server.
 - A group grant includes hosts added later. Removing a connection from one group leaves access through its other authorized groups and individual IDs intact.
 - Files, logs and metadata may reach the AI provider. Keep IDs, local configuration and sensitive output out of public chats, issues and repositories.
 - Restrict gateway access to trusted local environments and protect the app data directory. See [security notes](../SECURITY.md#ai--mcp-授权).
-- In **AI / MCP → 连接 ID**, turn off **允许本机使用** to block new access on this computer. Choose **从所有设备删除** to revoke it on other devices when they next sync. To end ongoing work, close the relevant client, disconnect active sessions and check remote jobs.
+- In **AI / MCP → Connection ID**, turn off **Allow on this device** to block new access on this computer. Choose **Delete ID from all devices** and confirm with **Delete from all devices** to revoke it on other devices when they next sync. To end ongoing work, close the relevant client, disconnect active sessions and check remote jobs.

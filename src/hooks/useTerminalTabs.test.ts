@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import type { SavedConnection, TerminalEvent } from "../types";
-import type { StoredTerminalWorkspace } from "../workspace/terminalStorage";
+import { terminalPaneTitle, type StoredTerminalWorkspace } from "../workspace/terminalStorage";
+import { selectLanguage, tr } from "../i18n";
 
 // A deterministic hook driver lets IPC completions be delivered out of order.
 const driver = vi.hoisted(() => {
@@ -241,6 +242,49 @@ it("names default shell tabs without changing their working directories or renum
   hook.reorderTerminalPane("tab-2", id!, "pane-2");
   render();
   expect(hook.tabs[0].terminalPanes.map((pane) => pane.title)).toEqual(["终端 3", "终端", "终端 2"]);
+});
+
+it("keeps shell numbers across language changes and restores explicit titles verbatim", async () => {
+  vi.stubGlobal("requestAnimationFrame", (cb: () => void) => setTimeout(cb, 1));
+  const snapshot = storedWorkspace();
+  snapshot.tabs[0].terminalPanes = [
+    { id: "pane-2", title: "终端" },
+    { id: "pane-3", title: "终端 2", path: ".", pathTarget: "mock@mock:22" },
+    { id: "pane-4", title: "终端 4" },
+  ];
+  await restore(true, snapshot);
+  const labels = () => hook.tabs[0].terminalPanes.map(terminalPaneTitle);
+  try {
+    selectLanguage("en");
+    expect(labels()).toEqual(["Terminal", "Terminal 2", "终端 4"]);
+    const opening = hook.openTerminalAtPath("tab-2", ".");
+    await vi.advanceTimersByTimeAsync(10);
+    pending[0]("shell");
+    await opening;
+    render();
+    expect(labels()).toEqual(["Terminal", "Terminal 2", "终端 4", "Terminal 3"]);
+    expect(ipc.invoke).toHaveBeenCalledWith("ssh_write", { sessionId: "shell", data: "cd '.'\r" });
+
+    const copy = hook.openTerminalAtPath("tab-2", ".", { title: "终端 5", command: "echo '终端 5'\r" });
+    await vi.advanceTimersByTimeAsync(10);
+    pending[1]("copy");
+    await copy;
+    expect(ipc.invoke).toHaveBeenCalledWith("ssh_write", { sessionId: "copy", data: "echo '终端 5'\r" });
+    hook.persistWorkspace();
+    const saved = storage.writeStoredValue.mock.lastCall![1];
+    selectLanguage("ja");
+    await restore(true, saved);
+    expect(labels()).toEqual([tr("终端"), tr("终端 {0}", 2), "终端 4", tr("终端 {0}", 3), "终端 5"]);
+    selectLanguage("zh-CN");
+    expect(labels()).toEqual(["终端", "终端 2", "终端 4", "终端 3", "终端 5"]);
+    await restore(false);
+    hook.copyTab("tab-2");
+    render();
+    selectLanguage("ru");
+    expect(terminalPaneTitle(hook.activeTab!.terminalPanes[0])).toBe(tr("终端"));
+  } finally {
+    selectLanguage("system");
+  }
 });
 
 it("only restores a pane path if it belongs to the saved connection", async () => {

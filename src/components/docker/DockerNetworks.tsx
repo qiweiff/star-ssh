@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { useCallback, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { usePanelData } from "../../hooks/usePanelData";
@@ -85,13 +86,13 @@ export function DockerNetworks({
       return;
     }
     modal.confirm({
-      title: `删除网络 ${item.name}？`,
-      okText: "删除",
+      title: tr("删除网络 {0}？", item.name),
+      okText: tr("删除"),
       okButtonProps: { danger: true },
-      cancelText: "取消",
+      cancelText: tr("取消"),
       onOk: async () => {
         await invoke("docker_network_delete", { request: { connection, name: item.name } });
-        message.success("网络已删除");
+        message.success(tr("网络已删除"));
         onChanged();
       },
     });
@@ -114,7 +115,7 @@ export function DockerNetworks({
           },
         },
       });
-      message.success("网络已创建");
+      message.success(tr("网络已创建"));
       onChanged();
       onOpenList();
     } catch (error) {
@@ -130,7 +131,7 @@ export function DockerNetworks({
       await invoke(action === "connect" ? "docker_network_connect" : "docker_network_disconnect", {
         request: { connection, network: name, container: containerName.trim() },
       });
-      message.success(action === "connect" ? "已连接容器" : "已断开容器");
+      message.success(action === "connect" ? tr("已连接容器") : tr("已断开容器"));
       setContainerName("");
       onChanged();
     } catch (error) {
@@ -142,11 +143,11 @@ export function DockerNetworks({
     return (
       <DockerPage>
         <DockerToolbar
-          title="创建网络"
+          title={tr("创建网络")}
           onBack={onOpenList}
           extra={
             <Button type="primary" size="small" onClick={() => void createNetwork()}>
-              创建
+              {tr("创建")}
             </Button>
           }
         />
@@ -156,10 +157,10 @@ export function DockerNetworks({
           layout="vertical"
           initialValues={{ driver: "bridge" }}
         >
-          <Form.Item name="name" label="名称" rules={[{ required: true, message: "请输入名称" }]}>
+          <Form.Item name="name" label={tr("名称")} rules={[{ required: true, message: tr("请输入名称") }]}>
             <Input placeholder="mynet" />
           </Form.Item>
-          <Form.Item name="driver" label="驱动">
+          <Form.Item name="driver" label={tr("驱动")}>
             <Select
               options={[
                 { label: "bridge", value: "bridge" },
@@ -169,10 +170,10 @@ export function DockerNetworks({
             />
           </Form.Item>
           <Form.Item name="subnet" label="Subnet">
-            <Input placeholder="可选，例如 172.20.0.0/16" />
+            <Input placeholder={tr("可选，例如 172.20.0.0/16")} />
           </Form.Item>
           <Form.Item name="gateway" label="Gateway">
-            <Input placeholder="可选，例如 172.20.0.1" />
+            <Input placeholder={tr("可选，例如 172.20.0.1")} />
           </Form.Item>
         </Form>
       </DockerPage>
@@ -182,23 +183,23 @@ export function DockerNetworks({
   if (view === "detail" && name) {
     return (
       <DockerPage>
-        <DockerToolbar title={name} subtitle="网络详情" onBack={onOpenList} />
-        <PanelData state={details} label="正在读取网络详情">
+        <DockerToolbar title={name} subtitle={tr("网络详情")} onBack={onOpenList} />
+        <PanelData state={details} label={tr("正在读取网络详情")}>
           {detail && (
             <div className="docker-details">
               <Typography.Paragraph>
-                驱动 {detail.driver || "-"} · Scope {detail.scope || "-"}
+                {tr("驱动")} {detail.driver || "-"} · Scope {detail.scope || "-"}
                 {detail.subnet ? ` · ${detail.subnet}` : ""}
                 {detail.gateway ? ` · gw ${detail.gateway}` : ""}
               </Typography.Paragraph>
               <Space.Compact className="docker-form-list">
                 <Input
-                  placeholder="容器名"
+                  placeholder={tr("容器名")}
                   value={containerName}
                   onChange={(event) => setContainerName(event.target.value)}
                 />
-                <Button onClick={() => void attach("connect")}>连接</Button>
-                <Button onClick={() => void attach("disconnect")}>断开</Button>
+                <Button onClick={() => void attach("connect")}>{tr("连接")}</Button>
+                <Button onClick={() => void attach("disconnect")}>{tr("断开")}</Button>
               </Space.Compact>
               <Table
                 size="small"
@@ -206,7 +207,7 @@ export function DockerNetworks({
                 pagination={false}
                 dataSource={detail.containers ?? []}
                 columns={[
-                  { title: "容器", dataIndex: "name" },
+                  { title: tr("容器"), dataIndex: "name" },
                   { title: "IP", dataIndex: "ipv4Address" },
                 ]}
               />
@@ -219,14 +220,14 @@ export function DockerNetworks({
 
   const columns: ColumnsType<DockerNetworkInfo> = [
     {
-      title: "名称",
+      title: tr("名称"),
       dataIndex: "name",
       ellipsis: true,
       render: (value: string) => (
         <DockerEntityLink onOpen={() => openDetail(value)}>{value}</DockerEntityLink>
       ),
     },
-    { title: "驱动", dataIndex: "driver", width: 90 },
+    { title: tr("驱动"), dataIndex: "driver", width: 90 },
     { title: "Scope", dataIndex: "scope", width: 90 },
     {
       title: "",
@@ -251,11 +252,11 @@ export function DockerNetworks({
         showStatus={false}
         extra={
           <Button size="small" icon={<Plus size={13} />} onClick={onOpenCreate}>
-            创建
+            {tr("创建")}
           </Button>
         }
       />
-      <PanelData state={list} label="正在读取网络列表" skeletonColumns={columns} empty={visible.length ? undefined : keyword.trim() ? "没有匹配的网络" : "暂无网络"}>
+      <PanelData state={list} label={tr("正在读取网络列表")} skeletonColumns={columns} empty={visible.length ? undefined : keyword.trim() ? tr("没有匹配的网络") : tr("暂无网络")}>
         <div ref={locate.tableRef} className="docker-table-wrap">
           <Table<DockerNetworkInfo>
             className="docker-table"

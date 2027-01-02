@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import type {
   DockerComposeProject,
   DockerComposeService,
@@ -103,15 +104,15 @@ export function filterImages(images: DockerImageInfo[], keyword: string) {
 export function containerDisplayStatus(container: DockerContainerInfo) {
   switch (container.state) {
     case "running":
-      return { label: "已启动", color: "success" as const };
+      return { label: tr("已启动"), color: "success" as const };
     case "exited":
     case "dead":
     case "created":
-      return { label: "已停止", color: "error" as const };
+      return { label: tr("已停止"), color: "error" as const };
     case "restarting":
-      return { label: "重启中", color: "processing" as const };
+      return { label: tr("重启中"), color: "processing" as const };
     case "paused":
-      return { label: "已暂停", color: "warning" as const };
+      return { label: tr("已暂停"), color: "warning" as const };
     default:
       return { label: container.status || container.state, color: "default" as const };
   }
@@ -120,15 +121,15 @@ export function containerDisplayStatus(container: DockerContainerInfo) {
 export function composeDisplayStatus(project: DockerComposeProject) {
   switch (project.status) {
     case "running":
-      return { label: "已启动", color: "success" as const };
+      return { label: tr("已启动"), color: "success" as const };
     case "stopped":
-      return { label: "已停止", color: "error" as const };
+      return { label: tr("已停止"), color: "error" as const };
     case "restarting":
-      return { label: "重启中", color: "processing" as const };
+      return { label: tr("重启中"), color: "processing" as const };
     case "paused":
-      return { label: "已暂停", color: "warning" as const };
+      return { label: tr("已暂停"), color: "warning" as const };
     default:
-      return { label: project.rawStatus || "部分运行", color: "default" as const };
+      return { label: project.rawStatus || tr("部分运行"), color: "default" as const };
   }
 }
 
@@ -211,13 +212,13 @@ export function composeFilePath(project: DockerComposeProject) {
 export function filterLogs(logs: string, keyword: string) {
   const value = keyword.trim().toLowerCase();
   if (!value) {
-    return logs || "暂无日志";
+    return logs || tr("暂无日志");
   }
   return (
     logs
       .split("\n")
       .filter((line) => line.toLowerCase().includes(value))
-      .join("\n") || "无匹配日志"
+      .join("\n") || tr("无匹配日志")
   );
 }
 
@@ -232,17 +233,17 @@ export function trimLogBuffer(value: string) {
 export function logStatusText(status?: string) {
   switch (status) {
     case "connecting":
-      return "连接中";
+      return tr("连接中");
     case "streaming":
-      return "实时跟随";
+      return tr("实时跟随");
     case "stopped":
-      return "已停止";
+      return tr("已停止");
     case "closed":
-      return "已结束";
+      return tr("已结束");
     case "error":
-      return "错误";
+      return tr("错误");
     default:
-      return "日志";
+      return tr("日志");
   }
 }
 

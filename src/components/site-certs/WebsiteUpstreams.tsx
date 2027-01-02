@@ -1,3 +1,4 @@
+import { localizeMessage, tr } from "../../i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { App, Button, Form, Input, InputNumber, Select, Tag, Typography } from "antd";
 import { Plus, RefreshCw, Trash2 } from "lucide-react";
@@ -10,9 +11,9 @@ import { SiteCertList, SiteCertListText } from "./SiteCertList";
 import styles from "./WebsiteUpstreams.module.css";
 
 const algorithms = {
-  round_robin: "轮询",
-  least_conn: "最少连接",
-  ip_hash: "IP 哈希",
+  get round_robin() { return tr("轮询"); },
+  get least_conn() { return tr("最少连接"); },
+  get ip_hash() { return tr("IP 哈希"); },
 };
 
 type Algorithm = keyof typeof algorithms;
@@ -53,10 +54,10 @@ export function useWebsiteUpstreams(connection?: ConnectionPayload) {
       );
       setGroups((items) => [...items.filter((item) => item.name !== current.name), current]
         .sort((a, b) => a.name.localeCompare(b.name)));
-      message.success(reloadRequested ? "负载均衡已保存并重载" : "负载均衡已保存，启动 Nginx 后生效");
+      message.success(reloadRequested ? tr("负载均衡已保存并重载") : tr("负载均衡已保存，启动 Nginx 后生效"));
       return true;
     } catch (error) {
-      message.error(String(error));
+      message.error(localizeMessage(String(error)));
       return false;
     } finally {
       setBusy(false);
@@ -71,9 +72,9 @@ export function useWebsiteUpstreams(connection?: ConnectionPayload) {
         request: { connection, name: group.name, expectedRevision: group.revision },
       });
       setGroups((items) => items.filter((item) => item.name !== group.name));
-      message.success("负载均衡组已删除");
+      message.success(tr("负载均衡组已删除"));
     } catch (error) {
-      message.error(String(error));
+      message.error(localizeMessage(String(error)));
     } finally {
       setBusy(false);
     }
@@ -91,9 +92,9 @@ export function WebsiteUpstreams({ connection, state, groups, loading, busy, ref
 
   async function confirmDelete(group: UpstreamGroup) {
     if (await modal.confirm({
-      title: `删除负载均衡组「${group.name}」？`,
-      okText: "删除",
-      cancelText: "取消",
+      title: tr("删除负载均衡组「{0}」？", group.name),
+      okText: tr("删除"),
+      cancelText: tr("取消"),
       okButtonProps: { danger: true },
     })) {
       await remove(group);
@@ -103,29 +104,29 @@ export function WebsiteUpstreams({ connection, state, groups, loading, busy, ref
   return (
     <div className={styles.panel}>
       <Typography.Text type="secondary">
-        在「基础」将代理后端设为「负载均衡组」，再选择要使用的组。同一 Nginx 实例的站点可以共享这些组。
+        {tr("在「基础」将代理后端设为「负载均衡组」，再选择要使用的组。同一 Nginx 实例的站点可以共享这些组。")}
       </Typography.Text>
       <SiteCertList<UpstreamGroup>
-        title="负载均衡组"
+        title={tr("负载均衡组")}
         rowKey="name"
         dataSource={groups}
         state={state}
-        emptyText="还没有负载均衡组"
+        emptyText={tr("还没有负载均衡组")}
         toolbar={(
           <>
-            <Button size="small" loading={loading} icon={<RefreshCw size={14} />} disabled={busy} onClick={() => void refresh()}>刷新</Button>
-            <Button size="small" type="primary" icon={<Plus size={14} />} disabled={locked || Boolean(editing)} onClick={() => setEditing("new")}>创建</Button>
+            <Button size="small" loading={loading} icon={<RefreshCw size={14} />} disabled={busy} onClick={() => void refresh()}>{tr("刷新")}</Button>
+            <Button size="small" type="primary" icon={<Plus size={14} />} disabled={locked || Boolean(editing)} onClick={() => setEditing("new")}>{tr("创建")}</Button>
           </>
         )}
         columns={[
-          { title: "名称", key: "name", render: (_, group) => <SiteCertListText>{group.name}</SiteCertListText> },
-          { title: "算法", key: "algorithm", render: (_, group) => algorithms[group.algorithm] },
+          { title: tr("名称"), key: "name", render: (_, group) => <SiteCertListText>{group.name}</SiteCertListText> },
+          { title: tr("算法"), key: "algorithm", render: (_, group) => algorithms[group.algorithm] },
           {
-            title: "节点", key: "nodes", render: (_, group) => (
+            title: tr("节点"), key: "nodes", render: (_, group) => (
               <div className={styles.nodes}>
                 {group.servers.map((server) => {
                   const { address, weight } = decodeNode(server);
-                  return <Tag key={address}>{address}{weight > 1 ? ` · 权重 ${weight}` : ""}</Tag>;
+                  return <Tag key={address}>{address}{weight > 1 ? " " + tr("· 权重 {0}", weight) : ""}</Tag>;
                 })}
               </div>
             ),
@@ -134,8 +135,8 @@ export function WebsiteUpstreams({ connection, state, groups, loading, busy, ref
         actionWidth={124}
         actions={(group) => (
           <>
-            <Button size="small" disabled={locked || Boolean(editing)} onClick={() => setEditing(group)}>编辑</Button>
-            <Button size="small" danger disabled={locked || Boolean(editing)} onClick={() => void confirmDelete(group)}>删除</Button>
+            <Button size="small" disabled={locked || Boolean(editing)} onClick={() => setEditing(group)}>{tr("编辑")}</Button>
+            <Button size="small" danger disabled={locked || Boolean(editing)} onClick={() => void confirmDelete(group)}>{tr("删除")}</Button>
           </>
         )}
       />
@@ -181,15 +182,15 @@ function UpstreamForm({ connection, group, disabled, saving, onSave, onCancel }:
       }}
       onFinish={onSave}
     >
-      <Typography.Text strong>{group ? "编辑负载均衡组" : "创建负载均衡组"}</Typography.Text>
+      <Typography.Text strong>{group ? tr("编辑负载均衡组") : tr("创建负载均衡组")}</Typography.Text>
       <div className={styles.fields}>
-        <Form.Item name="name" label="名称" rules={[
-          { required: true, message: "请输入名称" },
-          { pattern: /^[a-z][a-z0-9_-]{0,62}$/, message: "以小写字母开头，可用小写字母、数字、下划线和连字符，最长 63 字符" },
+        <Form.Item name="name" label={tr("名称")} rules={[
+          { required: true, message: tr("请输入名称") },
+          { pattern: /^[a-z][a-z0-9_-]{0,62}$/, message: tr("以小写字母开头，可用小写字母、数字、下划线和连字符，最长 63 字符") },
         ]}>
-          <Input readOnly={Boolean(group)} placeholder="例如 gateway_pool" />
+          <Input readOnly={Boolean(group)} placeholder={tr("例如 gateway_pool")} />
         </Form.Item>
-        <Form.Item name="algorithm" label="算法" rules={[{ required: true }]}>
+        <Form.Item name="algorithm" label={tr("算法")} rules={[{ required: true }]}>
           <Select options={Object.entries(algorithms).map(([value, label]) => ({ value, label }))} />
         </Form.Item>
       </div>
@@ -198,29 +199,29 @@ function UpstreamForm({ connection, group, disabled, saving, onSave, onCancel }:
           <>
             {fields.map(({ key, name }) => (
               <div key={key} className={styles.node}>
-                <Form.Item name={[name, "address"]} label={`节点 ${name + 1}`} rules={[{ required: true, whitespace: true, message: "请输入后端地址" }]}>
-                  <BackendEndpointInput connection={connection} probeLabel={`探测节点 ${name + 1}`} placeholder="例如 127.0.0.1:8080 或 [::1]:8080" />
+                <Form.Item name={[name, "address"]} label={tr("节点 {0}", name + 1)} rules={[{ required: true, whitespace: true, message: tr("请输入后端地址") }]}>
+                  <BackendEndpointInput connection={connection} probeLabel={tr("探测节点 {0}", name + 1)} placeholder={tr("例如 127.0.0.1:8080 或 [::1]:8080")} />
                 </Form.Item>
-                <Form.Item name={[name, "weight"]} label="权重" rules={[{ required: true, type: "integer", min: 1, max: 65535, message: "请输入 1–65535 的整数" }]}>
+                <Form.Item name={[name, "weight"]} label={tr("权重")} rules={[{ required: true, type: "integer", min: 1, max: 65535, message: tr("请输入 1–65535 的整数") }]}>
                   <InputNumber min={1} max={65535} precision={0} />
                 </Form.Item>
                 <Button
                   type="text"
                   danger
-                  aria-label={`移除节点 ${name + 1}`}
+                  aria-label={tr("移除节点 {0}", name + 1)}
                   icon={<Trash2 size={15} />}
                   disabled={disabled || fields.length === 1}
                   onClick={() => remove(name)}
                 />
               </div>
             ))}
-            <Button icon={<Plus size={14} />} onClick={() => add({ address: "", weight: 1 })}>添加节点</Button>
+            <Button icon={<Plus size={14} />} onClick={() => add({ address: "", weight: 1 })}>{tr("添加节点")}</Button>
           </>
         )}
       </Form.List>
       <div className="site-certs-issue-footer">
-        <Button onClick={onCancel}>取消</Button>
-        <Button type="primary" htmlType="submit" loading={saving}>保存负载均衡</Button>
+        <Button onClick={onCancel}>{tr("取消")}</Button>
+        <Button type="primary" htmlType="submit" loading={saving}>{tr("保存负载均衡")}</Button>
       </div>
     </Form>
   );

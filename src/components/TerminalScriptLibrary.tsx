@@ -1,3 +1,4 @@
+import { localizeMessage, tr } from "../i18n";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { App, Button, Checkbox, Input, Popover, Tooltip } from "antd";
 import {
@@ -78,12 +79,12 @@ export function TerminalScriptLibrary({ inline, ...props }: LibraryProps & { inl
       destroyOnHidden
       content={<ScriptPicker {...props} maxHeight={maxHeight} />}
     >
-      <Tooltip title={open ? null : "脚本库"} trigger="hover">
+      <Tooltip title={open ? null : tr("脚本库")} trigger="hover">
         <Button
           ref={trigger}
           type={inline ? "text" : "default"}
           size="small"
-          aria-label="脚本库"
+          aria-label={tr("脚本库")}
           aria-haspopup="dialog"
           aria-expanded={open}
           className={open ? "terminal-script-trigger-active" : undefined}
@@ -115,8 +116,8 @@ function ScriptPicker(props: LibraryProps & { maxHeight: number }) {
   const selected = selectedScript(items, choice);
   const preview = selected && needsScriptPreview(selected.content);
   const enabled = Boolean(selected && sessionId && state.loaded && !state.loading && !state.error);
-  const fillHint = !sessionId ? "终端未连接" : draft !== undefined ? "请先执行或取消当前草稿"
-    : selected && needsScriptDraft(selected.content) ? "填入本地草稿，编辑后再执行" : "只填入命令，不发送回车";
+  const fillHint = !sessionId ? tr("终端未连接") : draft !== undefined ? tr("请先执行或取消当前草稿")
+    : selected && needsScriptDraft(selected.content) ? tr("填入本地草稿，编辑后再执行") : tr("只填入命令，不发送回车");
   const root = useRef<HTMLDivElement>(null);
 
   function close() {
@@ -153,40 +154,40 @@ function ScriptPicker(props: LibraryProps & { maxHeight: number }) {
       return;
     }
     close();
-    void props.onSend(selected.content, action).catch((error) => message.error(String(error)));
+    void props.onSend(selected.content, action).catch((error) => message.error(localizeMessage(String(error))));
   }
 
   function saveFavorites() {
     if (!editing) return;
     const ids = items.filter((item) => editing.includes(item.id)).map((item) => item.id);
-    if (!writeStoredValue(favoriteKey, ids)) message.warning("无法保存本机常用脚本");
+    if (!writeStoredValue(favoriteKey, ids)) message.warning(tr("无法保存本机常用脚本"));
     setFavorites(ids);
     setEditing(undefined);
   }
 
   return (
-    <div className="terminal-script-library" role="dialog" aria-label="终端脚本库" tabIndex={-1} ref={root}
+    <div className="terminal-script-library" role="dialog" aria-label={tr("终端脚本库")} tabIndex={-1} ref={root}
       style={{ maxHeight: props.maxHeight }}>
       <div className="terminal-script-header">
         <Code2 size={17} />
-        <strong>{editing ? "常用脚本" : "脚本库"}</strong>
+        <strong>{editing ? tr("常用脚本") : tr("脚本库")}</strong>
         {editing ? (
-          <Tooltip title="刷新脚本库">
-            <Button type="text" size="small" aria-label="刷新脚本库" icon={<RefreshCw size={15} />}
+          <Tooltip title={tr("刷新脚本库")}>
+            <Button type="text" size="small" aria-label={tr("刷新脚本库")} icon={<RefreshCw size={15} />}
               loading={state.loading} onClick={() => void state.refresh()} />
           </Tooltip>
         ) : (
-          <Tooltip title="设置常用脚本">
-            <Button type="text" size="small" aria-label="设置常用脚本" icon={<Settings2 size={16} />}
+          <Tooltip title={tr("设置常用脚本")}>
+            <Button type="text" size="small" aria-label={tr("设置常用脚本")} icon={<Settings2 size={16} />}
               onClick={() => setEditing(favorites)} />
           </Tooltip>
         )}
-        <Tooltip title="收起脚本库">
-          <Button type="text" size="small" aria-label="收起脚本库" icon={<X size={16} />} onClick={close} />
+        <Tooltip title={tr("收起脚本库")}>
+          <Button type="text" size="small" aria-label={tr("收起脚本库")} icon={<X size={16} />} onClick={close} />
         </Tooltip>
       </div>
       <div className="terminal-script-body">
-        <PanelData state={state} label="正在读取脚本库" layout="list" empty={items.length ? undefined : "暂无脚本"}>
+        <PanelData state={state} label={tr("正在读取脚本库")} layout="list" empty={items.length ? undefined : tr("暂无脚本")}>
           {editing ? (
             items.map(({ id, name }) => (
               <Checkbox key={id} className="terminal-script-favorite" checked={editing.includes(id)}
@@ -197,7 +198,7 @@ function ScriptPicker(props: LibraryProps & { maxHeight: number }) {
           ) : preview ? (
             <div className="terminal-script-detail">
               <Button className="terminal-script-back" type="text" size="small" icon={<ChevronLeft size={14} />}
-                onClick={() => setChoice(undefined)}>全部脚本</Button>
+                onClick={() => setChoice(undefined)}>{tr("全部脚本")}</Button>
               <strong>{selected.name}</strong>
               {selected.description && <span>{selected.description}</span>}
               <pre>{selected.content}</pre>
@@ -226,7 +227,7 @@ function ScriptPicker(props: LibraryProps & { maxHeight: number }) {
                       onClick={() => setChoice(item)}>
                       <Icon size={15} />
                       <span>{item.name}</span>
-                      {count > 1 ? <span>{count} 行</span> : <code>{item.content}</code>}
+                      {count > 1 ? <span>{tr("{0} 行", count)}</span> : <code>{item.content}</code>}
                       {hasPreview && <ChevronRight size={14} />}
                     </button>
                   </Tooltip>
@@ -235,26 +236,26 @@ function ScriptPicker(props: LibraryProps & { maxHeight: number }) {
             </div>
           )}
         </PanelData>
-        {!editing && choice && !selected && <div role="status">脚本已变更，请重新选择。</div>}
+        {!editing && choice && !selected && <div role="status">{tr("脚本已变更，请重新选择。")}</div>}
       </div>
       <div className="terminal-script-actions">
         {editing || !items.length ? (
           <>
-            <Button type="link" size="small" onClick={() => { onOpenChange(false); onManage(); }}>管理脚本</Button>
+            <Button type="link" size="small" onClick={() => { onOpenChange(false); onManage(); }}>{tr("管理脚本")}</Button>
             {editing && <>
-              <Button size="small" onClick={() => setEditing(undefined)}>取消</Button>
-              <Button size="small" type="primary" disabled={!state.loaded || state.loading} onClick={saveFavorites}>完成</Button>
+              <Button size="small" onClick={() => setEditing(undefined)}>{tr("取消")}</Button>
+              <Button size="small" type="primary" disabled={!state.loaded || state.loading} onClick={saveFavorites}>{tr("完成")}</Button>
             </>}
           </>
         ) : (
           <>
             <ScriptTarget {...props} />
             <Tooltip title={fillHint}>
-              <Button size="small" disabled={!enabled || draft !== undefined} onClick={() => send("fill")}>填入</Button>
+              <Button size="small" disabled={!enabled || draft !== undefined} onClick={() => send("fill")}>{tr("填入")}</Button>
             </Tooltip>
-            <Tooltip title={!sessionId ? "终端未连接" : "逐行发送到当前终端并执行"}>
+            <Tooltip title={!sessionId ? tr("终端未连接") : tr("逐行发送到当前终端并执行")}>
               <Button size="small" type="primary" icon={<Play size={13} />} disabled={!enabled}
-                onClick={() => send("execute")}>执行</Button>
+                onClick={() => send("execute")}>{tr("执行")}</Button>
             </Tooltip>
           </>
         )}
@@ -271,19 +272,19 @@ export function TerminalScriptDraft({ scripts, content, onClose }: {
   const { message } = App.useApp();
   return (
     <div className="terminal-script-draft">
-      <Input.TextArea autoFocus aria-label="本地脚本草稿" value={content} onChange={(e) => scripts.onDraftChange(e.target.value)}
+      <Input.TextArea autoFocus aria-label={tr("本地脚本草稿")} value={content} onChange={(e) => scripts.onDraftChange(e.target.value)}
         autoSize={{ minRows: 1, maxRows: 5 }} onKeyDown={(e) => {
           if (e.key === "Escape") { e.stopPropagation(); onClose(); }
         }} />
       <div className="terminal-script-actions">
-        <span className="terminal-script-draft-label">本地草稿</span>
+        <span className="terminal-script-draft-label">{tr("本地草稿")}</span>
         <ScriptTarget {...scripts} />
-        <Button size="small" onClick={onClose}>取消</Button>
+        <Button size="small" onClick={onClose}>{tr("取消")}</Button>
         <Button size="small" type="primary" icon={<Play size={13} />} disabled={!content.trim() || !scripts.sessionId}
           onClick={() => {
             onClose();
-            void scripts.onSend(content, "execute").catch((error) => message.error(String(error)));
-          }}>执行</Button>
+            void scripts.onSend(content, "execute").catch((error) => message.error(localizeMessage(String(error))));
+          }}>{tr("执行")}</Button>
       </div>
     </div>
   );

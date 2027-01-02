@@ -1,3 +1,4 @@
+import { localizeMessage, tr } from "../../i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { Select, Typography } from "antd";
 import { useEffect, useState, type ReactNode } from "react";
@@ -42,7 +43,7 @@ export function DockerBackendEndpointInput({ connection, dockerNetwork, protocol
       }).then((ports) => {
         if (!cancelled) setLookup({ ...scope, ports });
       }, (error) => {
-        if (!cancelled) setLookup({ ...scope, error: String(error) });
+        if (!cancelled) setLookup({ ...scope, error: localizeMessage(String(error)) });
       });
     }, 350);
     return () => {
@@ -62,22 +63,22 @@ export function DockerBackendEndpointInput({ connection, dockerNetwork, protocol
         protocol={protocol}
         protocolSelect={protocolSelect}
         probeDisabled={!isDockerBackendTarget(value)}
-        probeLabel="探测 Docker 容器连通性"
-        placeholder="例如 orders-api:8080"
+        probeLabel={tr("探测 Docker 容器连通性")}
+        placeholder={tr("例如 orders-api:8080")}
       />
       {container && connection && (result?.ports?.length ? (
         <Select<number>
-          aria-label="选择容器内部端口"
-          placeholder="选择容器内部端口"
+          aria-label={tr("选择容器内部端口")}
+          placeholder={tr("选择容器内部端口")}
           options={result.ports.map(({ port, listening }) => ({
             value: port,
-            label: `${port} · ${listening ? "正在监听" : "Docker 已声明"}`,
+            label: `${port} · ${listening ? tr("正在监听") : tr("Docker 已声明")}`,
           }))}
           onSelect={(port) => onChange?.(`${container}:${port}`)}
         />
       ) : (
         <Typography.Text role="status" type={result?.error ? "danger" : "secondary"} className={styles.feedback}>
-          {result?.error ?? (result ? "没有找到候选端口，请手动填写。" : "正在查找容器内部端口…")}
+          {result?.error ?? (result ? tr("没有找到候选端口，请手动填写。") : tr("正在查找容器内部端口…"))}
         </Typography.Text>
       ))}
     </div>

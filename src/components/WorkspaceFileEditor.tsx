@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { registerWorkspaceShortcuts } from "../utils/workspaceShortcuts";
 import { invoke } from "@tauri-apps/api/core";
@@ -137,8 +138,8 @@ export function WorkspaceFileEditor({
     if (file.kind !== "file" && file.kind !== "symlink") {
       openBlockedEditor(
         file,
-        "无法在文本编辑器中显示。",
-        "只能编辑普通文件。",
+        tr("无法在文本编辑器中显示。"),
+        tr("只能编辑普通文件。"),
         afterSave,
       );
       return;
@@ -157,7 +158,7 @@ export function WorkspaceFileEditor({
         if (!probe.isText) {
           openBlockedEditor(
             file,
-            "此文件是二进制文件或使用了不受支持的文本编码，所以无法在文本编辑器中显示。",
+            tr("此文件是二进制文件或使用了不受支持的文本编码，所以无法在文本编辑器中显示。"),
             probe.reason,
             afterSave,
             true,
@@ -177,7 +178,7 @@ export function WorkspaceFileEditor({
       if (!result.isText) {
         openBlockedEditor(
           file,
-          "此文件是二进制文件或使用了不受支持的文本编码，所以无法在文本编辑器中显示。",
+          tr("此文件是二进制文件或使用了不受支持的文本编码，所以无法在文本编辑器中显示。"),
           result.reason,
           afterSave,
           true,
@@ -196,7 +197,7 @@ export function WorkspaceFileEditor({
       if (!isCurrentEditorLoad(file.path, loadToken)) {
         return;
       }
-      openBlockedEditor(file, "打开文件失败。", String(error), afterSave);
+      openBlockedEditor(file, tr("打开文件失败。"), String(error), afterSave);
     }
   }
 
@@ -206,7 +207,7 @@ export function WorkspaceFileEditor({
   ) {
     upsertEditorFile(
       createEditorFile(file, "loading", {
-        notice: "正在打开文件...",
+        notice: tr("正在打开文件..."),
         detail: file.path,
         afterSave,
       }),
@@ -238,8 +239,8 @@ export function WorkspaceFileEditor({
     upsertEditorFile(
       createEditorFile(file, "large-confirm", {
         notice: forceReadAfterConfirm
-          ? "文件较大，强制按文本读取可能会比较慢。"
-          : "文件较大，直接在编辑器中打开可能会比较慢。",
+          ? tr("文件较大，强制按文本读取可能会比较慢。")
+          : tr("文件较大，直接在编辑器中打开可能会比较慢。"),
         detail: `${file.name} · ${formatRemoteFileSize(file.size)}`,
         afterSave,
         forceReadAfterConfirm,
@@ -253,7 +254,7 @@ export function WorkspaceFileEditor({
     readOnly = false,
   ) {
     if (!connection) {
-      message.error("连接不可用，无法打开文件");
+      message.error(tr("连接不可用，无法打开文件"));
       return;
     }
 
@@ -266,7 +267,7 @@ export function WorkspaceFileEditor({
       });
     } catch (error) {
       if (isCurrentEditorLoad(file.path, loadToken)) {
-        openBlockedEditor(file, "打开文件失败。", String(error), afterSave, readOnly);
+        openBlockedEditor(file, tr("打开文件失败。"), String(error), afterSave, readOnly);
       }
       return;
     }
@@ -377,7 +378,7 @@ export function WorkspaceFileEditor({
     const editor = editorFilesRef.current.find((item) => item.file.path === path);
     if (!editor || editor.state !== "ready" || editor.readOnly || editor.saving) return;
     if (!connection || !connected) {
-      message.error("连接已断开，修改已保留，请重连后保存");
+      message.error(tr("连接已断开，修改已保留，请重连后保存"));
       return;
     }
 
@@ -399,10 +400,10 @@ export function WorkspaceFileEditor({
         const remote = await invoke<string>("file_read", { request: { connection, path } });
         if (!isCurrentEditorLoad(path, token)) return;
         modal.confirm({
-          title: "远端文件已被修改",
-          content: "此文件在打开后被其他程序或用户修改。继续保存会覆盖远端的新内容。",
-          okText: "仍然覆盖",
-          cancelText: "取消",
+          title: tr("远端文件已被修改"),
+          content: tr("此文件在打开后被其他程序或用户修改。继续保存会覆盖远端的新内容。"),
+          okText: tr("仍然覆盖"),
+          cancelText: tr("取消"),
           okButtonProps: { danger: true },
           onOk: () => {
             if (isCurrentEditorLoad(path, token)) return saveEditorRef.current(path, remote);
@@ -420,7 +421,7 @@ export function WorkspaceFileEditor({
     patchEditorFile(path, { savedContent: content });
     try {
       await editor.afterSave?.(editor.file);
-      message.success(editor.afterSave ? "已保存并执行后续操作" : "已保存");
+      message.success(editor.afterSave ? tr("已保存并执行后续操作") : tr("已保存"));
     } catch (error) {
       message.error(fileWriteErrorMessage(error));
     }
@@ -480,11 +481,11 @@ export function WorkspaceFileEditor({
 
     const token = editorLoadTokensRef.current.get(path);
     modal.confirm({
-      title: "关闭未保存文件？",
+      title: tr("关闭未保存文件？"),
       content: editor.file.path,
-      okText: "放弃修改",
+      okText: tr("放弃修改"),
       okButtonProps: { danger: true },
-      cancelText: "取消",
+      cancelText: tr("取消"),
       onOk: () => {
         if (token !== undefined && isCurrentEditorLoad(path, token)) applyCloseEditor(path);
       },

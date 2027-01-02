@@ -1,3 +1,4 @@
+import { localizeMessage, tr } from "../i18n";
 import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { App } from "antd";
 import { invoke } from "@tauri-apps/api/core";
@@ -108,9 +109,9 @@ export function useWorkspacePanels(
       if (!current()) return;
       const file = list.items.find((entry) => entry.path === position.path && entry.kind === "file");
       if (file) openFile(file, { position });
-      else message.warning("未找到可打开的远程文件 " + position.path);
+      else message.warning(tr("未找到可打开的远程文件") + " " + position.path);
     } catch (error) {
-      if (current()) message.error(String(error));
+      if (current()) message.error(localizeMessage(String(error)));
     }
   }
   function requestPath(key: string, path: string) {
@@ -140,7 +141,7 @@ export function useWorkspacePanels(
     if (panel.kind === "terminal") {
       void terminals
         .closeTerminalPane(tab.id, panel.id, forget)
-        .catch((error) => message.error(String(error)));
+        .catch((error) => message.error(localizeMessage(String(error))));
     } else {
       if (panel.kind === "files") clearPathRequest(orderKey(panel));
       forget();
@@ -173,7 +174,7 @@ export function useWorkspacePanels(
   function openTmux(session: TmuxSessionInfo, sessions: TmuxSessionInfo[]) {
     if (!mounted.current) return;
     const pane = terminals.openTmux(tab.id, tab.target, session, sessions);
-    if (!pane) throw new Error("SSH 连接已变化，请刷新后重试");
+    if (!pane) throw new Error(tr("SSH 连接已变化，请刷新后重试"));
     updateLayout(pane.tabId, (state) => {
       const side = state.leftPaneIds.includes(pane.paneId) ? "left" : "right";
       return activatePanel({ ...state, expandedFile: undefined }, side, pane.paneId);
@@ -200,11 +201,11 @@ export function useWorkspacePanels(
     const position = { x: event.clientX, y: event.clientY };
     menus.openTabContextMenu(event, {
       items: [
-        { key: "close", label: "关闭", disabled: !closable(panel) },
-        { key: "rename", label: "重命名" },
-        { key: "copy", label: "复制", disabled: panel.kind === "dock" },
-        { key: "close-right", label: "关闭右边", disabled: !right.length },
-        { key: "close-other", label: "关闭其他", disabled: !others.length },
+        { key: "close", label: tr("关闭"), disabled: !closable(panel) },
+        { key: "rename", label: tr("重命名") },
+        { key: "copy", label: tr("复制"), disabled: panel.kind === "dock" },
+        { key: "close-right", label: tr("关闭右边"), disabled: !right.length },
+        { key: "close-other", label: tr("关闭其他"), disabled: !others.length },
       ],
       onClick: ({ key: action }) => {
         switch (action) {

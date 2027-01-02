@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useEffect, useRef, useState, type SetStateAction } from "react";
 import { needsScriptDraft, scriptLines } from "../utils/scriptLibrary";
 import { TerminalOutput } from "../utils/terminalOutput";
@@ -165,7 +166,7 @@ export function useTerminalTabs({
       connecting: false,
       connectAttemptId: undefined,
       sessionId: null,
-      output: pane.output.append("\r\n\u001b[33m连接意外关闭，正在准备自动重连...\u001b[0m\r\n"),
+      output: pane.output.append("\r\n\u001b[33m" + tr("连接意外关闭，正在准备自动重连...") + "\u001b[0m\r\n"),
     }));
     scheduleReconnect(paneId);
   }
@@ -186,7 +187,7 @@ export function useTerminalTabs({
         updatePane(tab.id, paneId, (pane) => ({
           ...pane,
           output: pane.output.append(
-            `\r\n\u001b[31m自动重连失败。${reconnectHint}\u001b[0m\r\n`,
+            "\r\n\u001b[31m" + tr("自动重连失败。{0}", reconnectHint()) + "\u001b[0m\r\n",
           ),
         }));
       }
@@ -209,7 +210,7 @@ export function useTerminalTabs({
       title,
       path,
       sessionId: null,
-      output: new TerminalOutput(readyOutput),
+      output: new TerminalOutput(readyOutput()),
       connecting: false,
     };
   }
@@ -217,7 +218,7 @@ export function useTerminalTabs({
   function createTerminalTab(title: string, target: string): TerminalTab {
     const id = `tab-${nextTabIdRef.current}`;
     nextTabIdRef.current += 1;
-    const pane = createTerminalPane("终端");
+    const pane = { ...createTerminalPane(tr("终端")), shellNumber: 1 };
 
     return {
       id,
@@ -338,14 +339,14 @@ export function useTerminalTabs({
     if (!connectedTabs.length && !unsaved) return close();
 
     modal.confirm({
-      title: unsaved ? "关闭含未保存修改的标签页？" : "断开连接？",
+      title: unsaved ? tr("关闭含未保存修改的标签页？") : tr("断开连接？"),
       content: [
-        `将关闭 ${ids.length} 个标签页。`,
-        connectedTabs.length ? `将断开 ${connectedTabs.length} 个连接。` : "",
-        unsaved ? `其中 ${unsaved} 个标签页有未保存的修改，关闭后将丢失。` : "",
+        tr("将关闭 {0} 个标签页。", ids.length),
+        connectedTabs.length ? tr("将断开 {0} 个连接。", connectedTabs.length) : "",
+        unsaved ? tr("其中 {0} 个标签页有未保存的修改，关闭后将丢失。", unsaved) : "",
       ].join(""),
-      okText: unsaved ? "放弃修改并关闭" : "断开并关闭",
-      cancelText: "取消",
+      okText: unsaved ? tr("放弃修改并关闭") : tr("断开并关闭"),
+      cancelText: tr("取消"),
       okButtonProps: { danger: true },
       onOk: close,
     });
@@ -398,7 +399,7 @@ export function useTerminalTabs({
       connecting: true,
       connectAttemptId,
       output: new TerminalOutput(
-        `\u001b[36m正在连接 ${target}...\u001b[0m\r\n`,
+        "\u001b[36m" + tr("正在连接 {0}...", target) + "\u001b[0m\r\n",
       ),
     };
     const nextTab = {
@@ -433,7 +434,7 @@ export function useTerminalTabs({
   function reportConnectionFailure(tabId: string, paneId: string, error: unknown) {
     const cancelled = isSshConnectionCancellation(String(error));
     const errorMessage = cancelled
-      ? "SSH 连接已取消。"
+      ? tr("SSH 连接已取消。")
       : appErrorMessage(error);
     updatePane(tabId, paneId, (currentPane) => ({
       ...currentPane,
@@ -442,7 +443,7 @@ export function useTerminalTabs({
       connectionError: cancelled ? undefined : errorMessage,
       connectAttemptId: undefined,
       output: currentPane.output.append(
-        `\r\n\u001b[31m${errorMessage}\u001b[0m\r\n${reconnectHint}\r\n`,
+        `\r\n\u001b[31m${errorMessage}\u001b[0m\r\n${reconnectHint()}\r\n`,
       ),
     }));
     if (!cancelled && findPane(paneId)) {
@@ -450,18 +451,19 @@ export function useTerminalTabs({
     }
   }
 
-  function startTerminalPane(tabId: string, title: string, path?: string, command?: string, tmux?: TerminalPane["tmux"]) {
+  function startTerminalPane(tabId: string, title: string | undefined, path?: string, command?: string, tmux?: TerminalPane["tmux"]) {
     const tab = tabsRef.current.find((item) => item.id === tabId);
     if (!tab?.connection) return null;
 
     const connection = tab.connection;
     const pane = {
-      ...createTerminalPane(title, path),
+      ...createTerminalPane(title ?? ".", path),
+      shellNumber: title === undefined ? undefined : 0,
       tmux,
       connection,
       connecting: true,
       connectAttemptId: createConnectAttemptId(),
-      output: new TerminalOutput(`\u001b[36m正在连接 ${tab.target}...\u001b[0m\r\n`),
+      output: new TerminalOutput("\u001b[36m" + tr("正在连接 {0}...", tab.target) + "\u001b[0m\r\n"),
     };
     setTabs((tabs) => tabs.map((item) => item.id === tabId
       ? { ...item, terminalPanes: numberDefaultTerminals([...item.terminalPanes, pane]), activeTerminalPaneId: pane.id }
@@ -471,8 +473,8 @@ export function useTerminalTabs({
         connectionTarget(connection) !== connectionTarget(latest) && (path !== undefined || Boolean(command));
       try {
         const session = await createSshSession(connection, tabId, pane.id, pane.connectAttemptId, (latest) => {
-          if (targetChanged(latest)) return "连接目标已变更，请在新目标上重新选择目录或命令。\r\n";
-          const notice = path === undefined ? "连接成功。正在执行命令..." : `连接成功。当前目录：${path}`;
+          if (targetChanged(latest)) return tr("连接目标已变更，请在新目标上重新选择目录或命令。") + "\r\n";
+          const notice = path === undefined ? tr("连接成功。正在执行命令...") : tr("连接成功。当前目录：{0}", path);
           return `\u001b[32m${notice}\u001b[0m\r\n`;
         });
         if (!session || findPane(pane.id)?.sessionId !== session.sessionId) return;
@@ -495,7 +497,8 @@ export function useTerminalTabs({
   async function openTerminalAtPath(tabId: string, path: string, options?: {
     title?: string; command?: string; onCreated?: (id: string) => void;
   }) {
-    const pane = startTerminalPane(tabId, options?.title ?? path, path, options?.command);
+    const title = options?.title ?? (path === "." ? undefined : path);
+    const pane = startTerminalPane(tabId, title, path, options?.command);
     if (!pane) return null;
     options?.onCreated?.(pane.id);
     await pane.ready;
@@ -849,11 +852,11 @@ export function useTerminalTabs({
       connectionError: undefined,
       sessionId: null,
       connectAttemptId,
-      output: p.output.append(`${separator}\u001b[36m正在重新连接...\u001b[0m\r\n`),
+      output: p.output.append(separator + "\u001b[36m" + tr("正在重新连接...") + "\u001b[0m\r\n"),
     }));
     try {
       const session = await createSshSession(tab.connection, tab.id, paneId, connectAttemptId,
-        (latest) => `\r\n\u001b[32m已重新连接 ${connectionTarget(latest)}。\u001b[0m\r\n`);
+        (latest) => "\r\n\u001b[32m" + tr("已重新连接 {0}。", connectionTarget(latest)) + "\u001b[0m\r\n");
       if (!session || findPane(paneId)?.sessionId !== session.sessionId) return;
       const { sessionId, connection } = session;
       if (pane.path && connectionTarget(pane.connection ?? tab.connection) === connectionTarget(connection)) {
@@ -865,7 +868,7 @@ export function useTerminalTabs({
     } catch (error) {
       const cancelled = isSshConnectionCancellation(String(error));
       const errorMessage = cancelled
-        ? "SSH 连接已取消。"
+        ? tr("SSH 连接已取消。")
         : appErrorMessage(error);
       updatePane(tab.id, paneId, (p) => ({
         ...p,
@@ -873,7 +876,7 @@ export function useTerminalTabs({
         connectionError: cancelled ? undefined : errorMessage,
         connectAttemptId: undefined,
         output: p.output.append(
-          `\r\n\u001b[31m${errorMessage}\u001b[0m\r\n${reconnectHint}\r\n`,
+          `\r\n\u001b[31m${errorMessage}\u001b[0m\r\n${reconnectHint()}\r\n`,
         ),
       }));
       if (
@@ -907,7 +910,7 @@ export function useTerminalTabs({
   }) {
     if (!sessionId || findPane(paneId)?.sessionId !== sessionId) return;
     if (action === "fill") {
-      if (needsScriptDraft(content)) throw new Error("多行脚本和控制键只能填入本地草稿");
+      if (needsScriptDraft(content)) throw new Error(tr("多行脚本和控制键只能填入本地草稿"));
       await invoke("ssh_write", { sessionId, data: content });
       return;
     }

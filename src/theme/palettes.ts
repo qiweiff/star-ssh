@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import type { CSSProperties } from "react";
 import type { ThemeRegistration, ThemeRegistrationResolved } from "@shikijs/core";
 import type { ITheme } from "@xterm/xterm";
@@ -41,7 +42,7 @@ const ansiColors = [
   "brightBlack", "brightRed", "brightGreen", "brightYellow", "brightBlue", "brightMagenta", "brightCyan", "brightWhite",
 ] as const;
 
-function defineTheme(id: string, label: string, syntax: ThemeRegistration, p: Palette) {
+function defineTheme(id: string, label: () => string, syntax: ThemeRegistration, p: Palette) {
   const scheme = syntax.type === "light" ? "light" : "dark";
   const dark = scheme === "dark";
   const solidInk = dark ? p.chrome : "#ffffff";
@@ -139,15 +140,15 @@ function defineTheme(id: string, label: string, syntax: ThemeRegistration, p: Pa
       "editorWarning.foreground": p.warning,
     },
   };
-  return { id, label, scheme, colors, css, terminal, editorTheme };
+  return { id, get label() { return label(); }, scheme, colors, css, terminal, editorTheme };
 }
 
 export const themes = [
-  defineTheme("graphite", "石墨", graphiteSyntax, {
+  defineTheme("graphite", () => tr("石墨"), graphiteSyntax, {
     chrome: "#191c20", sidebar: "#23272d", surface: "#1d2025", text: "#e6e9ed",
     accent: "#83b8ff", success: "#84cf9b", warning: "#e9bf78", danger: "#ff9794",
   }),
-  defineTheme("dusk", "暮蓝", {
+  defineTheme("dusk", () => tr("暮蓝"), {
     ...duskSyntax,
     tokenColors: [
       ...duskSyntax.tokenColors ?? [],
@@ -161,23 +162,23 @@ export const themes = [
     chrome: "#151820", sidebar: "#20252f", surface: "#1a1e27", text: "#d7dce5",
     accent: "#88b9f5", success: "#8ad5ad", warning: "#efc181", danger: "#ff9a94",
   }),
-  defineTheme("ocean", "深海", oceanSyntax, {
+  defineTheme("ocean", () => tr("深海"), oceanSyntax, {
     chrome: "#10232d", sidebar: "#1c333e", surface: "#152b36", text: "#def0f2",
     accent: "#70d5d2", success: "#98d7a2", warning: "#ecd28b", danger: "#ffaaa1",
   }),
-  defineTheme("iris", "鸢尾", irisSyntax, {
+  defineTheme("iris", () => tr("鸢尾"), irisSyntax, {
     chrome: "#201c2c", sidebar: "#2e283b", surface: "#252131", text: "#eae4f5",
     accent: "#c1a5ff", success: "#9bd6af", warning: "#edc892", danger: "#f599ad",
   }),
-  defineTheme("paper", "纸白", paperSyntax, {
+  defineTheme("paper", () => tr("纸白"), paperSyntax, {
     chrome: "#e9edf2", sidebar: "#f2f4f7", surface: "#ffffff", text: "#202a36",
     accent: "#2559a5", success: "#23683e", warning: "#865711", danger: "#aa343e",
   }),
-  defineTheme("sand", "暖砂", sandSyntax, {
+  defineTheme("sand", () => tr("暖砂"), sandSyntax, {
     chrome: "#eae0cd", sidebar: "#f3eada", surface: "#fcf7ec", text: "#3d352d",
     accent: "#8d4b24", success: "#44653b", warning: "#805611", danger: "#a3343c",
   }),
-  defineTheme("celadon", "青瓷", celadonSyntax, {
+  defineTheme("celadon", () => tr("青瓷"), celadonSyntax, {
     chrome: "#dce8e0", sidebar: "#eaf1ec", surface: "#f7faf6", text: "#223a32",
     accent: "#256649", success: "#366629", warning: "#815524", danger: "#a33e48",
   }),

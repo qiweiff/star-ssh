@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { App, Button, Checkbox, Descriptions, Input, Popover, Select, Tabs, Tooltip, Typography } from "antd";
 import type { InputRef } from "antd";
 import { invoke } from "@tauri-apps/api/core";
@@ -54,7 +55,7 @@ type PropertiesProps = {
   onChanged: () => void;
 };
 
-const fileKinds = { file: "文件", directory: "文件夹", symlink: "符号链接", other: "其他" };
+const fileKinds = { get file() { return tr("文件"); }, get directory() { return tr("文件夹"); }, get symlink() { return tr("符号链接"); }, get other() { return tr("其他"); } };
 
 function subscribeToViewportResize(onResize: () => void) {
   window.addEventListener("resize", onResize);
@@ -66,12 +67,12 @@ function RemoteFileProperties({ target: { file, tab, point }, connection, onClos
   const viewportHeight = useSyncExternalStore(subscribeToViewportResize, () => document.documentElement.clientHeight);
   const { anchorY, placement, maxHeight } = filePropertiesPopoverLayout(point.y, viewportHeight);
   const general = <Descriptions size="small" column={1} items={[
-    { key: "name", label: "名称", children: file.name },
-    { key: "path", label: "路径", children: file.path },
-    { key: "kind", label: "类型", children: fileKinds[file.kind] },
-    { key: "size", label: "大小", children: file.kind === "directory" ? "—" : formatRemoteFileSize(file.size) },
-    { key: "permissions", label: "权限", children: file.permissions },
-    { key: "modified", label: "修改时间", children: formatRemoteFileTime(file.modifiedAt) || "—" },
+    { key: "name", label: tr("名称"), children: file.name },
+    { key: "path", label: tr("路径"), children: file.path },
+    { key: "kind", label: tr("类型"), children: fileKinds[file.kind] },
+    { key: "size", label: tr("大小"), children: file.kind === "directory" ? "—" : formatRemoteFileSize(file.size) },
+    { key: "permissions", label: tr("权限"), children: file.permissions },
+    { key: "modified", label: tr("修改时间"), children: formatRemoteFileTime(file.modifiedAt) || "—" },
   ]} />;
   return createPortal(
     <Popover
@@ -92,15 +93,15 @@ function RemoteFileProperties({ target: { file, tab, point }, connection, onClos
           }}
         >
           <header className="file-properties-heading">
-            <Typography.Text id={headingId} strong ellipsis={{ tooltip: file.path }}>{file.name} · 文件属性</Typography.Text>
-            <Tooltip title="关闭">
-              <Button type="text" size="small" icon={<X size={14} />} aria-label="关闭文件属性" onClick={onClose} />
+            <Typography.Text id={headingId} strong ellipsis={{ tooltip: file.path }}>{file.name} {tr("· 文件属性")}</Typography.Text>
+            <Tooltip title={tr("关闭")}>
+              <Button type="text" size="small" icon={<X size={14} />} aria-label={tr("关闭文件属性")} onClick={onClose} />
             </Tooltip>
           </header>
           <Tabs size="small" defaultActiveKey={tab} items={[
-            { key: "general", label: "常规", children: general },
+            { key: "general", label: tr("常规"), children: general },
             {
-              key: "permissions", label: "权限",
+              key: "permissions", label: tr("权限"),
               children: <FilePermissionsForm connection={connection} file={file} onClose={onClose} onChanged={onChanged} />,
             },
           ]} />
@@ -117,8 +118,8 @@ function RemoteFileProperties({ target: { file, tab, point }, connection, onClos
   );
 }
 
-const permissionClasses = [{ label: "所有者", shift: 6 }, { label: "用户组", shift: 3 }, { label: "公共", shift: 0 }];
-const permissionBits = [{ label: "读取", bit: 4 }, { label: "写入", bit: 2 }, { label: "执行", bit: 1 }];
+const permissionClasses = [{ get label() { return tr("所有者"); }, shift: 6 }, { get label() { return tr("用户组"); }, shift: 3 }, { get label() { return tr("公共"); }, shift: 0 }];
+const permissionBits = [{ get label() { return tr("读取"); }, bit: 4 }, { get label() { return tr("写入"); }, bit: 2 }, { get label() { return tr("执行"); }, bit: 1 }];
 
 type PermissionsFormProps = Omit<PropertiesProps, "target"> & {
   file: RemoteFileEntry;
@@ -141,11 +142,11 @@ function FilePermissionsForm({ connection, file, onClose, onChanged }: Permissio
   }, [details.loaded]);
 
   if (details.error) {
-    return <PanelDataError title={details.stopped ? "已停止等待" : "无法读取权限"} loaded={false}
+    return <PanelDataError title={details.stopped ? tr("已停止等待") : tr("无法读取权限")} loaded={false}
       stopped={details.stopped} error={details.stopped ? undefined : details.error} onRetry={() => void details.refresh()} />;
   }
   const info = details.data;
-  if (!info) return <PanelLoading label="正在读取文件权限" startedAt={details.startedAt} stopWaiting={details.stopWaiting} />;
+  if (!info) return <PanelLoading label={tr("正在读取文件权限")} startedAt={details.startedAt} stopWaiting={details.stopWaiting} />;
 
   const value = editedMode ?? info.permissions;
   const valid = /^[0-7]{1,4}$/.test(value);
@@ -166,7 +167,7 @@ function FilePermissionsForm({ connection, file, onClose, onChanged }: Permissio
       await invoke("file_chmod", {
         request: { connection, path: file.path, permissions: value, ownerUid: ownerChanged ? owner : undefined, recursive },
       });
-      message.success("权限已更新");
+      message.success(tr("权限已更新"));
       onClose();
     } catch (cause) {
       message.error(fileWriteErrorMessage(cause));
@@ -178,7 +179,7 @@ function FilePermissionsForm({ connection, file, onClose, onChanged }: Permissio
 
   return (
     <form className="file-permissions" onSubmit={apply}>
-      {file.kind === "symlink" && <Typography.Text type="secondary">此处编辑符号链接目标的权限。</Typography.Text>}
+      {file.kind === "symlink" && <Typography.Text type="secondary">{tr("此处编辑符号链接目标的权限。")}</Typography.Text>}
       <div className="file-permissions-groups">
         {permissionClasses.map(({ label, shift }) => (
           <fieldset key={shift} disabled={saving}>
@@ -199,27 +200,27 @@ function FilePermissionsForm({ connection, file, onClose, onChanged }: Permissio
       </div>
       <div className="file-permissions-controls">
         <div className="file-permissions-field">
-          <label htmlFor={id + "-mode"}>八进制权限</label>
+          <label htmlFor={id + "-mode"}>{tr("八进制权限")}</label>
           <Input ref={modeInput} id={id + "-mode"} value={value} disabled={saving} inputMode="numeric"
             status={valid ? undefined : "error"} aria-invalid={!valid} aria-describedby={!valid ? id + "-error" : undefined}
             onChange={(event) => setEditedMode(event.target.value)} />
         </div>
         <div className="file-permissions-field">
-          <label htmlFor={id + "-owner"}>所有者</label>
-          <Select id={id + "-owner"} value={owner} options={owners} placeholder="未知"
+          <label htmlFor={id + "-owner"}>{tr("所有者")}</label>
+          <Select id={id + "-owner"} value={owner} options={owners} placeholder={tr("未知")}
             showSearch={{ optionFilterProp: "label" }} disabled={saving || info.ownerUid === null}
             onChange={setEditedOwner} />
         </div>
         {file.kind === "directory" && (
           <Checkbox disabled={saving} checked={recursive} onChange={(event) => setRecursive(event.target.checked)}>
-            应用到子目录和文件
+            {tr("应用到子目录和文件")}
           </Checkbox>
         )}
-        <Button type="primary" htmlType="submit" aria-label="应用权限" aria-busy={saving} loading={saving} disabled={!canApply}>
-          应用
+        <Button type="primary" htmlType="submit" aria-label={tr("应用权限")} aria-busy={saving} loading={saving} disabled={!canApply}>
+          {tr("应用")}
         </Button>
       </div>
-      {!valid && <Typography.Text id={id + "-error"} type="danger">请输入最多四位的八进制数，例如 755 或 4755。</Typography.Text>}
+      {!valid && <Typography.Text id={id + "-error"} type="danger">{tr("请输入最多四位的八进制数，例如 755 或 4755。")}</Typography.Text>}
     </form>
   );
 }

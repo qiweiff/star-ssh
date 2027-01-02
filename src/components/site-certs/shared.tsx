@@ -1,10 +1,11 @@
+import { tr } from "../../i18n";
 import { Tooltip } from "antd";
 import type { SiteCertsCa, SiteCertsCertRemoteStatus } from "../../types";
 
 export function localCaOptions(cas: SiteCertsCa[]) {
   return cas.map((ca) => ({
     value: ca.id,
-    label: `${ca.commonName || "未命名 CA"} · ${ca.id.slice(0, 8)}`,
+    label: `${ca.commonName || tr("未命名 CA")} · ${ca.id.slice(0, 8)}`,
   }));
 }
 
@@ -42,10 +43,10 @@ export function RemoteCertStatusBadge({
   checkCa?: boolean;
 }) {
   if (!status) {
-    return <small className="site-certs-cert-status is-unknown">未校验</small>;
+    return <small className="site-certs-cert-status is-unknown">{tr("未校验")}</small>;
   }
   if (status.ok) {
-    return <small className="site-certs-cert-status is-ok">远端正常</small>;
+    return <small className="site-certs-cert-status is-ok">{tr("远端正常")}</small>;
   }
   const missing = (checkCa
     ? ["serverKey", "serverCert", "caCert"]
@@ -58,7 +59,7 @@ export function RemoteCertStatusBadge({
     });
   return (
     <small className="site-certs-cert-status is-missing">
-      缺失 {missing.join(", ") || "文件"}
+      {tr("缺失")} {missing.join(", ") || tr("文件")}
     </small>
   );
 }

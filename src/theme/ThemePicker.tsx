@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { App } from "antd";
 import { Check } from "lucide-react";
 import { selectTheme, useWorkbenchTheme } from "./appearance";
@@ -8,7 +9,7 @@ export function ThemePicker() {
   const { message } = App.useApp();
   return (
     <fieldset className="theme-picker">
-      <legend>颜色主题</legend>
+      <legend>{tr("颜色主题")}</legend>
       <div className="theme-grid">
         {themes.map((theme) => (
           <label key={theme.id} className="theme-option">
@@ -18,7 +19,7 @@ export function ThemePicker() {
               value={theme.id}
               checked={current === theme}
               onChange={() => {
-                if (!selectTheme(theme)) message.warning("主题已应用，本机存储不可用，下次启动将恢复默认主题。");
+                if (!selectTheme(theme)) message.warning(tr("主题已应用，本机存储不可用，下次启动将恢复默认主题。"));
               }}
             />
             <span className="theme-preview" style={theme.css} aria-hidden="true">
@@ -27,7 +28,7 @@ export function ThemePicker() {
             </span>
             <span className="theme-caption">
               <strong>{theme.label}</strong>
-              <small>{theme.scheme === "dark" ? "深色" : "浅色"}</small>
+              <small>{theme.scheme === "dark" ? tr("深色") : tr("浅色")}</small>
               {current === theme && <Check size={15} aria-hidden="true" />}
             </span>
           </label>

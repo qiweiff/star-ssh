@@ -1,3 +1,4 @@
+import { localizeMessage, tr } from "../i18n";
 import { useCallback, useId, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { App as AntApp, Button, Form, Input, Select, Space, Table, Tag, Typography } from "antd";
@@ -7,26 +8,26 @@ import { PanelData } from "./PanelData";
 import type { PortForwardEntry, PortForwardRule } from "../types";
 
 const forwardModes = {
-  local: "本地监听（-L）",
-  remote: "服务器监听（-R）",
+  get local() { return tr("本地监听（-L）"); },
+  get remote() { return tr("服务器监听（-R）"); },
 };
-const forwardModeOptions = Object.entries(forwardModes).map(([value, label]) => ({ value, label }));
+const forwardModeOptions = () => Object.entries(forwardModes).map(([value, label]) => ({ value, label }));
 
 const forwardRuleColumns = [
   {
-    title: "转发方式",
+    get title() { return tr("转发方式"); },
     dataIndex: "forwardType",
     width: 128,
     render: (mode: PortForwardEntry["forwardType"]) => forwardModes[mode],
   },
   {
-    title: "监听地址",
+    get title() { return tr("监听地址"); },
     dataIndex: "listenAddr",
     ellipsis: true,
     render: (address: string) => address || "—",
   },
   {
-    title: "目标地址",
+    get title() { return tr("目标地址"); },
     dataIndex: "targetAddr",
     ellipsis: true,
     render: (address: string) => address || "—",
@@ -41,8 +42,8 @@ export function PortForwardPanel({ sessionId }: { sessionId: string }) {
   const [form] = Form.useForm<PortForwardEntry>();
   const formId = useId();
   const remote = Form.useWatch("forwardType", form) === "remote";
-  const listenLabel = remote ? "服务器监听地址" : "本地监听地址";
-  const targetLabel = remote ? "本地目标地址" : "服务器目标地址";
+  const listenLabel = remote ? tr("服务器监听地址") : tr("本地监听地址");
+  const targetLabel = remote ? tr("本地目标地址") : tr("服务器目标地址");
 
   const readForwards = useCallback(() =>
     invoke<PortForwardRule[]>("list_ssh_port_forwards", { sessionId }),
@@ -58,7 +59,7 @@ export function PortForwardPanel({ sessionId }: { sessionId: string }) {
       await invoke(command, { sessionId, ...args });
       return true;
     } catch (e) {
-      message.error(String(e));
+      message.error(localizeMessage(String(e)));
       return false;
     } finally {
       await state.refresh();
@@ -76,16 +77,16 @@ export function PortForwardPanel({ sessionId }: { sessionId: string }) {
 
   const columns = [
     {
-      title: "状态",
+      title: tr("状态"),
       dataIndex: "enabled",
       width: 84,
       render: (enabled: boolean) => (
-        <Tag color={enabled ? "success" : undefined}>{enabled ? "已开启" : "已关闭"}</Tag>
+        <Tag color={enabled ? "success" : undefined}>{enabled ? tr("已开启") : tr("已关闭")}</Tag>
       ),
     },
     ...forwardRuleColumns,
     {
-      title: "操作",
+      title: tr("操作"),
       key: "actions",
       width: 122,
       render: (_: unknown, { id, enabled }: PortForwardRule) => (
@@ -97,7 +98,7 @@ export function PortForwardPanel({ sessionId }: { sessionId: string }) {
             disabled={pending !== undefined}
             onClick={() => void changeForward(`toggle:${id}`, "set_ssh_port_forward_enabled", { id, enabled: !enabled })}
           >
-            {enabled ? "关闭" : "开启"}
+            {enabled ? tr("关闭") : tr("开启")}
           </Button>
           <Button
             size="small"
@@ -106,7 +107,7 @@ export function PortForwardPanel({ sessionId }: { sessionId: string }) {
             disabled={pending !== undefined}
             onClick={() => void changeForward(`delete:${id}`, "delete_ssh_port_forward", { id })}
           >
-            删除
+            {tr("删除")}
           </Button>
         </Space>
       ),
@@ -116,18 +117,18 @@ export function PortForwardPanel({ sessionId }: { sessionId: string }) {
   return (
     <div className="workspace-panel workspace-panel-framed port-forward-panel">
       <div className="port-forward-toolbar">
-        <Typography.Text strong>端口转发</Typography.Text>
+        <Typography.Text strong>{tr("端口转发")}</Typography.Text>
         <Space>
           <Button
             size="small"
-            aria-label="刷新端口转发"
+            aria-label={tr("刷新端口转发")}
             icon={<RefreshCw size={14} />}
             loading={state.loading}
             onClick={() => void state.refresh()}
           />
           {!adding && (
             <Button size="small" type="primary" icon={<Plus size={14} />} onClick={() => setAdding(true)}>
-              添加
+              {tr("添加")}
             </Button>
           )}
         </Space>
@@ -144,13 +145,13 @@ export function PortForwardPanel({ sessionId }: { sessionId: string }) {
           disabled={pending === "create"}
           onFinish={(values) => void createForward(values)}
         >
-          <Form.Item name="forwardType" label="转发方式">
-            <Select options={forwardModeOptions} />
+          <Form.Item name="forwardType" label={tr("转发方式")}>
+            <Select options={forwardModeOptions()} />
           </Form.Item>
           <Form.Item
             name="listenAddr"
             label={listenLabel}
-            rules={[{ required: true, whitespace: true, message: "请输入监听地址" }]}
+            rules={[{ required: true, whitespace: true, message: tr("请输入监听地址") }]}
           >
             <Input
               placeholder="127.0.0.1:8080"
@@ -159,7 +160,7 @@ export function PortForwardPanel({ sessionId }: { sessionId: string }) {
           <Form.Item
             name="targetAddr"
             label={targetLabel}
-            rules={[{ required: true, whitespace: true, message: "请输入目标地址" }]}
+            rules={[{ required: true, whitespace: true, message: tr("请输入目标地址") }]}
           >
             <Input
               placeholder={remote ? "127.0.0.1:3000" : "10.0.0.1:80"}
@@ -168,15 +169,15 @@ export function PortForwardPanel({ sessionId }: { sessionId: string }) {
           <Form.Item>
             <Space>
               <Button type="primary" htmlType="submit" loading={pending === "create"} disabled={pending !== undefined}>
-                添加并开启
+                {tr("添加并开启")}
               </Button>
-              <Button onClick={() => setAdding(false)}>取消</Button>
+              <Button onClick={() => setAdding(false)}>{tr("取消")}</Button>
             </Space>
           </Form.Item>
         </Form>
       )}
 
-      <PanelData state={state} label="正在读取端口转发" skeletonColumns={columns} empty={forwards.length ? undefined : "无端口转发"}>
+      <PanelData state={state} label={tr("正在读取端口转发")} skeletonColumns={columns} empty={forwards.length ? undefined : tr("无端口转发")}>
         <Table<PortForwardRule>
           className="port-forward-table"
           dataSource={forwards}

@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { useCallback, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { usePanelData } from "../../hooks/usePanelData";
@@ -93,7 +94,7 @@ export function DockerContainers({
       await invoke("docker_container_control", {
         request: { connection, name, action },
       });
-      message.success("操作已执行");
+      message.success(tr("操作已执行"));
       onChanged();
     } catch (error) {
       message.error(formatDockerError(error));
@@ -107,16 +108,16 @@ export function DockerContainers({
       return;
     }
     modal.confirm({
-      title: `删除容器 ${container.name}？`,
-      content: container.state === "running" ? "容器正在运行，将使用 --force 删除。" : container.image,
-      okText: "删除",
+      title: tr("删除容器 {0}？", container.name),
+      content: container.state === "running" ? tr("容器正在运行，将使用 --force 删除。") : container.image,
+      okText: tr("删除"),
       okButtonProps: { danger: true },
-      cancelText: "取消",
+      cancelText: tr("取消"),
       onOk: async () => {
         await invoke("docker_container_delete", {
           request: { connection, name: container.name, force: container.state === "running" },
         });
-        message.success("容器已删除");
+        message.success(tr("容器已删除"));
         onChanged();
       },
     });
@@ -128,10 +129,10 @@ export function DockerContainers({
     }
     if (action === "delete") {
       modal.confirm({
-        title: `删除 ${selected.length} 个容器？`,
-        okText: "删除",
+        title: tr("删除 {0} 个容器？", selected.length),
+        okText: tr("删除"),
         okButtonProps: { danger: true },
-        cancelText: "取消",
+        cancelText: tr("取消"),
         onOk: async () => {
           for (const name of selected) {
             const container = state.data?.find((item) => item.name === name);
@@ -144,7 +145,7 @@ export function DockerContainers({
             });
           }
           setSelected([]);
-          message.success("批量删除完成");
+          message.success(tr("批量删除完成"));
           onChanged();
         },
       });
@@ -156,13 +157,13 @@ export function DockerContainers({
       });
     }
     setSelected([]);
-    message.success("批量操作完成");
+    message.success(tr("批量操作完成"));
     onChanged();
   }
 
   const columns: ColumnsType<DockerContainerInfo> = [
     {
-      title: "名称",
+      title: tr("名称"),
       dataIndex: "name",
       ellipsis: true,
       render: (value: string, container) => (
@@ -171,9 +172,9 @@ export function DockerContainers({
         </DockerEntityLink>
       ),
     },
-    { title: "镜像", dataIndex: "image", ellipsis: true, width: 140 },
+    { title: tr("镜像"), dataIndex: "image", ellipsis: true, width: 140 },
     {
-      title: "状态",
+      title: tr("状态"),
       width: 96,
       render: (_, container) => {
         const display = containerDisplayStatus(container);
@@ -182,25 +183,25 @@ export function DockerContainers({
             trigger={["click"]}
             menu={{
               items: [
-                { key: "start", label: "启动" },
-                { key: "stop", label: "停止" },
-                { key: "restart", label: "重启" },
-                { key: "kill", label: "强制停止", danger: true },
-                { key: "pause", label: "暂停" },
-                { key: "unpause", label: "恢复" },
+                { key: "start", label: tr("启动") },
+                { key: "stop", label: tr("停止") },
+                { key: "restart", label: tr("重启") },
+                { key: "kill", label: tr("强制停止"), danger: true },
+                { key: "pause", label: tr("暂停") },
+                { key: "unpause", label: tr("恢复运行") },
               ],
               onClick: ({ key }) => void control(container.name, String(key)),
             }}
           >
             <Tag className="docker-status-tag" color={display.color}>
-              {actionKey?.startsWith(`${container.name}:`) ? "执行中" : display.label}
+              {actionKey?.startsWith(`${container.name}:`) ? tr("执行中") : display.label}
             </Tag>
           </Dropdown>
         );
       },
     },
     {
-      title: "资源",
+      title: tr("资源"),
       width: 110,
       render: (_, container) =>
         container.state === "running" && container.memUsage
@@ -208,12 +209,12 @@ export function DockerContainers({
           : "-",
     },
     {
-      title: "端口",
+      title: tr("端口"),
       width: 190,
       render: (_, container) => <DockerPortList ports={formatPortItems(container.ports)} />,
     },
     {
-      title: "网络",
+      title: tr("网络"),
       ellipsis: true,
       width: 120,
       render: (_, container) => {
@@ -231,10 +232,10 @@ export function DockerContainers({
       width: 108,
       render: (_, container) => (
         <Space size={2}>
-          <Tooltip title="日志">
+          <Tooltip title={tr("日志")}>
             <Button size="small" type="text" icon={<FileText size={13} />} onClick={() => openLogs(container.name)} />
           </Tooltip>
-          <Tooltip title="终端">
+          <Tooltip title={tr("终端")}>
             <Button
               size="small"
               type="text"
@@ -243,7 +244,7 @@ export function DockerContainers({
               onClick={() => onExec(container.name)}
             />
           </Tooltip>
-          <Tooltip title="删除">
+          <Tooltip title={tr("删除")}>
             <Button size="small" type="text" danger icon={<Trash2 size={13} />} onClick={() => remove(container)} />
           </Tooltip>
         </Space>
@@ -265,33 +266,33 @@ export function DockerContainers({
         extra={
           <>
             <Button size="small" icon={<Plus size={13} />} onClick={onCreate}>
-              创建
+              {tr("创建")}
             </Button>
-            <Tooltip title="采集 CPU / 内存快照，可能需要更长时间">
+            <Tooltip title={tr("采集 CPU / 内存快照，可能需要更长时间")}>
               <Button size="small" onClick={() => void state.refresh(() => readContainers(true))}>
-                资源
+                {tr("资源")}
               </Button>
             </Tooltip>
             <Dropdown
               disabled={selected.length === 0}
               menu={{
                 items: [
-                  { key: "start", label: "启动" },
-                  { key: "stop", label: "停止" },
-                  { key: "restart", label: "重启" },
-                  { key: "delete", label: "删除", danger: true },
+                  { key: "start", label: tr("启动") },
+                  { key: "stop", label: tr("停止") },
+                  { key: "restart", label: tr("重启") },
+                  { key: "delete", label: tr("删除"), danger: true },
                 ],
                 onClick: ({ key }) => void batch(key as "start" | "stop" | "restart" | "delete"),
               }}
             >
               <Button size="small" disabled={selected.length === 0}>
-                批量{selected.length ? ` (${selected.length})` : ""}
+                {tr("批量")}{selected.length ? ` (${selected.length})` : ""}
               </Button>
             </Dropdown>
           </>
         }
       />
-      <PanelData state={state} label="正在读取容器列表" skeletonColumns={columns} empty={visible.length ? undefined : keyword.trim() || status !== "all" ? "没有匹配的容器" : "暂无容器"}>
+      <PanelData state={state} label={tr("正在读取容器列表")} skeletonColumns={columns} empty={visible.length ? undefined : keyword.trim() || status !== "all" ? tr("没有匹配的容器") : tr("暂无容器")}>
         <div ref={locate.tableRef} className="docker-table-wrap">
           <Table<DockerContainerInfo>
             className="docker-table"

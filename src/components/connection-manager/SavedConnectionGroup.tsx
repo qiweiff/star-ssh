@@ -1,3 +1,4 @@
+import { listSeparator, tr, trNode } from "../../i18n";
 import { Button, Collapse, Dropdown, Popconfirm, Space, Tooltip, Typography } from "antd";
 import {
   Bot,
@@ -31,7 +32,7 @@ export type ConnectionDropTarget = {
   above: boolean;
 };
 
-function DragHandle({ onMouseDown, hint = "拖动排序" }: { onMouseDown: React.MouseEventHandler<HTMLSpanElement>; hint?: string }) {
+function DragHandle({ onMouseDown, hint = tr("拖动排序") }: { onMouseDown: React.MouseEventHandler<HTMLSpanElement>; hint?: string }) {
   return (
     <Tooltip title={hint}>
       <span
@@ -105,14 +106,14 @@ export function SavedGroupPanel({
           items: [
             {
               key: "mcp",
-              label: "MCP 连接 ID",
+              label: tr("MCP 连接 ID"),
               icon: <Bot size={14} />,
               disabled: saving,
               onClick: manageMcp,
             },
             {
               key: "rename",
-              label: "重命名",
+              label: tr("重命名"),
               icon: <Pencil size={14} />,
               disabled: !isNamedGroup || saving,
               onClick: rename,
@@ -145,12 +146,12 @@ export function SavedGroupPanel({
               {group.totalCount ? `${group.connections.length} / ${group.totalCount}` : group.connections.length}
             </Typography.Text>
           </button>
-          <Tooltip title={group.totalCount === undefined ? "管理分组 MCP 连接 ID" : "MCP 授权适用于整个分组，包括未显示的连接"}>
+          <Tooltip title={group.totalCount === undefined ? tr("管理分组 MCP 连接 ID") : tr("MCP 授权适用于整个分组，包括未显示的连接")}>
             <Button
               size="small"
               type="text"
               icon={<Bot size={14} />}
-              aria-label={`管理分组 ${group.label} 的 MCP 连接 ID`}
+              aria-label={tr("管理分组 {0} 的 MCP 连接 ID", group.label)}
               disabled={saving}
               onClick={manageMcp}
             >
@@ -162,29 +163,29 @@ export function SavedGroupPanel({
               size="small"
               type="text"
               icon={<Pencil size={13} />}
-              aria-label={`重命名分组 ${group.label}`}
+              aria-label={tr("重命名分组 {0}", group.label)}
               disabled={saving}
               onClick={rename}
             >
-              重命名
+              {tr("重命名")}
             </Button>
           )}
           {isEmpty && isNamedGroup && (
             <Popconfirm
-              title="删除分组"
-              description={`删除空分组「${group.label}」后，该分组的 MCP 连接 ID 将失效。`}
-              okText="删除"
-              cancelText="取消"
+              title={tr("删除分组")}
+              description={tr("删除空分组「{0}」后，该分组的 MCP 连接 ID 将失效。", group.label)}
+              okText={tr("删除")}
+              cancelText={tr("取消")}
               onConfirm={() => onDeleteGroup(group.name)}
             >
-              <Tooltip title="删除空分组">
+              <Tooltip title={tr("删除空分组")}>
                 <Button
                   size="small"
                   type="text"
                   danger
                   disabled={saving}
                   icon={<Trash2 size={14} />}
-                  aria-label="删除分组"
+                  aria-label={tr("删除分组")}
                 />
               </Tooltip>
             </Popconfirm>
@@ -193,7 +194,7 @@ export function SavedGroupPanel({
       </Dropdown>
       {expanded && (
         <div className="saved-group-items">
-          {isEmpty && <div className="saved-group-empty">暂无连接</div>}
+          {isEmpty && <div className="saved-group-empty">{tr("暂无连接")}</div>}
           {group.connections.map((conn) => renderConnection(conn, group.name))}
         </div>
       )}
@@ -233,7 +234,7 @@ export function SavedConnectionRow({
   onDragMouseDown,
 }: SavedConnectionRowProps) {
   const groups = connectionGroupNames(connection);
-  const groupSummary = groups.map(connectionGroupLabel).join("、");
+  const groupSummary = groups.map(connectionGroupLabel).join(listSeparator());
   const isDragging = dragId === connection.id;
   const isDropAbove = dropTarget?.anchorId === connection.id && dropTarget.above;
   const isDropBelow = dropTarget?.anchorId === connection.id && !dropTarget.above;
@@ -250,7 +251,7 @@ export function SavedConnectionRow({
           <span className="saved-conn-controls">
             {onDragMouseDown && (
               <DragHandle
-                hint="拖动排序或移至其他分组，按住 Ctrl 拖动可同时加入另一组"
+                hint={tr("拖动排序或移至其他分组，按住 Ctrl 拖动可同时加入另一组")}
                 onMouseDown={(event) => onDragMouseDown(event, connection.id, groupName)}
               />
             )}
@@ -286,44 +287,44 @@ export function SavedConnectionRow({
               <div className="saved-conn-actions" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                 <div>{fingerprint}</div>
                 <Space size={4}>
-                  <Tooltip title="连接">
+                  <Tooltip title={tr("连接")}>
                     <Button
                       size="small"
                       type="link"
-                      aria-label="连接"
+                      aria-label={tr("连接")}
                       icon={<SquareTerminal size={15} />}
                       onClick={onConnect}
-                    ><span className="saved-connect-label">连接</span></Button>
+                    ><span className="saved-connect-label">{tr("连接")}</span></Button>
                   </Tooltip>
-                  <Tooltip title="MCP 连接 ID">
+                  <Tooltip title={tr("MCP 连接 ID")}>
                     <Button
                       size="small"
                       type="text"
-                      aria-label={`管理 ${connection.name} 的 MCP 连接 ID`}
+                      aria-label={tr("管理 {0} 的 MCP 连接 ID", connection.name)}
                       icon={<Bot size={14} />}
                       onClick={onManageMcp}
                     />
                   </Tooltip>
-                  <Tooltip title="编辑">
+                  <Tooltip title={tr("编辑")}>
                     <Button
                       size="small"
                       type="text"
-                      aria-label="编辑"
+                      aria-label={tr("编辑")}
                       icon={<ClipboardPenLine size={14} />}
                       onClick={onEdit}
                     />
                   </Tooltip>
                   <Popconfirm
-                    title="删除连接"
+                    title={tr("删除连接")}
                     description={groups.length > 1
-                      ? `将从全部 ${groups.length} 个分组删除此连接。只想移出一个分组，请编辑连接并取消勾选该分组。`
-                      : "确认删除这个连接配置？"}
-                    okText="删除"
-                    cancelText="取消"
+                      ? tr("将从全部 {0} 个分组删除此连接。只想移出一个分组，请编辑连接并取消勾选该分组。", groups.length)
+                      : tr("确认删除这个连接配置？")}
+                    okText={tr("删除")}
+                    cancelText={tr("取消")}
                     onConfirm={onDelete}
                   >
-                    <Tooltip title="删除">
-                      <Button size="small" type="text" danger aria-label="删除" icon={<Trash2 size={14} />} />
+                    <Tooltip title={tr("删除")}>
+                      <Button size="small" type="text" danger aria-label={tr("删除")} icon={<Trash2 size={14} />} />
                     </Tooltip>
                   </Popconfirm>
                 </Space>
@@ -334,31 +335,31 @@ export function SavedConnectionRow({
                 {connection.notes && <div className="saved-conn-notes">{connection.notes}</div>}
                 <dl className="saved-conn-meta">
                   <div>
-                    <dt>创建</dt>
+                    <dt>{tr("创建")}</dt>
                     <dd>{formatTimestamp(connection.createdAt)}</dd>
                   </div>
                   <div>
-                    <dt>更新</dt>
+                    <dt>{tr("更新")}</dt>
                     <dd>{formatTimestamp(connection.updatedAt)}</dd>
                   </div>
                   <div>
                     <dt className="saved-file-export-label">
-                      导出连接文件
+                      {tr("导出连接文件")}
                       <Tooltip
                         trigger={["hover", "focus", "click"]}
-                        title={<>导出的 JSON 包含用于分发的<strong>明文</strong>连接信息、服务器指纹及已保存的凭据（含 TOTP 密钥）。请妥善保管。</>}
+                        title={trNode("导出的 JSON 包含{0}连接信息、服务器指纹及已保存的凭据（含 TOTP 密钥）。请妥善保管。", <strong>{tr("明文")}</strong>)}
                       >
                         <Button
                           size="small"
                           type="text"
-                          aria-label="导出连接文件说明"
+                          aria-label={tr("导出连接文件说明")}
                           icon={<CircleHelp size={14} />}
                         />
                       </Tooltip>
                     </dt>
                     <dd>
                       <Button size="small" icon={<Download size={14} />} onClick={onExport}>
-                        导出
+                        {tr("导出")}
                       </Button>
                     </dd>
                   </div>
@@ -376,9 +377,9 @@ export function SavedConnectionRow({
       trigger={["contextMenu"]}
       menu={{
         items: [
-          { key: "connect", label: "连接", icon: <Plug size={14} />, onClick: onConnect },
-          { key: "mcp", label: "查看 MCP 信息", icon: <Bot size={14} />, onClick: onManageMcp },
-          { key: "edit", label: "编辑", icon: <ClipboardPenLine size={14} />, onClick: onEdit },
+          { key: "connect", label: tr("连接"), icon: <Plug size={14} />, onClick: onConnect },
+          { key: "mcp", label: tr("查看 MCP 信息"), icon: <Bot size={14} />, onClick: onManageMcp },
+          { key: "edit", label: tr("编辑"), icon: <ClipboardPenLine size={14} />, onClick: onEdit },
         ],
       }}
     >

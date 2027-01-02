@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { useEffect, useRef } from "react";
 import { PanelLoading } from "../Loading";
 import { Button, Input, Select, Tag } from "antd";
@@ -47,7 +48,7 @@ export function DockerLogs({
           <Input.Search
             allowClear
             size="small"
-            placeholder="搜索日志"
+            placeholder={tr("搜索日志")}
             value={logsState.keyword}
             onChange={(event) => onKeyword(event.target.value)}
           />
@@ -56,18 +57,18 @@ export function DockerLogs({
             className="docker-log-tail"
             value={logsState.tail}
             options={[100, 200, 500, 1000, 2000].map((value) => ({
-              label: `${value} 行`,
+              label: tr("{0} 行", value),
               value,
             }))}
             onChange={onTail}
           />
           {logsState.following ? (
             <Button size="small" onClick={onStop}>
-              停止跟随
+              {tr("停止跟随")}
             </Button>
           ) : (
             <Button size="small" type="primary" onClick={onFollow}>
-              开始跟随
+              {tr("开始跟随")}
             </Button>
           )}
           <Button
@@ -79,11 +80,11 @@ export function DockerLogs({
               }
             }}
           >
-            到底部
+            {tr("到底部")}
           </Button>
         </div>
         {logsState.loading && !logsState.logs
-          ? <PanelLoading label="正在连接日志流" layout="editor" />
+          ? <PanelLoading label={tr("正在连接日志流")} layout="editor" />
           : <pre ref={viewRef} className="docker-log-view">{filterLogs(logsState.logs, logsState.keyword)}</pre>}
       </div>
     </DockerPage>

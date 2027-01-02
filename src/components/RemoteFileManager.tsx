@@ -1,3 +1,4 @@
+import { localizeMessage, tr } from "../i18n";
 import {
   useCallback,
   useEffect,
@@ -131,8 +132,8 @@ type DirectoryReadError = {
 function directoryReadError(path: string, scope: DirectoryReadError["scope"], error: unknown): DirectoryReadError {
   const detail = appErrorMessage(error);
   return /\bno such (file|path)\b/i.test(detail)
-    ? { path, scope, title: "目录不存在" }
-    : { path, scope, title: "无法读取目录", detail };
+    ? { path, scope, title: tr("目录不存在") }
+    : { path, scope, title: tr("无法读取目录"), detail };
 }
 
 export type RemoteFileManagerSnapshot = {
@@ -424,7 +425,7 @@ export function RemoteFileManager({
     fileLoadGenerationRef.current += 1;
     setRead(undefined);
     if (loaded) setPathInput(path);
-    setReadError({ path: read.path, history: read.history, scope: "folder", title: "已停止等待", stopped: true });
+    setReadError({ path: read.path, history: read.history, scope: "folder", title: tr("已停止等待"), stopped: true });
   }
 
   async function navigateBack() {
@@ -784,7 +785,7 @@ export function RemoteFileManager({
       return;
     }
 
-    const selected = await open({ multiple: true, directory: false, title: "选择上传文件" });
+    const selected = await open({ multiple: true, directory: false, title: tr("选择上传文件") });
     const localPaths = Array.isArray(selected) ? selected : selected ? [selected] : [];
     if (localPaths.length === 0) {
       return;
@@ -909,11 +910,11 @@ export function RemoteFileManager({
     }
 
     modal.confirm({
-      title: `删除 ${filesToDelete.length} 项？`,
+      title: tr("删除 {0} 项？", filesToDelete.length),
       content: deleteConfirmationContent(filesToDelete),
-      okText: "删除",
+      okText: tr("删除"),
       okButtonProps: { danger: true },
-      cancelText: "取消",
+      cancelText: tr("取消"),
       onOk: async () => {
         const deleted: RemoteFileEntry[] = [];
         try {
@@ -921,9 +922,9 @@ export function RemoteFileManager({
             await runRemoteFileAction({ connection, type: "delete", file, value: "" });
             deleted.push(file);
           }
-          message.success("已删除");
+          message.success(tr("已删除"));
         } catch (error) {
-          message.error(String(error));
+          message.error(localizeMessage(String(error)));
         } finally {
           if (deleted.length > 0) {
             removeDeletedFilesFromView(deleted);
@@ -957,7 +958,7 @@ export function RemoteFileManager({
       }
       await refreshDirectory(remoteFileActionRefreshPath(actionPanel.type, actionPanel.file));
     } catch (error) {
-      message.error(String(error));
+      message.error(localizeMessage(String(error)));
     }
   }
 
@@ -1030,7 +1031,7 @@ export function RemoteFileManager({
                 event.stopPropagation();
                 void toggleFolder(file);
               }}
-              aria-label={expandedRowKeys.includes(file.path) ? "收起文件夹" : "展开文件夹"}
+              aria-label={expandedRowKeys.includes(file.path) ? tr("收起文件夹") : tr("展开文件夹")}
             >
               {file.loadingChildren ? (
                 <LoadingIcon />
@@ -1071,16 +1072,16 @@ export function RemoteFileManager({
   ];
 
   if (!canUseFiles) {
-    return connectionNotice ?? <PanelEmpty>SSH 未连接</PanelEmpty>;
+    return connectionNotice ?? <PanelEmpty>{tr("SSH 未连接")}</PanelEmpty>;
   }
 
   if (!shouldLoadFiles) {
     return (
       <section className="workspace-panel workspace-panel-framed file-manager-empty">
         <Space direction="vertical" align="center">
-          <Typography.Text type="secondary">文件管理器未加载。</Typography.Text>
+          <Typography.Text type="secondary">{tr("文件管理器未加载。")}</Typography.Text>
           <Button type="primary" onClick={() => setManualLoadEnabled(true)}>
-            加载文件管理器
+            {tr("加载文件管理器")}
           </Button>
         </Space>
       </section>
@@ -1144,16 +1145,16 @@ export function RemoteFileManager({
         </div>
       )}
 
-      {loaded && read && <LoadingStatus delayed label="正在读取目录" startedAt={read.startedAt} stopWaiting={stopWaiting} />}
+      {loaded && read && <LoadingStatus delayed label={tr("正在读取目录")} startedAt={read.startedAt} stopWaiting={stopWaiting} />}
       <div ref={tableScrollRef} className="file-manager-table-viewport">
-        {!loaded && !readError && <PanelLoading label="正在读取目录" layout="list"
+        {!loaded && !readError && <PanelLoading label={tr("正在读取目录")} layout="list"
           startedAt={read?.startedAt} stopWaiting={read && stopWaiting} />}
         {loaded && <Table<VisibleRemoteFileNode>
           rowKey="path"
           size="small"
           columns={columns}
           dataSource={visibleFiles}
-          locale={{ emptyText: !readError ? <PanelEmpty>此目录为空</PanelEmpty> : null }}
+          locale={{ emptyText: !readError ? <PanelEmpty>{tr("此目录为空")}</PanelEmpty> : null }}
           virtual
           scroll={{ y: tableScrollY }}
           rowClassName={(file) =>

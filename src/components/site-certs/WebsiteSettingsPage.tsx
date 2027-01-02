@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { Alert, Button, type FormInstance } from "antd";
 import { FileCode, FilePenLine, FolderOpen, Network, RotateCcw, Settings2, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
@@ -10,12 +11,12 @@ import type { WebsiteFormValues } from "./types";
 import styles from "./WebsiteSettingsPage.module.css";
 
 const pages = [
-  { id: "basic", label: "基础", icon: Settings2 },
-  { id: "security", label: "HTTPS 与安全", icon: ShieldCheck },
-  { id: "requests", label: "请求与代理", icon: SlidersHorizontal },
-  { id: "upstreams", label: "负载均衡", icon: Network },
-  { id: "file", label: "配置文件", icon: FileCode },
-  { id: "reset", label: "重置配置", icon: RotateCcw },
+  { id: "basic", get label() { return tr("基础"); }, icon: Settings2 },
+  { id: "security", get label() { return tr("HTTPS 与安全"); }, icon: ShieldCheck },
+  { id: "requests", get label() { return tr("请求与代理"); }, icon: SlidersHorizontal },
+  { id: "upstreams", get label() { return tr("负载均衡"); }, icon: Network },
+  { id: "file", get label() { return tr("配置文件"); }, icon: FileCode },
+  { id: "reset", get label() { return tr("重置配置"); }, icon: RotateCcw },
 ] as const;
 
 export function WebsiteSettingsPage({
@@ -83,10 +84,10 @@ export function WebsiteSettingsPage({
       labelledBy={titleId}
       header={(
         <WorkspacePageToolbar
-          title={editingWebsite ? `网站配置 · ${editingWebsite.name}` : "添加网站"}
+          title={editingWebsite ? tr("网站配置 · {0}", editingWebsite.name) : tr("添加网站")}
           titleId={titleId}
           onBack={onBack}
-          backLabel="返回网站列表"
+          backLabel={tr("返回网站列表")}
           backDisabled={busy}
           extra={(
             <Button
@@ -96,7 +97,7 @@ export function WebsiteSettingsPage({
               style={{ visibility: formPage ? undefined : "hidden" }}
               onClick={() => void save()}
             >
-              {editingWebsite ? "保存修改" : "保存网站"}
+              {editingWebsite ? tr("保存修改") : tr("保存网站")}
             </Button>
           )}
         />
@@ -107,12 +108,12 @@ export function WebsiteSettingsPage({
           className={styles.saveError}
           type="error"
           showIcon
-          title="网站保存失败"
+          title={tr("网站保存失败")}
           description={saveError}
         />
       )}
       <div className={styles.layout}>
-        <nav className={styles.navigation} aria-label="网站设置">
+        <nav className={styles.navigation} aria-label={tr("网站设置")}>
           {availablePages.map(({ id, label, icon: Icon }) => (
             <Button
               key={id}
@@ -149,10 +150,10 @@ export function WebsiteSettingsPage({
           )}
           {editingWebsite && activePage === "reset" && (
             <div className={styles.panel}>
-              <Alert type="warning" showIcon title="将按已保存的网站设置重新生成并重载 nginx 配置。此操作会覆盖配置文件中的手动修改。" />
+              <Alert type="warning" showIcon title={tr("将按已保存的网站设置重新生成并重载 nginx 配置。此操作会覆盖配置文件中的手动修改。")} />
               <div className="site-certs-issue-footer">
                 <Button type="primary" danger loading={resetting} onClick={() => onResetConfig(editingWebsite)}>
-                  重置配置
+                  {tr("重置配置")}
                 </Button>
               </div>
             </div>
@@ -173,13 +174,13 @@ function WebsitePaths({ website, onOpenConfig, onOpenStaticRoot }: {
   return (
     <div className={styles.panel}>
       <div className={styles.path}>
-        <SiteCertPath label="nginx 配置文件" value={website.configPath} />
-        <Button icon={<FilePenLine size={14} />} onClick={() => onOpenConfig(website)}>在远程编辑器打开</Button>
+        <SiteCertPath label={tr("nginx 配置文件")} value={website.configPath} />
+        <Button icon={<FilePenLine size={14} />} onClick={() => onOpenConfig(website)}>{tr("在远程编辑器打开")}</Button>
       </div>
       {staticRoot && onOpenStaticRoot && (
         <div className={styles.path}>
-          <SiteCertPath label="静态目录" value={staticRoot} />
-          <Button icon={<FolderOpen size={14} />} onClick={() => onOpenStaticRoot(staticRoot)}>在文件管理器打开</Button>
+          <SiteCertPath label={tr("静态目录")} value={staticRoot} />
+          <Button icon={<FolderOpen size={14} />} onClick={() => onOpenStaticRoot(staticRoot)}>{tr("在文件管理器打开")}</Button>
         </div>
       )}
     </div>

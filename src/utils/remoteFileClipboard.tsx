@@ -1,3 +1,4 @@
+import { localizeMessage, tr } from "../i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { App, Button, Space, Typography } from "antd";
 import type { HookAPI } from "antd/es/modal/useModal";
@@ -35,12 +36,12 @@ export function useRemoteFileClipboard(connection: ConnectionPayload | undefined
     if (!files.length) return;
     setClipboard({ mode, files });
     if (mode === "cut" || !connection) {
-      message.success(mode === "cut" ? "已剪切" : "已复制");
+      message.success(mode === "cut" ? tr("已剪切") : tr("已复制"));
       return;
     }
     void copyRemoteFilesToOsClipboard(connection, files)
-      .then((copied) => message.success(copied ? "已复制。可在远程粘贴，或在桌面/文件夹中粘贴以下载。" : "已复制"))
-      .catch(() => message.success("已复制"));
+      .then((copied) => message.success(copied ? tr("已复制。可在远程粘贴，或在桌面/文件夹中粘贴以下载。") : tr("已复制")))
+      .catch(() => message.success(tr("已复制")));
   }
 
   async function paste(targetDir: string, refresh: (paths: string[]) => Promise<void>) {
@@ -55,11 +56,11 @@ export function useRemoteFileClipboard(connection: ConnectionPayload | undefined
         onComplete: (file) => completed.push(file),
         onWarning: (warning) => message.warning(warning),
       });
-      message.success("粘贴完成");
+      message.success(tr("粘贴完成"));
       return true;
     } catch (error) {
-      if (error === PASTE_CANCELLED) message.info("已取消粘贴");
-      else message.error(String(error));
+      if (error === PASTE_CANCELLED) message.info(tr("已取消粘贴"));
+      else message.error(localizeMessage(String(error)));
       return false;
     } finally {
       if (completed.length && clipboard.mode === "cut") {
@@ -75,7 +76,7 @@ export function useRemoteFileClipboard(connection: ConnectionPayload | undefined
           await refresh([...new Set([targetDir, ...parents])]);
         }
       } catch (error) {
-        message.error(String(error));
+        message.error(localizeMessage(String(error)));
       } finally {
         pasting.current = false;
       }
@@ -98,7 +99,7 @@ export async function pasteRemoteClipboardItems({
 
   for (const sourceFile of clipboard.files) {
     if (sourceFile.kind === "directory" && isRemotePathInside(targetDir, sourceFile.path)) {
-      throw new Error(`不能将 ${sourceFile.name} 复制或移动到自身内部`);
+      throw new Error(tr("不能将 {0} 复制或移动到自身内部", sourceFile.name));
     }
 
     const conflict = reservedNames.has(sourceFile.name);
@@ -160,8 +161,8 @@ function withCopySuffix(name: string, index: number) {
 export function askPasteConflictResolution(modal: HookAPI, name: string) {
   return new Promise<PasteConflictResolution>((resolve) => {
     const dialog = modal.confirm({
-      title: "目标已存在同名文件",
-      content: `${name} 已存在。请选择覆盖、自动添加 (1)，或取消本次粘贴。`,
+      title: tr("目标已存在同名文件"),
+      content: tr("{0} 已存在。请选择覆盖、自动添加 (1)，或取消本次粘贴。", name),
       closable: true,
       maskClosable: true,
       okButtonProps: { style: { display: "none" } },
@@ -174,7 +175,7 @@ export function askPasteConflictResolution(modal: HookAPI, name: string) {
               resolve("rename");
             }}
           >
-            加 (1)
+            {tr("加 (1)")}
           </Button>
           <Button
             danger
@@ -183,7 +184,7 @@ export function askPasteConflictResolution(modal: HookAPI, name: string) {
               resolve("overwrite");
             }}
           >
-            覆盖
+            {tr("覆盖")}
           </Button>
           <Button
             type="primary"
@@ -192,7 +193,7 @@ export function askPasteConflictResolution(modal: HookAPI, name: string) {
               resolve("cancel");
             }}
           >
-            取消
+            {tr("取消")}
           </Button>
         </Space>
       ),
@@ -208,17 +209,17 @@ export function deleteConfirmationContent(files: RemoteFileEntry[]) {
 
   return (
     <div className="delete-confirmation-content">
-      <Typography.Text type="secondary">此操作会删除以下文件和文件夹。</Typography.Text>
+      <Typography.Text type="secondary">{tr("此操作会删除以下文件和文件夹。")}</Typography.Text>
       <ul>
         {previewFiles.map((file) => (
           <li key={file.path}>
             <Typography.Text>{file.name}</Typography.Text>
-            <Typography.Text type="secondary">{file.kind === "directory" ? "文件夹" : "文件"}</Typography.Text>
+            <Typography.Text type="secondary">{file.kind === "directory" ? tr("文件夹") : tr("文件")}</Typography.Text>
           </li>
         ))}
       </ul>
       {remainingCount > 0 ? (
-        <Typography.Text type="secondary">另有 {remainingCount} 项未显示。</Typography.Text>
+        <Typography.Text type="secondary">{tr("另有 {0} 项未显示。", remainingCount)}</Typography.Text>
       ) : null}
     </div>
   );

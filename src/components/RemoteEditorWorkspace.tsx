@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Button, Tooltip } from "antd";
 import { AlertTriangle, Circle, FolderOpen, Maximize2, Minimize2, Save, X } from "lucide-react";
@@ -61,7 +62,7 @@ function EditorTabs({ active, files, activePath, onActiveChange, onClose }: Remo
   }
 
   return (
-    <nav className="remote-editor-tabs" aria-label="已打开的文件"
+    <nav className="remote-editor-tabs" aria-label={tr("已打开的文件")}
       onWheel={(event) => {
         if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
         event.currentTarget.scrollLeft += event.deltaY;
@@ -81,8 +82,8 @@ function EditorTabs({ active, files, activePath, onActiveChange, onClose }: Remo
                 {problemCount > 0 && <b className="remote-editor-problems">{problemCount}</b>}
               </button>
             </Tooltip>
-            <Tooltip title={dirty ? "关闭文件（有未保存修改）" : "关闭文件"}>
-              <button type="button" className="remote-editor-tab-close" aria-label={"关闭 " + file.name}
+            <Tooltip title={dirty ? tr("关闭文件（有未保存修改）") : tr("关闭文件")}>
+              <button type="button" className="remote-editor-tab-close" aria-label={tr("关闭") + " " + file.name}
                 disabled={saving} onClick={() => onClose(file.path)}>
                 {dirty && <Circle className="remote-editor-dirty" size={8} fill="currentColor" />}
                 <X size={13} />
@@ -101,7 +102,7 @@ export function RemoteEditorWorkspace(props: RemoteEditorWorkspaceProps) {
   const ready = current.state === "ready";
   const dirty = current.content !== current.savedContent;
   const [position, setPosition] = useState<EditorPosition>();
-  const maximizeLabel = maximized ? "还原编辑器" : "最大化编辑器";
+  const maximizeLabel = maximized ? tr("还原编辑器") : tr("最大化编辑器");
   const language = languageForFile(activePath, current.content);
   const container = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -112,14 +113,14 @@ export function RemoteEditorWorkspace(props: RemoteEditorWorkspaceProps) {
   }, [active, activePath, focusRequest]);
 
   return (
-    <section ref={container} tabIndex={-1} className="remote-editor-workspace" aria-label="远程文件编辑器">
+    <section ref={container} tabIndex={-1} className="remote-editor-workspace" aria-label={tr("远程文件编辑器")}>
       <div className="remote-editor-tabs-bar">
         <EditorTabs {...props} />
         {ready && !current.readOnly && (
-          <Tooltip placement="bottom" title={connected ? "保存 (Ctrl+S)" : "请重连后保存"}>
+          <Tooltip placement="bottom" title={connected ? tr("保存 (Ctrl+S)") : tr("请重连后保存")}>
             <Button type={dirty ? "primary" : "text"} size="small" icon={<Save size={14} />}
               disabled={!connected || current.saving} loading={current.saving} onClick={() => onSave(activePath)}>
-              {current.saving ? "保存中" : dirty ? "保存" : "已保存"}
+              {current.saving ? tr("保存中") : dirty ? tr("保存") : tr("已保存")}
             </Button>
           </Tooltip>
         )}
@@ -153,16 +154,16 @@ export function RemoteEditorWorkspace(props: RemoteEditorWorkspaceProps) {
         )}
       </div>
       <footer className="remote-editor-status">
-        <Tooltip title={activePath + " · 打开所在目录"}>
+        <Tooltip title={activePath + " " + tr("· 打开所在目录")}>
           <button type="button" onClick={() => onOpenFolder(parentRemotePath(activePath))} disabled={!connected}>
             <FolderOpen size={13} /><span>{activePath}</span>
           </button>
         </Tooltip>
-        {!connected && <strong>连接已断开，修改已保留</strong>}
-        {current.readOnly && <strong>{current.detached ? "原路径已失效，请复制草稿后关闭" : "只读"}</strong>}
+        {!connected && <strong>{tr("连接已断开，修改已保留")}</strong>}
+        {current.readOnly && <strong>{current.detached ? tr("原路径已失效，请复制草稿后关闭") : tr("只读")}</strong>}
         {ready && position && (
           <>
-            <span>行 {position.lineNumber}，列 {position.column}</span>
+            <span>{tr("行 {0}，列 {1}", position.lineNumber, position.column)}</span>
             <span className="editor-encoding">{position.bom ? "UTF-8 BOM" : "UTF-8"}</span>
             <span className="editor-encoding">{position.eol}</span>
           </>
@@ -174,14 +175,14 @@ export function RemoteEditorWorkspace(props: RemoteEditorWorkspaceProps) {
 }
 
 const languageLabels: Record<string, string> = {
-  nginx: "Nginx", plaintext: "纯文本", shellscript: "Shell", typescript: "TypeScript",
+  nginx: "Nginx", get plaintext() { return tr("纯文本"); }, shellscript: "Shell", typescript: "TypeScript",
   javascript: "JavaScript", json: "JSON", jsonc: "JSONC", yaml: "YAML", docker: "Dockerfile",
   markdown: "Markdown", html: "HTML", css: "CSS", ini: "INI", sql: "SQL", toml: "TOML",
   go: "Go", python: "Python", rust: "Rust", xml: "XML", "ssh-config": "SSH Config",
 };
 
 function RemoteEditorLoading() {
-  return <PanelLoading label="正在加载编辑器" layout="editor" />;
+  return <PanelLoading label={tr("正在加载编辑器")} layout="editor" />;
 }
 
 function RemoteEditorNotice({
@@ -194,7 +195,7 @@ function RemoteEditorNotice({
   onForceRead: () => void;
 }) {
   if (file.state === "loading") {
-    return <PanelLoading layout="editor" label={[file.notice, file.detail].filter(Boolean).join(" · ") || "正在读取文件"} />;
+    return <PanelLoading layout="editor" label={[file.notice, file.detail].filter(Boolean).join(" · ") || tr("正在读取文件")} />;
   }
 
   return (
@@ -206,12 +207,12 @@ function RemoteEditorNotice({
       ) : null}
       {file.state === "large-confirm" ? (
         <Button type="primary" onClick={onContinue}>
-          仍然打开
+          {tr("仍然打开")}
         </Button>
       ) : null}
       {file.state === "blocked" && file.canForceRead ? (
         <Button type="primary" onClick={onForceRead}>
-          强制按文本读取
+          {tr("强制按文本读取")}
         </Button>
       ) : null}
     </div>
@@ -220,10 +221,10 @@ function RemoteEditorNotice({
 
 function statusLabel(file: RemoteEditorFile) {
   if (file.state === "loading") {
-    return "加载中";
+    return tr("加载中");
   }
   if (file.state === "large-confirm") {
-    return "大文件";
+    return tr("大文件");
   }
-  return "不可编辑";
+  return tr("不可编辑");
 }

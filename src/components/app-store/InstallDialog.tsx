@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { Button, type ModalProps } from "antd";
 import { ScopedModal } from "../../utils/tabScopedModal";
 import { InstallProgress, type useAppInstaller } from "../InstallProgress";
@@ -15,7 +16,7 @@ export function InstallDialog({ installer, version, onMinimize, children, ...pro
     <ScopedModal {...props}
       closable={!busy} mask={{ closable: !busy }} keyboard={!busy}
       cancelButtonProps={{ disabled: busy }} confirmLoading={busy}
-      footer={busy && onMinimize ? <Button onClick={onMinimize}>收起</Button> : undefined}>
+      footer={busy && onMinimize ? <Button onClick={onMinimize}>{tr("收起")}</Button> : undefined}>
       {children}
       {installer.progress && <div className={styles.dialogProgress}>
         <InstallProgress step={installer.progress} version={version} />

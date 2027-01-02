@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { useCallback, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { usePanelData } from "../../hooks/usePanelData";
@@ -132,11 +133,11 @@ export function DockerCompose({
     }
     if (action === "down") {
       const confirmed = await modal.confirm({
-        title: `停止并移除编排 ${target.name}？`,
-        content: "将停止并移除该项目的容器，不会删除 compose 文件。",
-        okText: "停止并移除",
+        title: tr("停止并移除编排 {0}？", target.name),
+        content: tr("将停止并移除该项目的容器，不会删除 compose 文件。"),
+        okText: tr("停止并移除"),
         okButtonProps: { danger: true },
-        cancelText: "取消",
+        cancelText: tr("取消"),
       });
       if (!confirmed) {
         return;
@@ -148,7 +149,7 @@ export function DockerCompose({
       await invoke("docker_compose_control", {
         request: { connection, configFiles: target.configFiles, action, project: target.name, service },
       });
-      message.success(service ? `服务 ${service} 操作已执行` : "Compose 操作已执行");
+      message.success(service ? tr("服务 {0} 操作已执行", service) : tr("Compose 操作已执行"));
       onChanged();
     } catch (error) {
       message.error(formatDockerError(error));
@@ -180,7 +181,7 @@ export function DockerCompose({
       await invoke("docker_compose_control", {
         request: { connection, configFiles: path, action: "up", project: values.name.trim() },
       });
-      message.success("编排已创建并启动");
+      message.success(tr("编排已创建并启动"));
       onChanged();
       const created = {
         name: values.name.trim(),
@@ -201,12 +202,12 @@ export function DockerCompose({
     return (
       <DockerPage>
         <DockerToolbar
-          title="创建编排"
-          subtitle="写入 compose 文件后执行 up -d"
+          title={tr("创建编排")}
+          subtitle={tr("写入 compose 文件后执行 up -d")}
           onBack={onOpenList}
           extra={
             <Button type="primary" size="small" loading={actionKey === "create"} onClick={() => void createProject()}>
-              创建并启动
+              {tr("创建并启动")}
             </Button>
           }
         />
@@ -219,16 +220,16 @@ export function DockerCompose({
             yaml: DEFAULT_COMPOSE_YAML,
           }}
         >
-          <Form.Item name="name" label="项目名称" rules={[{ required: true, message: "请输入名称" }]}>
+          <Form.Item name="name" label={tr("项目名称")} rules={[{ required: true, message: tr("请输入名称") }]}>
             <Input placeholder="myapp" />
           </Form.Item>
-          <Form.Item name="directory" label="远程目录" rules={[{ required: true, message: "请输入目录" }]}>
+          <Form.Item name="directory" label={tr("远程目录")} rules={[{ required: true, message: tr("请输入目录") }]}>
             <Input placeholder="/opt/compose/myapp" />
           </Form.Item>
-          <Form.Item name="filename" label="文件名">
+          <Form.Item name="filename" label={tr("文件名")}>
             <Input placeholder="docker-compose.yml" />
           </Form.Item>
-          <Form.Item name="yaml" label="Compose 内容" rules={[{ required: true, message: "请输入 yaml" }]}>
+          <Form.Item name="yaml" label={tr("Compose 内容")} rules={[{ required: true, message: tr("请输入 yaml") }]}>
             <Input.TextArea rows={16} />
           </Form.Item>
         </Form>
@@ -241,7 +242,7 @@ export function DockerCompose({
     const file = composeFilePath(project);
     const columns: ColumnsType<DockerComposeService> = [
       {
-        title: "服务",
+        title: tr("服务"),
         dataIndex: "name",
         ellipsis: true,
         render: (value: string, service) =>
@@ -251,10 +252,10 @@ export function DockerCompose({
             value || "-"
           ),
       },
-      { title: "容器", dataIndex: "container", ellipsis: true, render: (value) => value || "-" },
-      { title: "镜像", dataIndex: "image", ellipsis: true },
+      { title: tr("容器"), dataIndex: "container", ellipsis: true, render: (value) => value || "-" },
+      { title: tr("镜像"), dataIndex: "image", ellipsis: true },
       {
-        title: "状态",
+        title: tr("状态"),
         dataIndex: "status",
         width: 110,
         render: (value: string, service) => (
@@ -262,25 +263,25 @@ export function DockerCompose({
             trigger={["click"]}
             menu={{
               items: [
-                { key: "up", label: "启动" },
-                { key: "stop", label: "停止" },
-                { key: "restart", label: "重启" },
-                { key: "recreate", label: "重建" },
-                { key: "kill", label: "强制停止", danger: true },
-                { key: "pause", label: "暂停" },
-                { key: "unpause", label: "恢复" },
+                { key: "up", label: tr("启动") },
+                { key: "stop", label: tr("停止") },
+                { key: "restart", label: tr("重启") },
+                { key: "recreate", label: tr("重建") },
+                { key: "kill", label: tr("强制停止"), danger: true },
+                { key: "pause", label: tr("暂停") },
+                { key: "unpause", label: tr("恢复运行") },
               ],
               onClick: ({ key }) => void control(project, String(key), service.name),
             }}
           >
             <Tag className="docker-status-tag" color={serviceStatusColor(value)}>
-              {actionKey?.startsWith(`${project.name}/${service.name}:`) ? "执行中" : value || "-"}
+              {actionKey?.startsWith(`${project.name}/${service.name}:`) ? tr("执行中") : value || "-"}
             </Tag>
           </Dropdown>
         ),
       },
       {
-        title: "端口",
+        title: tr("端口"),
         dataIndex: "ports",
         width: "28%",
         render: (ports: string[]) => <DockerPortList ports={ports} />,
@@ -290,7 +291,7 @@ export function DockerCompose({
         width: 72,
         render: (_, service) => (
           <Space size={2}>
-            <Tooltip title="日志">
+            <Tooltip title={tr("日志")}>
               <Button
                 size="small"
                 type="text"
@@ -299,7 +300,7 @@ export function DockerCompose({
                 onClick={() => service.container && openContainerLogs(service.container)}
               />
             </Tooltip>
-            <Tooltip title="终端">
+            <Tooltip title={tr("终端")}>
               <Button
                 size="small"
                 type="text"
@@ -321,19 +322,19 @@ export function DockerCompose({
           extra={
             <>
               <Button size="small" onClick={() => void control(project, "up")}>
-                启动
+                {tr("启动")}
               </Button>
               <Button size="small" onClick={() => void control(project, "restart")}>
-                重启
+                {tr("重启")}
               </Button>
               <Button size="small" onClick={() => void control(project, "recreate")}>
-                重建
+                {tr("重建")}
               </Button>
               <Button size="small" onClick={() => openLogs(project)}>
-                日志
+                {tr("日志")}
               </Button>
               <Button size="small" disabled={!folder} icon={<FolderOpen size={13} />} onClick={() => folder && onOpenFolder(folder)}>
-                目录
+                {tr("目录")}
               </Button>
               <Button
                 size="small"
@@ -349,15 +350,15 @@ export function DockerCompose({
                   })
                 }
               >
-                编辑
+                {tr("编辑")}
               </Button>
               <Button size="small" danger onClick={() => void control(project, "down")}>
-                停止并移除
+                {tr("停止并移除")}
               </Button>
             </>
           }
         />
-        <PanelData state={detail} label="正在读取服务列表" skeletonColumns={columns} empty={services.length ? undefined : "暂无服务"}>
+        <PanelData state={detail} label={tr("正在读取服务列表")} skeletonColumns={columns} empty={services.length ? undefined : tr("暂无服务")}>
           <div ref={serviceLocate.tableRef} className="docker-table-wrap">
             <Table<DockerComposeService>
               size="small"
@@ -380,7 +381,7 @@ export function DockerCompose({
 
   const columns: ColumnsType<DockerComposeProject> = [
     {
-      title: "项目",
+      title: tr("项目"),
       dataIndex: "name",
       ellipsis: true,
       render: (value: string, item) => (
@@ -393,7 +394,7 @@ export function DockerCompose({
       ),
     },
     {
-      title: "状态",
+      title: tr("状态"),
       width: 108,
       render: (_, item) => {
         const display = composeDisplayStatus(item);
@@ -402,26 +403,26 @@ export function DockerCompose({
             trigger={["click"]}
             menu={{
               items: [
-                { key: "up", label: "启动" },
-                { key: "stop", label: "停止" },
-                { key: "restart", label: "重启" },
-                { key: "recreate", label: "重建" },
-                { key: "kill", label: "强制停止", danger: true },
-                { key: "pause", label: "暂停" },
-                { key: "unpause", label: "恢复" },
+                { key: "up", label: tr("启动") },
+                { key: "stop", label: tr("停止") },
+                { key: "restart", label: tr("重启") },
+                { key: "recreate", label: tr("重建") },
+                { key: "kill", label: tr("强制停止"), danger: true },
+                { key: "pause", label: tr("暂停") },
+                { key: "unpause", label: tr("恢复运行") },
               ],
               onClick: ({ key }) => void control(item, String(key)),
             }}
           >
             <Tag className="docker-status-tag" color={display.color}>
-              {actionKey?.startsWith(`${item.name}:`) ? "执行中" : display.label}
+              {actionKey?.startsWith(`${item.name}:`) ? tr("执行中") : display.label}
             </Tag>
           </Dropdown>
         );
       },
     },
     {
-      title: "状态原文",
+      title: tr("状态原文"),
       dataIndex: "rawStatus",
       ellipsis: true,
       render: (value: string, item) => value || item.status,
@@ -431,7 +432,7 @@ export function DockerCompose({
       width: 108,
       render: (_, item) => (
         <Space size={2}>
-          <Tooltip title="打开目录">
+          <Tooltip title={tr("打开目录")}>
             <Button
               size="small"
               type="text"
@@ -445,10 +446,10 @@ export function DockerCompose({
               }}
             />
           </Tooltip>
-          <Tooltip title="日志">
+          <Tooltip title={tr("日志")}>
             <Button size="small" type="text" icon={<FileText size={13} />} onClick={() => openLogs(item)} />
           </Tooltip>
-          <Tooltip title="停止并移除">
+          <Tooltip title={tr("停止并移除")}>
             <Button
               size="small"
               type="text"
@@ -476,11 +477,11 @@ export function DockerCompose({
         onAutoRefresh={onAutoRefresh}
         extra={
           <Button size="small" icon={<Plus size={13} />} onClick={onOpenCreate}>
-            创建
+            {tr("创建")}
           </Button>
         }
       />
-      <PanelData state={list} label="正在读取编排列表" skeletonColumns={columns} empty={visible.length ? undefined : keyword.trim() || status !== "all" ? "没有匹配的编排" : "暂无编排"}>
+      <PanelData state={list} label={tr("正在读取编排列表")} skeletonColumns={columns} empty={visible.length ? undefined : keyword.trim() || status !== "all" ? tr("没有匹配的编排") : tr("暂无编排")}>
         <div ref={listLocate.tableRef} className="docker-table-wrap">
           <Table<DockerComposeProject>
             className="docker-compose-table"

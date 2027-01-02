@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -39,7 +40,7 @@ export function useAppPreferences() {
       } catch (error) {
         if (request === revision.current) {
           setValues((previous) => previous ?? readErrorPreferences);
-          message.error(`无法读取偏好设置：${appErrorMessage(error)}`);
+          message.error(tr("无法读取偏好设置：{0}", appErrorMessage(error)));
         }
       }
     }

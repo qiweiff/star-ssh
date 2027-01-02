@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { useCallback, useRef, useState } from "react";
 import { App } from "antd";
 import type { ConnectionPayload } from "../../types";
@@ -45,12 +46,12 @@ export function useAppManager(props: AppManagerProps, service: string | undefine
   const outdated = !!baseline && baseline.state !== info?.state;
   const editLocked = locked || !baseline || !!config.error || outdated;
   const removeLocked = blocked || !["stopped", "failed"].includes(status.state);
-  const alert = issue || error || status.blocked || config.error || (outdated && "服务状态已改变，请重新读取后再试。");
+  const alert = issue || error || status.blocked || config.error || (outdated && tr("服务状态已改变，请重新读取后再试。"));
 
   function confirmDiscard(dirty: boolean, next: () => void) {
     if (!dirty) return next();
-    modal.confirm({ title: "放弃尚未应用的更改？", content: "当前草稿将丢失，服务器配置不变。",
-      okText: "放弃更改", okButtonProps: { danger: true }, cancelText: "继续编辑", onOk: next });
+    modal.confirm({ title: tr("放弃尚未应用的更改？"), content: tr("当前草稿将丢失，服务器配置不变。"),
+      okText: tr("放弃更改"), okButtonProps: { danger: true }, cancelText: tr("继续编辑"), onOk: next });
   }
 
   function reload() {
@@ -61,7 +62,7 @@ export function useAppManager(props: AppManagerProps, service: string | undefine
   }
 
   async function perform(type: Operation, task: () => Promise<void>) {
-    if (executing.current) throw new Error("请等待当前操作完成");
+    if (executing.current) throw new Error(tr("请等待当前操作完成"));
     executing.current = true;
     setPending(type);
     setIssue("");
@@ -82,10 +83,10 @@ export function useAppManager(props: AppManagerProps, service: string | undefine
       if (type === "uninstall") {
         await packageAction(connection, id, { type });
         close();
-        message.success(service ? "已卸载，原配置已保留" : "工具已卸载");
+        message.success(service ? tr("已卸载，原配置已保留") : tr("工具已卸载"));
         return;
       }
-      if (!service) throw new Error("请先选择服务");
+      if (!service) throw new Error(tr("请先选择服务"));
       await serviceAction(connection, id, service, { type });
       if (type !== "enable" && type !== "disable") await config.refresh();
       if (showLogs) await logs.refresh();
@@ -93,16 +94,16 @@ export function useAppManager(props: AppManagerProps, service: string | undefine
   }
 
   function confirmRemove(content?: string) {
-    modal.confirm({ title: `卸载 ${name}？`,
-      content: content ?? (service ? "将移除程序及系统服务，保留配置文件以便重新安装。" : "将删除此商店安装的可执行文件。"),
-      okText: "卸载", okButtonProps: { danger: true }, cancelText: "取消", onOk: () => control("uninstall") });
+    modal.confirm({ title: tr("卸载 {0}？", name),
+      content: content ?? (service ? tr("将移除程序及系统服务，保留配置文件以便重新安装。") : tr("将删除此商店安装的可执行文件。")),
+      okText: tr("卸载"), okButtonProps: { danger: true }, cancelText: tr("取消"), onOk: () => control("uninstall") });
   }
 
   // Both JSON drafts and specialized forms submit the revision they loaded.
   // Callers keep their draft and decide where to display a rejected save.
   function submit(type: "validate" | "apply", text: string) {
     return perform(type, async () => {
-      if (!service || !baseline || editLocked) throw new Error("请重新读取服务状态和配置后再试");
+      if (!service || !baseline || editLocked) throw new Error(tr("请重新读取服务状态和配置后再试"));
       const action = { type, text, expected: baseline.revision };
       if (type === "validate") {
         await serviceAction(connection, id, service, action);
@@ -110,7 +111,7 @@ export function useAppManager(props: AppManagerProps, service: string | undefine
       }
       const saved = await serviceAction<ConfigSnapshot>(connection, id, service, action);
       config.setData(saved);
-      message.success(saved.state === "running" ? "配置已应用，服务已重启" : "配置已保存，可手动启动服务");
+      message.success(saved.state === "running" ? tr("配置已应用，服务已重启") : tr("配置已保存，可手动启动服务"));
       if (showLogs) await logs.refresh();
     });
   }

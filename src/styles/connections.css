@@ -13,6 +13,12 @@
   background: var(--app-panel);
 }
 
+@media (min-width: 861px) {
+  .connection-manager:lang(ru) {
+    grid-template-columns: 190px minmax(0, 1fr);
+  }
+}
+
 .connection-manager-sidebar {
   overflow: auto;
 }
@@ -244,6 +250,14 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
+}
+
+.language-setting {
+  margin-bottom: 20px;
+}
+
+.language-setting .ant-select {
+  width: 236px;
 }
 
 .preference-menu-label {
@@ -1013,8 +1027,9 @@ button.sync-row:hover svg {
 
   .connection-manager-sidebar {
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
-    overflow-x: auto;
+    padding-block: 6px;
     border-right: 0;
     border-bottom: 1px solid var(--app-border-soft);
   }
@@ -1024,8 +1039,21 @@ button.sync-row:hover svg {
   }
 
   .connection-manager-nav-item {
+    display: flex;
+    gap: 5px;
     flex: 0 0 auto;
     width: auto;
+  }
+}
+
+@container (min-width: 781px) {
+  .saved-group-list:lang(ru) {
+    --row-review: clamp(148px, 15cqw, 205px);
+    --row-actions: 204px;
+  }
+
+  .saved-group-list:lang(en) {
+    --row-actions: 178px;
   }
 }
 
@@ -1034,6 +1062,10 @@ button.sync-row:hover svg {
     --row-controls: 44px;
     --row-actions: 112px;
     --row-review: 114px;
+  }
+
+  .saved-group-list:lang(ru) {
+    --row-review: 142px;
   }
 
   .saved-conn-icon,

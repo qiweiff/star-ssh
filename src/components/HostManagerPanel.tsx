@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { usePanelData } from "../hooks/usePanelData";
@@ -55,7 +56,7 @@ export function HostManagerPanel({ connection }: HostManagerPanelProps) {
   async function saveHosts() {
     const invalid = entries.find((entry) => !entry.ip.trim() || !entry.hostnames.trim());
     if (invalid) {
-      message.error("IP 和主机名不能为空");
+      message.error(tr("IP 和主机名不能为空"));
       return;
     }
 
@@ -66,7 +67,7 @@ export function HostManagerPanel({ connection }: HostManagerPanelProps) {
         request: { connection, path: HOSTS_PATH, content, expectedContent: baseline.raw },
       });
       setBaseline({ raw: content, displayed: content });
-      message.success("hosts 已保存");
+      message.success(tr("hosts 已保存"));
     } catch (error) {
       message.error(fileWriteErrorMessage(error));
     } finally {
@@ -102,7 +103,7 @@ export function HostManagerPanel({ connection }: HostManagerPanelProps) {
 
   async function refreshHosts() {
     if (saving || state.loading) return;
-    if (!dirty || await modal.confirm({ title: "放弃本次编辑并读取最新 hosts？", okText: "重新加载", cancelText: "继续编辑" })) {
+    if (!dirty || await modal.confirm({ title: tr("放弃本次编辑并读取最新 hosts？"), okText: tr("重新加载"), cancelText: tr("继续编辑") })) {
       await state.refresh();
     }
   }
@@ -111,12 +112,12 @@ export function HostManagerPanel({ connection }: HostManagerPanelProps) {
     <section className="workspace-panel host-manager-panel">
       <div className="host-manager-toolbar">
         <div className="host-manager-title">
-          <Typography.Text strong>host 管理器</Typography.Text>
+          <Typography.Text strong>{tr("host 管理器")}</Typography.Text>
           <Typography.Text type="secondary">{HOSTS_PATH}</Typography.Text>
         </div>
         <Space>
           <Button size="small" icon={<Plus size={14} />} disabled={!state.loaded || state.loading} onClick={addEntry}>
-            新增
+            {tr("新增")}
           </Button>
           <Button
             size="small"
@@ -125,7 +126,7 @@ export function HostManagerPanel({ connection }: HostManagerPanelProps) {
             disabled={saving}
             onClick={refreshHosts}
           >
-            刷新
+            {tr("刷新")}
           </Button>
           <Button
             size="small"
@@ -135,23 +136,23 @@ export function HostManagerPanel({ connection }: HostManagerPanelProps) {
             loading={saving}
             onClick={() => void saveHosts()}
           >
-            保存
+            {tr("保存")}
           </Button>
         </Space>
       </div>
 
-      <PanelData state={{ ...state, refresh: refreshHosts }} retryDisabled={saving} label="正在读取 hosts 文件" layout="editor">
+      <PanelData state={{ ...state, refresh: refreshHosts }} retryDisabled={saving} label={tr("正在读取 hosts 文件")} layout="editor">
         <div className="host-manager-grid" aria-busy={state.loading}>
           <div className="host-manager-row host-manager-header">
-            <span>启用</span>
+            <span>{tr("启用")}</span>
             <span>IP</span>
-            <span>主机名</span>
-            <span>备注</span>
+            <span>{tr("主机名")}</span>
+            <span>{tr("备注")}</span>
             <span />
           </div>
           <div className="host-manager-body">
             {entries.length === 0 ? (
-              <PanelEmpty>暂无 hosts 记录</PanelEmpty>
+              <PanelEmpty>{tr("暂无 hosts 记录")}</PanelEmpty>
             ) : null}
             {entries.map((entry) => (
               <div className="host-manager-row" key={entry.id}>

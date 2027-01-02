@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import type { ConnectionPayload, RemoteFileEntry } from "../types";
 import { connectionStorageKey, fileManagerConnectionKey, readStoredValue } from "./appStorage";
 import { parentRemotePath } from "./remoteFiles";
@@ -107,7 +108,7 @@ export function isRemoteFolderNameValid(name: string) {
 
 export function unusedRemoteFolderName(
   existingNames: string[],
-  base = "新建文件夹",
+  base = tr("新建文件夹"),
 ) {
   const taken = new Set(existingNames.map((name) => name.toLowerCase()));
   if (!taken.has(base.toLowerCase())) {

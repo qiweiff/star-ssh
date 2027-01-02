@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import type { TerminalTab, TmuxSessionInfo } from "../types";
 import { connectionTarget } from "../utils/terminalSessions";
 import { shellSingleQuote } from "./terminalCommands";
@@ -6,7 +7,7 @@ import { shellSingleQuote } from "./terminalCommands";
 // terminal in list-clients even when the user changes sessions inside tmux.
 // The final OSC clears the binding on detach, exit or a failed attach.
 export function tmuxAttachCommand(session: number) {
-  if (!Number.isSafeInteger(session) || session < 0) throw new Error("无效的 tmux 会话 ID");
+  if (!Number.isSafeInteger(session) || session < 0) throw new Error(tr("无效的 tmux 会话 ID"));
   const attach = 'printf "\\033]777;starssh-tmux;%s\\007" "$$"; exec tmux -u attach-session -t "$1"';
   return "sh -c " + shellSingleQuote(attach) + " sh '$" + session + "'; printf '\\033]777;starssh-tmux;0\\007'\r";
 }

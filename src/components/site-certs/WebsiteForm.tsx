@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { Alert, Form, Input, InputNumber, Radio, Select, Space, Switch, Typography } from "antd";
 import type { FormInstance } from "antd";
 import { useRef } from "react";
@@ -124,38 +125,38 @@ function WebsiteBasicFields({
 }) {
   return (
     <div className={styles.section}>
-      <Typography.Text strong>基本信息</Typography.Text>
+      <Typography.Text strong>{tr("基本信息")}</Typography.Text>
       <div className={styles.basicGrid}>
         <Form.Item
           name="name"
-          label="网站标识"
-          rules={[{ required: true, message: "请输入网站标识" }]}
-          extra="用于生成远端 nginx 配置文件名。"
+          label={tr("网站标识")}
+          rules={[{ required: true, message: tr("请输入网站标识") }]}
+          extra={tr("用于生成远端 nginx 配置文件名。")}
         >
           <Input disabled={Boolean(editingWebsite)} placeholder="default" />
         </Form.Item>
         <Form.Item
           name="domains"
-          label="访问域名/IP"
-          rules={[{ required: true, message: "请输入域名/IP" }]}
-          extra="多个用逗号分隔，会写入 nginx server_name。"
+          label={tr("访问域名/IP")}
+          rules={[{ required: true, message: tr("请输入域名/IP") }]}
+          extra={tr("多个用逗号分隔，会写入 nginx server_name。")}
         >
           <Input placeholder={connection?.host ?? "example.com, www.example.com"} />
         </Form.Item>
-        <Form.Item name="type" label="网站类型">
+        <Form.Item name="type" label={tr("网站类型")}>
           <Select
             options={[
-              { value: "proxy", label: "反向代理" },
-              { value: "static", label: "静态网站" },
+              { value: "proxy", label: tr("反向代理") },
+              { value: "static", label: tr("静态网站") },
             ]}
           />
         </Form.Item>
         {type === "static" ? (
           <Form.Item
             name="staticRoot"
-            label="静态目录"
-            rules={[{ required: true, message: "请输入静态网站目录" }]}
-            extra="远端服务器上的静态文件目录，会写入 nginx root。"
+            label={tr("静态目录")}
+            rules={[{ required: true, message: tr("请输入静态网站目录") }]}
+            extra={tr("远端服务器上的静态文件目录，会写入 nginx root。")}
           >
             <RemotePathInput
               connection={connection}
@@ -169,7 +170,7 @@ function WebsiteBasicFields({
   );
 }
 
-const backendLabels = { direct: "直连地址", upstream: "负载均衡组", docker: "Docker 容器" };
+const backendLabels = { get direct() { return tr("直连地址"); }, get upstream() { return tr("负载均衡组"); }, get docker() { return tr("Docker 容器"); } };
 const backendProtocols = [
   { value: "http", label: "http" },
   { value: "https", label: "https" },
@@ -197,7 +198,7 @@ function WebsiteBackendFields({ form, connection, website, mode, protocol, upstr
     (website.backendMode !== mode || savedTarget !== currentTarget || website.backendProtocol !== protocol);
   const options = upstreamNames.map((name) => ({ value: name, label: name, disabled: false }));
   if (upstreamName && !upstreamNames.includes(upstreamName)) {
-    options.push({ value: upstreamName, label: loaded ? `${upstreamName}（未找到）` : upstreamName, disabled: true });
+    options.push({ value: upstreamName, label: loaded ? tr("{0}（未找到）", upstreamName) : upstreamName, disabled: true });
   }
 
   function readTarget(value: string) {
@@ -212,55 +213,55 @@ function WebsiteBackendFields({ form, connection, website, mode, protocol, upstr
 
   const protocolSelect = (
     <Form.Item name="backendProtocol" noStyle>
-      <Select aria-label="后端代理协议" className={styles.backendProtocol} options={backendProtocols} />
+      <Select aria-label={tr("后端代理协议")} className={styles.backendProtocol} options={backendProtocols} />
     </Form.Item>
   );
 
   return (
     <div className={styles.backend}>
-      <Form.Item name="backendMode" label="代理后端">
+      <Form.Item name="backendMode" label={tr("代理后端")}>
         <Radio.Group>
-          <Radio.Button value="direct">直连地址</Radio.Button>
-          <Radio.Button value="upstream">负载均衡组</Radio.Button>
-          <Radio.Button value="docker">Docker 容器</Radio.Button>
+          <Radio.Button value="direct">{tr("直连地址")}</Radio.Button>
+          <Radio.Button value="upstream">{tr("负载均衡组")}</Radio.Button>
+          <Radio.Button value="docker">{tr("Docker 容器")}</Radio.Button>
         </Radio.Group>
       </Form.Item>
       {mode === "upstream" ? (
-        <Form.Item label="负载均衡组" required>
+        <Form.Item label={tr("负载均衡组")} required>
           <Space.Compact block>
             {protocolSelect}
             <Form.Item
               name="upstreamName"
               noStyle
               rules={[
-                { required: true, message: "请选择负载均衡组" },
+                { required: true, message: tr("请选择负载均衡组") },
                 { validator: (_, name) => !name || !loaded || upstreamNames.includes(name)
                   ? Promise.resolve()
-                  : Promise.reject(new Error("该负载均衡组已不存在，请重新选择")) },
+                  : Promise.reject(new Error(tr("该负载均衡组已不存在，请重新选择"))) },
               ]}
             >
               <Select
-                aria-label="负载均衡组"
+                aria-label={tr("负载均衡组")}
                 className={styles.upstreamSelect}
                 loading={loading}
                 options={options}
-                placeholder="选择负载均衡组"
+                placeholder={tr("选择负载均衡组")}
               />
             </Form.Item>
           </Space.Compact>
         </Form.Item>
       ) : mode === "docker" ? (
         <>
-          <Form.Item key="dockerTarget" name="dockerTarget" label="容器名和内部端口"
+          <Form.Item key="dockerTarget" name="dockerTarget" label={tr("容器名和内部端口")}
             getValueFromEvent={readTarget}
             validateTrigger={[]}
             rules={[
-              { required: true, whitespace: true, message: "请输入容器名和内部端口" },
+              { required: true, whitespace: true, message: tr("请输入容器名和内部端口") },
               { validator: (_, value) => !value || isDockerBackendTarget(value)
                 ? Promise.resolve()
-                : Promise.reject(new Error("请选择或输入容器内部端口，格式为 容器名:端口")) },
+                : Promise.reject(new Error(tr("请选择或输入容器内部端口，格式为 容器名:端口"))) },
             ]}
-            extra="只填容器名可查找候选端口，也可直接填写容器名:端口。">
+            extra={tr("只填容器名可查找候选端口，也可直接填写容器名:端口。")}>
             <DockerBackendEndpointInput
               connection={connection}
               dockerNetwork={dockerNetwork?.trim() ?? ""}
@@ -268,34 +269,34 @@ function WebsiteBackendFields({ form, connection, website, mode, protocol, upstr
               protocolSelect={protocolSelect}
             />
           </Form.Item>
-          <Form.Item key="dockerNetwork" name="dockerNetwork" label="Docker 网络"
-            extra="容器只有一个可用的桥接网络时，可以留空。">
-            <Input placeholder="例如 myproject_default" />
+          <Form.Item key="dockerNetwork" name="dockerNetwork" label={tr("Docker 网络")}
+            extra={tr("容器只有一个可用的桥接网络时，可以留空。")}>
+            <Input placeholder={tr("例如 myproject_default")} />
           </Form.Item>
           <Alert type="info" showIcon
-            message="该服务器的 Docker 后端共用一个常驻 Helper，用于跟踪容器 IP。移除最后一个 Docker 后端后，Helper 会停止。"
-            description="需要同机 Docker、运行中的 systemd 或 OpenRC，以及有权安装系统服务的 root SSH 连接。" />
+            message={tr("该服务器的 Docker 后端共用一个常驻 Helper，用于跟踪容器 IP。移除最后一个 Docker 后端后，Helper 会停止。")}
+            description={tr("需要同机 Docker、运行中的 systemd 或 OpenRC，以及有权安装系统服务的 root SSH 连接。")} />
         </>
       ) : (
         <Form.Item
           key="directTarget"
           name="directTarget"
-          label="后端代理地址"
-          rules={[{ required: true, whitespace: true, message: "请输入后端代理地址" }]}
-          extra={protocol === "grpc" ? "请输入主机和端口。gRPC 入口会自动启用 HTTP/2。" : undefined}
+          label={tr("后端代理地址")}
+          rules={[{ required: true, whitespace: true, message: tr("请输入后端代理地址") }]}
+          extra={protocol === "grpc" ? tr("请输入主机和端口。gRPC 入口会自动启用 HTTP/2。") : undefined}
           getValueFromEvent={(event: ChangeEvent<HTMLInputElement>) => readTarget(event.target.value)}
         >
           <BackendEndpointInput
             connection={connection}
             protocol={protocol}
             protocolSelect={protocolSelect}
-            placeholder={protocol === "grpc" ? "例如 127.0.0.1:50051" : "例如 127.0.0.1:3000"}
+            placeholder={protocol === "grpc" ? tr("例如 127.0.0.1:50051") : tr("例如 127.0.0.1:3000")}
           />
         </Form.Item>
       )}
       {changed && (
         <Typography.Text type="secondary" className={styles.savedBackend}>
-          已保存 {backendLabels[website.backendMode]} · {website.backendProtocol}://{savedTarget}
+          {tr("已保存")} {backendLabels[website.backendMode]} · {website.backendProtocol}://{savedTarget}
         </Typography.Text>
       )}
     </div>
@@ -312,37 +313,37 @@ function HttpEntryFields({
   return (
     <div className={styles.entry}>
       <div className={styles.entryHeader}>
-        <Typography.Text strong>HTTP 入口</Typography.Text>
+        <Typography.Text strong>{tr("HTTP 入口")}</Typography.Text>
         <Form.Item name="httpEnabled" valuePropName="checked">
-          <Switch checkedChildren="开启" unCheckedChildren="关闭" />
+          <Switch checkedChildren={tr("已开启")} unCheckedChildren={tr("已关闭")} />
         </Form.Item>
       </div>
       {enabled ? (
         <div className={styles.entryFields}>
           <Form.Item
             name="httpPort"
-            label="入口端口"
+            label={tr("入口端口")}
             dependencies={["httpsPort"]}
             rules={[
-              { required: true, message: "请输入 HTTP 入口端口" },
+              { required: true, message: tr("请输入 HTTP 入口端口") },
               ({ getFieldValue }) => ({
                 validator(_, value) {
                   if (!httpsEnabled || !value || value !== getFieldValue("httpsPort")) {
                     return Promise.resolve();
                   }
                   return Promise.reject(
-                    new Error("HTTP 和 HTTPS 入口端口不能相同"),
+                    new Error(tr("HTTP 和 HTTPS 入口端口不能相同")),
                   );
                 },
               }),
             ]}
-            extra="系统 nginx/OpenResty 可把入站 80 转发到这里。"
+            extra={tr("系统 nginx/OpenResty 可把入站 80 转发到这里。")}
           >
-            <InputNumber min={1} max={65535} placeholder="例如 8080" />
+            <InputNumber min={1} max={65535} placeholder={tr("例如 8080")} />
           </Form.Item>
         </div>
       ) : (
-        <Typography.Text type="secondary">未开启 HTTP 入口。</Typography.Text>
+        <Typography.Text type="secondary">{tr("未开启 HTTP 入口。")}</Typography.Text>
       )}
     </div>
   );
@@ -361,42 +362,42 @@ function HttpsEntryFields({
     <div className={styles.entry}>
       <div className={styles.entryHeader}>
         <div>
-          <Typography.Text strong>HTTPS 入口</Typography.Text>
+          <Typography.Text strong>{tr("HTTPS 入口")}</Typography.Text>
           <Typography.Text type="secondary">
-            helper nginx 负责证书终止。
+            {tr("helper nginx 负责证书终止。")}
           </Typography.Text>
         </div>
         <Form.Item name="httpsEnabled" valuePropName="checked">
-          <Switch aria-label="HTTPS 入口" checkedChildren="开启" unCheckedChildren="关闭" />
+          <Switch aria-label={tr("HTTPS 入口")} checkedChildren={tr("已开启")} unCheckedChildren={tr("已关闭")} />
         </Form.Item>
       </div>
       {enabled ? (
         <div className={styles.entryFields}>
           <Form.Item
             name="httpsPort"
-            label="入口端口"
-            rules={[{ required: true, message: "请输入端口" }]}
-            extra="系统 nginx/OpenResty 可把入站 443 TCP 透传到这里。"
+            label={tr("入口端口")}
+            rules={[{ required: true, message: tr("请输入端口") }]}
+            extra={tr("系统 nginx/OpenResty 可把入站 443 TCP 透传到这里。")}
           >
             <InputNumber min={1} max={65535} />
           </Form.Item>
           <Form.Item
             name="certId"
-            label="服务端证书"
-            rules={[{ required: true, message: "请选择证书" }]}
-            extra="HTTPS 入口使用的证书与私钥文件。"
+            label={tr("服务端证书")}
+            rules={[{ required: true, message: tr("请选择证书") }]}
+            extra={tr("HTTPS 入口使用的证书与私钥文件。")}
           >
             <Select
-              placeholder="证书"
+              placeholder={tr("证书")}
               options={certRecords.map((record) => ({
                 value: record.id,
-                label: `${certMatchesDomains(record, domainList) ? "匹配 - " : ""}${record.clusterSource || record.name} [${certKindLabel(record)}]${record.hosts.length ? ` (${record.hosts.join(", ")})` : ""}`,
+                label: `${certMatchesDomains(record, domainList) ? tr("匹配 -") + " " : ""}${record.clusterSource || record.name} [${certKindLabel(record)}]${record.hosts.length ? ` (${record.hosts.join(", ")})` : ""}`,
               }))}
             />
           </Form.Item>
         </div>
       ) : (
-        <Typography.Text type="secondary">未开启 HTTPS 入口。</Typography.Text>
+        <Typography.Text type="secondary">{tr("未开启 HTTPS 入口。")}</Typography.Text>
       )}
     </div>
   );
@@ -420,8 +421,8 @@ function WebsiteRoutingAlerts({
           className={styles.alert}
           type="warning"
           showIcon
-          message="默认 HTTPS 访问需要把入站 443 TCP 透传到 HTTPS 入口端口。"
-          description="请求链路应为：入站 443 -> 系统 nginx/OpenResty stream 转发 -> helper nginx 入口端口 -> 证书终止 -> 程序地址/端口。"
+          message={tr("默认 HTTPS 访问需要把入站 443 TCP 透传到 HTTPS 入口端口。")}
+          description={tr("请求链路应为：入站 443 -> 系统 nginx/OpenResty stream 转发 -> helper nginx 入口端口 -> 证书终止 -> 程序地址/端口。")}
         />
       ) : null}
       {httpEnabled && httpPort && httpPort !== 80 ? (
@@ -429,8 +430,8 @@ function WebsiteRoutingAlerts({
           className={styles.alert}
           type="info"
           showIcon
-          message="HTTP-01 验证需要把入站 80 转发到 HTTP 入口端口。"
-          description="如果系统 nginx/OpenResty 占用了 80，请按域名把 HTTP 请求转发到这里；否则 CA 无法访问 challenge。"
+          message={tr("HTTP-01 验证需要把入站 80 转发到 HTTP 入口端口。")}
+          description={tr("如果系统 nginx/OpenResty 占用了 80，请按域名把 HTTP 请求转发到这里；否则 CA 无法访问 challenge。")}
         />
       ) : null}
     </div>
@@ -491,13 +492,13 @@ function certHostMatchesDomain(host: string, domain: string) {
 
 function certKindLabel(record: SiteCertsCertRecord) {
   const kind = record.certType;
-  if (kind === "cluster") return `集群分发 · ${record.name.slice(8, 16)}`;
+  if (kind === "cluster") return tr("集群分发 · {0}", record.name.slice(8, 16));
   if (kind === "external") {
-    return "外部";
+    return tr("外部");
   }
   if (kind === "cloudflareOrigin") {
-    return "Cloudflare 源站";
+    return tr("Cloudflare 源站");
   }
-  return kind === "public" ? "公网" : "自签";
+  return kind === "public" ? tr("公网") : tr("自签");
 }
 

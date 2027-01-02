@@ -1,3 +1,4 @@
+import { tr } from "../../../i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { Database, DatabaseZap, Layers3 } from "lucide-react";
 import type { PortForwardRule } from "../../../types";
@@ -53,7 +54,7 @@ export async function loadForward(sessionId: string, target: string) {
 }
 export async function toggleForward(sessionId: string, target: string, closeId?: string) {
   const rule = await loadForward(sessionId, target);
-  if (closeId && rule?.id !== closeId) throw new Error("转发规则已变化，请刷新后重试。");
+  if (closeId && rule?.id !== closeId) throw new Error(tr("转发规则已变化，请刷新后重试。"));
   if (rule) {
     const enabled = !closeId;
     if (rule.enabled !== enabled) await invoke("set_ssh_port_forward_enabled", { sessionId, id: rule.id, enabled });
@@ -67,13 +68,13 @@ export async function toggleForward(sessionId: string, target: string, closeId?:
 type Setting = { label: string; unit: string; min: number; max: number; line: (n: number) => string };
 export function databaseFields(engine: Engine): Setting[] {
   if (engine === "redis") return [
-    { label: "内存上限（0 为不限）", unit: "MB", min: 0, max: 1048576, line: n => `maxmemory ${n}mb` },
-    { label: "RDB 快照间隔（数据有变化时）", unit: "秒", min: 1, max: 86400, line: n => `save ${n} 1` },
+    { label: tr("内存上限（0 为不限）"), unit: "MB", min: 0, max: 1048576, line: n => `maxmemory ${n}mb` },
+    { label: tr("RDB 快照间隔（数据有变化时）"), unit: tr("秒"), min: 1, max: 86400, line: n => `save ${n} 1` },
   ];
   return [
-    { label: "最大连接数", unit: "个", min: 10, max: 10000,
+    { label: tr("最大连接数"), unit: tr("个"), min: 10, max: 10000,
       line: n => engine === "mysql" ? `max_connections=${n}` : `max_connections = ${n}` },
-    { label: engine === "mysql" ? "InnoDB 缓冲池" : "共享缓冲区", unit: "MB", min: 8, max: 1048576,
+    { label: engine === "mysql" ? tr("InnoDB 缓冲池") : tr("共享缓冲区"), unit: "MB", min: 8, max: 1048576,
       line: n => engine === "mysql" ? `innodb_buffer_pool_size=${n}M` : `shared_buffers = ${n}MB` },
   ];
 }

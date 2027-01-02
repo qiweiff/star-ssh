@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { usePanelData } from "../../hooks/usePanelData";
@@ -45,9 +46,9 @@ export function DockerContainerDetailView({
     const command = buildDockerRunCommand(detail);
     try {
       await copyTextToClipboard(command);
-      message.success("已复制 docker run 命令");
+      message.success(tr("已复制 docker run 命令"));
     } catch {
-      message.error("复制失败");
+      message.error(tr("复制失败"));
     }
   }
 
@@ -55,12 +56,12 @@ export function DockerContainerDetailView({
     <DockerPage>
       <DockerToolbar
         title={name}
-        subtitle={detail ? shortId(detail.id) : "容器详情"}
+        subtitle={detail ? shortId(detail.id) : tr("容器详情")}
         onBack={onBack}
         extra={
           <>
             <Button size="small" icon={<FileText size={13} />} onClick={() => onLogs(name)}>
-              日志
+              {tr("日志")}
             </Button>
             <Button
               size="small"
@@ -68,35 +69,35 @@ export function DockerContainerDetailView({
               disabled={detail?.state !== "running"}
               onClick={() => onExec(name)}
             >
-              终端
+              {tr("终端")}
             </Button>
             <Button size="small" icon={<Copy size={13} />} disabled={!detail} onClick={() => void copyRunCommand()}>
-              复制 run
+              {tr("复制 run")}
             </Button>
           </>
         }
       />
-      <PanelData state={state} label="正在读取容器详情">
+      <PanelData state={state} label={tr("正在读取容器详情")}>
         {detail && (
           <div className="docker-details">
             <Descriptions size="small" column={1}>
-              <Descriptions.Item label="镜像">{detail.image || "-"}</Descriptions.Item>
-              <Descriptions.Item label="状态">{detail.state}</Descriptions.Item>
-              <Descriptions.Item label="平台">{detail.platform || "-"}</Descriptions.Item>
-              <Descriptions.Item label="重启策略">{detail.restartPolicy || "no"}</Descriptions.Item>
+              <Descriptions.Item label={tr("镜像")}>{detail.image || "-"}</Descriptions.Item>
+              <Descriptions.Item label={tr("状态")}>{detail.state}</Descriptions.Item>
+              <Descriptions.Item label={tr("平台")}>{detail.platform || "-"}</Descriptions.Item>
+              <Descriptions.Item label={tr("重启策略")}>{detail.restartPolicy || "no"}</Descriptions.Item>
               <Descriptions.Item label="Hostname">{detail.hostname || "-"}</Descriptions.Item>
-              <Descriptions.Item label="网络模式">{detail.networkMode || "-"}</Descriptions.Item>
-              <Descriptions.Item label="工作目录">{detail.workingDir || "-"}</Descriptions.Item>
+              <Descriptions.Item label={tr("网络模式")}>{detail.networkMode || "-"}</Descriptions.Item>
+              <Descriptions.Item label={tr("工作目录")}>{detail.workingDir || "-"}</Descriptions.Item>
               <Descriptions.Item label="Entrypoint">{detail.entrypoint?.join(" ") || "-"}</Descriptions.Item>
               <Descriptions.Item label="Cmd">{detail.cmd?.join(" ") || "-"}</Descriptions.Item>
             </Descriptions>
-            <DetailBlock title="环境变量" values={detail.env} />
+            <DetailBlock title={tr("环境变量")} values={detail.env} />
             <DetailBlock
-              title="网络"
+              title={tr("网络")}
               values={detail.networks.map((item) => `${item.name} ${item.ip || "-"} ${item.gateway || ""}`.trim())}
             />
             <div className="docker-detail-block">
-              <Typography.Text strong>挂载</Typography.Text>
+              <Typography.Text strong>{tr("挂载")}</Typography.Text>
               {detail.mounts.length ? (
                 <div className="docker-mount-list">
                   {detail.mounts.map((mount) => (
@@ -120,7 +121,7 @@ export function DockerContainerDetailView({
               )}
             </div>
             <DetailBlock
-              title="端口"
+              title={tr("端口")}
               values={detail.ports.map((port) => (port.host ? `${port.container} -> ${port.host}` : port.container))}
             />
           </div>

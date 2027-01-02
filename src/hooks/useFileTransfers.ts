@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useState, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTauriEvent } from "./useTauriEvent";
@@ -40,7 +41,7 @@ export function useFileTransfers(activeTabIdRef: RefObject<string>) {
               name: payload.name,
               kind: "file",
               sourcePath: payload.sourcePath,
-              targetPath: "资源管理器粘贴",
+              targetPath: tr("资源管理器粘贴"),
               transferredBytes: 0,
               totalBytes: 0,
               status: "running",

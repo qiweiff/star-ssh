@@ -1,3 +1,4 @@
+import { mark, tr } from "../../i18n";
 import { invoke } from "@tauri-apps/api/core";
 import type { ConnectionPayload } from "../../types";
 
@@ -31,7 +32,7 @@ export function dockerRequirement(engine: DockerEngine, needs: "engine" | "compo
 }
 
 const labels = {
-  missing: "未安装", running: "运行中", stopped: "已停止", permission: "权限不足", unreachable: "无法连接",
+  missing: mark("未安装"), running: mark("运行中"), stopped: mark("已停止"), permission: mark("权限不足"), unreachable: mark("无法连接"),
 };
 
 export function dockerCard(engine: DockerEngine) {
@@ -40,27 +41,29 @@ export function dockerCard(engine: DockerEngine) {
   return {
     running, installed: engine.state !== "missing",
     label: labels[engine.state],
-    version: running
-      ? `v${engine.version} · ${engine.compose ? "Compose v" + engine.compose : "缺少 Compose"}`
-      : engine.state === "missing" ? "Docker 官方 APT 源" : "Docker Engine",
-    button: requirement === "blocked" && !running ? "查看详情" : undefined,
+    get version() {
+      return running
+      ? `v${engine.version} · ${engine.compose ? "Compose v" + engine.compose : tr("缺少 Compose")}`
+      : engine.state === "missing" ? tr("Docker 官方 APT 源") : "Docker Engine";
+    },
+    get button() { return requirement === "blocked" && !running ? tr("查看详情") : undefined; },
   };
 }
 
 export function dockerSettings(dataRoot: string, mirrors: string) {
   const path = dataRoot.trim();
   if (path && (!path.startsWith("/") || /\/(?:\.{1,2})?(?:\/|$)/.test(path) || /[\r\n\0]/.test(path))) {
-    throw new Error("请填写完整的绝对路径，如 /data/docker");
+    throw new Error(tr("请填写完整的绝对路径，如 /data/docker"));
   }
   const addresses = [...new Set(mirrors.split("\n").map(v => v.trim()).filter(Boolean))];
-  if (addresses.length > 8) throw new Error("最多可配置 8 个镜像加速地址");
+  if (addresses.length > 8) throw new Error(tr("最多可配置 8 个镜像加速地址"));
   const validated = addresses.map(address => {
     try {
       const u = new URL(address);
       if (u.protocol === "https:" && !u.username && !u.password && u.pathname === "/" &&
           !/[?#@\\]/.test(address) && /^https:\/\/[^/\s]+\/?$/i.test(address)) return u.origin;
     } catch { /* Show the same hint for malformed URLs. */ }
-    throw new Error("镜像加速地址应为 HTTPS 站点，不含账号、路径或参数");
+    throw new Error(tr("镜像加速地址应为 HTTPS 站点，不含账号、路径或参数"));
   });
   return { dataRoot: path, mirrors: [...new Set(validated)] };
 }

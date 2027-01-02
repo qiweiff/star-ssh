@@ -452,7 +452,7 @@ it("counts shared connections once and reviews each matching host once across gr
   const { render, shared, second, rows } = groupedConnections();
   const pending = () => find(render(), (p) => p.className === "fingerprint-filter");
   await vi.waitFor(() => expect(pending()).toBeDefined());
-  expect(pending()?.children).toEqual(["需核对 ", 2]);
+  expect(pending()?.children).toBe("需核对 2");
   click(render(), (p) => p.className === "fingerprint-filter");
   expect(groupPanel(render(), "").group.connections).toEqual([shared]);
   expect(groupPanel(render(), "Lab").group.connections).toEqual([shared, second]);

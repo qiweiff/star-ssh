@@ -1,3 +1,4 @@
+import { tr } from "../../../i18n";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Alert, App, Tabs, Typography } from "antd";
 import type { ConnectionPayload } from "../../../types";
@@ -72,13 +73,13 @@ export function DatabaseConsole({ engine, app, sessionId, connection, binding, c
     try {
       const result = await request(op);
       if (op.kind === "password") {
-        if (!result.password) throw new Error("未取得密码，请刷新后重试。");
+        if (!result.password) throw new Error(tr("未取得密码，请刷新后重试。"));
         await copyTextToClipboard(copyAddress ? connectionUri(engine, copyAddress, result.password) : result.password);
-        message.success(copyAddress ? "已复制含密码的连接串" : "已复制密码");
+        message.success(copyAddress ? tr("已复制含密码的连接串") : tr("已复制密码"));
       } else if (op.kind === "grant" && result.username && result.password) {
         setLogin({ username: result.username, password: result.password, database: op.name });
       } else {
-        message.success(op.kind === "restore" && op.name ? `已恢复到新库 ${op.name}` : "操作已完成");
+        message.success(op.kind === "restore" && op.name ? tr("已恢复到新库 {0}", op.name) : tr("操作已完成"));
       }
       return true;
     } catch (error) {
@@ -103,39 +104,39 @@ export function DatabaseConsole({ engine, app, sessionId, connection, binding, c
     engine, data, locked: locked || !!pending || !data || !!overview.error, ready: status.state === "healthy",
     run,
     confirm: (title, content, op, danger = false) => modal.confirm({
-      title, content, okText: "确认", cancelText: "取消", okButtonProps: { danger },
+      title, content, okText: tr("确认"), cancelText: tr("取消"), okButtonProps: { danger },
       onOk: async () => { await run(op); },
     }),
   };
   return <>
     <Tabs activeKey={tab} onChange={setTab} items={[
-      { key: "overview", label: "概览与连接" },
-      ...(engine === "redis" ? [] : [{ key: "databases", label: engine === "mysql" ? "数据库与账号" : "数据库与角色" }]),
-      { key: "backups", label: "备份与恢复" }, { key: "settings", label: "参数配置" },
+      { key: "overview", label: tr("概览与连接") },
+      ...(engine === "redis" ? [] : [{ key: "databases", label: engine === "mysql" ? tr("数据库与账号") : tr("数据库与角色") }]),
+      { key: "backups", label: tr("备份与恢复") }, { key: "settings", label: tr("参数配置") },
     ]} />
     {(issue || data?.warning) && <Alert showIcon type="warning" title={issue || data?.warning} />}
     {tab === "overview" ? renderOverview(
       <DatabaseAccess {...actions} reading={overview.loading && !data} sessionId={sessionId}
         target={target} address={address} forward={forward} />,
-      pending ? <LoadingStatus label="正在处理" /> : <ReadStatus state={overview} label="正在读取指标" />
+      pending ? <LoadingStatus label={tr("正在处理")} /> : <ReadStatus state={overview} label={tr("正在读取指标")} />
     ) : <>
-      {pending && <LoadingStatus label="正在处理" />}
-      {!status.blocked && <PanelData state={overview} layout={tab === "settings" ? "details" : "table"} label="正在读取数据库信息">
+      {pending && <LoadingStatus label={tr("正在处理")} />}
+      {!status.blocked && <PanelData state={overview} layout={tab === "settings" ? "details" : "table"} label={tr("正在读取数据库信息")}>
         {tab === "databases" && <DatabaseList {...actions} />}
         {tab === "backups" && <DatabaseBackups {...actions} connection={connection} dir={status.dir} />}
         {tab === "settings" && data?.config && <DatabaseSettings {...actions} config={data.config} />}
       </PanelData>}
     </>}
-    {login && <ScopedModal open title="应用账号已授权" onCancel={() => setLogin(undefined)} onOk={() => setLogin(undefined)}
-      okText="已保存" cancelButtonProps={{ hidden: true }}>
+    {login && <ScopedModal open title={tr("应用账号已授权")} onCancel={() => setLogin(undefined)} onOk={() => setLogin(undefined)}
+      okText={tr("已保存")} cancelButtonProps={{ hidden: true }}>
       <div className={css.field}>
-        <Alert type="info" showIcon title="请妥善保存密码，关闭后将无法再次查看。"/>
+        <Alert type="info" showIcon title={tr("请妥善保存密码，关闭后将无法再次查看。")}/>
         <dl className={css.facts}>
-          <dt>数据库</dt><dd>{login.database}</dd>
-          <dt>用户名</dt><dd><Typography.Text copyable>{login.username}</Typography.Text></dd>
-          <dt>密码</dt><dd><Typography.Text copyable>{login.password}</Typography.Text></dd>
-          <dt>连接串</dt><dd><Typography.Text copyable={{ text: connectionUri(engine, address, login.password, login.database, login.username) }}>
-            {address}（含密码）</Typography.Text></dd>
+          <dt>{tr("数据库")}</dt><dd>{login.database}</dd>
+          <dt>{tr("用户名")}</dt><dd><Typography.Text copyable>{login.username}</Typography.Text></dd>
+          <dt>{tr("密码")}</dt><dd><Typography.Text copyable>{login.password}</Typography.Text></dd>
+          <dt>{tr("连接串")}</dt><dd><Typography.Text copyable={{ text: connectionUri(engine, address, login.password, login.database, login.username) }}>
+            {address} {tr("（含密码）")}</Typography.Text></dd>
         </dl>
       </div>
     </ScopedModal>}

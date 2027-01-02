@@ -1,3 +1,4 @@
+import { localizeMessage } from "../i18n";
 import { invoke } from "@tauri-apps/api/core";
 import type {
   FileTransferTask,
@@ -83,7 +84,7 @@ export async function runQueuedFileTransfers(options: {
       } catch (error) {
         stopped = token.cancelled || isTransferCancelError(error);
         failed = !stopped;
-        updateTask(id, { status: stopped ? "cancelled" : "failed", error: stopped ? undefined : String(error) });
+        updateTask(id, { status: stopped ? "cancelled" : "failed", error: stopped ? undefined : localizeMessage(String(error)) });
       }
     }
     return { completed, failed, cancelled: stopped || skipped };

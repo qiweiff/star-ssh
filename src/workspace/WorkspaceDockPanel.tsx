@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import type { ReactNode } from "react";
 import { CronPanel } from "../components/CronPanel";
 import { ClustersPanel } from "../components/clusters/ClustersPanel";
@@ -66,7 +67,7 @@ export function WorkspaceDockPanel({
   sendActive,
   editConnection,
 }: Props) {
-  const installTmux = () => openCommand("安装 tmux", TMUX_INSTALL_COMMAND);
+  const installTmux = () => openCommand(tr("安装 tmux"), TMUX_INSTALL_COMMAND);
   if (panel === "app-store") {
     return <AppStorePanel
       sessionId={ssh.status === "ready" ? ssh.sessionId : undefined}
@@ -114,7 +115,7 @@ export function WorkspaceDockPanel({
           key={sessionId}
           sessionId={sessionId}
           connection={connection}
-          onChangePassword={() => openCommand("修改账号密码", "passwd\r")}
+          onChangePassword={() => openCommand(tr("修改账号密码"), "passwd\r")}
           onEditConnection={() => editConnection(connection)}
           onConfigureKey={(id, passphrase) => editConnection(connection, { id, passphrase })}
         />
@@ -144,7 +145,7 @@ export function WorkspaceDockPanel({
           onOpenRemotePath={openPath}
           onOpenRemoteFile={openFile}
           onExecContainer={(name) =>
-            openCommand(`容器 ${name}`, `docker exec -it ${shellSingleQuote(name)} /bin/sh\r`)
+            openCommand(tr("容器 {0}", name), `docker exec -it ${shellSingleQuote(name)} /bin/sh\r`)
           }
         />
       ) : (

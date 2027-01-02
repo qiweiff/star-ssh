@@ -1,3 +1,4 @@
+import { getLocale, tr } from "../../i18n";
 import type { RemoteDiskInfo, RemoteSystemInfo } from "../../types";
 
 export type OverviewSample = {
@@ -108,9 +109,9 @@ export function formatUptime(seconds: number) {
   const days = Math.floor(seconds / 86400);
   const hours = Math.floor(seconds / 3600) % 24;
   const minutes = Math.floor(seconds / 60) % 60;
-  return `${days ? days + " 天 " : ""}${hours || days ? hours + " 小时 " : ""}${minutes} 分钟`;
+  return tr("{0}{1}{2} 分钟", days ? days + " " + tr("天") + " " : "", hours || days ? hours + " " + tr("小时") + " " : "", minutes);
 }
 
 export function formatClock(time: number) {
-  return new Date(time).toLocaleTimeString("zh-CN", { hour12: false });
+  return new Date(time).toLocaleTimeString(getLocale(), { hour12: false });
 }

@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { usePanelData } from "../../hooks/usePanelData";
 import { PanelData, PanelDataError } from "../PanelData";
 import { InstallProgress } from "../InstallProgress";
@@ -158,7 +159,7 @@ export function DockerPanel({
     setPendingCreate(null);
     void invoke("docker_container_run", { request: { connection, container: request } })
       .then(() => {
-        message.success("容器已创建");
+        message.success(tr("容器已创建"));
         setSection("containers");
         resetView();
         streams.clearPull();
@@ -192,7 +193,7 @@ export function DockerPanel({
     loading={engine.loading} refresh={refreshEngine} />;
   if (!ready || !runtime) {
     return <section className="workspace-panel workspace-panel-framed">
-      <PanelData state={engine} label="正在读取 Docker 状态">{setupView}</PanelData>
+      <PanelData state={engine} label={tr("正在读取 Docker 状态")}>{setupView}</PanelData>
     </section>;
   }
 
@@ -200,14 +201,14 @@ export function DockerPanel({
     switch (section) {
       case "overview":
         return (
-          <PanelData state={dashboardState} label="正在读取 Docker 概览" layout="cards">
+          <PanelData state={dashboardState} label={tr("正在读取 Docker 概览")} layout="cards">
             <DockerOverview
               connection={connection}
               dashboard={dashboard ?? null}
               engine={runtime}
               composeNotice={!runtime.compose && !setup.busy && !setup.error && (
-                <Alert showIcon type="info" title="尚未安装 Compose 插件"
-                  action={<Button size="small" onClick={() => selectSection("compose")}>查看详情</Button>} />
+                <Alert showIcon type="info" title={tr("尚未安装 Compose 插件")}
+                  action={<Button size="small" onClick={() => selectSection("compose")}>{tr("查看详情")}</Button>} />
               )}
               loading={loading}
               onRefresh={() => { void refreshEngine(); void loadDashboard(); }}
@@ -229,7 +230,7 @@ export function DockerPanel({
             }}
             onDetail={(name) => openView({ kind: "container-detail", name })}
             onLogs={(name) =>
-              void startLogStream({ title: `${name} 日志`, streamKind: "container", target: name, tail: 200 })
+              void startLogStream({ title: tr("{0} 日志", name), streamKind: "container", target: name, tail: 200 })
             }
             onExec={onExecContainer}
           />
@@ -257,7 +258,7 @@ export function DockerPanel({
             onOpenDetail={(project: DockerComposeProject) => setView({ kind: "compose-detail", project })}
             onLogs={(project) =>
               void startLogStream({
-                title: `${project.name} Compose 日志`,
+                title: tr("{0} Compose 日志", project.name),
                 streamKind: "compose",
                 target: project.configFiles,
                 project: project.name,
@@ -268,7 +269,7 @@ export function DockerPanel({
             onOpenFile={onOpenRemoteFile}
             onExecContainer={onExecContainer}
             onContainerLogs={(name) =>
-              void startLogStream({ title: `${name} 日志`, streamKind: "container", target: name, tail: 200 })
+              void startLogStream({ title: tr("{0} 日志", name), streamKind: "container", target: name, tail: 200 })
             }
             onContainerDetail={(name) =>
               openView({
@@ -376,7 +377,7 @@ export function DockerPanel({
         name={view.name}
         onBack={goBack}
         onLogs={(name) =>
-          void startLogStream({ title: `${name} 日志`, streamKind: "container", target: name, tail: 200 })
+          void startLogStream({ title: tr("{0} 日志", name), streamKind: "container", target: name, tail: 200 })
         }
         onExec={onExecContainer}
         onOpenPath={onOpenRemotePath ?? onOpenComposeFolder}
@@ -391,8 +392,8 @@ export function DockerPanel({
           {engine.error && <PanelDataError error={engine.error} loaded onRetry={() => void refreshEngine()} />}
           {section !== "compose" && !runtime.compose && (setup.progress || setup.error) && (
             <Alert type={setup.progress ? "info" : "error"} showIcon
-              title={setup.progress ? <InstallProgress step={setup.progress} /> : "安装 Compose 失败"}
-              action={<Button size="small" onClick={() => selectSection("compose")}>查看详情</Button>} />
+              title={setup.progress ? <InstallProgress step={setup.progress} /> : tr("安装 Compose 失败")}
+              action={<Button size="small" onClick={() => selectSection("compose")}>{tr("查看详情")}</Button>} />
           )}
         </div>
         <div className="docker-section-layer" hidden={Boolean(overlay)}>

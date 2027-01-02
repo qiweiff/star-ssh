@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Input, List, Modal, Typography } from "antd";
@@ -52,30 +53,30 @@ export function CommandPalette({
   }, []);
 
   const commandActions = [
-    { label: "打开连接管理", keywords: "ssh server host", run: openConnectionManager },
-    { label: "打开密钥库", keywords: "ssh key public private 公钥 私钥", run: openKeyLibrary },
-    { label: "打开同步设置", keywords: "sync backup", run: openSyncSettings },
-    ...(openScriptLibrary ? [{ label: "打开脚本库", keywords: "scripts terminal", run: openScriptLibrary }] : []),
-    { label: "管理脚本库", keywords: "script command", run: openScriptManager },
-    { label: "切换颜色主题", keywords: "theme color appearance 外观 配色 偏好", run: openPreferences },
+    { label: tr("打开连接管理"), keywords: "ssh server host", run: openConnectionManager },
+    { label: tr("打开密钥库"), keywords: tr("ssh key public private 公钥 私钥"), run: openKeyLibrary },
+    { label: tr("打开同步设置"), keywords: "sync backup", run: openSyncSettings },
+    ...(openScriptLibrary ? [{ label: tr("打开脚本库"), keywords: "scripts terminal", run: openScriptLibrary }] : []),
+    { label: tr("管理脚本库"), keywords: "script command", run: openScriptManager },
+    { label: tr("切换颜色主题"), keywords: tr("theme color appearance 外观 配色 偏好"), run: openPreferences },
     ...(reconnect ? [{
-      label: "重新连接 SSH",
+      label: tr("重新连接 SSH"),
       keywords: "reconnect retry terminal",
       run: reconnect,
     }] : []),
     ...panelCommandKeys.map((key) => ({
-      label: `打开${dockPanelLabels[key]}`,
-      keywords: key === "server-settings" ? "server-settings 远端数据目录" : key,
+      label: tr("打开{0}", dockPanelLabels[key]),
+      keywords: key === "server-settings" ? tr("server-settings 远端数据目录") : key,
       run: () => openWorkspacePanel(key),
     })),
     ...(import.meta.env.DEV ? [{
-      label: "打开开发者工具",
+      label: tr("打开开发者工具"),
       keywords: "devtools inspect f12 console",
       run: () => {
         void invoke("open_devtools").catch(() => undefined);
       },
     }] : []),
-    { label: "查看快捷键", keywords: "keyboard help", run: () => setShortcutHelpOpen(true) },
+    { label: tr("查看快捷键"), keywords: "keyboard help", run: () => setShortcutHelpOpen(true) },
   ];
   const normalizedCommandQuery = commandQuery.trim().toLowerCase();
   const visibleCommandActions = commandActions.filter((action) =>
@@ -93,7 +94,7 @@ export function CommandPalette({
     <>
       <Modal
         open={commandPaletteOpen}
-        title="命令面板"
+        title={tr("命令面板")}
         footer={null}
         width={560}
         destroyOnHidden
@@ -103,7 +104,7 @@ export function CommandPalette({
         <Input
           autoFocus
           allowClear
-          placeholder="搜索功能或操作…"
+          placeholder={tr("搜索功能或操作…")}
           value={commandQuery}
           onChange={(event) => setCommandQuery(event.target.value)}
           onPressEnter={() => visibleCommandActions[0] && runCommand(visibleCommandActions[0])}
@@ -111,7 +112,7 @@ export function CommandPalette({
         <List
           className="command-palette-list"
           size="small"
-          locale={{ emptyText: "没有匹配的命令" }}
+          locale={{ emptyText: tr("没有匹配的命令") }}
           dataSource={visibleCommandActions}
           renderItem={(action) => (
             <List.Item className="command-palette-item" onClick={() => runCommand(action)}>
@@ -120,15 +121,15 @@ export function CommandPalette({
           )}
         />
       </Modal>
-      <Modal open={shortcutHelpOpen} title="快捷键" footer={null} onCancel={() => setShortcutHelpOpen(false)}>
+      <Modal open={shortcutHelpOpen} title={tr("快捷键")} footer={null} onCancel={() => setShortcutHelpOpen(false)}>
         <List
           size="small"
           dataSource={[
-            ["Ctrl + Shift + P", "打开命令面板"],
-            ...(import.meta.env.DEV ? [["F12 / Ctrl + Shift + I", "打开开发者工具"]] : []),
-            ["Ctrl + C / X / V", "文件管理器复制、剪切、粘贴。复制后可在桌面或文件夹中粘贴以下载"],
-            ["Ctrl + S", "保存当前远程文件"],
-            ["Esc", "关闭浮层或取消当前选择"],
+            ["Ctrl + Shift + P", tr("打开命令面板")],
+            ...(import.meta.env.DEV ? [["F12 / Ctrl + Shift + I", tr("打开开发者工具")]] : []),
+            ["Ctrl + C / X / V", tr("文件管理器复制、剪切、粘贴。复制后可在桌面或文件夹中粘贴以下载")],
+            ["Ctrl + S", tr("保存当前远程文件")],
+            ["Esc", tr("关闭浮层或取消当前选择")],
           ]}
           renderItem={([shortcut, description]) => (
             <List.Item extra={<Typography.Text keyboard>{shortcut}</Typography.Text>}>

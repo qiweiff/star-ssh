@@ -1,3 +1,4 @@
+import { localizeMessage, tr } from "../i18n";
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { App } from "antd";
@@ -29,7 +30,7 @@ export function useRemoteDataDirForm(
     if (saving) return;
     const nextPath = path.trim();
     if (!nextPath) {
-      message.warning("请确认远端数据目录");
+      message.warning(tr("请确认远端数据目录"));
       return;
     }
     setSaving(true);
@@ -38,10 +39,10 @@ export function useRemoteDataDirForm(
       const result = await invoke<RemoteDataDirInfo & { migrated: boolean }>("set_remote_data_dir", {
         request: { connection, path: nextPath },
       });
-      message.success(result.migrated ? "数据目录已迁移" : "数据目录已更新");
+      message.success(result.migrated ? tr("数据目录已迁移") : tr("数据目录已更新"));
       onConfigured(result);
     } catch (error) {
-      setSaveError(String(error));
+      setSaveError(localizeMessage(String(error)));
     } finally {
       setSaving(false);
     }

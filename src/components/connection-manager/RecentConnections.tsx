@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { useId } from "react";
 import { Tooltip } from "antd";
 import { Server } from "lucide-react";
@@ -14,7 +15,7 @@ export function RecentConnections({ connections, onConnect, className }: Props) 
   const titleId = useId();
   return (
     <section className={`recent-connections ${className}`} aria-labelledby={titleId}>
-      <h2 id={titleId}>最近连接</h2>
+      <h2 id={titleId}>{tr("最近连接")}</h2>
       {connections.length ? (
         <ul className="recent-connections-list">
           {connections.map((connection) => {
@@ -33,7 +34,7 @@ export function RecentConnections({ connections, onConnect, className }: Props) 
           })}
         </ul>
       ) : (
-        <p className="recent-connections-empty">暂无最近连接</p>
+        <p className="recent-connections-empty">{tr("暂无最近连接")}</p>
       )}
     </section>
   );

@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { Button, Space, Typography } from "antd";
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode, Ref } from "react";
@@ -23,7 +24,7 @@ export function WorkspacePage({ header, children, classNames, bodyRef, labelledB
 }
 
 export function WorkspacePageToolbar({
-  title, titleId, subtitle, extra, onBack, backLabel = "返回", backDisabled,
+  title, titleId, subtitle, extra, onBack, backLabel = tr("返回"), backDisabled,
 }: {
   title: string;
   titleId?: string;

@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { Alert, App, Button, Form, Input, Space, Typography } from "antd";
 import { usePanelData } from "../../hooks/usePanelData";
@@ -39,42 +40,42 @@ export function ProgramFormDialog({ connection, id, initial, onClose, onSaved }:
       try {
         await changeProgram(connection, { type: "start", id });
       } catch (failure) {
-        message.error(`程序已保存，启动失败。 ${appErrorMessage(failure)}`);
+        message.error(tr("程序已保存，启动失败。 {0}", appErrorMessage(failure)));
       }
     }
     onClose();
     await onSaved();
   }
   return (
-    <ScopedModal open title={initial ? "编辑程序" : "新建程序"} onCancel={onClose} closable={!saving}
+    <ScopedModal open title={initial ? tr("编辑程序") : tr("新建程序")} onCancel={onClose} closable={!saving}
       maskClosable={!saving} keyboard={!saving}
       footer={<Space>
-        <Button disabled={Boolean(saving)} onClick={onClose}>取消</Button>
+        <Button disabled={Boolean(saving)} onClick={onClose}>{tr("取消")}</Button>
         <Button type={initial ? "primary" : "default"} loading={saving === "save"} disabled={saving === "run"}
-          onClick={() => void save(false)}>保存</Button>
+          onClick={() => void save(false)}>{tr("保存")}</Button>
         {!initial && <Button type="primary" loading={saving === "run"} disabled={saving === "save"}
-          onClick={() => void save(true)}>保存并启动</Button>}
+          onClick={() => void save(true)}>{tr("保存并启动")}</Button>}
       </Space>}>
       {error && <Alert showIcon type="error" title={error} />}
       <Form form={form} name={formId} layout="vertical" autoComplete="off" disabled={Boolean(saving)}
         initialValues={{ name: "", command: "", workingDirectory: "", note: "", ...initial }}>
-        <Form.Item name="name" label="名称" rules={[{ required: true, whitespace: true, message: "请输入程序名称" }]}>
+        <Form.Item name="name" label={tr("名称")} rules={[{ required: true, whitespace: true, message: tr("请输入程序名称") }]}>
           <Input autoComplete="off" maxLength={128} autoFocus />
         </Form.Item>
-        <Form.Item name="command" label="启动命令" extra="使用 /bin/sh 执行，请让程序在前台运行。"
-          rules={[{ required: true, whitespace: true, message: "请输入启动命令" }]}>
+        <Form.Item name="command" label={tr("启动命令")} extra={tr("使用 /bin/sh 执行，请让程序在前台运行。")}
+          rules={[{ required: true, whitespace: true, message: tr("请输入启动命令") }]}>
           <Input.TextArea autoComplete="off" className={styles.command} rows={3} placeholder="/usr/bin/python3 /opt/app/server.py" />
         </Form.Item>
-        <Form.Item name="workingDirectory" label="工作目录" rules={[{
+        <Form.Item name="workingDirectory" label={tr("工作目录")} rules={[{
           validator: (_, value: string) => !value?.trim() || value.trim().startsWith("/")
-            ? Promise.resolve() : Promise.reject(new Error("请输入远端绝对路径")),
+            ? Promise.resolve() : Promise.reject(new Error(tr("请输入远端绝对路径"))),
         }]}>
-          <Input autoComplete="off" placeholder="默认为 /" />
+          <Input autoComplete="off" placeholder={tr("默认为 /")} />
         </Form.Item>
-        <Form.Item name="note" label="备注">
+        <Form.Item name="note" label={tr("备注")}>
           <Input.TextArea autoComplete="off" rows={2} maxLength={2048} />
         </Form.Item>
-        {initial?.state === "running" && <Typography.Text type="secondary">启动命令和工作目录的修改将在下次启动时生效。</Typography.Text>}
+        {initial?.state === "running" && <Typography.Text type="secondary">{tr("启动命令和工作目录的修改将在下次启动时生效。")}</Typography.Text>}
       </Form>
     </ScopedModal>
   );
@@ -89,10 +90,10 @@ export function ProgramLogDialog({ connection, program, onClose }: DialogProps &
     if (following.current && view.current) view.current.scrollTop = view.current.scrollHeight;
   }, [state.data?.text]);
   return (
-    <ScopedModal open title={`运行日志 · ${program.name}`} width={820} onCancel={onClose}
-      footer={<Space><Typography.Text type="secondary">自动刷新 · 最近 64 KiB</Typography.Text><Button onClick={onClose}>关闭</Button></Space>}>
-      <PanelData state={state} label="正在读取运行日志" layout="editor" empty={!state.data?.text ? "暂无运行日志" : undefined}>
-        <pre className={styles.log} ref={view} tabIndex={0} aria-label="程序运行日志"
+    <ScopedModal open title={tr("运行日志 · {0}", program.name)} width={820} onCancel={onClose}
+      footer={<Space><Typography.Text type="secondary">{tr("自动刷新 · 最近 64 KiB")}</Typography.Text><Button onClick={onClose}>{tr("关闭")}</Button></Space>}>
+      <PanelData state={state} label={tr("正在读取运行日志")} layout="editor" empty={!state.data?.text ? tr("暂无运行日志") : undefined}>
+        <pre className={styles.log} ref={view} tabIndex={0} aria-label={tr("程序运行日志")}
           onScroll={({ currentTarget: el }) => { following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 16; }}>
           {state.data?.text}
         </pre>

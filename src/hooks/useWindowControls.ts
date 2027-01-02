@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
@@ -70,12 +71,12 @@ export function useWindowControls(
     closeModalOpenRef.current = true;
     const unsaved = dirtyEditorTabs.size;
     modal.confirm({
-      title: "关闭 StarSSH？",
+      title: tr("关闭 StarSSH？"),
       content: unsaved
-        ? `${unsaved} 个标签页有未保存的修改。关闭后将丢失这些修改，并断开 SSH 会话。`
-        : "当前窗口将关闭，已连接的 SSH 会话也会断开。",
-      okText: unsaved ? "放弃修改并关闭" : "关闭",
-      cancelText: "取消",
+        ? tr("{0} 个标签页有未保存的修改。关闭后将丢失这些修改，并断开 SSH 会话。", unsaved)
+        : tr("当前窗口将关闭，已连接的 SSH 会话也会断开。"),
+      okText: unsaved ? tr("放弃修改并关闭") : tr("关闭"),
+      cancelText: tr("取消"),
       okButtonProps: { danger: true },
       afterClose: () => {
         closeModalOpenRef.current = false;

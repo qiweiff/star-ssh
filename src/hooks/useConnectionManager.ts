@@ -1,3 +1,4 @@
+import { localizeMessage, tr } from "../i18n";
 import { orderScripts } from "../utils/scriptLibrary";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { App, Form } from "antd";
@@ -133,7 +134,7 @@ export function useConnectionManager(
 
   function openStoreSync(url: string) {
     if (sync.status) {
-      message.info("已登录同步账号。切换服务器前，请先在配置同步中退出当前账号。");
+      message.info(tr("已登录同步账号。切换服务器前，请先在配置同步中退出当前账号。"));
     } else {
       setSyncPrefill({ url });
     }
@@ -243,7 +244,7 @@ export function useConnectionManager(
 
       const connection = await saveConnection(values, payload, expected);
       hideConnectionEditor();
-      message.success(editingConnectionId ? "连接已更新" : "连接已保存");
+      message.success(editingConnectionId ? tr("连接已更新") : tr("连接已保存"));
       refreshConnections();
       if (action === "save-and-connect") connectToSaved(connection);
     } catch (error) {
@@ -269,11 +270,11 @@ export function useConnectionManager(
     } catch (error) {
       if (String(error) !== "连接草稿版本已过期") throw error;
       const copy = await modal.confirm({
-        title: "此连接已在其他位置修改或删除",
-        content: "可以将当前草稿保存为另一条连接。",
-        okText: "另存为新连接", cancelText: "继续编辑",
+        title: tr("此连接已在其他位置修改或删除"),
+        content: tr("可以将当前草稿保存为另一条连接。"),
+        okText: tr("另存为新连接"), cancelText: tr("继续编辑"),
       });
-      if (!copy) throw new Error("已保留编辑草稿");
+      if (!copy) throw new Error(tr("已保留编辑草稿"));
       savedConnection = await invoke<SavedConnection>("save_connection", { request: { ...request, id: undefined } });
     }
     if (expected && (expected.host !== savedConnection.host || expected.port !== savedConnection.port ||
@@ -336,7 +337,7 @@ export function useConnectionManager(
     if (overrides && [savedFields, fields].some((candidate) => candidate && (
       candidate.host !== values?.host || candidate.port !== values?.port || candidate.sshUser !== values?.sshUser
     ))) {
-      message.info("连接或草稿的主机、端口或账号已变化。请核对目标后手动选择密钥。");
+      message.info(tr("连接或草稿的主机、端口或账号已变化。请核对目标后手动选择密钥。"));
       return;
     }
     draftBase.current = draft?.base ?? saved;
@@ -376,7 +377,7 @@ export function useConnectionManager(
     if (!connections || revision !== editorRevision.current || submittingConnection.current) return;
     const saved = connections.find((item) => item.id === id);
     if (!saved && !fallback) {
-      message.info("这条连接已被删除");
+      message.info(tr("这条连接已被删除"));
       return;
     }
     openConnectionEditor(fallback, { ...options, saved });
@@ -426,7 +427,7 @@ export function useConnectionManager(
     if (activeDraftKey.current === draftKey) hideConnectionEditor();
     await loadSavedConnections();
     await loadRecentConnectionMeta();
-    message.success("已删除");
+    message.success(tr("已删除"));
   }
 
   async function selectPrivateKeyFile() {
@@ -434,7 +435,7 @@ export function useConnectionManager(
     const selected = await open({
       multiple: false,
       directory: false,
-      title: "选择 SSH 私钥文件",
+      title: tr("选择 SSH 私钥文件"),
     });
     if (typeof selected !== "string") {
       return;
@@ -445,19 +446,19 @@ export function useConnectionManager(
     });
     if (revision !== editorRevision.current) return;
     form.setFieldValue("privateKeyFile", { path: selected, content: privateKey });
-    message.success("已读取私钥内容");
+    message.success(tr("已读取私钥内容"));
   }
 
   async function exportConnectionFile(id: string) {
     try {
       const path = await save({
-        title: "导出连接文件",
+        title: tr("导出连接文件"),
         defaultPath: `${id}.json`,
         filters: [{ name: "JSON", extensions: ["json"] }],
       });
       if (!path) return;
       await invoke("export_saved_connection", { id, path });
-      message.success("连接文件已导出");
+      message.success(tr("连接文件已导出"));
     } catch (error) {
       message.error(appErrorMessage(error));
     }
@@ -485,7 +486,7 @@ export function useConnectionManager(
       setCustomGroupsRefreshKey((k) => k + 1);
       return true;
     } catch (e) {
-      message.error(String(e));
+      message.error(localizeMessage(String(e)));
       return false;
     }
   }

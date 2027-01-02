@@ -1,3 +1,4 @@
+import { tr } from "../../../../i18n";
 import { ipLiteral } from "../../../../utils/ipLiteral";
 import { endpoint, publicKeyForClient, validateReality, type RealitySettings } from "./reality";
 import { localListener, socketListener } from "./warnings";
@@ -30,7 +31,7 @@ export type Inbound = {
 };
 export type Model = { inbounds: Inbound[]; log?: unknown };
 export type Security = "none" | "tls" | "reality";
-export const securityNames = { none: "无", tls: "TLS", reality: "REALITY" };
+export const securityNames = { get none() { return tr("无"); }, tls: "TLS", reality: "REALITY" };
 export const visionFlow = "xtls-rprx-vision";
 
 export function securityOf(row: Inbound): Security {
@@ -38,7 +39,7 @@ export function securityOf(row: Inbound): Security {
 }
 
 export function userLabel(user: Client, index: number) {
-  return user.name || `用户 ${index + 1}`;
+  return user.name || tr("用户 {0}", index + 1);
 }
 
 export function defaultTag(row: Inbound, others: Inbound[]) {
@@ -85,23 +86,23 @@ export function newInbound(existing: Inbound[]): Inbound {
 }
 
 export function validateInbound(row: Inbound, others: Inbound[], index: number) {
-  if (!row.tag.trim()) return "请填写入站名称。";
-  if (others.some((i, j) => j !== index && i.tag === row.tag)) return "已有同名入站。";
-  if (typeof row.listen !== "string") return "请检查监听地址。";
+  if (!row.tag.trim()) return tr("请填写入站名称。");
+  if (others.some((i, j) => j !== index && i.tag === row.tag)) return tr("已有同名入站。");
+  if (typeof row.listen !== "string") return tr("请检查监听地址。");
   if (typeof row.port === "number" ? !Number.isInteger(row.port) || row.port < 0 || row.port > 65535
-    : typeof row.port !== "string" || !row.port.trim()) return "请填写有效的端口或端口范围。";
+    : typeof row.port !== "string" || !row.port.trim()) return tr("请填写有效的端口或端口范围。");
   if (row.reality) {
-    if (row.tls || row.cert || row.path) return "REALITY 不能与 TLS 证书或 WebSocket 同时使用。";
+    if (row.tls || row.cert || row.path) return tr("REALITY 不能与 TLS 证书或 WebSocket 同时使用。");
     const error = validateReality(row.reality);
     if (error) return error;
   }
-  if (row.vision && row.protocol !== "vless") return "Vision 需要 VLESS。";
-  if (row.cert && certFile(row.cert).length > prefix.length + 210) return "托管证书的文件名过长，请使用较短的证书名称。";
+  if (row.vision && row.protocol !== "vless") return tr("Vision 需要 VLESS。");
+  if (row.cert && certFile(row.cert).length > prefix.length + 210) return tr("托管证书的文件名过长，请使用较短的证书名称。");
   if (row.protocol === "vless" || row.protocol === "vmess") {
     const missing = row.users.findIndex(u => !u.secret);
-    if (missing >= 0) return `${names[row.protocol]} 的用户 ID 不能为空。请先移除空密码用户「${userLabel(row.users[missing], missing)}」，切换协议后再添加。`;
+    if (missing >= 0) return tr("{0} 的用户 ID 不能为空。请先移除空密码用户「{1}」，切换协议后再添加。", names[row.protocol], userLabel(row.users[missing], missing));
   }
-  if (duplicateUsernames(row.protocol, row.users)) return "此入站已有同名用户，名称不区分大小写。";
+  if (duplicateUsernames(row.protocol, row.users)) return tr("此入站已有同名用户，名称不区分大小写。");
 }
 
 export function encode(model: Model) {
@@ -218,35 +219,35 @@ export function decode(text: string): Model | undefined {
 
 export function describeChanges(before: string, after: string): string[] {
   const old = decode(before), next = decode(after);
-  if (!old || !next) return ["替换 JSON 配置，请先核对原始内容。"];
+  if (!old || !next) return [tr("替换 JSON 配置，请先核对原始内容。")];
   const lines: string[] = [];
   for (const r of old.inbounds) {
-    if (!next.inbounds.some(i => i.tag === r.tag)) lines.push(`删除「${r.tag}」和其中的 ${r.users.length} 个用户`);
+    if (!next.inbounds.some(i => i.tag === r.tag)) lines.push(tr("删除「{0}」和其中的 {1} 个用户", r.tag, r.users.length));
   }
   for (const r of next.inbounds) {
     const prior = old.inbounds.find(i => i.tag === r.tag);
     const label = `「${r.tag}」`;
     const before = new Set(prior?.tcpTargets?.map(tcpTargetLabel));
     const after = new Set(r.tcpTargets?.map(tcpTargetLabel));
-    for (const target of after) if (!before.has(target)) lines.push(`${label}为此入站的所有用户添加 TCP 放行目标 ${target}`);
-    for (const target of before) if (!after.has(target)) lines.push(`${label}移除 TCP 放行目标 ${target}`);
+    for (const target of after) if (!before.has(target)) lines.push(tr("{0}为此入站的所有用户添加 TCP 放行目标 {1}", label, target));
+    for (const target of before) if (!after.has(target)) lines.push(tr("{0}移除 TCP 放行目标 {1}", label, target));
     if (!prior) {
-      lines.push(`新增${label}${names[r.protocol]} · ${r.listen}:${r.port} · 传输安全 ${securityNames[securityOf(r)]} · ${r.users.length} 个用户`);
+      lines.push(tr("新增{0}{1} · {2}:{3} · 传输安全 {4} · {5} 个用户", label, names[r.protocol], r.listen, r.port, securityNames[securityOf(r)], r.users.length));
       continue;
     }
-    if (securityOf(r) !== securityOf(prior)) lines.push(`${label}传输安全　${securityNames[securityOf(prior)]} → ${securityNames[securityOf(r)]}`);
-    if (r.protocol === "socks" && r.anonymous !== prior.anonymous) lines.push(`${label}SOCKS 认证改为${r.anonymous ? "无需认证" : "账号密码"}`);
-    if (r.vision !== prior.vision) lines.push(`${label}${r.vision ? "启用" : "关闭"} Vision`);
+    if (securityOf(r) !== securityOf(prior)) lines.push(tr("{0}传输安全　{1} → {2}", label, securityNames[securityOf(prior)], securityNames[securityOf(r)]));
+    if (r.protocol === "socks" && r.anonymous !== prior.anonymous) lines.push(tr("{0}SOCKS 认证改为{1}", label, r.anonymous ? tr("无需认证") : tr("用户名和密码")));
+    if (r.vision !== prior.vision) lines.push(`${label}${r.vision ? tr("启用") : tr("停用")} Vision`);
     if (r.reality && prior.reality) {
-      if (r.reality.target !== prior.reality.target) lines.push(`${label}修改 REALITY 目标地址`);
-      if (!equal(r.reality.serverNames, prior.reality.serverNames)) lines.push(`${label}修改 REALITY 服务器名称`);
-      if (r.reality.privateKey !== prior.reality.privateKey) lines.push(`${label}更换 REALITY 密钥，原链接将失效`);
-      if (!equal(r.reality.shortIds, prior.reality.shortIds)) lines.push(`${label}修改 REALITY Short ID，请核对客户端配置`);
+      if (r.reality.target !== prior.reality.target) lines.push(tr("{0}修改 REALITY 目标地址", label));
+      if (!equal(r.reality.serverNames, prior.reality.serverNames)) lines.push(tr("{0}修改 REALITY 服务器名称", label));
+      if (r.reality.privateKey !== prior.reality.privateKey) lines.push(tr("{0}更换 REALITY 密钥，原链接将失效", label));
+      if (!equal(r.reality.shortIds, prior.reality.shortIds)) lines.push(tr("{0}修改 REALITY Short ID，请核对客户端配置", label));
     }
-    const fields = { listen: "监听地址", port: "端口", protocol: "协议", cert: "证书", host: "域名", path: "传输路径", exit: "出站" };
+    const fields = { listen: tr("监听地址"), port: tr("端口"), protocol: tr("协议"), cert: tr("证书"), host: tr("域名"), path: tr("传输路径"), exit: tr("出站") };
     for (const key of Object.keys(fields) as (keyof typeof fields)[]) {
       if (r[key] === prior[key]) continue;
-      const display = (i: Inbound) => key === "exit" ? (i.exit === "direct" ? "直连" : "阻断") : i[key] === "" ? "无" : i[key];
+      const display = (i: Inbound) => key === "exit" ? (i.exit === "direct" ? tr("直连") : tr("阻断")) : i[key] === "" ? tr("无") : i[key];
       lines.push(`${label}${fields[key]}　${display(prior)} → ${display(r)}`);
     }
     const unmatched = prior.users.map((user, i) => ({ user, i }));
@@ -254,13 +255,13 @@ export function describeChanges(before: string, after: string): string[] {
       const matches = (u: Client) => u.name === user.name;
       let pos = unmatched.findIndex(p => matches(p.user) && p.user.secret === user.secret);
       if (pos < 0) pos = unmatched.findIndex(p => matches(p.user));
-      if (pos < 0) lines.push(`${label}添加用户「${userLabel(user, i)}」`);
-      else if (unmatched.splice(pos, 1)[0].user.secret !== user.secret) lines.push(`${label}更换「${userLabel(user, i)}」的凭据`);
+      if (pos < 0) lines.push(tr("{0}添加用户「{1}」", label, userLabel(user, i)));
+      else if (unmatched.splice(pos, 1)[0].user.secret !== user.secret) lines.push(tr("{0}更换「{1}」的凭据", label, userLabel(user, i)));
     });
-    for (const { user, i } of unmatched) lines.push(`${label}移除用户「${userLabel(user, i)}」`);
+    for (const { user, i } of unmatched) lines.push(tr("{0}移除用户「{1}」", label, userLabel(user, i)));
   }
-  if (!equal(old.log, next.log)) lines.push("修改日志配置");
-  return lines.length ? lines : ["修改 JSON 配置"];
+  if (!equal(old.log, next.log)) lines.push(tr("修改日志配置"));
+  return lines.length ? lines : [tr("修改 JSON 配置")];
 }
 
 // Parameters can be viewed even when there is no single endpoint suitable for a link.

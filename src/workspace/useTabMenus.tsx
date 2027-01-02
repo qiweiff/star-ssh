@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { Button, Dropdown, Input, Space, Typography, type MenuProps } from "antd";
@@ -55,7 +56,7 @@ export function useTabMenus() {
   }
 
   function rename(title: string, position: { x: number; y: number }, onSubmit: (value: string) => void) {
-    openFloatingTextInput({ title: "重命名标签页", value: title, ...position, onSubmit });
+    openFloatingTextInput({ title: tr("重命名标签页"), value: title, ...position, onSubmit });
   }
   const overlays = (
     <>
@@ -104,10 +105,10 @@ export function useTabMenus() {
               />
               <Space size={6}>
                 <Button size="small" onClick={() => setFloatingTextInput(null)}>
-                  取消
+                  {tr("取消")}
                 </Button>
                 <Button size="small" type="primary" onClick={submitFloatingTextInput}>
-                  确定
+                  {tr("确定")}
                 </Button>
               </Space>
             </div>,

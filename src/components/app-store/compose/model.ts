@@ -1,3 +1,4 @@
+import { mark, tr } from "../../../i18n";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { ConnectionPayload, SiteCertsWebsiteRecord } from "../../../types";
 import { withWebsiteUrl } from "../../../utils/siteWebsites";
@@ -9,7 +10,7 @@ import type { DatabaseOperation, DatabaseResult } from "./database";
 export const syncId = "compose-star-ssh-sync";
 type VersionChange = { from: string; to: string; running: boolean };
 export type UpgradePlan = VersionChange & { instance: string; previous: Binding; revision: number; recovery: boolean };
-export const registrationWarning = "服务开放注册，任何能访问的人都可以创建账号。请先限制访问来源。";
+export const registrationWarning = () => tr("服务开放注册，任何能访问的人都可以创建账号。请先限制访问来源。");
 export type ComposeStatus = {
   database?: DatabaseResult;
   engine: DockerEngine;
@@ -48,22 +49,22 @@ export function composeAction(connection: ConnectionPayload, id: StoreApp["id"],
 }
 
 const requirementLabels = {
-  install: "安装 Docker", start: "启动 Docker", compose: "补装 Compose", blocked: "检查 Docker",
+  get install() { return tr("安装 Docker"); }, get start() { return tr("启动 Docker"); }, get compose() { return tr("补装 Compose"); }, get blocked() { return tr("检查 Docker"); },
 };
 const statusLabels = {
-  volumeMissing: "数据卷缺失",
-  pending: "监听设置待确认",
-  missing: "未安装", healthy: "运行中", starting: "启动中", unhealthy: "健康检查异常", stopped: "已停止", none: "状态未知",
+  volumeMissing: mark("数据卷缺失"),
+  pending: mark("监听设置待确认"),
+  missing: mark("未安装"), healthy: mark("运行中"), starting: mark("启动中"), unhealthy: mark("健康检查异常"), stopped: mark("已停止"), none: mark("状态未知"),
 };
 export function composeCard(status: ComposeStatus) {
   const need = dockerRequirement(status.engine, "compose");
-  if (need !== "ready") return { label: "等待 Docker", button: requirementLabels[need], need };
-  if (status.blocked) return { label: "不可用", button: "安装", need };
-  if (status.state === "volumeMissing") return { label: statusLabels.volumeMissing, button: "清理记录", need };
-  if (status.state === "pending" && status.pendingUpgrade) return { label: "更新未完成", button: "管理", need };
+  if (need !== "ready") return { label: mark("等待 Docker"), button: requirementLabels[need], need };
+  if (status.blocked) return { label: mark("不可用"), button: tr("安装"), need };
+  if (status.state === "volumeMissing") return { label: statusLabels.volumeMissing, button: tr("清理记录"), need };
+  if (status.state === "pending" && status.pendingUpgrade) return { label: mark("更新未完成"), button: tr("管理"), need };
   return {
-    label: status.retained ? "已保留数据" : statusLabels[status.state],
-    button: status.installed ? "管理" : status.retained ? "重新安装" : "安装",
+    label: status.retained ? mark("已保留数据") : statusLabels[status.state],
+    button: status.installed ? tr("管理") : status.retained ? tr("重新安装") : tr("安装"),
     need,
   };
 }

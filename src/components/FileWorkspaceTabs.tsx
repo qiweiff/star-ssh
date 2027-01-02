@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Tooltip } from "antd";
 import { Minimize2, PanelLeftOpen } from "lucide-react";
@@ -74,7 +75,7 @@ export function FileWorkspaceTabs({
   }, [transferTasks]);
 
   const exchangeAction = (
-    <Tooltip title={expanded ? "收起文件交换" : "展开文件交换"}>
+    <Tooltip title={expanded ? tr("收起文件交换") : tr("展开文件交换")}>
       <Button
         className="file-workspace-expand"
         size="small"
@@ -82,7 +83,7 @@ export function FileWorkspaceTabs({
         icon={
           expanded ? <Minimize2 size={15} /> : <PanelLeftOpen size={15} />
         }
-        aria-label={expanded ? "收起文件交换" : "展开文件交换"}
+        aria-label={expanded ? tr("收起文件交换") : tr("展开文件交换")}
         onClick={() => onExpandedChange(!expanded)}
       />
     </Tooltip>

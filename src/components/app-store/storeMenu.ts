@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { App } from "antd";
 import { useScopedModal } from "../../utils/tabScopedModal";
@@ -55,19 +56,19 @@ export function useWorkspaceStore(preview: boolean, invalidate: boolean) {
     const select = () => {
       const now = latest.current;
       if (busy()) {
-        message.warning("请等待当前应用操作完成后再切换。");
+        message.warning(tr("请等待当前应用操作完成后再切换。"));
         return;
       }
       if (now?.current !== state?.current || (id && !canOpenShortcut(now, id))) {
-        message.warning("应用状态已变化，请刷新后重试。");
+        message.warning(tr("应用状态已变化，请刷新后重试。"));
         return;
       }
       now?.manage(id);
       show();
     };
     if (guards.size && !busy()) {
-      modal.confirm({ title: "放弃尚未应用的更改？", content: "切换后会丢失当前草稿，服务器配置不变。",
-        okText: "放弃更改", okButtonProps: { danger: true }, cancelText: "继续编辑", onOk: select });
+      modal.confirm({ title: tr("放弃尚未应用的更改？"), content: tr("切换后会丢失当前草稿，服务器配置不变。"),
+        okText: tr("放弃更改"), okButtonProps: { danger: true }, cancelText: tr("继续编辑"), onOk: select });
     } else select();
   }
 

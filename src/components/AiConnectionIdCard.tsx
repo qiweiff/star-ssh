@@ -1,10 +1,11 @@
+import { localizeMessage, tr } from "../i18n";
 import { App as AntApp, Button, Switch, Tag, Tooltip, Typography } from "antd";
 import { AccessButton, accessLabel } from "./McpManagement";
 import { Clipboard, Folder, Server, Trash2 } from "lucide-react";
 import type { AiConnectionIdRecord, SavedConnection } from "../types";
 import type { AiConnectionIdsController } from "../hooks/useAiConnectionIds";
 import { copyTextToClipboard } from "../utils/clipboard";
-import { connectionGroupLabel, formatConnectionTarget } from "../utils/connections";
+import { aiConnectionLabel, connectionGroupLabel, formatConnectionTarget } from "../utils/connections";
 
 export function AiConnectionIdCard({
   item,
@@ -20,15 +21,15 @@ export function AiConnectionIdCard({
   const { group } = item;
   const isGroup = group !== undefined;
   const target = isGroup
-    ? `分组 · ${connectionGroupLabel(group)}`
-    : connection ? formatConnectionTarget(connection) : "原连接已不存在";
+    ? tr("分组 · {0}", connectionGroupLabel(group))
+    : connection ? formatConnectionTarget(connection) : tr("原连接已不存在");
 
   async function copyId() {
     try {
       await copyTextToClipboard(item.id);
-      message.success("ID 已复制");
+      message.success(tr("ID 已复制"));
     } catch (error) {
-      message.error(error instanceof Error ? error.message : String(error));
+      message.error(localizeMessage(error instanceof Error ? error.message : String(error)));
     }
   }
 
@@ -38,9 +39,9 @@ export function AiConnectionIdCard({
         <div className="mcp-id-icon">{isGroup ? <Folder size={17} /> : <Server size={17} />}</div>
         <div className="mcp-id-copy">
           <div className="mcp-id-title-row">
-            <Typography.Text strong ellipsis>{item.label}</Typography.Text>
+            <Typography.Text strong ellipsis>{aiConnectionLabel(item)}</Typography.Text>
             <Tag color={item.enabled ? "success" : "default"}>
-              {item.enabled ? "本机可用" : "本机未授权"}
+              {item.enabled ? tr("本机可用") : tr("本机未授权")}
             </Tag>
           </div>
           <Typography.Text type="secondary" ellipsis>
@@ -50,20 +51,20 @@ export function AiConnectionIdCard({
       </div>
       <div className="mcp-id-value">
         <Tooltip title={item.id}><code>{item.id}</code></Tooltip>
-        <Tooltip title="复制 ID">
-          <Button type="text" size="small" aria-label={`复制 ID ${item.id}`}
+        <Tooltip title={tr("复制 ID")}>
+          <Button type="text" size="small" aria-label={tr("复制 ID {0}", item.id)}
             icon={<Clipboard size={13} />} onClick={() => void copyId()} />
         </Tooltip>
       </div>
       <div className="mcp-id-actions">
-        <span>允许本机使用</span>
+        <span>{tr("允许本机使用")}</span>
         <Switch size="small" checked={item.enabled} loading={busy}
           disabled={controller.loading || Boolean(controller.error) || (!item.enabled && !isGroup && !connection)}
-          aria-label={`允许本机使用 ${item.id}`}
+          aria-label={tr("允许本机使用 {0}", item.id)}
           onChange={(enabled) => enabled ? controller.confirmEnable(item, connection) : void controller.setEnabled(item, false)} />
         <AccessButton item={item} refresh={controller.refresh} disabled={busy || controller.loading} />
-        <Tooltip title="从所有设备删除 ID">
-          <Button danger type="text" size="small" aria-label={`从所有设备删除 ID ${item.id}`}
+        <Tooltip title={tr("从所有设备删除 ID")}>
+          <Button danger type="text" size="small" aria-label={tr("从所有设备删除 ID {0}", item.id)}
             icon={<Trash2 size={14} />} disabled={busy || controller.loading || Boolean(controller.error)}
             onClick={() => controller.confirmDelete(item)} />
         </Tooltip>

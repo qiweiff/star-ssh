@@ -1,3 +1,4 @@
+import { getLocale, localizeMessage, tr } from "../i18n";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { usePanelData } from "../hooks/usePanelData";
@@ -109,25 +110,26 @@ export function ProcessManagerPanel({ connection }: ProcessManagerPanelProps) {
   const killProcess = useCallback(async (process: RemoteProcessInfo) => {
 
     modal.confirm({
-      title: `向进程 ${process.pid} 发送 ${signal}？`,
+      title: tr("向进程 {0} 发送 {1}？", process.pid, signal),
       content: process.command || process.name,
-      okText: signal === "KILL" ? "强制结束" : "发送信号",
+      okText: signal === "KILL" ? tr("强制结束") : tr("发送信号"),
       okButtonProps: { danger: true },
-      cancelText: "取消",
+      cancelText: tr("取消"),
       onOk: async () => {
         try {
           await invoke("kill_star_ssh_process", {
             request: { connection, pid: process.pid, signal },
           });
-          message.success("已发送信号");
+          message.success(tr("已发送信号"));
           await loadProcesses();
         } catch (error) {
-          message.error(String(error));
+          message.error(localizeMessage(String(error)));
         }
       },
     });
   }, [connection, loadProcesses, message, modal, signal]);
 
+  const locale = getLocale();
   const columns = useMemo<ColumnsType<RemoteProcessInfo>>(
     () => [
       {
@@ -150,28 +152,28 @@ export function ProcessManagerPanel({ connection }: ProcessManagerPanelProps) {
           record.ppid !== previous.ppid || record.parentName !== previous.parentName,
       },
       {
-        title: "线程",
+        title: tr("线程"),
         dataIndex: "threads",
         width: 72,
         render: (value?: number) => value || "-",
         shouldCellUpdate: (record, previous) => record.threads !== previous.threads,
       },
       {
-        title: "用户",
+        title: tr("用户"),
         dataIndex: "user",
         width: 120,
         ellipsis: true,
         shouldCellUpdate: (record, previous) => record.user !== previous.user,
       },
       {
-        title: "状态",
+        title: tr("状态"),
         dataIndex: "state",
         width: 112,
         render: (state?: string) => <Tag>{formatProcessState(state)}</Tag>,
         shouldCellUpdate: (record, previous) => record.state !== previous.state,
       },
       {
-        title: "监听端口",
+        title: tr("监听端口"),
         dataIndex: "listeningPorts",
         width: 180,
         ellipsis: true,
@@ -196,7 +198,7 @@ export function ProcessManagerPanel({ connection }: ProcessManagerPanelProps) {
         shouldCellUpdate: (record, previous) => record.cpuPercent !== previous.cpuPercent,
       },
       {
-        title: "内存",
+        title: tr("内存"),
         dataIndex: "memoryRss",
         width: 96,
         sorter: true,
@@ -205,14 +207,14 @@ export function ProcessManagerPanel({ connection }: ProcessManagerPanelProps) {
         shouldCellUpdate: (record, previous) => record.memoryRss !== previous.memoryRss,
       },
       {
-        title: "运行时长",
+        title: tr("运行时长"),
         dataIndex: "startedAt",
         width: 98,
         render: (value?: string) => formatDurationSince(value),
         shouldCellUpdate: (record, previous) => record.startedAt !== previous.startedAt,
       },
       {
-        title: "命令",
+        title: tr("命令"),
         dataIndex: "command",
         ellipsis: true,
         render: (_: string, process) => process.command || process.name,
@@ -234,14 +236,14 @@ export function ProcessManagerPanel({ connection }: ProcessManagerPanelProps) {
         shouldCellUpdate: (record, previous) => record.pid !== previous.pid,
       },
     ],
-    [killProcess, sortField, sortOrder],
+    [killProcess, sortField, sortOrder, locale],
   );
 
   return (
     <section className="workspace-panel workspace-panel-framed process-manager-panel">
       <div className="process-manager-toolbar">
         <div className="process-manager-title">
-          <Typography.Text strong>进程管理器</Typography.Text>
+          <Typography.Text strong>{tr("进程管理器")}</Typography.Text>
           <Typography.Text type="secondary">
             {formatProcessCount(keyword, portFilter, filteredProcesses.length, deferredProcessList?.processes.length)}
           </Typography.Text>
@@ -265,27 +267,27 @@ export function ProcessManagerPanel({ connection }: ProcessManagerPanelProps) {
             min={1}
             max={65535}
             controls={false}
-            placeholder="端口"
+            placeholder={tr("端口")}
             value={portFilter}
             onChange={(value) => setPortFilter(typeof value === "number" ? value : null)}
           />
           <Input.Search
             allowClear
-            placeholder="搜索 PID / 用户 / 命令 / 端口"
+            placeholder={tr("搜索 PID / 用户 / 命令 / 端口")}
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
           />
           <Select value={signal} options={SIGNAL_OPTIONS} onChange={setSignal} />
           <Switch
             checked={autoRefresh}
-            checkedChildren="轮询"
-            unCheckedChildren="暂停"
+            checkedChildren={tr("轮询")}
+            unCheckedChildren={tr("暂停")}
             onChange={setAutoRefresh}
           />
           <Button icon={<RefreshCw size={14} />} loading={state.loading} onClick={() => void loadProcesses()} />
         </Space.Compact>
       </div>
-      <PanelData state={state} label="正在读取进程列表" skeletonColumns={columns} empty={pagedProcesses.length ? undefined : "没有匹配的进程"}>
+      <PanelData state={state} label={tr("正在读取进程列表")} skeletonColumns={columns} empty={pagedProcesses.length ? undefined : tr("没有匹配的进程")}>
         <Table<RemoteProcessInfo>
           className="process-manager-table"
           size="small"
@@ -346,17 +348,17 @@ function processMatchesKeyword(process: RemoteProcessInfo, keyword: string) {
 
 function processDetailRows(process: RemoteProcessInfo) {
   return [
-    ["命令", process.command || process.name],
-    ["可执行文件", process.executable || "-"],
-    ["工作目录", process.cwd || "-"],
-    ["启动时间", formatDateTime(process.startedAt)],
-    ["运行时长", formatDurationSince(process.startedAt)],
-    ["线程数", process.threads ? String(process.threads) : "-"],
-    ["优先级 / Nice", `${process.priority ?? "-"} / ${process.nice ?? "-"}`],
-    ["虚拟内存", formatBytes(process.memoryVsz)],
-    ["打开文件数", process.fdCount ? String(process.fdCount) : "-"],
-    ["监听端口", process.listeningPorts?.length ? process.listeningPorts.map(formatProcessPort).join("  ") : "-"],
-    ["读取 / 写入", `${formatBytes(process.readBytes)} / ${formatBytes(process.writeBytes)}`],
+    [tr("命令"), process.command || process.name],
+    [tr("可执行文件"), process.executable || "-"],
+    [tr("工作目录"), process.cwd || "-"],
+    [tr("启动时间"), formatDateTime(process.startedAt)],
+    [tr("运行时长"), formatDurationSince(process.startedAt)],
+    [tr("线程数"), process.threads ? String(process.threads) : "-"],
+    [tr("优先级 / Nice"), `${process.priority ?? "-"} / ${process.nice ?? "-"}`],
+    [tr("虚拟内存"), formatBytes(process.memoryVsz)],
+    [tr("打开文件数"), process.fdCount ? String(process.fdCount) : "-"],
+    [tr("监听端口"), process.listeningPorts?.length ? process.listeningPorts.map(formatProcessPort).join("  ") : "-"],
+    [tr("读取 / 写入"), `${formatBytes(process.readBytes)} / ${formatBytes(process.writeBytes)}`],
     ["cgroup", process.cgroup || "-"],
   ];
 }
@@ -383,7 +385,7 @@ function formatDateTime(value?: string) {
   if (Number.isNaN(date.getTime())) {
     return value;
   }
-  return date.toLocaleString();
+  return date.toLocaleString(getLocale());
 }
 
 function formatDurationSince(value?: string) {
@@ -399,15 +401,15 @@ function formatDurationSince(value?: string) {
   const hours = Math.floor((seconds % 86400) / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   if (days > 0) {
-    return `${days}天 ${hours}时`;
+    return tr("{0}天 {1}时", days, hours);
   }
   if (hours > 0) {
-    return `${hours}时 ${minutes}分`;
+    return tr("{0}时 {1}分", hours, minutes);
   }
   if (minutes > 0) {
-    return `${minutes}分`;
+    return tr("{0}分", minutes);
   }
-  return `${seconds}秒`;
+  return tr("{0}秒", seconds);
 }
 
 function formatProcessState(state?: string) {
@@ -415,21 +417,21 @@ function formatProcessState(state?: string) {
     return "-";
   }
   const labels: Record<string, string> = {
-    R: "运行",
-    S: "睡眠",
-    D: "不可中断",
-    Z: "僵尸",
-    T: "停止",
-    t: "跟踪停止",
-    I: "空闲",
-    X: "死亡",
-    x: "死亡",
-    K: "唤醒中",
-    P: "暂停",
-    W: "分页",
-    L: "锁定内存",
+    R: tr("运行"),
+    S: tr("睡眠"),
+    D: tr("不可中断"),
+    Z: tr("僵尸"),
+    T: tr("停止"),
+    t: tr("跟踪停止"),
+    I: tr("空闲"),
+    X: tr("死亡"),
+    x: tr("死亡"),
+    K: tr("唤醒中"),
+    P: tr("暂停"),
+    W: tr("分页"),
+    L: tr("锁定内存"),
   };
-  return `${state} ${labels[state] ?? "未知"}`;
+  return `${state} ${labels[state] ?? tr("未知")}`;
 }
 
 function isProcessSortField(value: unknown): value is ProcessSortField {
@@ -438,12 +440,12 @@ function isProcessSortField(value: unknown): value is ProcessSortField {
 
 function formatProcessCount(keyword: string, portFilter: number | null, visibleCount: number, totalCount?: number) {
   if (totalCount === undefined) {
-    return "等待加载";
+    return tr("等待加载");
   }
   if (!keyword.trim() && portFilter === null) {
-    return `${totalCount} 个进程`;
+    return tr("{0} 个进程", totalCount);
   }
-  return `${visibleCount} 个匹配 / 共 ${totalCount} 个`;
+  return tr("{0} 个匹配 / 共 {1} 个", visibleCount, totalCount);
 }
 
 function formatProcessPort(port: NonNullable<RemoteProcessInfo["listeningPorts"]>[number]) {

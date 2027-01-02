@@ -1,7 +1,11 @@
+import { localizeMessage, tr, useLanguage } from "./i18n";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { App as AntApp, ConfigProvider, Modal, Tabs, Tooltip, type TabsProps } from "antd";
 import zhCN from "antd/locale/zh_CN";
+import enUS from "antd/locale/en_US";
+import ruRU from "antd/locale/ru_RU";
+import jaJP from "antd/locale/ja_JP";
 import { CommandPalette } from "./components/CommandPalette";
 import { ConnectionManagerPage, type ConnectionManagerSection } from "./components/ConnectionManagerPage";
 import { KeyLibraryProvider } from "./components/ssh-keys/KeyLibraryContext";
@@ -62,7 +66,7 @@ function Desktop() {
   const preferences = useAppPreferences();
   return preferences
     ? <DesktopWorkspace preferences={preferences} />
-    : <main className="app-shell"><PanelLoading label="正在加载偏好设置" /></main>;
+    : <main className="app-shell"><PanelLoading label={tr("正在加载偏好设置")} /></main>;
 }
 
 function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps }) {
@@ -75,7 +79,7 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
     modal,
     onConnectStarted: leaveConfiguration,
     onConnectSuccess: () => {
-      message.success("SSH 连接成功");
+      message.success(tr("SSH 连接成功"));
     },
     onConnectError: (error) => {
       message.error(error);
@@ -116,7 +120,7 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
     } else if (action === "desktop.exit") {
       frame.onClose();
     } else if (action === "desktop.install" && version && !updater.requestInstall(version)) {
-      message.info("更新任务正在进行，请稍后在「关于」中确认安装。");
+      message.info(tr("更新任务正在进行，请稍后在「关于」中确认安装。"));
     }
   };
   useEffect(() => {
@@ -124,7 +128,7 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
       listen<Parameters<typeof handoff.current>[0]>("management-desktop", ({ payload }) => handoff.current(payload)),
       listen<string>("management-changed", ({ payload }) => {
         if (!payload.startsWith("desktop.") && !document.hidden) {
-          message.info({ key: "management-result", content: "AI 请求已处理。可查看操作记录，或刷新对应面板核实结果。" });
+          message.info({ key: "management-result", content: tr("AI 请求已处理。可查看操作记录，或刷新对应面板核实结果。") });
         }
       }),
     ];
@@ -141,7 +145,7 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
           workspace.removeLayouts(closed);
           transfers.removeTabTransfers(closed);
         })
-        .catch((error) => message.error(String(error)));
+        .catch((error) => message.error(localizeMessage(String(error))));
   }
 
   function handleRootTabsContextMenu(event: MouseEvent<HTMLElement>) {
@@ -175,18 +179,18 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
 
     menus.openTabContextMenu(event, {
       items: [
-        { key: "close", label: "关闭" },
-        { key: "rename", label: "重命名" },
-        { key: "copy", label: "复制" },
-        { key: "copy-ip", label: "复制IP", disabled: !host },
+        { key: "close", label: tr("关闭") },
+        { key: "rename", label: tr("重命名") },
+        { key: "copy", label: tr("复制") },
+        { key: "copy-ip", label: tr("复制IP"), disabled: !host },
         {
           key: "close-right",
-          label: "关闭右边",
+          label: tr("关闭右边"),
           disabled: tabsToRight.length === 0,
         },
         {
           key: "close-other",
-          label: "关闭其他",
+          label: tr("关闭其他"),
           disabled: otherTabs.length === 0,
         },
       ],
@@ -207,8 +211,8 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
         if (key === "copy-ip") {
           if (host) {
             void copyTextToClipboard(host)
-              .then(() => message.success("IP 已复制"))
-              .catch(() => message.error("复制失败"));
+              .then(() => message.success(tr("IP 已复制")))
+              .catch(() => message.error(tr("复制失败")));
           }
           return;
         }
@@ -331,13 +335,13 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
               forceRender: true,
               label: (
                 <Tooltip
-                  title={updater.newVersion ? `发现新版本 v${updater.newVersion}，在「关于」中查看` : "配置中心"}
+                  title={updater.newVersion ? tr("发现新版本 v{0}，在「关于」中查看", updater.newVersion) : tr("配置中心")}
                   placement="bottom"
                 >
                   <span className="configuration-tab">
                     StarSSH
                     {updater.newVersion && (
-                      <span className="configuration-update-dot" role="img" aria-label={`有新版本 v${updater.newVersion}`} />
+                      <span className="configuration-update-dot" role="img" aria-label={tr("有新版本 v{0}", updater.newVersion)} />
                     )}
                   </span>
                 </Tooltip>
@@ -352,11 +356,15 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
   );
 }
 
+const antdLocales = { "zh-CN": zhCN, en: enUS, ru: ruRU, ja: jaJP };
+
 function App() {
+  const { locale } = useLanguage();
+  useEffect(() => { document.documentElement.lang = locale; }, [locale]);
   const activeTheme = useWorkbenchTheme();
   const config = useMemo(() => antTheme(activeTheme), [activeTheme]);
   return (
-    <ConfigProvider locale={zhCN} theme={config} tooltip={{ trigger: ["hover", "focus"] }} wave={{ disabled: true }}>
+    <ConfigProvider locale={antdLocales[locale]} theme={config} tooltip={{ trigger: ["hover", "focus"] }} wave={{ disabled: true }}>
       <AntApp>
         <GeneratedTitleTooltip />
         <TextContextMenu />

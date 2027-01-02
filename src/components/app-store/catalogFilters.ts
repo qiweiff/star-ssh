@@ -1,3 +1,4 @@
+import { localizeMessage, mark } from "../../i18n";
 import { syncId } from "./compose/model";
 import { definition } from "./registry";
 import type { StoreApp } from "./store";
@@ -13,14 +14,14 @@ export function cardBadge({ busyLabel, error, label, color }: {
 }) {
   if (busyLabel) return { label: busyLabel, color: "processing" };
   // A failed refresh keeps the last snapshot, but its status is no longer current.
-  if (error) return { label: "检测失败", color: "error" };
+  if (error) return { label: mark("检测失败"), color: "error" };
   return { label, color };
 }
 
 function categoryOf(app: StoreApp) {
   if (!app.compose) return definition(app.id).category;
-  if (app.compose.database) return "数据库";
-  return app.id === syncId ? "配置同步" : "容器应用";
+  if (app.compose.database) return mark("数据库");
+  return app.id === syncId ? mark("配置同步") : mark("容器应用");
 }
 
 export function filterCatalog(apps: StoreApp[], states: Record<string, CardState>, filters: typeof emptyFilters, installedOnly: boolean) {
@@ -35,15 +36,15 @@ export function filterCatalog(apps: StoreApp[], states: Record<string, CardState
   // Derive options from the full catalog so a search never hides other choices.
   const cards = apps.map(app => {
     const category = categoryOf(app);
-    const method = app.compose ? "Docker Compose" : "原生安装";
-    const meta = `${category} · ${method}`;
+    const method = app.compose ? "Docker Compose" : mark("原生安装");
+    const meta = `${localizeMessage(category)} · ${localizeMessage(method)}`;
     const state = states[app.id];
     categories.add(category);
     methods.add(method);
     if (state?.label) statuses.add(state.label);
     if (state?.installed) installedCount++;
 
-    const text = [app.name, app.id, meta, app.description].join(" ").toLowerCase();
+    const text = [app.name, app.id, meta, localizeMessage(app.description), app.description].join(" ").toLowerCase();
     const candidate = (!filters.category || category === filters.category)
       && (!filters.method || method === filters.method)
       && terms.every(term => text.includes(term));

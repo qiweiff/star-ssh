@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { RefreshCw } from "lucide-react";
 import { Button, Input, Select, Switch } from "antd";
 import { Children, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -199,7 +200,7 @@ export function DockerListControls({
       <Input.Search
         allowClear
         size="small"
-        placeholder="搜索"
+        placeholder={tr("搜索")}
         value={keyword}
         onChange={(event) => onKeyword(event.target.value)}
       />
@@ -209,9 +210,9 @@ export function DockerListControls({
           className="docker-status-filter"
           value={status}
           options={[
-            { label: "全部", value: "all" },
-            { label: "运行中", value: "running" },
-            { label: "已停止", value: "stopped" },
+            { label: tr("全部"), value: "all" },
+            { label: tr("运行中"), value: "running" },
+            { label: tr("已停止"), value: "stopped" },
           ]}
           onChange={onStatus}
         />
@@ -220,8 +221,8 @@ export function DockerListControls({
         size="small"
         checked={autoRefresh}
         onChange={onAutoRefresh}
-        checkedChildren="自动"
-        unCheckedChildren="手动"
+        checkedChildren={tr("自动")}
+        unCheckedChildren={tr("手动")}
       />
       <Button size="small" icon={<RefreshCw size={13} />} loading={loading} onClick={onRefresh} />
       {extra}

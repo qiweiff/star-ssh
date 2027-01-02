@@ -1,3 +1,4 @@
+import { localizeMessage, tr } from "../../i18n";
 import { SkeletonBar } from "../Loading";
 import { Alert, App, Button, Checkbox, Tag, Typography } from "antd";
 import { ChevronRight, CircleDashed, Cloud, Fingerprint, Info, Monitor, ShieldAlert, ShieldCheck } from "lucide-react";
@@ -6,19 +7,19 @@ import type { ConfigSync } from "../../hooks/useConfigSync";
 import { usePanelData } from "../../hooks/usePanelData";
 import type { SavedConnection } from "../../types";
 import {
-  fingerprintStatus, needsReview, reviewHint, reviewableHosts,
+  fingerprintState, fingerprintStatus, needsReview, reviewHint, reviewableHosts,
   type FingerprintRecord, type FingerprintReport,
 } from "../../utils/connectionFingerprints";
 import { ScopedModal } from "../../utils/tabScopedModal";
 
 const labels = {
-  已信任: [ShieldCheck, "success"], 待核对: [Fingerprint, "warning"],
-  不一致: [ShieldAlert, "error"], 有冲突: [ShieldAlert, "error"], 未记录: [CircleDashed, "default"],
+  trusted: [ShieldCheck, "success"], pending: [Fingerprint, "warning"],
+  mismatch: [ShieldAlert, "error"], conflict: [ShieldAlert, "error"], missing: [CircleDashed, "default"],
 } as const;
 
 function FingerprintTag({ row }: { row: FingerprintRecord }) {
   const status = fingerprintStatus(row);
-  const [Icon, color] = labels[status];
+  const [Icon, color] = labels[fingerprintState(row)];
   return <Tag className="fingerprint-tag" color={color} variant="filled" icon={<Icon size={14} />}>{status}</Tag>;
 }
 
@@ -49,12 +50,12 @@ export function useConnectionFingerprints(active: boolean, sync: ConfigSync, con
     if (!record && keys.loading) return <SkeletonBar width={68} />;
     if (!record || keys.error) {
       return <Button type="text" size="small" loading={keys.loading} onClick={() => void keys.refresh()}>
-        重新读取
+        {tr("重新读取")}
       </Button>;
     }
     return (
       <button type="button" className="fingerprint-button"
-        aria-label={`核对 ${connection.name} 的服务器指纹，${fingerprintStatus(record)}`}
+        aria-label={tr("核对 {0} 的服务器指纹，{1}", connection.name, fingerprintStatus(record))}
         onClick={() => open([record])}>
         <FingerprintTag row={record} /><ChevronRight size={14} />
       </button>
@@ -89,17 +90,17 @@ function FingerprintDialog({ selection, sync, stale, loading, refresh, close }: 
     try {
       await sync.action("trustHostKeys", { profile: selection.profile, rows: selection.rows });
       close();
-      message.success(batch ? `已在本机信任 ${selection.rows.length} 台服务器的指纹` : "已在本机信任该服务器指纹");
+      message.success(batch ? tr("已在本机信任 {0} 台服务器的指纹", selection.rows.length) : tr("已在本机信任该服务器指纹"));
     } catch (cause) {
       setChecked(false);
-      message.error(String(cause));
+      message.error(localizeMessage(String(cause)));
     } finally {
       await refresh();
       setSaving(false);
     }
   }
   return (
-    <ScopedModal open title={batch ? "批量核对服务器指纹" : "核对服务器指纹"} width={520}
+    <ScopedModal open title={batch ? tr("批量核对服务器指纹") : tr("核对服务器指纹")} width={520}
       onCancel={() => { if (!saving) close(); }} footer={null} closable={!saving}>
       <div className="fingerprint-dialog">
         {selection.rows.map((row) => (
@@ -111,29 +112,29 @@ function FingerprintDialog({ selection, sync, stale, loading, refresh, close }: 
             <div className="fingerprint-values">
               {!batch && (
                 <div>
-                  <strong><Monitor size={15} />本机保存的指纹</strong>
-                  {row.local ? <Typography.Text copyable>{row.local}</Typography.Text> : "本机尚未记录此服务器的指纹"}
+                  <strong><Monitor size={15} />{tr("本机保存的指纹")}</strong>
+                  {row.local ? <Typography.Text copyable>{row.local}</Typography.Text> : tr("本机尚未记录此服务器的指纹")}
                 </div>
               )}
               <div>
-                <strong><Cloud size={15} />{row.unverified ? "导入的指纹" : row.synced ? "同步记录中的指纹" : "连接记录中的指纹"}</strong>
-                {row.fingerprint ? <Typography.Text copyable>{row.fingerprint}</Typography.Text> : "暂无记录"}
+                <strong><Cloud size={15} />{row.unverified ? tr("导入的指纹") : row.synced ? tr("同步记录中的指纹") : tr("连接记录中的指纹")}</strong>
+                {row.fingerprint ? <Typography.Text copyable>{row.fingerprint}</Typography.Text> : tr("暂无记录")}
               </div>
             </div>
           </section>
         ))}
-        {stale ? <Alert type="warning" showIcon title="指纹记录已变化或无法读取，请关闭后重新核对。" /> : (
+        {stale ? <Alert type="warning" showIcon title={tr("指纹记录已变化或无法读取，请关闭后重新核对。")} /> : (
           <div className="fingerprint-hint"><Info size={15} />
-            {batch ? "请逐一核实以上同步指纹。仅信任列出的主机和端口，冲突和导入记录已排除。" : reviewHint(selection.rows[0], !!sync.status)}
+            {batch ? tr("请逐一核实以上同步指纹。仅信任列出的主机和端口，冲突和导入记录已排除。") : reviewHint(selection.rows[0], !!sync.status)}
           </div>
         )}
         {canTrust && !stale && (
           <div className="fingerprint-confirm">
             <Checkbox checked={checked} disabled={saving} onChange={(e) => setChecked(e.target.checked)}>
-              {batch ? "我已逐一核对，指纹一致" : "我已核对，指纹一致"}
+              {batch ? tr("我已逐一核对，指纹一致") : tr("我已核对，指纹一致")}
             </Checkbox>
             <Button type="primary" icon={<ShieldCheck size={16} />} disabled={blocked} loading={saving} onClick={() => void trust()}>
-              {batch ? `在本机信任（${selection.rows.length}）` : "在本机信任"}
+              {batch ? tr("在本机信任（{0}）", selection.rows.length) : tr("在本机信任")}
             </Button>
           </div>
         )}

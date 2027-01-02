@@ -1,9 +1,10 @@
+import { tr } from "../i18n";
 import { useState, type ReactNode } from "react";
 import { Button, ConfigProvider, Tabs } from "antd";
 import { ArrowLeft, ShieldAlert } from "lucide-react";
 import { WorkspaceInstalls } from "../components/app-store/WorkspaceInstalls";
 import { StoreMenuContext, useWorkspaceStore } from "../components/app-store/storeMenu";
-import { pageLabels } from "./menuEntries";
+import { pageTitle } from "./menuEntries";
 import { WorkspaceMenu } from "./WorkspaceMenu";
 import type { PendingAuthenticationAction } from "../hooks/useSshAuthentication";
 import { warningButtonTheme } from "../theme/antd";
@@ -52,7 +53,7 @@ export function WorkspaceSidebar({
   const returnPage = view === "workspace" ? navigation.previousPage : undefined;
   const store = useWorkspaceStore(view !== "app-store", !rootActive || view === "site-certs" || view === "docker");
   const current = store.state?.apps.find(app => app.id === store.state?.current);
-  const pageLabel = view === "app-store" && current ? current.name : pageLabels[view];
+  const pageLabel = view === "app-store" && current ? current.name : pageTitle(view);
   // The menu shares the store's mounted cards, even before the first visit to the store.
   const preview = storeReady && inspect;
   const pages = storeReady && (inspect || store.state) && !opened.includes("app-store")
@@ -62,7 +63,7 @@ export function WorkspaceSidebar({
   return (
     <StoreMenuContext.Provider value={store.bridge}>
       <header className="workspace-sidebar-header">
-        <nav className="workspace-sidebar-navigation" aria-label="工作区页面">
+        <nav className="workspace-sidebar-navigation" aria-label={tr("工作区页面")}>
           <WorkspaceMenu key={menuScope} scope={menuScope} serverName={serverName}
             view={view} systemPage={systemPage} active={rootActive} ready={storeReady}
             store={store.state} inspect={setInspect}
@@ -75,7 +76,7 @@ export function WorkspaceSidebar({
               icon={<ArrowLeft size={15} aria-hidden="true" />}
               onClick={() => onSelect(returnPage)}
             >
-              返回 {returnPage === "app-store" && current ? current.name : dockPanelLabels[returnPage === "system" ? systemPage : returnPage]}
+              {tr("返回")} {returnPage === "app-store" && current ? current.name : dockPanelLabels[returnPage === "system" ? systemPage : returnPage]}
             </Button>
           )}
         </nav>

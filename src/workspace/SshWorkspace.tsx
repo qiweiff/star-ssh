@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { LoadingIcon } from "../components/Loading";
 import { Button, Dropdown, Tabs, Tooltip } from "antd";
@@ -49,6 +50,7 @@ import {
   type WorkspacePanel,
 } from "./layout";
 import { dragClassName, handleTabsHorizontalWheel, measureWorkspaceTabs, useTabDrag } from "./tabDrag";
+import { terminalPaneTitle } from "./terminalStorage";
 import type { TabMenus } from "./useTabMenus";
 import { useWorkspacePanels } from "./useWorkspacePanels";
 import { useWorkspaceSize } from "./useWorkspaceSize";
@@ -237,18 +239,18 @@ export function SshWorkspace({
   function sshNoticeContent(inline = false) {
     switch (ssh.status) {
       case "connecting":
-        return workspaceMessage("正在连接 SSH", "loading", inline);
+        return workspaceMessage(tr("正在连接 SSH"), "loading", inline);
       case "failed":
         return (
           <PanelDataError
-            title="SSH 连接失败"
+            title={tr("SSH 连接失败")}
             error={ssh.message}
             loaded={false}
             onRetry={onReconnect}
           />
         );
       case "disconnected":
-        return workspaceMessage("SSH 未连接", "empty", inline);
+        return workspaceMessage(tr("SSH 未连接"), "empty", inline);
       case "ready":
         return undefined;
     }
@@ -258,9 +260,9 @@ export function SshWorkspace({
     if (ssh.status !== "ready") return sshNoticeContent(inline);
     switch (helper.status) {
       case "disabled":
-        return workspaceMessage("请在连接设置的「高级功能」中开启「传输 star-ssh-helper」并重新连接。", "empty", inline);
+        return workspaceMessage(tr("请在连接设置的「高级功能」中开启「传输 star-ssh-helper」并重新连接。"), "empty", inline);
       case "pending":
-        return workspaceMessage("正在准备 star-ssh-helper", "loading", inline);
+        return workspaceMessage(tr("正在准备 star-ssh-helper"), "loading", inline);
       case "setup":
         if (inline && directory.banner) return undefined;
         return (
@@ -393,9 +395,9 @@ export function SshWorkspace({
     const custom = layout.titles[orderKey(panel)];
     if (custom !== undefined) return custom;
     if (panel.kind === "dock") return dockPanelLabels[panel.id];
-    if (panel.kind === "files") return "文件";
+    if (panel.kind === "files") return tr("文件");
     const pane = panes.get(panel.id)!;
-    return pane.path && pane.path !== "." ? pane.path : pane.title;
+    return pane.path && pane.path !== "." ? pane.path : terminalPaneTitle(pane);
   }
 
   function tabUnderPointer(
@@ -411,14 +413,14 @@ export function SshWorkspace({
   }
 
   const connectionAction = onReconnect ? (
-    <Tooltip title="重新建立 SSH 连接" placement="bottomRight">
+    <Tooltip title={tr("重新建立 SSH 连接")} placement="bottomRight">
       <Button size="small" type="primary" icon={<RotateCw size={14} aria-hidden="true" />} onClick={onReconnect}>
-        重新连接
+        {tr("重新连接")}
       </Button>
     </Tooltip>
   ) : !tab.connection && tab.target ? (
     <Button size="small" type="primary" onClick={() => connections.reopenConnectionForm(tab.target)}>
-      重新填写连接
+      {tr("重新填写连接")}
     </Button>
   ) : undefined;
 
@@ -507,7 +509,7 @@ export function SshWorkspace({
                   size="small"
                   type="text"
                   icon={<Plus size={15} />}
-                  aria-label={left ? "打开左侧标签页" : "打开右侧标签页"}
+                  aria-label={left ? tr("打开左侧标签页") : tr("打开右侧标签页")}
                 />
               </Dropdown>
             </>
@@ -525,8 +527,8 @@ export function SshWorkspace({
     editorSplit && "has-editor-split",
     mode === "focus" && "is-editor-focus",
   ];
-  const restoreLabel = fullscreen === "right" ? "向右拖动以恢复左侧面板"
-    : fullscreen === "left" ? "向左拖动以恢复右侧面板" : undefined;
+  const restoreLabel = fullscreen === "right" ? tr("向右拖动以恢复左侧面板")
+    : fullscreen === "left" ? tr("向左拖动以恢复右侧面板") : undefined;
   return (
     <div
       className="ssh-workspace"
@@ -563,8 +565,8 @@ export function SshWorkspace({
               summary={editor}
               layout={layout}
               update={panels.update}
-              fileLabel={active[layout.fileSide]?.startsWith("files") ? "文件" : layout.fileSide === "left" ? "左栏" : "右栏"}
-              lowerLabel={panes.has(active[editorSide] ?? "") ? "终端" : editorVisible ? "下栏" : editorSide === "left" ? "左栏" : "右栏"}
+              fileLabel={active[layout.fileSide]?.startsWith("files") ? tr("文件") : layout.fileSide === "left" ? tr("左栏") : tr("右栏")}
+              lowerLabel={panes.has(active[editorSide] ?? "") ? tr("终端") : editorVisible ? tr("下栏") : editorSide === "left" ? tr("左栏") : tr("右栏")}
             />
           }
           onSelect={(view) => panels.update((state) => selectWorkspaceView(state, view))}
@@ -591,7 +593,7 @@ export function SshWorkspace({
               className="workspace-resizer"
               role="separator"
               tabIndex={0}
-              aria-label={restoreLabel ?? "调整左右面板宽度"}
+              aria-label={restoreLabel ?? tr("调整左右面板宽度")}
               aria-orientation="vertical"
               aria-valuenow={dividerPercent}
               onPointerDown={(event) => size.startResize(event, fileSide, min.left, min.right)}

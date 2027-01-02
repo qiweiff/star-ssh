@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { usePanelData } from "../../hooks/usePanelData";
@@ -65,7 +66,7 @@ export function DockerImages({
   const visible = useMemo(() => filterImages(state.data ?? [], keyword), [state.data, keyword]);
 
   async function promptPull() {
-    const reference = await promptText(modal, "拉取镜像", "镜像名称，例如 nginx:alpine");
+    const reference = await promptText(modal, tr("拉取镜像"), tr("镜像名称，例如 nginx:alpine"));
     if (reference) {
       onPullStart(reference);
     }
@@ -76,11 +77,11 @@ export function DockerImages({
       return;
     }
     const confirmed = await modal.confirm({
-      title: `删除镜像 ${image.repoTag || image.id}？`,
+      title: tr("删除镜像 {0}？", image.repoTag || image.id),
       content: image.id,
-      okText: "删除",
+      okText: tr("删除"),
       okButtonProps: { danger: true },
-      cancelText: "取消",
+      cancelText: tr("取消"),
     });
     if (!confirmed) {
       return;
@@ -101,18 +102,18 @@ export function DockerImages({
           force,
         },
       });
-      message.success(force ? "镜像已强制删除" : "镜像已删除");
+      message.success(force ? tr("镜像已强制删除") : tr("镜像已删除"));
       onChanged();
     } catch (error) {
       const text = formatDockerError(error);
       if (!force && isImageBusyError(text)) {
         setActing(false);
         const confirmed = await modal.confirm({
-          title: "镜像正在被占用",
-          content: `${text}\n\n是否强制删除？强制删除可能影响正在使用该镜像的容器。`,
-          okText: "强制删除",
+          title: tr("镜像正在被占用"),
+          content: tr("{0}\n\n是否强制删除？强制删除可能影响正在使用该镜像的容器。", text),
+          okText: tr("强制删除"),
           okButtonProps: { danger: true },
-          cancelText: "取消",
+          cancelText: tr("取消"),
         });
         if (confirmed) {
           await deleteImage(image, true);
@@ -130,11 +131,11 @@ export function DockerImages({
       return;
     }
     const confirmed = await modal.confirm({
-      title: "清理 dangling 镜像？",
-      content: "将删除未被任何容器引用的悬空镜像，该操作不可恢复。",
-      okText: "清理",
+      title: tr("清理 dangling 镜像？"),
+      content: tr("将删除未被任何容器引用的悬空镜像，该操作不可恢复。"),
+      okText: tr("清理"),
       okButtonProps: { danger: true },
-      cancelText: "取消",
+      cancelText: tr("取消"),
     });
     if (!confirmed) {
       return;
@@ -142,7 +143,7 @@ export function DockerImages({
     setActing(true);
     try {
       await invoke("docker_image_prune", { request: { connection } });
-      message.success("已清理 dangling 镜像");
+      message.success(tr("已清理 dangling 镜像"));
       onChanged();
     } catch (error) {
       message.error(formatDockerError(error));
@@ -155,17 +156,17 @@ export function DockerImages({
     return (
       <DockerPage>
         <DockerToolbar
-          title="拉取镜像"
+          title={tr("拉取镜像")}
           subtitle={pullState.reference}
           onBack={onPullClose}
           extra={
             pullState.status === "pulling" || pullState.status === "connecting" ? (
               <Button size="small" onClick={onPullStop}>
-                停止
+                {tr("停止")}
               </Button>
             ) : (
               <Button size="small" type="primary" onClick={onPullClose}>
-                关闭
+                {tr("关闭")}
               </Button>
             )
           }
@@ -183,16 +184,16 @@ export function DockerImages({
             }
           >
             {pullState.status === "error"
-              ? "拉取失败"
+              ? tr("拉取失败")
               : pullState.status === "stopped"
-                ? "已停止"
+                ? tr("已停止")
                 : pullState.status === "closed"
-                  ? "拉取完成"
-                  : "正在拉取"}
+                  ? tr("拉取完成")
+                  : tr("正在拉取")}
           </Tag>
           {(pullState.status === "connecting" || pullState.status === "pulling") &&
-            <ProgressTrack label="正在拉取镜像" />}
-          <pre ref={pullViewRef}>{pullState.output || (pullState.status === "connecting" ? "正在连接 Docker registry…" : "")}</pre>
+            <ProgressTrack label={tr("正在拉取镜像")} />}
+          <pre ref={pullViewRef}>{pullState.output || (pullState.status === "connecting" ? tr("正在连接 Docker registry…") : "")}</pre>
         </div>
       </DockerPage>
     );
@@ -213,15 +214,15 @@ export function DockerImages({
         extra={
           <>
             <Button size="small" onClick={() => void promptPull()}>
-              拉取
+              {tr("拉取")}
             </Button>
             <Button size="small" onClick={() => void prune()}>
-              清理 dangling
+              {tr("清理 dangling")}
             </Button>
           </>
         }
       />
-      <PanelData state={state} label="正在读取镜像列表" layout="table" empty={visible.length ? undefined : keyword.trim() ? "没有匹配的镜像" : "暂无镜像"}>
+      <PanelData state={state} label={tr("正在读取镜像列表")} layout="table" empty={visible.length ? undefined : keyword.trim() ? tr("没有匹配的镜像") : tr("暂无镜像")}>
         <Table<DockerImageInfo>
           size="small"
           sticky
@@ -230,7 +231,7 @@ export function DockerImages({
           dataSource={visible}
           columns={[
             {
-              title: "仓库:标签",
+              title: tr("仓库:标签"),
               dataIndex: "repoTag",
               ellipsis: true,
               render: (value: string, image) => (
@@ -240,8 +241,8 @@ export function DockerImages({
                 </Space>
               ),
             },
-            { title: "大小", dataIndex: "size", width: 86 },
-            { title: "创建", dataIndex: "created", width: 112, ellipsis: true },
+            { title: tr("大小"), dataIndex: "size", width: 86 },
+            { title: tr("创建"), dataIndex: "created", width: 112, ellipsis: true },
             {
               title: "",
               width: 54,
@@ -280,8 +281,8 @@ function promptText(
           }}
         />
       ),
-      okText: "确定",
-      cancelText: "取消",
+      okText: tr("确定"),
+      cancelText: tr("取消"),
       width: 460,
       onOk: submit,
       onCancel: () => resolve(null),

@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { Alert, Button, Tooltip, Typography } from "antd";
 import { Link, ShieldCheck, Unlink } from "lucide-react";
 import type { ConnectionPayload } from "../../types";
@@ -40,24 +41,24 @@ export function ServerGrants({ rows, disabled, incomplete, verified, onAction }:
             <div className={styles.identity}>
               <Typography.Text ellipsis={{ tooltip: name }}>{name}</Typography.Text>
               {!local && !incomplete && (
-                <Tooltip title="本机密钥库中没有匹配的私钥"><span className={styles.onlyRemote}>仅远端</span></Tooltip>
+                <Tooltip title={tr("本机密钥库中没有匹配的私钥")}><span className={styles.onlyRemote}>{tr("仅远端")}</span></Tooltip>
               )}
             </div>
             <KeyFingerprint value={fingerprint} />
             <div className={styles.status}><GrantBadge status={status} /></div>
             <div className={styles.actions}>
               {local && status === "missing" ? (
-                <Button size="small" disabled={disabled} onClick={() => onAction(grantAction(row))}>授权</Button>
+                <Button size="small" disabled={disabled} onClick={() => onAction(grantAction(row))}>{tr("授权")}</Button>
               ) : !local && matches.length === 1 && status === "granted" ? (
-                <Button type="link" size="small" disabled={disabled} onClick={() => onAction({ kind: "revoke", remote: matches[0] })}>撤销授权</Button>
+                <Button type="link" size="small" disabled={disabled} onClick={() => onAction({ kind: "revoke", remote: matches[0] })}>{tr("撤销授权")}</Button>
               ) : (
                 <>
                   {local && (repair ? (
-                    <Button size="small" disabled={disabled} onClick={() => onAction({ kind: "repair", local })}>修复权限</Button>
+                    <Button size="small" disabled={disabled} onClick={() => onAction({ kind: "repair", local })}>{tr("修复权限")}</Button>
                   ) : verified.has(fingerprint) ? (
-                    <Typography.Text type="success">已验证</Typography.Text>
+                    <Typography.Text type="success">{tr("已验证")}</Typography.Text>
                   ) : (
-                    <Button type="link" size="small" disabled={disabled} onClick={() => onAction({ kind: "verify", local })}>验证登录</Button>
+                    <Button type="link" size="small" disabled={disabled} onClick={() => onAction({ kind: "verify", local })}>{tr("验证登录")}</Button>
                   ))}
                   <MoreKeys name={name} disabled={disabled} onClick={() => onAction({ kind: "details", row })} />
                 </>
@@ -78,20 +79,20 @@ export function GrantDetails({ row, connection, onAction, onClose }: {
 }) {
   const { matches, local } = row;
   return (
-    <ScopedModal open title="公钥授权详情" footer={null} onCancel={onClose}>
+    <ScopedModal open title={tr("公钥授权详情")} footer={null} onCancel={onClose}>
       <div className={styles.fields}>
         <KeyDetails connection={connection} name={keyName(row)} fingerprint={row.fingerprint} />
         {local && (
           <div className={styles.menu}>
-            <Button type="text" icon={<ShieldCheck size={16} />} onClick={() => onAction({ kind: "verify", local })}>验证登录</Button>
-            <Button type="text" icon={<Link size={16} />} onClick={() => onAction({ kind: "configure", local })}>用于此连接</Button>
+            <Button type="text" icon={<ShieldCheck size={16} />} onClick={() => onAction({ kind: "verify", local })}>{tr("验证登录")}</Button>
+            <Button type="text" icon={<Link size={16} />} onClick={() => onAction({ kind: "configure", local })}>{tr("用于此连接")}</Button>
           </div>
         )}
         {matches.map((key) => (
           <div className={styles.file} key={key.path}>
             <Typography.Text type="secondary">{key.path}</Typography.Text>
-            {key.permissionIssue && <Alert type="warning" showIcon title="路径的所有者或权限可能导致 SSH 拒绝此密钥" description={key.permissionIssue.path} />}
-            <Button type="text" danger icon={<Unlink size={16} />} onClick={() => onAction({ kind: "revoke", remote: key })}>撤销授权</Button>
+            {key.permissionIssue && <Alert type="warning" showIcon title={tr("路径的所有者或权限可能导致 SSH 拒绝此密钥")} description={key.permissionIssue.path} />}
+            <Button type="text" danger icon={<Unlink size={16} />} onClick={() => onAction({ kind: "revoke", remote: key })}>{tr("撤销授权")}</Button>
           </div>
         ))}
       </div>
@@ -112,18 +113,18 @@ export function GrantDialog({ action, local, connection, busy, error, onSubmit, 
   const repair = action === "repair";
   return (
     <ScopedModal open
-      title={installed ? "公钥已写入" : repair ? "修复公钥权限" : "确认授权公钥"}
-      okText={installed ? "验证登录" : repair ? "确认修复" : "确认授权"}
-      cancelText={installed ? "稍后验证" : "取消"} onCancel={onClose} onOk={onSubmit}
+      title={installed ? tr("公钥已写入") : repair ? tr("修复公钥权限") : tr("确认授权公钥")}
+      okText={installed ? tr("验证登录") : repair ? tr("确认修复") : tr("确认授权")}
+      cancelText={installed ? tr("稍后验证") : tr("取消")} onCancel={onClose} onOk={onSubmit}
       confirmLoading={busy} cancelButtonProps={{ disabled: busy }} closable={!busy} keyboard={!busy} mask={{ closable: !busy }}
     >
       <div className={styles.fields}>
         {error && <Alert type="error" showIcon title={error} />}
         <KeyDetails connection={connection} name={local.name} fingerprint={local.fingerprint} />
         <Typography.Text type="secondary">
-          {installed ? "可用这把密钥建立一次独立的 SSH 连接，验证是否能登录。" : repair
-            ? "将收紧授权文件和必要的 .ssh 目录权限，保留已有公钥。"
-            : "仅向此账号的授权文件写入公钥，私钥保留在本机。"}
+          {installed ? tr("可用这把密钥建立一次独立的 SSH 连接，验证是否能登录。") : repair
+            ? tr("将收紧授权文件和必要的 .ssh 目录权限，保留已有公钥。")
+            : tr("仅向此账号的授权文件写入公钥，私钥保留在本机。")}
         </Typography.Text>
       </div>
     </ScopedModal>

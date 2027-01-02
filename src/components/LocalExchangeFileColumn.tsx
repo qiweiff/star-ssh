@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import {
   useEffect,
   useRef,
@@ -229,10 +230,10 @@ export function LocalExchangeFileColumn<T extends LocalFileEntry | RemoteFileEnt
         </Space.Compact>
       </div>
       <div className="local-exchange-path-row">
-        <Tooltip title="返回上一层">
+        <Tooltip title={tr("返回上一层")}>
           <Button
             size="small"
-            aria-label="返回上一层"
+            aria-label={tr("返回上一层")}
             disabled={!onParent}
             icon={<Undo2 size={14} />}
             onClick={onParent}
@@ -278,7 +279,7 @@ export function LocalExchangeFileColumn<T extends LocalFileEntry | RemoteFileEnt
       >
         <div className="local-exchange-file-row local-exchange-file-header">
           <span>
-            <Tooltip title={currentSelectedCount === items.length && items.length > 0 ? "取消全选" : "全选"}>
+            <Tooltip title={currentSelectedCount === items.length && items.length > 0 ? tr("取消全选") : tr("全选")}>
               <Checkbox
                 checked={items.length > 0 && currentSelectedCount === items.length}
                 indeterminate={currentSelectedCount > 0 && currentSelectedCount < items.length}
@@ -289,11 +290,11 @@ export function LocalExchangeFileColumn<T extends LocalFileEntry | RemoteFileEnt
               />
             </Tooltip>
           </span>
-          <span>名称</span>
-          <span>大小</span>
-          <span>修改时间</span>
+          <span>{tr("名称")}</span>
+          <span>{tr("大小")}</span>
+          <span>{tr("修改时间")}</span>
         </div>
-        <PanelData state={state} label="正在读取目录" layout="list" empty={items.length ? undefined : "此目录为空"}>
+        <PanelData state={state} label={tr("正在读取目录")} layout="list" empty={items.length ? undefined : tr("此目录为空")}>
           {items.map((item) => {
             const checked = selectedKeys.includes(item.path);
             return (
