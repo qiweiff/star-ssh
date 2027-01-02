@@ -44,9 +44,10 @@ function savedTab(connection: SavedConnection): TerminalTab {
     connection, activeTerminalPaneId: "pane", terminalPanes: [],
   };
 }
+const showConfiguration = vi.fn();
 let manager: ReturnType<typeof useConnectionManager>;
 function render() {
-  manager = hookDriver.render(() => useConnectionManager(tabs, true, vi.fn(), false));
+  manager = hookDriver.render(() => useConnectionManager(tabs, true, showConfiguration, false));
 }
 async function settle() {
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -154,15 +155,28 @@ it("discards a pending tab MCP lookup when the sync profile switches", async () 
   expect(manager.pageProps.tabMcp).toBeUndefined();
 });
 
-it("opens preferences without replacing the active configuration section", async () => {
-  manager.pageProps.onSectionChange("keys");
-  await settle();
+it("opens preferences in the configuration tab and can reset a search even on the same page", async () => {
+  showConfiguration.mockClear();
   manager.pageProps.onSectionChange("preferences");
-  expect(ipc.invoke).toHaveBeenCalledWith("open_preferences_window", { title: "偏好设置", appearance: false });
-  manager.openPreferences(true);
-  expect(ipc.invoke).toHaveBeenCalledWith("open_preferences_window", { title: "偏好设置", appearance: true });
   await settle();
-  expect(manager.pageProps.activeSection).toBe("keys");
+  expect(manager.pageProps.activeSection).toBe("preferences");
+  expect(manager.pageProps.preferencesEntry.appearance).toBe(false);
+  const first = manager.pageProps.preferencesEntry.revision;
+  manager.openPreferences(true);
+  await settle();
+  expect(showConfiguration).toHaveBeenCalledOnce();
+  expect(manager.pageProps.activeSection).toBe("preferences");
+  expect(manager.pageProps.preferencesEntry).toEqual({ appearance: true, revision: first + 1 });
+  manager.openPreferences(true);
+  await settle();
+  expect(manager.pageProps.preferencesEntry.revision).toBe(first + 2);
+  manager.pageProps.onSectionChange("about");
+  await settle();
+  expect(manager.pageProps.activeSection).toBe("about");
+  manager.openPreferences();
+  await settle();
+  expect(manager.pageProps.preferencesEntry.appearance).toBe(false);
+  expect(ipc.invoke.mock.calls.map(([name]) => name)).not.toContain("open_preferences_window");
 });
 
 it("keeps only the selected library ID in the draft and resolves it on explicit save", async () => {

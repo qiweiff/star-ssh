@@ -32,7 +32,7 @@ const sections = {
   preferences: {
     get title() { return tr("偏好设置"); },
     icon: Settings,
-    get description() { return tr("设置语言、颜色主题、工作区菜单、启动与通知、服务器指纹确认和应用更新。"); },
+    get description() { return tr("更改会自动保存到本机。"); },
   },
   about: {
     get title() { return tr("关于"); },

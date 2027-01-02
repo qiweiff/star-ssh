@@ -16,7 +16,8 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: ipc.listen }));
 const render = () => hookDriver.render(useAppPreferences);
 const initial: AppPreferences = {
   restoreWorkspaceOnStartup: true, notifyAiAuthentication: true, autoConfirmSyncedHostKeys: true,
-  autoConfirmNewAiHostKeys: false, reduceAiConfirmations: false, autoDownloadUpdates: true, notifyAppUpdates: true,
+  autoConfirmNewAiHostKeys: false, reduceAiConfirmations: false, allowAiSshFallback: false,
+  autoDownloadUpdates: true, notifyAppUpdates: true,
 };
 const stop = vi.fn();
 let changed: () => Promise<void>;
@@ -87,16 +88,16 @@ it("applies shared display preferences without echoing stale storage events or r
   expect(getLocale()).toBe("zh-CN");
 });
 
-it("only saves the MCP prompt preference and keeps the last value if saving fails", async () => {
+it.each(["reduceAiConfirmations", "allowAiSshFallback"] as const)("only saves %s and keeps its last value if saving fails", async key => {
   render();
-  await vi.waitFor(() => expect(render()?.values.reduceAiConfirmations).toBe(false));
-  const enabled = { ...initial, reduceAiConfirmations: true };
+  await vi.waitFor(() => expect(render()?.values[key]).toBe(false));
+  const enabled = { ...initial, [key]: true };
   ipc.invoke.mockResolvedValueOnce(enabled);
-  await render()!.onChange("reduceAiConfirmations", true);
-  expect(ipc.invoke).toHaveBeenLastCalledWith("save_app_preferences", { change: { reduceAiConfirmations: true } });
+  await render()!.onChange(key, true);
+  expect(ipc.invoke).toHaveBeenLastCalledWith("save_app_preferences", { change: { [key]: true } });
   expect(render()?.values).toEqual(enabled);
   ipc.invoke.mockRejectedValueOnce("save failed");
-  await render()!.onChange("reduceAiConfirmations", false);
+  await render()!.onChange(key, false);
   expect(render()?.values).toEqual(enabled);
   expect(ipc.message.error).toHaveBeenCalledOnce();
 });

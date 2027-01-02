@@ -83,11 +83,12 @@ Reload your MCP configuration and check that `star-ssh` appears. Copy the test h
 
 ### Reduce repeated questions during a task
 
-**Preferences → AI / MCP → Reduce repeated confirmations for the same task** is off by default and applies only on this device. After changing it, reconnect to StarSSH MCP in your AI client to load the updated instructions.
+Under **StarSSH → Preferences → AI / MCP**, you can enable either or both options. Both are off by default and apply only on this device. After changing either setting, reconnect to StarSSH MCP in your AI client.
 
-When enabled, StarSSH asks the AI to continue routine steps within the hosts and task you explicitly authorized. For example, it can check status and read log summaries while troubleshooting a server. It should ask first if the target is unclear, it needs to work on a host outside the approved scope, or it wants to take a new high-risk action such as restarting a service or deleting data. Raw SSH / SFTP still requires an explicit request and a connection ID with raw access.
+- **Reduce repeated confirmations for the same task** lets the AI continue routine steps within the scope you authorized. For example, it can check status and read log summaries while troubleshooting a server. It should still ask first if the target is unclear, the scope changes or it needs to take a new high-risk action such as restarting a service or deleting data. With only this option on, the AI still needs your explicit request to use raw SSH / SFTP.
+- **Use SSH / SFTP when no matching tool is available** applies when you have authorized the task, target and scope and separately enabled **Raw SSH / SFTP** under **Management permissions** for that connection ID. The AI should check `starssh_actions` first and review the full list if a keyword search returns no matches. Only if StarSSH has no corresponding action may it use the raw gateway for that step without asking separately about SSH / SFTP. It should continue to prefer management tools for the other steps.
 
-**This option only changes the MCP prompt.** Whether the AI follows it depends on the model and client. Connection permissions, StarSSH approvals and the client's own confirmation requirements stay in effect.
+The AI must not switch to SSH / SFTP if an existing action lacks authorization, was denied, requires approval, failed or has an unknown outcome. **Both options only change the MCP prompt.** Whether the AI follows it depends on the model and client. Connection permissions, StarSSH approvals and the client's own confirmation requirements stay in effect.
 
 ### Start with inspection
 
@@ -132,7 +133,7 @@ If there is no session to reuse, the server may still be online. Once the ID sho
 
 Choose a log that contains no credentials or personal information. Replace the path below with the actual file path.
 
-> Use the test host I authorized earlier. Show me your planned read-only command and wait for approval. Then inspect the last 30 lines of ~/demo/app.log and explain the most recent error. Do not edit files or restart services.
+> Use raw SSH to access the test host I authorized earlier. Show me your planned read-only command and wait for approval. Then inspect the last 30 lines of ~/demo/app.log and explain the most recent error. Do not edit files or restart services.
 
 The second task requires a client that can run local commands. MCP handles sessions. System tools such as `ssh`, `scp` and `sftp` connect to the gateway. An independent channel does not inherit your terminal's current directory or scrollback, so provide a file path.
 

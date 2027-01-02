@@ -305,7 +305,7 @@ it("keeps automatic trust and update checks off if the preferences request fails
   ipc.invoke.mockRejectedValueOnce("preferences unavailable");
   const render = () => hookDriver.render(() => useAppPreferences());
   await vi.waitFor(() => expect(render()?.values).toMatchObject({
-    autoDownloadUpdates: false, autoConfirmSyncedHostKeys: false, autoConfirmNewAiHostKeys: false, reduceAiConfirmations: false,
+    autoDownloadUpdates: false, autoConfirmSyncedHostKeys: false, autoConfirmNewAiHostKeys: false, reduceAiConfirmations: false, allowAiSshFallback: false,
   }));
   expect(ipc.message.error).toHaveBeenCalledOnce();
 });

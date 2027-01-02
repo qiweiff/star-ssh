@@ -1,23 +1,19 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
-import { emitTo } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { App, Input, Select, Switch, type InputRef } from "antd";
 import {
   ArrowUpRight, Bot, ChevronRight, ChevronsUpDown, Contrast, Crosshair, Fingerprint, Info, PanelsTopLeft,
   Search, ShieldAlert, SlidersHorizontal, SquareTerminal,
 } from "lucide-react";
-import { useAppPreferences } from "../../hooks/useAppPreferences";
+import type { PreferencesController } from "../../hooks/useAppPreferences";
 import { usePanelData } from "../../hooks/usePanelData";
-import { useWindowReady } from "../../hooks/useWindowControls";
 import { languageNames, selectLanguage, tr, useLanguage, type Language } from "../../i18n";
 import { useWorkbenchTheme } from "../../theme/appearance";
 import { ThemePicker, ThemePreview } from "../../theme/ThemePicker";
-import { appErrorMessage } from "../../utils/errors";
 import { pageTitle } from "../../workspace/menuEntries";
 import { menuPages, useMenuPreferences } from "../../workspace/menuPreferences";
 import { loadCatalog } from "../app-store/store";
-import { WindowFrame } from "../WindowFrame";
+import { SettingsPage } from "./SettingsLayout";
 import { DefaultMenuSetting } from "./DefaultMenuSetting";
 import { preferenceGroups, searchPreferences, type Preference, type PreferenceGroup } from "./preferencesSearch";
 
@@ -73,49 +69,50 @@ function McpConfirmationGuide({ copy }: { copy: ReturnType<typeof preferenceGrou
   </>;
 }
 
-function PreferencesWindow({ preferences }: { preferences: NonNullable<ReturnType<typeof useAppPreferences>> }) {
+function isPromptSetting(key: Preference["key"]) {
+  return key === "reduceAiConfirmations" || key === "allowAiSshFallback";
+}
+
+export default function PreferencesPanel({ active, appearance, preferences, onAbout }: {
+  active: boolean;
+  appearance: boolean;
+  preferences: PreferencesController;
+  onAbout: () => void;
+}) {
   const pages = {
     general: { label: tr("通用"), icon: SlidersHorizontal },
     appearance: { label: tr("外观"), icon: Contrast },
     menu: { label: tr("工作区菜单"), icon: PanelsTopLeft },
     security: { label: tr("服务器指纹"), icon: Fingerprint },
     mcp: { label: "AI / MCP", icon: Bot },
-    about: { label: tr("关于"), icon: Info },
+    about: { label: tr("应用更新"), icon: Info },
   };
   type Page = keyof typeof pages;
-  const [page, setPage] = useState<Page>(() =>
-    new URLSearchParams(location.search).get("section") === "appearance" ? "appearance" : "general");
+  const [page, setPage] = useState<Page>(appearance ? "appearance" : "general");
   const [query, setQuery] = useState("");
   const searching = !!query.trim();
   const input = useRef<InputRef>(null);
-  const body = useRef<HTMLElement>(null);
-  const { message } = App.useApp();
+  const body = useRef<HTMLDivElement>(null);
   const theme = useWorkbenchTheme();
   const pinned = useMenuPreferences();
   const version = usePanelData(page === "about" || searching ? "version" : undefined, getVersion);
   const catalog = usePanelData(searching ? "menu" : undefined, localCatalog);
   const groups = preferenceGroups(searching
     ? [...menuPages.map(pageTitle), ...(catalog.data?.apps.map(app => app.name) ?? [])]
-    : []);
-  const title = tr("偏好设置");
+    : [], preferences.values.allowAiSshFallback);
   useEffect(() => {
-    const listener = getCurrentWindow().listen("preferences-show-appearance", () => navigate("appearance"));
-    return () => { void listener.then(stop => stop()).catch(() => {}); };
-  }, []);
-  useWindowReady();
-  useEffect(() => {
-    void getCurrentWindow().setTitle(title).catch(error => message.error(appErrorMessage(error)));
-  }, [title, message]);
-  useEffect(() => {
+    if (!active) return;
     function onKey(event: KeyboardEvent) {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
-        event.preventDefault();
-        input.current?.focus({ cursor: "all" });
-      }
+      if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "f") return;
+      // The connection drawer stays mounted even when it is closed.
+      const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      if (Array.from(dialogs).some(dialog => dialog.getClientRects().length && getComputedStyle(dialog).visibility === "visible")) return;
+      event.preventDefault();
+      input.current?.focus({ cursor: "all" });
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [active]);
   useEffect(() => { body.current?.scrollTo(0, 0); }, [page, query]);
 
   function navigate(next: Page) {
@@ -123,19 +120,15 @@ function PreferencesWindow({ preferences }: { preferences: NonNullable<ReturnTyp
     setPage(next);
   }
 
-  function run(command: Promise<void>) {
-    void command.catch(error => message.error(appErrorMessage(error)));
-  }
-
   function row({ key, label, description }: Preference) {
-    const mcp = key === "reduceAiConfirmations";
+    const mcp = isPromptSetting(key);
     const copy = <span className="preference-copy">
       <span className="preference-name">{label}{mcp && <span className="preference-default">{tr("默认关闭")}</span>}</span>
       <span className="preference-description" id={`hint-${key}`}>{description}</span>
     </span>;
     if (key === "theme" || key === "menu" || key === "about") {
       return <button className="preference-item" type="button" key={key}
-        onClick={() => key === "about" ? run(emitTo("main", "preferences-open-about")) : navigate(key === "theme" ? "appearance" : "menu")}>
+        onClick={() => key === "about" ? onAbout() : navigate(key === "theme" ? "appearance" : "menu")}>
         {copy}
         <span className="preference-value">
           {key === "theme" && <><ThemePreview theme={theme} compact />{theme.label}</>}
@@ -171,41 +164,26 @@ function PreferencesWindow({ preferences }: { preferences: NonNullable<ReturnTyp
         <div className="preference-list">{group.items.map(row)}</div>
         {group.hint && <p className="preference-hint">{group.hint}</p>}
       </section>
-      {group.items.some(item => item.key === "reduceAiConfirmations") && <McpConfirmationGuide copy={groups.confirmation} />}
+      {group.items.some(item => isPromptSetting(item.key)) && <McpConfirmationGuide copy={groups.confirmation} />}
     </Fragment>);
   }
 
-  return <div className="preferences-window">
-    <aside className="preferences-sidebar">
-      <Input ref={input} value={query} onChange={event => setQuery(event.target.value)}
-        onKeyDown={event => { if (event.key === "Escape" && !event.nativeEvent.isComposing) setQuery(""); }}
-        variant="filled" allowClear prefix={<Search size={15} />}
-        aria-label={tr("搜索设置")} placeholder={tr("搜索设置")} />
-      <nav aria-label={title}>
-        {(Object.keys(pages) as Page[]).map(key => {
-          const { label, icon: Icon } = pages[key];
-          return <button key={key} type="button" aria-current={page === key && !searching ? "page" : undefined}
-            onClick={() => navigate(key)}>
-            <Icon size={16} aria-hidden="true" />{label}
-          </button>;
-        })}
-      </nav>
-    </aside>
-    <header className="preferences-header" data-tauri-drag-region>
-      <button type="button" onClick={() => navigate("general")}>{tr("设置")}</button>
-      <ChevronRight size={14} aria-hidden="true" />
-      <h1 data-tauri-drag-region>{searching ? tr("搜索结果") : pages[page].label}</h1>
-    </header>
-    <main ref={body} className="preferences-body">{content()}</main>
-    <WindowFrame
-      onMinimize={() => run(getCurrentWindow().minimize())}
-      onToggleMaximize={() => run(getCurrentWindow().toggleMaximize())}
-      onClose={() => run(getCurrentWindow().close())}
-    />
-  </div>;
-}
-
-export default function PreferencesPanel() {
-  const preferences = useAppPreferences();
-  return preferences && <PreferencesWindow preferences={preferences} />;
+  const search = <Input ref={input} value={query} onChange={event => setQuery(event.target.value)}
+    onKeyDown={event => { if (event.key === "Escape" && !event.nativeEvent.isComposing) setQuery(""); }}
+    className="preferences-search" allowClear prefix={<Search size={15} />}
+    aria-label={tr("搜索设置")} placeholder={tr("搜索设置")} />;
+  return <SettingsPage section="preferences" actions={search} bodyClassName="preferences-panel">
+    <nav className="preferences-categories" aria-label={tr("偏好设置")}>
+      {(Object.keys(pages) as Page[]).map(key => {
+        const { label, icon: Icon } = pages[key];
+        return <button key={key} type="button" aria-current={page === key && !searching ? "page" : undefined}
+          onClick={() => navigate(key)}>
+          <Icon size={16} aria-hidden />{label}
+        </button>;
+      })}
+    </nav>
+    <div ref={body} className="preferences-body" role="region" aria-label={searching ? tr("搜索结果") : pages[page].label}>
+      {content()}
+    </div>
+  </SettingsPage>;
 }

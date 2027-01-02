@@ -22,7 +22,6 @@ mod os_file_clipboard;
 mod paths;
 mod port_forward;
 mod preferences;
-mod preferences_window;
 mod programs;
 mod pure_ssh;
 mod remote_data;
@@ -66,7 +65,6 @@ use port_forward::rules::{
     set_ssh_port_forward_enabled,
 };
 use preferences::{get_app_preferences, save_app_preferences, PreferencesState};
-use preferences_window::{open_preferences_window, restrict_commands};
 use remote_data::{get_remote_data_dir, set_remote_data_dir};
 use remote_files::{
     file_chmod, file_copy, file_create, file_delete, file_download, file_list, file_open_text,
@@ -110,7 +108,7 @@ use ssh_management::{
     ssh_management_revoke_key, ssh_management_scan_login_rules, ssh_management_set_password_policy,
     ssh_management_verify_key,
 };
-use tauri::{Listener, Manager};
+use tauri::{ipc::Invoke, Listener, Manager};
 use tmux::{
     tmux_list, tmux_session_create, tmux_window_create, tmux_window_kill, tmux_window_rename,
     tmux_window_select,
@@ -121,16 +119,21 @@ fn force_exit_app(app: tauri::AppHandle) {
     app.exit(0);
 }
 
-fn show_when_ready<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
-) -> impl std::future::Future<Output = ()> {
+// Plugin capabilities do not restrict commands registered by the application.
+fn main_window_commands<R: tauri::Runtime>(
+    handler: impl Fn(Invoke<R>) -> bool,
+) -> impl Fn(Invoke<R>) -> bool {
+    move |invoke| invoke.message.webview_ref().label() == "main" && handler(invoke)
+}
+
+fn show_when_ready(window: tauri::WebviewWindow) {
     let (ready, received) = tokio::sync::oneshot::channel::<tauri::window::Color>();
     let listener = window.once("workbench-ready", move |event| {
         if let Ok(color) = serde_json::from_str(event.payload()) {
             let _ = ready.send(color);
         }
     });
-    async move {
+    tauri::async_runtime::spawn(async move {
         // A failed or slow WebView must not leave an invisible app running forever.
         let timeout = std::time::Duration::from_secs(5);
         if let Ok(Ok(color)) = tokio::time::timeout(timeout, received).await {
@@ -140,11 +143,9 @@ fn show_when_ready<R: tauri::Runtime>(
         }
         window.unlisten(listener);
         if let Err(error) = window.show() {
-            eprintln!("Could not show {}: {error}", window.label());
-        } else if window.label() == preferences_window::LABEL {
-            let _ = window.set_focus();
+            eprintln!("Could not show the main window: {error}");
         }
-    }
+    });
 }
 
 #[cfg(debug_assertions)]
@@ -188,7 +189,7 @@ pub fn run() {
     builder
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
-                tauri::async_runtime::spawn(show_when_ready(window));
+                show_when_ready(window);
             }
             let data_dir = paths::ensure_data_dir(app.handle()).map_err(std::io::Error::other)?;
             if let Err(error) = config_sync::recover_on_start(&data_dir) {
@@ -202,17 +203,9 @@ pub fn run() {
             ssh_service::set_desktop_data_dir(data_dir).map_err(std::io::Error::other)?;
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
-                if let Some(settings) = window.get_webview_window(preferences_window::LABEL) {
-                    let _ = settings.destroy();
-                }
-            }
-        })
-        .invoke_handler(restrict_commands(tauri::generate_handler![
+        .invoke_handler(main_window_commands(tauri::generate_handler![
             app_update::check_app_update,
             app_update::install_app_update,
-            open_preferences_window,
             get_app_preferences,
             save_app_preferences,
             list_keyboard_interactive_requests,
@@ -380,4 +373,45 @@ pub fn run() {
         ]))
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::main_window_commands;
+    use tauri::{ipc::CallbackFn, test, webview::InvokeRequest, WebviewWindowBuilder};
+
+    #[test]
+    fn only_main_can_invoke_app_commands() {
+        let app = test::mock_builder()
+            .invoke_handler(main_window_commands(|invoke| {
+                invoke.resolver.resolve(());
+                true
+            }))
+            .build(test::mock_context(test::noop_assets()))
+            .unwrap();
+        for label in ["main", "preferences", "unknown"] {
+            let window = WebviewWindowBuilder::new(&app, label, Default::default())
+                .build()
+                .unwrap();
+            let request = InvokeRequest {
+                cmd: "save_app_preferences".into(),
+                callback: CallbackFn(0),
+                error: CallbackFn(1),
+                url: if cfg!(any(windows, target_os = "android")) {
+                    "http://tauri.localhost"
+                } else {
+                    "tauri://localhost"
+                }
+                .parse()
+                .unwrap(),
+                body: Default::default(),
+                headers: Default::default(),
+                invoke_key: test::INVOKE_KEY.to_string(),
+            };
+            assert_eq!(
+                test::get_ipc_response(&window, request).is_ok(),
+                label == "main"
+            );
+        }
+    }
 }

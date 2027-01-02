@@ -157,7 +157,7 @@ actions! {
 "sync.inspect","查询冲突版本",Review,false,"id";
 "sync.resolve","解决同步冲突",Review,false,"id version useSaved:bool";
 "preferences.get","查看偏好设置",Review,false,"";
-"preferences.set","修改偏好设置",Review,false,"name:restoreWorkspaceOnStartup|notifyAiAuthentication|reduceAiConfirmations|autoConfirmSyncedHostKeys|autoConfirmNewAiHostKeys|autoDownloadUpdates|notifyAppUpdates enabled:bool";
+"preferences.set","修改偏好设置",Review,false,"name:restoreWorkspaceOnStartup|notifyAiAuthentication|reduceAiConfirmations|allowAiSshFallback|autoConfirmSyncedHostKeys|autoConfirmNewAiHostKeys|autoDownloadUpdates|notifyAppUpdates enabled:bool";
 "desktop.version","查询StarSSH版本",Read,false,"";
 "desktop.update","检查并准备StarSSH更新",Review,false,"";
 "desktop.open","在桌面继续设置或授权",Review,false,"section:connections|keys|sync|mcp|scripts|preferences|about";
