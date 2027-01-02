@@ -1,23 +1,17 @@
-import { localizeMessage, onLocaleChange, tr, useLanguage } from "./i18n";
+import { localizeMessage, tr } from "./i18n";
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { App as AntApp, ConfigProvider, Modal, Tabs, Tooltip, type TabsProps } from "antd";
-import zhCN from "antd/locale/zh_CN";
-import enUS from "antd/locale/en_US";
-import ruRU from "antd/locale/ru_RU";
-import jaJP from "antd/locale/ja_JP";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { App as AntApp, Modal, Tabs, Tooltip, type TabsProps } from "antd";
 import { CommandPalette } from "./components/CommandPalette";
 import { ConnectionManagerPage, type ConnectionManagerSection } from "./components/ConnectionManagerPage";
 import { KeyLibraryProvider } from "./components/ssh-keys/KeyLibraryContext";
 import { AppUpdateDialog } from "./components/AppUpdateDialog";
-import { GeneratedTitleTooltip } from "./components/GeneratedTitleTooltip";
 import { PanelLoading } from "./components/PanelData";
-import type { PreferencesPanelProps } from "./components/connection-manager/PreferencesPanel";
 import { KeyboardInteractiveModal } from "./components/KeyboardInteractiveModal";
-import { TextContextMenu } from "./components/TextContextMenu";
 import { WindowFrame } from "./components/WindowFrame";
 import { useConnectionManager } from "./hooks/useConnectionManager";
-import { useAppPreferences } from "./hooks/useAppPreferences";
+import { useAppPreferences, type AppPreferences } from "./hooks/useAppPreferences";
 import { useAppUpdate } from "./hooks/useAppUpdate";
 import { useFileTransfers } from "./hooks/useFileTransfers";
 import { useSshAuthentication } from "./hooks/useSshAuthentication";
@@ -31,10 +25,7 @@ import { defaultLayout, placePanel, selectWorkspaceSystemPage, showScriptLibrary
 import { SshWorkspace } from "./workspace/SshWorkspace";
 import { dragClassName, handleTabsHorizontalWheel, measureRootTabs, useTabDrag } from "./workspace/tabDrag";
 import { useTabMenus } from "./workspace/useTabMenus";
-import { useWorkbenchTheme } from "./theme/appearance";
-import { antTheme } from "./theme/antd";
-import "antd/dist/reset.css";
-import "./App.css";
+import { appErrorMessage } from "./utils/errors";
 
 const CONFIGURATION_TAB = "configuration";
 const ROOT_TAB_SELECTOR = ".terminal-tabs > .ant-tabs-nav .ant-tabs-tab";
@@ -62,18 +53,15 @@ function handleRootTabMouseDown(event: MouseEvent<HTMLElement>) {
   }
 }
 
-function Desktop() {
+export default function App() {
   const preferences = useAppPreferences();
   return preferences
-    ? <DesktopWorkspace preferences={preferences} />
+    ? <DesktopWorkspace preferences={preferences.values} />
     : <main className="app-shell"><PanelLoading label={tr("正在加载偏好设置")} /></main>;
 }
 
-function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps }) {
+function DesktopWorkspace({ preferences }: { preferences: AppPreferences }) {
   const { message } = AntApp.useApp();
-  // Ant Design snapshots toast strings. Clear old notices before showing any
-  // feedback about saving the new preference, without remounting SSH tabs.
-  useEffect(() => onLocaleChange(() => message.destroy()), [message]);
   const [modal, modalContextHolder] = Modal.useModal();
   const [configurationSelected, setConfigurationSelected] = useState(false);
   const showConfiguration = () => setConfigurationSelected(true);
@@ -91,8 +79,8 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
   const configurationActive = configurationSelected || terminalTabs.tabs.length === 0;
   const reconnect = useWorkspaceReconnect(configurationActive ? undefined : terminalTabs.activeTab, terminalTabs.reconnectPane);
   const authentication = useSshAuthentication(terminalTabs.tabs);
-  const connections = useConnectionManager(terminalTabs, configurationActive, showConfiguration, preferences);
-  const workspace = useWorkspaceLayout(preferences.values.restoreWorkspaceOnStartup);
+  const connections = useConnectionManager(terminalTabs, configurationActive, showConfiguration, preferences.restoreWorkspaceOnStartup);
+  const workspace = useWorkspaceLayout(preferences.restoreWorkspaceOnStartup);
   const activeTabId = useRef(terminalTabs.activeTabId);
   activeTabId.current = terminalTabs.activeTabId;
   const transfers = useFileTransfers(activeTabId);
@@ -114,12 +102,12 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
   const transferring = Object.values(transfers.transferTasksByTabId).some((tasks) =>
     tasks.some((task) => task.status === "running" || task.status === "queued"),
   );
-  const updater = useAppUpdate(preferences.values, transferring, persistWorkspace);
+  const updater = useAppUpdate(preferences, transferring, persistWorkspace);
   const handoff = useRef<(event: { action: string; section?: ConnectionManagerSection; version?: string }) => void>(() => {});
   handoff.current = ({ action, section, version }) => {
     if (action === "desktop.open" && section) {
       connections.pageProps.onSectionChange(section);
-      showConfiguration();
+      if (section !== "preferences") showConfiguration();
     } else if (action === "desktop.exit") {
       frame.onClose();
     } else if (action === "desktop.install" && version && !updater.requestInstall(version)) {
@@ -127,7 +115,12 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
     }
   };
   useEffect(() => {
+    const main = getCurrentWindow();
     const listeners = [
+      main.listen("preferences-open-about", () => {
+        handoff.current({ action: "desktop.open", section: "about" });
+        void main.unminimize().then(() => main.setFocus()).catch(error => message.error(appErrorMessage(error)));
+      }),
       listen<Parameters<typeof handoff.current>[0]>("management-desktop", ({ payload }) => handoff.current(payload)),
       listen<string>("management-changed", ({ payload }) => {
         if (!payload.startsWith("desktop.") && !document.hidden) {
@@ -281,10 +274,7 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
           leaveConfiguration();
           workspace.updateLayout(tab.id, (state) => showScriptLibrary(state, tab.activeTerminalPaneId));
         } : undefined}
-        openPreferences={() => {
-          connections.pageProps.onSectionChange("preferences");
-          showConfiguration();
-        }}
+        openPreferences={connections.openPreferences}
         reconnect={reconnect}
         openWorkspacePanel={(key) => {
           const tab = terminalTabs.activeTab;
@@ -358,23 +348,3 @@ function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps 
     </main>
   );
 }
-
-const antdLocales = { "zh-CN": zhCN, en: enUS, ru: ruRU, ja: jaJP };
-
-function App() {
-  const { locale } = useLanguage();
-  useEffect(() => { document.documentElement.lang = locale; }, [locale]);
-  const activeTheme = useWorkbenchTheme();
-  const config = useMemo(() => antTheme(activeTheme), [activeTheme]);
-  return (
-    <ConfigProvider locale={antdLocales[locale]} theme={config} tooltip={{ trigger: ["hover", "focus"] }} wave={{ disabled: true }}>
-      <AntApp>
-        <GeneratedTitleTooltip />
-        <TextContextMenu />
-        <Desktop />
-      </AntApp>
-    </ConfigProvider>
-  );
-}
-
-export default App;

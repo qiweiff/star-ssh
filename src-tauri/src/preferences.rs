@@ -1,7 +1,7 @@
 use crate::file_replace::LocalDownload;
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::PathBuf};
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -111,12 +111,17 @@ pub(crate) fn get_app_preferences(state: State<'_, PreferencesState>) -> AppPref
 
 #[tauri::command]
 pub(crate) fn save_app_preferences(
+    app: AppHandle,
     state: State<'_, PreferencesState>,
     change: PreferenceChange,
 ) -> Result<AppPreferences, String> {
-    state
+    let preferences = state
         .save(change)
-        .map_err(|error| format!("无法保存偏好设置：{error}"))
+        .map_err(|error| format!("无法保存偏好设置：{error}"))?;
+    // Notify both WebViews after the file has been committed, even if the
+    // settings window closes before the command result reaches JavaScript.
+    let _ = app.emit("app-preferences-changed", ());
+    Ok(preferences)
 }
 
 #[cfg(test)]

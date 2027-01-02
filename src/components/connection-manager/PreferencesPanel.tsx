@@ -1,110 +1,175 @@
+import { useEffect, useRef, useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
+import { emitTo } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { App, Input, Select, Switch, type InputRef } from "antd";
+import {
+  ArrowUpRight, ChevronRight, ChevronsUpDown, Contrast, Fingerprint, Info, PanelsTopLeft, Search, SlidersHorizontal,
+} from "lucide-react";
+import { useAppPreferences } from "../../hooks/useAppPreferences";
+import { usePanelData } from "../../hooks/usePanelData";
+import { useWindowReady } from "../../hooks/useWindowControls";
 import { languageNames, selectLanguage, tr, useLanguage, type Language } from "../../i18n";
-import { App, Button, Select, Switch, Tooltip } from "antd";
-import { CircleHelp, Languages } from "lucide-react";
-import type { AppPreferences } from "../../hooks/useAppPreferences";
-import { ThemePicker } from "../../theme/ThemePicker";
+import { useWorkbenchTheme } from "../../theme/appearance";
+import { ThemePicker, ThemePreview } from "../../theme/ThemePicker";
+import { appErrorMessage } from "../../utils/errors";
+import { pageTitle } from "../../workspace/menuEntries";
+import { menuPages, useMenuPreferences } from "../../workspace/menuPreferences";
+import { loadCatalog } from "../app-store/store";
+import { WindowFrame } from "../WindowFrame";
 import { DefaultMenuSetting } from "./DefaultMenuSetting";
-import { SettingsPage } from "./SettingsLayout";
+import { preferenceGroups, searchPreferences, type Preference, type PreferenceGroup } from "./preferencesSearch";
 
-export type PreferencesPanelProps = {
-  values: AppPreferences;
-  saving: boolean;
-  onChange: (key: keyof AppPreferences, enabled: boolean) => void;
-};
+const localCatalog = () => loadCatalog(false);
 
-const settings = [
-  {
-    key: "restoreWorkspaceOnStartup",
-    get label() { return tr("启动时恢复工作区"); },
-    get help() { return tr("开启后，下次启动会恢复上次退出时的 SSH 标签页、面板布局和选中的标签。进入终端标签页时会自动连接。关闭后，下次启动直接进入配置中心。"); },
-  },
-  {
-    key: "notifyAiAuthentication",
-    get label() { return tr("AI 连接需要确认时发送通知"); },
-    get help() { return tr("在 Windows 和 Linux 上，当 AI / MCP 连接等待你确认 SSH 主机身份或输入验证码等认证信息，并且 StarSSH 不在前台时，会发送系统通知并提示任务栏。关闭后，认证弹窗仍会出现。"); },
-  },
-] as const;
-
-const hostKeySettings = [
-  {
-    key: "autoConfirmSyncedHostKeys",
-    get label() { return tr("自动确认与同步记录一致的指纹"); },
-    get help() { return tr("手动或 AI 连接时，如果服务器指纹与同步记录一致且没有冲突，自动在本机信任。关闭后，新设备首次连接时需手动确认。指纹发生变化或来自明文导入时仍需核对。"); },
-  },
-  {
-    key: "autoConfirmNewAiHostKeys",
-    get label() { return tr("AI 连接无指纹记录的服务器时自动确认"); },
-    get help() { return tr("开启后，AI / MCP 会信任并保存首次收到的指纹，可能误信冒充的服务器。仅对没有指纹记录的主机和端口生效。手动首次连接这类服务器时仍需确认。"); },
-  },
-] as const;
-
-const updateSettings = [
-  {
-    key: "autoDownloadUpdates",
-    get label() { return tr("每天自动检查更新"); },
-    get help() { return tr("正式安装版每天检查一次，发现新版本后会在后台下载并验证签名。关闭后仍可在「关于」中手动检查。"); },
-  },
-  {
-    key: "notifyAppUpdates",
-    get label() { return tr("新版本就绪时弹窗提醒"); },
-    get help() { return tr("安装包通过验证后，每个版本只弹窗提醒一次。关闭后仍会在顶部 StarSSH 标签和「关于」显示更新标记。只有你确认后才会安装并重启。"); },
-  },
-] as const;
-
-export function PreferencesPanel({ values, saving, onChange }: PreferencesPanelProps) {
+function LanguageSetting() {
   const { preference, locale } = useLanguage();
   const { message } = App.useApp();
-  function renderSetting({ key, label, help }: { key: keyof AppPreferences; label: string; help: string }) {
-    return (
-      <div className="preference-row" key={key}>
-        <div className="preference-label">
-          <span>{label}</span>
-          <Tooltip title={help} trigger={["hover", "focus"]}>
-            <Button
-              type="text"
-              size="small"
-              className="preference-help"
-              icon={<CircleHelp size={15} aria-hidden="true" />}
-              aria-label={tr("查看「{0}」说明", label)}
-            />
-          </Tooltip>
-        </div>
-        <Switch
-          checked={values[key]}
-          disabled={saving}
-          aria-label={label}
-          onChange={(enabled) => onChange(key, enabled)}
-        />
-      </div>
-    );
+  return <Select<Language>
+    aria-label={tr("界面语言")}
+    className="preference-language"
+    variant="borderless"
+    suffixIcon={<ChevronsUpDown size={14} />}
+    value={preference}
+    popupMatchSelectWidth={220}
+    options={[
+      { value: "system", label: preference === "system" ? tr("跟随系统（{0}）", languageNames[locale]) : tr("跟随系统") },
+      ...Object.entries(languageNames).map(([value, label]) => ({ value, label })),
+    ]}
+    onChange={language => {
+      if (!selectLanguage(language)) message.warning(tr("语言已切换，但无法保存到本机。下次启动将恢复原设置。"));
+    }}
+  />;
+}
+
+function PreferencesWindow({ preferences }: { preferences: NonNullable<ReturnType<typeof useAppPreferences>> }) {
+  const pages = {
+    general: { label: tr("通用"), icon: SlidersHorizontal },
+    appearance: { label: tr("外观"), icon: Contrast },
+    menu: { label: tr("工作区菜单"), icon: PanelsTopLeft },
+    security: { label: tr("服务器指纹"), icon: Fingerprint },
+    about: { label: tr("关于"), icon: Info },
+  };
+  type Page = keyof typeof pages;
+  const [page, setPage] = useState<Page>(() =>
+    new URLSearchParams(location.search).get("section") === "appearance" ? "appearance" : "general");
+  const [query, setQuery] = useState("");
+  const searching = !!query.trim();
+  const input = useRef<InputRef>(null);
+  const body = useRef<HTMLElement>(null);
+  const { message } = App.useApp();
+  const theme = useWorkbenchTheme();
+  const pinned = useMenuPreferences();
+  const version = usePanelData(page === "about" || searching ? "version" : undefined, getVersion);
+  const catalog = usePanelData(searching ? "menu" : undefined, localCatalog);
+  const groups = preferenceGroups(searching
+    ? [...menuPages.map(pageTitle), ...(catalog.data?.apps.map(app => app.name) ?? [])]
+    : []);
+  const title = tr("偏好设置");
+  useEffect(() => {
+    const listener = getCurrentWindow().listen("preferences-show-appearance", () => navigate("appearance"));
+    return () => { void listener.then(stop => stop()).catch(() => {}); };
+  }, []);
+  useWindowReady();
+  useEffect(() => {
+    void getCurrentWindow().setTitle(title).catch(error => message.error(appErrorMessage(error)));
+  }, [title, message]);
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        input.current?.focus({ cursor: "all" });
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  useEffect(() => { body.current?.scrollTo(0, 0); }, [page, query]);
+
+  function navigate(next: Page) {
+    setQuery("");
+    setPage(next);
   }
 
-  return (
-    <SettingsPage section="preferences">
-      <div className="preference-row language-setting">
-        <label className="preference-label" htmlFor="interface-language">
-          <Languages size={17} aria-hidden="true" />{tr("界面语言")}
-        </label>
-        <Select<Language>
-          id="interface-language"
-          value={preference}
-          options={[
-            { value: "system", label: preference === "system" ? tr("跟随系统（{0}）", languageNames[locale]) : tr("跟随系统") },
-            ...Object.entries(languageNames).map(([value, label]) => ({ value, label })),
-          ]}
-          onChange={language => {
-            if (!selectLanguage(language)) message.warning(tr("语言已切换，但无法保存到本机。下次启动将恢复原设置。"));
-          }}
-        />
-      </div>
-      <ThemePicker />
-      <DefaultMenuSetting />
-      <h2 className="preference-group-title">{tr("启动与通知")}</h2>
-      {settings.map(renderSetting)}
-      <h2 className="preference-group-title">{tr("服务器指纹")}</h2>
-      {hostKeySettings.map(renderSetting)}
-      <h2 className="preference-group-title">{tr("应用更新")}</h2>
-      {updateSettings.map(renderSetting)}
-    </SettingsPage>
-  );
+  function run(command: Promise<void>) {
+    void command.catch(error => message.error(appErrorMessage(error)));
+  }
+
+  function row({ key, label, description }: Preference) {
+    const copy = <span className="preference-copy">
+      <span className="preference-name">{label}</span>
+      <span className="preference-description" id={`hint-${key}`}>{description}</span>
+    </span>;
+    if (key === "theme" || key === "menu" || key === "about") {
+      return <button className="preference-item" type="button" key={key}
+        onClick={() => key === "about" ? run(emitTo("main", "preferences-open-about")) : navigate(key === "theme" ? "appearance" : "menu")}>
+        {copy}
+        <span className="preference-value">
+          {key === "theme" && <><ThemePreview theme={theme} compact />{theme.label}</>}
+          {key === "menu" && tr("{0} 个常用入口", pinned.length)}
+          {key === "about" && version.data && `v${version.data}`}
+          {key === "about" ? <ArrowUpRight size={15} /> : <ChevronRight size={15} />}
+        </span>
+      </button>;
+    }
+    return <div key={key} className="preference-item">
+      {copy}
+      {key === "language" ? <LanguageSetting /> : <Switch
+        checked={preferences.values[key]}
+        disabled={preferences.saving}
+        aria-label={label}
+        aria-describedby={`hint-${key}`}
+        onChange={enabled => preferences.onChange(key, enabled)}
+      />}
+    </div>;
+  }
+
+  function content() {
+    let visible: PreferenceGroup[];
+    if (searching) visible = searchPreferences(groups.searchable, query);
+    else if (page === "appearance") return <ThemePicker />;
+    else if (page === "menu") return <DefaultMenuSetting />;
+    else visible = groups[page];
+
+    if (!visible.length) return <p className="preferences-empty" role="status">{tr("未找到匹配的设置")}</p>;
+    return visible.map(group => <section className="preference-group" key={group.title}>
+      <h2>{group.title}</h2>
+      <div className="preference-list">{group.items.map(row)}</div>
+      {group.hint && <p className="preference-hint">{group.hint}</p>}
+    </section>);
+  }
+
+  return <div className="preferences-window">
+    <aside className="preferences-sidebar">
+      <Input ref={input} value={query} onChange={event => setQuery(event.target.value)}
+        onKeyDown={event => { if (event.key === "Escape" && !event.nativeEvent.isComposing) setQuery(""); }}
+        variant="filled" allowClear prefix={<Search size={15} />}
+        aria-label={tr("搜索设置")} placeholder={tr("搜索设置")} />
+      <nav aria-label={title}>
+        {(Object.keys(pages) as Page[]).map(key => {
+          const { label, icon: Icon } = pages[key];
+          return <button key={key} type="button" aria-current={page === key && !searching ? "page" : undefined}
+            onClick={() => navigate(key)}>
+            <Icon size={16} aria-hidden="true" />{label}
+          </button>;
+        })}
+      </nav>
+    </aside>
+    <header className="preferences-header" data-tauri-drag-region>
+      <button type="button" onClick={() => navigate("general")}>{tr("设置")}</button>
+      <ChevronRight size={14} aria-hidden="true" />
+      <h1 data-tauri-drag-region>{searching ? tr("搜索结果") : pages[page].label}</h1>
+    </header>
+    <main ref={body} className="preferences-body">{content()}</main>
+    <WindowFrame
+      onMinimize={() => run(getCurrentWindow().minimize())}
+      onToggleMaximize={() => run(getCurrentWindow().toggleMaximize())}
+      onClose={() => run(getCurrentWindow().close())}
+    />
+  </div>;
+}
+
+export default function PreferencesPanel() {
+  const preferences = useAppPreferences();
+  return preferences && <PreferencesWindow preferences={preferences} />;
 }

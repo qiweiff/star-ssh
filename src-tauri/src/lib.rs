@@ -22,6 +22,7 @@ mod os_file_clipboard;
 mod paths;
 mod port_forward;
 mod preferences;
+mod preferences_window;
 mod programs;
 mod pure_ssh;
 mod remote_data;
@@ -65,6 +66,7 @@ use port_forward::rules::{
     set_ssh_port_forward_enabled,
 };
 use preferences::{get_app_preferences, save_app_preferences, PreferencesState};
+use preferences_window::{open_preferences_window, restrict_commands};
 use remote_data::{get_remote_data_dir, set_remote_data_dir};
 use remote_files::{
     file_chmod, file_copy, file_create, file_delete, file_download, file_list, file_open_text,
@@ -119,14 +121,16 @@ fn force_exit_app(app: tauri::AppHandle) {
     app.exit(0);
 }
 
-fn show_when_ready(window: tauri::WebviewWindow) {
+fn show_when_ready<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
+) -> impl std::future::Future<Output = ()> {
     let (ready, received) = tokio::sync::oneshot::channel::<tauri::window::Color>();
     let listener = window.once("workbench-ready", move |event| {
         if let Ok(color) = serde_json::from_str(event.payload()) {
             let _ = ready.send(color);
         }
     });
-    tauri::async_runtime::spawn(async move {
+    async move {
         // A failed or slow WebView must not leave an invisible app running forever.
         let timeout = std::time::Duration::from_secs(5);
         if let Ok(Ok(color)) = tokio::time::timeout(timeout, received).await {
@@ -136,9 +140,11 @@ fn show_when_ready(window: tauri::WebviewWindow) {
         }
         window.unlisten(listener);
         if let Err(error) = window.show() {
-            eprintln!("Could not show the main window: {error}");
+            eprintln!("Could not show {}: {error}", window.label());
+        } else if window.label() == preferences_window::LABEL {
+            let _ = window.set_focus();
         }
-    });
+    }
 }
 
 #[cfg(debug_assertions)]
@@ -182,7 +188,7 @@ pub fn run() {
     builder
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
-                show_when_ready(window);
+                tauri::async_runtime::spawn(show_when_ready(window));
             }
             let data_dir = paths::ensure_data_dir(app.handle()).map_err(std::io::Error::other)?;
             if let Err(error) = config_sync::recover_on_start(&data_dir) {
@@ -195,9 +201,17 @@ pub fn run() {
             ssh_service::set_desktop_data_dir(data_dir).map_err(std::io::Error::other)?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                if let Some(settings) = window.get_webview_window(preferences_window::LABEL) {
+                    let _ = settings.destroy();
+                }
+            }
+        })
+        .invoke_handler(restrict_commands(tauri::generate_handler![
             app_update::check_app_update,
             app_update::install_app_update,
+            open_preferences_window,
             get_app_preferences,
             save_app_preferences,
             list_keyboard_interactive_requests,
@@ -362,7 +376,7 @@ pub fn run() {
             #[cfg(debug_assertions)]
             open_devtools,
             force_exit_app
-        ])
+        ]))
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

@@ -49,7 +49,7 @@
 - 左侧主功能依次是文件管理器和 Tmux。右侧主功能是终端。
 - 「脚本库」在终端工具栏的搜索按钮左侧，命令面板的「打开脚本库」使用同一浮窗。浮窗绑定当前终端，不占工作区面板，关闭或切换终端后收起。常用脚本仅在本机保存 ID。
 - SSH 工作区左上角的菜单由 `src/workspace/WorkspaceMenu.tsx` 渲染，支持点击或悬停打开。首项「工作区」固定，初始常用项依次是概览、应用商店、证书/网站、Docker 和系统。其他功能和当前服务器已安装应用在「更多」中侧开。「系统」仍可直达五个标签页。
-- 偏好设置的默认菜单与每台服务器的自定义菜单共用 `src/workspace/WorkspaceMenuEditor.tsx`。`src/workspace/menuPreferences.ts` 在本机按已保存连接 ID 区分，临时连接按账号、主机和端口区分。恢复默认会删除该连接的单独设置，使其继续跟随默认菜单。
+- 独立偏好窗口的默认菜单在 `src/components/connection-manager/DefaultMenuSetting.tsx` 中即时保存，每台服务器的自定义菜单由 `src/workspace/WorkspaceMenuEditor.tsx` 编辑。`src/workspace/menuPreferences.ts` 在本机按已保存连接 ID 区分，临时连接按账号、主机和端口区分。恢复默认会删除该连接的单独设置，使其继续跟随默认菜单。
 - 菜单与应用商店共用 `AppStorePanel` 的已验签目录和卡片状态。应用走已有管理入口，Docker 复用工作区，Nginx 打开证书/网站。新增带编辑或执行状态的管理页应使用 `useStoreMenuGuard` 保护未保存内容和进行中的操作。
 
 ## UI 名词对照表
