@@ -226,7 +226,9 @@ export function LocalExchangeFileColumn<T extends LocalFileEntry | RemoteFileEnt
         <Typography.Text strong>{title}</Typography.Text>
         <Space.Compact size="small">
           {headerActions}
-          <Button size="small" icon={<RefreshCw size={14} />} loading={state.loading} onClick={onRefresh} />
+          <Tooltip title={tr("刷新")}>
+            <Button size="small" aria-label={tr("刷新")} icon={<RefreshCw size={14} />} loading={state.loading} onClick={onRefresh} />
+          </Tooltip>
         </Space.Compact>
       </div>
       <div className="local-exchange-path-row">

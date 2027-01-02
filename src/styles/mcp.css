@@ -57,11 +57,19 @@
 
 .mcp-settings-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 13px;
   padding: 15px;
   border: 1px solid var(--app-border-soft);
   border-radius: var(--app-radius);
   background: var(--app-panel);
+}
+
+.mcp-management-tasks .ant-table-cell :is(.ant-tag, .ant-btn) {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .mcp-card-header {
@@ -137,6 +145,7 @@
 }
 
 .mcp-id-grid {
+  container-type: inline-size;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
@@ -181,6 +190,7 @@
 
 .mcp-id-copy {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   min-width: 0;
 }
@@ -195,6 +205,10 @@
 .mcp-id-title-row .ant-tag {
   flex: 0 0 auto;
   margin-inline-end: 0;
+}
+
+.mcp-id-title-row .ant-typography {
+  min-width: 0;
 }
 
 .mcp-id-value {
@@ -285,9 +299,10 @@
   .mcp-card-header {
     flex-direction: column;
   }
+}
 
-  .mcp-id-grid {
-    width: 100%;
-    grid-template-columns: 1fr;
+@container (max-width: 704px) {
+  .mcp-id-card {
+    grid-column: 1 / -1;
   }
 }

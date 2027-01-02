@@ -1,6 +1,7 @@
 import { isValidElement, type ReactNode } from "react";
 import { Package } from "lucide-react";
 import { afterEach, expect, it, vi } from "vitest";
+import { selectLanguage, tr } from "../../i18n";
 import { hookDriver } from "../../test/hookDriver";
 import type { ConnectionPayload } from "../../types";
 import { AppManager } from "./AppManager";
@@ -33,8 +34,9 @@ function find<P>(node: ReactNode, type: unknown, label?: string): P | undefined 
       if (result) return result;
     }
   }
-  if (!isValidElement<P & { children?: ReactNode; "aria-label"?: string }>(node)) return;
-  if (node.type === type && (!label || node.props.children === label || node.props["aria-label"] === label)) return node.props;
+  if (!isValidElement<P & { children?: ReactNode; "aria-label"?: string; type?: string }>(node)) return;
+  if (node.type === type && (!label || node.props.children === label || node.props["aria-label"] === label ||
+    (type === "alert" && node.props.type === label))) return node.props;
   return find<P>(node.props.children, type, label);
 }
 
@@ -86,6 +88,29 @@ it("does not read config or offer service operations for a standalone binary", (
   expect(find(page, ServiceControls)).toBeUndefined();
   expect(find(page, "tabs")).toBeUndefined();
   expect(find(page, "dl")).toBeDefined();
+});
+
+it("retranslates a validation failure without dropping the draft or retrying", async () => {
+  const text = '{"name":"删除 {0}"}';
+  const blocked = "管理商店应用需要 root 权限";
+  ipc.invoke.mockResolvedValueOnce({ text: "{}", revision: "r1", state: "running" }).mockRejectedValueOnce(new Error(blocked));
+  const { editor, click, dialog, render } = fixture(true);
+  await vi.waitFor(() => expect(editor()?.page).toBe("settings"));
+  editor().change(text);
+  click("查看并应用");
+  dialog().onOk();
+  const alert = () => find<{ title: string }>(render(), "alert", "error")?.title;
+  await vi.waitFor(() => expect(alert()).toBe(blocked));
+  try {
+    for (const locale of ["ru", "en", "ja"] as const) {
+      selectLanguage(locale);
+      expect(alert()).toBe(tr(blocked));
+      expect(alert()).not.toBe(blocked);
+      expect(editor().text).toBe(text);
+      expect(dialog().open).toBe(true);
+    }
+    expect(ipc.invoke).toHaveBeenCalledTimes(2);
+  } finally { selectLanguage("system"); }
 });
 
 it("keeps a draft on validation failure and requires a second confirmation for the same revision", async () => {

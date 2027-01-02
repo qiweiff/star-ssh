@@ -1,4 +1,4 @@
-import { localizeMessage, tr } from "../../../i18n";
+import { localizeMessage, mark, tr } from "../../../i18n";
 import { LoadingStatus, PanelLoading } from "../../Loading";
 import { useCallback, useState, type ReactNode } from "react";
 import { Alert, App, AutoComplete, Button, Space, Tag, Tooltip, Typography } from "antd";
@@ -6,7 +6,8 @@ import { ArrowLeft, ArrowRight, Boxes, Download, Play, RefreshCw, RotateCw, Scro
 import { invoke } from "@tauri-apps/api/core";
 import { usePanelData } from "../../../hooks/usePanelData";
 import type { ConnectionPayload, SiteCertsNginxStatus, SiteCertsWebsiteRecord } from "../../../types";
-import { appErrorMessage, parseAppError } from "../../../utils/errors";
+import { appErrorMessage, errorText } from "../../../utils/errors";
+import { useStoreIssue } from "../useStoreIssue";
 import { ScopedModal, useScopedModal } from "../../../utils/tabScopedModal";
 import { useAppInstaller } from "../../InstallProgress";
 import type { CardProps } from "../AppStorePanel";
@@ -89,7 +90,7 @@ export function ComposeManager(props: Props) {
   const { message } = App.useApp();
   const [pending, setPending] = useState<Control | "rebind" | "recover">();
   const [editor, setEditor] = useState<{ previous: Binding; value: BindingDraft; error?: string }>();
-  const [issue, setIssue] = useState("");
+  const [issue, setIssue] = useStoreIssue();
   const [logs, setLogs] = useState<string>();
   const [reload, setReload] = useState(0);
   const [databaseBusy, setDatabaseBusy] = useState(false);
@@ -114,19 +115,19 @@ export function ComposeManager(props: Props) {
   const Icon = storeIcon(app);
   async function applyUpgrade() {
     if (updateLocked || !request || !plan) return;
-    setIssue("");
+    setIssue();
     setLogs(undefined);
     props.setInstalling(app.id);
     try {
       await installer.run<ComposeStatus, ComposeProgress>(
         progress => composeAction(connection, app.id, revision, request, progress),
         event => ({ stage: "custom", ...event }), refresh,
-        { stage: "custom", label: plan.recovery ? tr("正在核对待恢复的版本") : tr("正在检查更新条件") });
-      message.success(`${app.name} ${plan.recovery ? tr("已恢复至") : tr("已更新至")} ${plan.recovery ? plan.from : plan.to}`);
+        { stage: "custom", label: plan.recovery ? mark("正在核对待恢复的版本") : mark("正在检查更新条件") });
+      message.success(plan.recovery ? tr("{0} 已恢复至 {1}", app.name, plan.from) : tr("{0} 已更新至 {1}", app.name, plan.to));
     } catch (e) {
       // A Docker error can contain "timeout" or "connection refused". Keep
       // the helper's rollback result instead of classifying it as an SSH error.
-      setIssue(parseAppError(e).details || tr("操作未完成，请刷新后核对应用状态。"));
+      setIssue(errorText(e) || mark("操作未完成，请刷新后核对应用状态。"), "details");
     } finally {
       setReload(x => x + 1);
       setPlan(undefined);
@@ -136,7 +137,7 @@ export function ComposeManager(props: Props) {
   async function save() {
     if (!canSave || !editor || !change || !status?.instance) return;
     setPending("rebind");
-    setIssue("");
+    setIssue();
     try {
       await composeAction(connection, app.id, revision, {
         type: "rebind", instance: status.instance, previous: editor.previous, binding: change,
@@ -145,21 +146,21 @@ export function ComposeManager(props: Props) {
       setEditor(undefined);
       message.success(tr("监听设置已更新"));
     } catch (e) {
-      setEditor({ ...editor, error: appErrorMessage(e) });
+      setEditor({ ...editor, error: errorText(e) });
     } finally {
       await refresh();
       setPending(undefined);
     }
   }
   async function control(type: Control | "recover", instance: string) {
-    setIssue("");
+    setIssue();
     setPending(type);
     try {
       const result = await composeAction(connection, app.id, revision,
         type === "recover" ? { type, instance, rollback: status!.rollback! }
         : type === "start" || type === "restart" ? { type, instance, previous: status!.binding! }
         : { type, instance });
-      if (type === "logs") setLogs(result.logs || tr("暂无运行日志"));
+      if (type === "logs") setLogs(result.logs ?? "");
       else {
         await refresh();
         setLogs(undefined);
@@ -169,7 +170,7 @@ export function ComposeManager(props: Props) {
         }
       }
     } catch (e) {
-      setIssue(appErrorMessage(e));
+      setIssue(e);
       await refresh();
     } finally { setPending(undefined); }
   }
@@ -196,7 +197,8 @@ export function ComposeManager(props: Props) {
     if (type === "logs" || type === "start") return void control(type, id);
     const label = { restart: tr("重启"), stop: tr("停止"), uninstall: tr("卸载") }[type];
     modal.confirm({
-      title: `${label} ${app.name}？`, okText: label, cancelText: tr("取消"),
+      title: type === "uninstall" ? tr("卸载 {0}？", app.name) : type === "restart" ? tr("重启 {0}？", app.name) : tr("停止 {0}？", app.name),
+      okText: label, cancelText: tr("取消"),
       okButtonProps: { danger: type !== "restart" },
       content: type === "uninstall" ? <div className={css.field}>
         <span>{engine ? tr("将移除容器、应用网络和定时备份任务，保留数据卷、配置、密码和备份文件。请在端口转发中核对已有隧道。")
@@ -256,7 +258,7 @@ export function ComposeManager(props: Props) {
           onClick={() => { setReload(x => x + 1); void props.reloadCatalog(); void refresh(); }}>{tr("刷新")}</Button>
         {status?.installed && !recovering && <>
           {upgrade && <Button type="primary" disabled={updateLocked} icon={<Download size={15} />}
-            onClick={() => setPlan(upgrade)}>{tr("更新")}</Button>}
+            onClick={() => setPlan(upgrade)}>{tr("更新版本")}</Button>}
           {!stopped && <Button icon={<RotateCw size={14} />} loading={pending === "restart"} disabled={locked} onClick={() => act("restart")}>{tr("重启")}</Button>}
           <Button type={stopped && !upgrade ? "primary" : "default"} danger={!stopped} icon={stopped ? <Play size={14} /> : <Square size={14} />}
             loading={pending === "stop" || pending === "start"} disabled={locked} onClick={() => act(stopped ? "start" : "stop")}>
@@ -265,12 +267,12 @@ export function ComposeManager(props: Props) {
         </>}
       </Space>
     </header>
-    {issue && <Alert type="error" showIcon title={issue} closable onClose={() => setIssue("")} />}
-    {(error || status?.blocked) && <Alert type="error" showIcon title={error || status?.blocked} />}
+    {issue && <Alert type="error" showIcon title={issue} closable onClose={() => setIssue()} />}
+    {(error || status?.blocked) && <Alert type="error" showIcon title={error || localizeMessage(status?.blocked ?? "")} />}
     {props.catalogWarning && <Alert type="warning" showIcon title={props.catalogWarning} />}
     {!status && loading && <PanelLoading layout="cards" label={tr("正在读取应用状态")} />}
     {card && card.need !== "ready" &&
-      <Alert type="warning" showIcon title={status?.engine.blocked || tr("请先检查 Docker 和 Compose。")}
+      <Alert type="warning" showIcon title={status?.engine.blocked ? localizeMessage(status.engine.blocked) : tr("请先检查 Docker 和 Compose。")}
         action={<Button onClick={() => openWorkspace("docker", true)}>{card.button}</Button>} />}
     {status && card?.need === "ready" && !status.installed && !status.blocked &&
       <Alert type="info" title={tr("当前未安装，请返回应用商店。")} />}
@@ -282,7 +284,7 @@ export function ComposeManager(props: Props) {
         <span>{tr("原设置")}　{endpoint(status.rollback.binding) ?? tr("不映射端口")}　{tr("→　目标设置")}　{endpoint(status.rollback.attempt) ?? tr("不映射端口")}</span>
         <span>{tr("请核对当前生效的端口。若其他设备正在修改，请稍后刷新。若操作已中断，可恢复原设置。")}</span>
         {(externalBinding(status.rollback.binding) || externalBinding(status.rollback.attempt)) &&
-          <span>{engine ? tr("其他设备可能直接访问数据库，请限制来源。") : tr("其他设备可能直接通过明文 HTTP 访问。")}{app.id === syncId && registrationWarning()}</span>}
+          <span>{engine ? tr("其他设备可能直接访问数据库，请限制来源。") : tr("其他设备可能直接通过明文 HTTP 访问。")} {app.id === syncId && registrationWarning()}</span>}
       </div>}
       action={<Button disabled={locked} loading={pending === "recover"} onClick={() => act("recover")}>{tr("恢复原设置")}</Button>} />}
     {status?.installed && binding && !recovering && (engine
@@ -294,7 +296,7 @@ export function ComposeManager(props: Props) {
       <section className={css.box}>
         <div className={styles.header}><Typography.Text strong>{tr("最近 150 行日志")}</Typography.Text>
           <Button size="small" onClick={() => setLogs(undefined)}>{tr("收起")}</Button></div>
-        <pre className={styles.log}>{logs}</pre>
+        <pre className={styles.log}>{logs || tr("暂无运行日志")}</pre>
       </section>}
     {plan && <InstallDialog open title={`${plan.recovery ? tr("恢复") : tr("更新")} ${app.name}`} installer={installer} width={520}
       onCancel={() => setPlan(undefined)} onOk={() => void applyUpgrade()} okButtonProps={{ disabled: updateLocked || !request }}
@@ -314,12 +316,12 @@ export function ComposeManager(props: Props) {
         <BindingFields id={app.id} database={!!engine} port={containerPort}
           value={editor.value} onChange={value => setEditor({ ...editor, value, error: undefined })} disabled={saving} />
         <Typography.Text type="secondary">{stopped
-          ? tr("保存后容器保持停止，数据卷不变。") : tr("保存后将重建容器，现有连接会短暂中断，数据卷不变。")}
+          ? tr("保存后容器保持停止，数据卷不变。") : tr("保存后将重建容器，现有连接会短暂中断，数据卷不变。")}{" "}
           {change && proxyTarget(editor.previous) !== proxyTarget(change) && (engine
             ? tr("请在「端口转发」中关闭旧隧道，再按新地址建立连接。") : tr("已有反向代理需手动更新后端地址。"))}
         </Typography.Text>
         {saving && <LoadingStatus label={tr("正在应用监听设置")} />}
-        {editor.error && <Alert showIcon type="error" title={editor.error} />}
+        {editor.error !== undefined && <Alert showIcon type="error" title={appErrorMessage(editor.error)} />}
         {!saving && (recovering || stale || error) && <Alert showIcon type="warning"
           title={error || tr("监听状态已变化，请关闭窗口并刷新。")} />}
       </div>

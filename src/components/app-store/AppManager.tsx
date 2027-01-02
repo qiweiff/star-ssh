@@ -1,9 +1,8 @@
-import { getLocale, tr } from "../../i18n";
+import { getLocale, mark, tr } from "../../i18n";
 import { PanelLoading } from "../Loading";
 import { useMemo, useRef, useState } from "react";
 import { Alert, Button, Descriptions, Input, Space, Tabs, Tag, Tooltip, Typography } from "antd";
 import { ArrowLeft, Braces, CircleCheck, FileClock, FileUp, RefreshCw, ScrollText, ShieldCheck, Trash2 } from "lucide-react";
-import { appErrorMessage } from "../../utils/errors";
 import { ScopedModal } from "../../utils/tabScopedModal";
 import { serviceIds, serviceLabel } from "./store";
 import { useAppManager, type AppManagerProps } from "./useAppManager";
@@ -37,16 +36,16 @@ export function AppManager(props: AppManagerProps) {
   function change(value?: string) {
     setDraft(value);
     setValidated(false);
-    setIssue("");
+    setIssue();
   }
 
   function confirmDiscard(action: () => void) {
     controller.confirmDiscard(dirty, action);
   }
   async function importJSON(input: File) {
-    if (input.size > 512 * 1024) return setIssue(tr("配置不能超过 512 KiB"));
+    if (input.size > 512 * 1024) return setIssue(mark("配置不能超过 512 KiB"));
     try { await controller.perform("import", async () => change(await input.text())); }
-    catch { setIssue(tr("文件读取失败，请重新选择。")); }
+    catch { setIssue(mark("文件读取失败，请重新选择。")); }
   }
   async function submit() {
     try {
@@ -57,7 +56,7 @@ export function AppManager(props: AppManagerProps) {
       } else setValidated(true);
     } catch (reason) {
       setValidated(false);
-      setIssue(appErrorMessage(reason));
+      setIssue(reason);
     }
   }
   const reload = () => confirmDiscard(() => { change(); controller.reload(); });
@@ -121,7 +120,7 @@ export function AppManager(props: AppManagerProps) {
         <Space wrap>
           <Button type="text" disabled={locked} onClick={() => confirmDiscard(() => change())}>{tr("放弃更改")}</Button>
           <Button type="primary" disabled={editLocked || !text.trim()}
-            onClick={() => { setValidated(false); setIssue(""); setReview(true); }}>{tr("查看并应用")}</Button>
+            onClick={() => { setValidated(false); setIssue(); setReview(true); }}>{tr("查看并应用")}</Button>
         </Space>
       </div>}
       <ScopedModal open={review} title={tr("核对配置变更")} cancelText={tr("返回修改")}

@@ -1,4 +1,4 @@
-import { getLocale, tr } from "../../i18n";
+import { getLocale, localizeMessage, tr } from "../../i18n";
 import { Button, Checkbox, Form, InputNumber, Space, Switch, Typography } from "antd";
 import { RefreshCw } from "lucide-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
@@ -180,8 +180,8 @@ function CertDetails({ record, status, checking, onCheck }: {
         >
           {tr("校验")}
         </Button>
-        {record.deployError && <Typography.Text type="warning">{tr("部署异常")} {record.deployError}</Typography.Text>}
-        {record.lastRenewError && <Typography.Text type="danger">{tr("续期失败")} {record.lastRenewError}</Typography.Text>}
+        {record.deployError && <Typography.Text type="warning">{tr("部署异常")} {localizeMessage(record.deployError)}</Typography.Text>}
+        {record.lastRenewError && <Typography.Text type="danger">{tr("续期失败")} {localizeMessage(record.lastRenewError)}</Typography.Text>}
       </Space>
       <div className="site-certs-path-list">
         <SiteCertPath label={tr("远端目录")} value={record.certDir} />

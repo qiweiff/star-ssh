@@ -66,7 +66,7 @@ export function DockerOverview({
 
   function prune(kind: (typeof PRUNE_KINDS)[number]["kind"], label: string) {
     modal.confirm({
-      title: `${label}？`,
+      title: tr("{0}？", label),
       content:
         kind === "system"
           ? tr("将清理停止的容器、dangling 镜像、未使用网络和构建缓存。")
@@ -141,9 +141,9 @@ export function DockerOverview({
 
 function DockerStorageTable({ data }: { data?: DockerSystemDf }) {
   const rows = [
-    { key: "images", type: "Images", ...data?.images },
-    { key: "containers", type: "Containers", ...data?.containers },
-    { key: "volumes", type: "Volumes", ...data?.volumes },
+    { key: "images", type: tr("镜像"), ...data?.images },
+    { key: "containers", type: tr("容器"), ...data?.containers },
+    { key: "volumes", type: tr("卷"), ...data?.volumes },
   ];
   return (
     <Table

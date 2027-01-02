@@ -54,7 +54,7 @@ export function FrpManager(props: AppManagerProps) {
     controller.confirmDiscard(dirty, () => {
       if (dirty) setReset(n => n + 1);
       setDirty(false);
-      controller.setIssue("");
+      controller.setIssue();
       next();
     });
   }
@@ -112,7 +112,7 @@ export function FrpManager(props: AppManagerProps) {
     <ScopedModal open={!!dialog} width={720} footer={null} onCancel={() => setDialog(undefined)}
       title={`${title} · ${dialog === "logs" ? tr("运行日志") : tr("配置预览")}`}>
       {dialog === "logs" ? <ServiceLogs logs={controller.logs} /> : value && <>
-        <Typography.Text type="secondary">{tr("已保存的")} {role}{tr(".json · 认证 Token 已隐藏")}</Typography.Text>
+        <Typography.Text type="secondary">{tr("已保存的 {0}.json · 认证 Token 已隐藏", role)}</Typography.Text>
         <pre className={shared.log}>{preview(value)}</pre>
       </>}
     </ScopedModal>

@@ -115,7 +115,7 @@ export function ClustersPanel({ connection, tabs, sessionId }: Props) {
               const status = nodeStatus(v, n);
               const rec = v.receipts[n.id];
               if (status === mark("主节点")) return <Tag color="success">v{c.revision}</Tag>;
-              return <Tooltip title={rec?.error}><Tag color={status === mark("已同步") ? "success" : status === mark("未查询") ? "default" : "warning"}>
+              return <Tooltip title={rec?.error && localizeMessage(rec.error)}><Tag color={status === mark("已同步") ? "success" : status === mark("未查询") ? "default" : "warning"}>
                 {localizeMessage(status)}{rec?.revision ? ` · v${rec.revision}` : ""}</Tag></Tooltip>;
             } },
             { title: tr("最近通信"), render: (_, n) => n.id === v.local ? "—" : date(v.receipts[n.id]?.at) },
@@ -136,11 +136,11 @@ export function ClustersPanel({ connection, tabs, sessionId }: Props) {
           <Table<Certificate> size="small" rowKey="id" pagination={false} scroll={{ x: 710 }} dataSource={c.certificates} columns={[
             { title: tr("证书和域名"), render: (_, p) => <div><strong>{p.name}</strong><div className={styles.note}>{p.hosts.join(listSeparator())}</div></div> },
             { title: tr("续期策略"), render: (_, p) => <>{p.autoRenew ? tr("提前 {0} 天", p.renewDays) : tr("手动")}
-              {p.problem && <div><Tag color="warning">{p.problem}</Tag></div>}</> },
+              {p.problem && <div><Tag color="warning">{localizeMessage(p.problem)}</Tag></div>}</> },
             { title: tr("到期时间"), render: (_, p) => date(p.expires) },
             { title: tr("成员部署"), render: (_, p) => <Tooltip title={peers.filter((n) => p.targets.includes(n.id)).map((n) => n.name).join(listSeparator())}>
               <span>{deployed(v, p)}</span></Tooltip> },
-            { title: tr("操作"), render: (_, p) => <Space size={2}>
+            { title: tr("操作"), render: (_, p) => <Space size={2} wrap>
               {admin && <Button type="link" size="small" disabled={disabled} onClick={() => open({ kind: "share", certificate: p })}>{tr("部署节点")}</Button>}
               {me.role !== "viewer" && p.renewable && <Button type="link" size="small" disabled={disabled}
                 onClick={() => confirm({ action: "renew", name: p.name }, tr("立即续期「{0}」？", p.name), tr("主节点将向证书颁发机构申请新证书并分发。若仅部署失败，请选择重新分发。"), tr("立即续期"), false)}>{tr("续期")}</Button>}
@@ -153,7 +153,8 @@ export function ClustersPanel({ connection, tabs, sessionId }: Props) {
         { key: "events", label: tr("任务记录"), children: <Table size="small" pagination={{ pageSize: 10, hideOnSinglePage: true }}
           dataSource={v.events.map((e, i) => ({ ...e, key: i }))} columns={[
             { title: tr("本机时间"), width: 210, render: (_, e) => date(e.at) },
-            { title: tr("操作人"), dataIndex: "actor", width: 145 }, { title: tr("事件"), dataIndex: "message" },
+            { title: tr("操作人"), dataIndex: "actor", width: 145 },
+            { title: tr("事件"), dataIndex: "message", render: (value: string) => localizeMessage(value) },
           ]} /> },
         { key: "users", label: tr("成员权限"), children: <>
           <div className={styles.row}>

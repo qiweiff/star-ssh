@@ -169,10 +169,10 @@ export function DockerNetworks({
               ]}
             />
           </Form.Item>
-          <Form.Item name="subnet" label="Subnet">
+          <Form.Item name="subnet" label={tr("子网")}>
             <Input placeholder={tr("可选，例如 172.20.0.0/16")} />
           </Form.Item>
-          <Form.Item name="gateway" label="Gateway">
+          <Form.Item name="gateway" label={tr("网关")}>
             <Input placeholder={tr("可选，例如 172.20.0.1")} />
           </Form.Item>
         </Form>
@@ -188,9 +188,9 @@ export function DockerNetworks({
           {detail && (
             <div className="docker-details">
               <Typography.Paragraph>
-                {tr("驱动")} {detail.driver || "-"} · Scope {detail.scope || "-"}
+                {tr("驱动")} {detail.driver || "-"} · {tr("范围")} {detail.scope || "-"}
                 {detail.subnet ? ` · ${detail.subnet}` : ""}
-                {detail.gateway ? ` · gw ${detail.gateway}` : ""}
+                {detail.gateway ? ` · ${tr("网关")} ${detail.gateway}` : ""}
               </Typography.Paragraph>
               <Space.Compact className="docker-form-list">
                 <Input
@@ -228,7 +228,7 @@ export function DockerNetworks({
       ),
     },
     { title: tr("驱动"), dataIndex: "driver", width: 90 },
-    { title: "Scope", dataIndex: "scope", width: 90 },
+    { title: tr("范围"), dataIndex: "scope", width: 90 },
     {
       title: "",
       width: 54,

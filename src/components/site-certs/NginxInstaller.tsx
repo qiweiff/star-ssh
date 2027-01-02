@@ -1,4 +1,4 @@
-import { tr } from "../../i18n";
+import { localizeMessage, tr } from "../../i18n";
 import { useState, type ReactNode } from "react";
 import { Alert, Button, Radio, Segmented, Tag, Tooltip } from "antd";
 import { invoke } from "@tauri-apps/api/core";
@@ -155,7 +155,7 @@ export function NginxInstaller({ status, installer, onClose, onInstall }: Props)
               </Radio.Group>
             ) : !error && <span>{tr("暂无可用版本，请选择其他来源。")}</span>}
             </PanelData>
-            {catalog?.warning && <Alert type="warning" showIcon title={catalog.warning} />}
+            {catalog?.warning && <Alert type="warning" showIcon title={localizeMessage(catalog.warning)} />}
             <span>{official
               ? tr("本机从 nginx.org 下载软件包，服务器验签后只提取 Nginx 程序，仍由 StarSSH 管理。官方版可能缺少扩展模块，切换前会检查现有配置。")
               : tr("从 GitHub 下载带有扩展模块的独立版。验签后缓存在本机，其他同架构服务器也可复用。")}</span>
@@ -164,7 +164,7 @@ export function NginxInstaller({ status, installer, onClose, onInstall }: Props)
         {choice && (running || older) && (
           <Alert type="warning" showIcon title={(older ? tr("所选版本低于当前版本。") + " " : "") + (running ? tr("切换会重启 Nginx，网站可能短暂中断。") : "")} />
         )}
-        {error && <Alert type="error" showIcon title={<div className={styles.error}>{error}</div>} />}
+        {error && <Alert type="error" showIcon title={<div className={styles.error}>{localizeMessage(error)}</div>} />}
       </div>
     </InstallDialog>
   );

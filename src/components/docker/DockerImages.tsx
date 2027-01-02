@@ -106,7 +106,7 @@ export function DockerImages({
       onChanged();
     } catch (error) {
       const text = formatDockerError(error);
-      if (!force && isImageBusyError(text)) {
+      if (!force && isImageBusyError(String(error))) {
         setActing(false);
         const confirmed = await modal.confirm({
           title: tr("镜像正在被占用"),
@@ -237,7 +237,7 @@ export function DockerImages({
               render: (value: string, image) => (
                 <Space size={6}>
                   <Typography.Text ellipsis>{value}</Typography.Text>
-                  {image.dangling ? <Tag color="warning">dangling</Tag> : null}
+                  {image.dangling ? <Tag color="warning">{tr("悬空镜像")}</Tag> : null}
                 </Space>
               ),
             },

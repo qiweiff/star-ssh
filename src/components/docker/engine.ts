@@ -53,17 +53,17 @@ export function dockerCard(engine: DockerEngine) {
 export function dockerSettings(dataRoot: string, mirrors: string) {
   const path = dataRoot.trim();
   if (path && (!path.startsWith("/") || /\/(?:\.{1,2})?(?:\/|$)/.test(path) || /[\r\n\0]/.test(path))) {
-    throw new Error(tr("请填写完整的绝对路径，如 /data/docker"));
+    throw new Error(mark("请填写完整的绝对路径，如 /data/docker"));
   }
   const addresses = [...new Set(mirrors.split("\n").map(v => v.trim()).filter(Boolean))];
-  if (addresses.length > 8) throw new Error(tr("最多可配置 8 个镜像加速地址"));
+  if (addresses.length > 8) throw new Error(mark("最多可配置 8 个镜像加速地址"));
   const validated = addresses.map(address => {
     try {
       const u = new URL(address);
       if (u.protocol === "https:" && !u.username && !u.password && u.pathname === "/" &&
           !/[?#@\\]/.test(address) && /^https:\/\/[^/\s]+\/?$/i.test(address)) return u.origin;
     } catch { /* Show the same hint for malformed URLs. */ }
-    throw new Error(tr("镜像加速地址应为 HTTPS 站点，不含账号、路径或参数"));
+    throw new Error(mark("镜像加速地址应为 HTTPS 站点，不含账号、路径或参数"));
   });
   return { dataRoot: path, mirrors: [...new Set(validated)] };
 }

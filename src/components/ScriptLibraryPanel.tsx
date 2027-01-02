@@ -1,3 +1,4 @@
+import { errorText } from "../utils/errors";
 import { localizeMessage, tr, trNode } from "../i18n";
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import {
@@ -83,7 +84,7 @@ export function ScriptLibraryPanel({
     try {
       await onSaveScripts(reordered);
     } catch (error) {
-      message.error(localizeMessage(String(error)));
+      message.error(localizeMessage(errorText(error)));
     }
   }
 
@@ -138,7 +139,7 @@ export function ScriptLibraryPanel({
       ? sortedScripts.map((script) => (script.id === editingScript.id ? nextScript : script))
       : [...sortedScripts, nextScript];
 
-    try { await onSaveScripts(nextScripts); } catch (error) { message.error(localizeMessage(String(error))); return; }
+    try { await onSaveScripts(nextScripts); } catch (error) { message.error(localizeMessage(errorText(error))); return; }
     setModalOpen(false);
     message.success(stale ? tr("原脚本已变更，草稿已保存为副本") : editingScript ? tr("脚本已更新") : tr("脚本已添加"));
   }
@@ -151,7 +152,7 @@ export function ScriptLibraryPanel({
       await onSaveScripts(sortedScripts.filter((script) => script.id !== id));
       message.success(tr("脚本已删除"));
     } catch (error) {
-      message.error(localizeMessage(String(error)));
+      message.error(localizeMessage(errorText(error)));
     }
   }
 

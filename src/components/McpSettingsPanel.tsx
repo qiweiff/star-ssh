@@ -202,7 +202,7 @@ export function McpSettingsPanel({ active, savedConnections, groupNames, connect
             }}
           />
           <label>
-            <span>{createScope === "group" ? tr("分组") : tr("保存连接")}</span>
+            <span>{createScope === "group" ? tr("分组") : tr("已保存连接")}</span>
             <Select
               showSearch
               value={createTarget}

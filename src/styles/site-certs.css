@@ -6,14 +6,24 @@
 }
 
 .site-certs-kind-select {
-  width: 150px;
+  width: 224px;
   max-width: 100%;
 }
 
 .site-certs-panel {
   display: grid;
-  grid-template-columns: 172px minmax(0, 1fr);
+  grid-template-columns: minmax(172px, max-content) minmax(0, 1fr);
   overflow: hidden;
+}
+
+.site-certs-sidebar {
+  max-width: 230px;
+  overflow-y: auto;
+}
+
+.site-certs-sidebar .site-certs-nav-item span {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .site-certs-nav-item strong {
@@ -42,6 +52,7 @@
   }
 
   .site-certs-sidebar {
+    max-width: none;
     flex-flow: row wrap;
     padding: 6px 10px;
     border-right: 0;
@@ -193,9 +204,13 @@
 
 .site-certs-card-header {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(min(250px, 50%), 1fr) auto;
   align-items: center;
   gap: 12px;
+}
+
+.site-certs-card-header-actions {
+  min-width: 0;
 }
 
 .site-certs-ca-summary {

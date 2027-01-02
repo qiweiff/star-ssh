@@ -2,7 +2,7 @@ import { tr } from "../i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { readStoredValue, writeStoredValue } from "../utils/appStorage";
-import { appErrorMessage } from "../utils/errors";
+import { appErrorMessage, errorText } from "../utils/errors";
 import type { AppPreferences } from "./useAppPreferences";
 
 type CheckResult =
@@ -77,7 +77,7 @@ export function useAppUpdate(preferences: UpdatePreferences, transferring: boole
         setNewVersion(readyVersion);
         setState({ status: "ready", version: readyVersion });
       } else {
-        setState({ status: "error", message: appErrorMessage(error) });
+        setState({ status: "error", message: errorText(error) });
       }
     } finally {
       receiving = false;
@@ -115,13 +115,14 @@ export function useAppUpdate(preferences: UpdatePreferences, transferring: boole
       persist();
       await invoke("install_app_update", { version: state.version });
     } catch (error) {
-      setState({ status: "error", message: appErrorMessage(error) });
+      setState({ status: "error", message: errorText(error) });
       busy.current = false;
     }
   }
 
   return {
-    state, newVersion, prompt, blocked, markDirtyEditor, install,
+    state: state.status === "error" ? { ...state, message: appErrorMessage(state.message) } : state,
+    newVersion, prompt, blocked, markDirtyEditor, install,
     check: () => check(),
     confirm: () => setPrompt(true),
     requestInstall: (version: string) => {

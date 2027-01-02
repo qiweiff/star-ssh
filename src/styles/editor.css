@@ -237,8 +237,8 @@
 }
 
 .remote-editor-status {
-  height: 28px;
-  gap: 16px;
+  min-height: 28px;
+  gap: 2px 12px;
   padding: 0 8px;
   color: var(--app-text-dim);
   font-size: 12px;
@@ -260,7 +260,13 @@
   color: var(--app-accent);
 }
 
+.remote-editor-status:has(strong) {
+  flex-wrap: wrap;
+}
+
 .remote-editor-status strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
   font-weight: 500;
   color: var(--app-warning);
 }

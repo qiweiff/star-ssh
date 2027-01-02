@@ -1,4 +1,4 @@
-import { localizeMessage, tr, useLanguage } from "./i18n";
+import { localizeMessage, onLocaleChange, tr, useLanguage } from "./i18n";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { App as AntApp, ConfigProvider, Modal, Tabs, Tooltip, type TabsProps } from "antd";
@@ -71,6 +71,9 @@ function Desktop() {
 
 function DesktopWorkspace({ preferences }: { preferences: PreferencesPanelProps }) {
   const { message } = AntApp.useApp();
+  // Ant Design snapshots toast strings. Clear old notices before showing any
+  // feedback about saving the new preference, without remounting SSH tabs.
+  useEffect(() => onLocaleChange(() => message.destroy()), [message]);
   const [modal, modalContextHolder] = Modal.useModal();
   const [configurationSelected, setConfigurationSelected] = useState(false);
   const showConfiguration = () => setConfigurationSelected(true);

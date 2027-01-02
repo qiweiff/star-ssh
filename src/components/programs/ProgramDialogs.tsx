@@ -3,7 +3,7 @@ import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { Alert, App, Button, Form, Input, Space, Typography } from "antd";
 import { usePanelData } from "../../hooks/usePanelData";
 import type { ConnectionPayload } from "../../types";
-import { appErrorMessage } from "../../utils/errors";
+import { appErrorMessage, errorText } from "../../utils/errors";
 import { ScopedModal } from "../../utils/tabScopedModal";
 import { PanelData } from "../PanelData";
 import { changeProgram, readProgramLog, type ProgramDefinition, type ProgramEntry } from "./api";
@@ -32,7 +32,7 @@ export function ProgramFormDialog({ connection, id, initial, onClose, onSaved }:
     try {
       await changeProgram(connection, { type: initial ? "update" : "create", id, program });
     } catch (failure) {
-      setError(appErrorMessage(failure));
+      setError(errorText(failure));
       setSaving(undefined);
       return;
     }
@@ -56,7 +56,7 @@ export function ProgramFormDialog({ connection, id, initial, onClose, onSaved }:
         {!initial && <Button type="primary" loading={saving === "run"} disabled={saving === "save"}
           onClick={() => void save(true)}>{tr("保存并启动")}</Button>}
       </Space>}>
-      {error && <Alert showIcon type="error" title={error} />}
+      {error && <Alert showIcon type="error" title={appErrorMessage(error)} />}
       <Form form={form} name={formId} layout="vertical" autoComplete="off" disabled={Boolean(saving)}
         initialValues={{ name: "", command: "", workingDirectory: "", note: "", ...initial }}>
         <Form.Item name="name" label={tr("名称")} rules={[{ required: true, whitespace: true, message: tr("请输入程序名称") }]}>

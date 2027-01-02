@@ -76,6 +76,8 @@
 
 .local-exchange-column-header {
   display: flex;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -102,7 +104,7 @@
 .local-exchange-file-row {
   display: grid;
   grid-template-columns: 34px minmax(140px, 1fr) 86px 148px;
-  min-width: 420px;
+  min-width: 448px;
   align-items: center;
   gap: 8px;
   min-height: 34px;
@@ -168,6 +170,7 @@
 }
 
 .file-transfer-dock {
+  container: transfer / inline-size;
   position: absolute;
   right: 16px;
   bottom: 16px;
@@ -216,6 +219,21 @@
   display: flex;
   flex: none;
   align-items: center;
+}
+
+@container transfer (max-width: 340px) {
+  .file-transfer-dock-header {
+    flex-wrap: wrap;
+  }
+
+  .file-transfer-dock-stats {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .file-transfer-dock-actions {
+    margin-left: auto;
+  }
 }
 
 .file-transfer-dock-list {
@@ -461,7 +479,14 @@
 }
 
 .file-permissions-field:first-child {
-  width: 88px;
+  min-width: 88px;
+  max-width: 170px;
+  width: max-content;
+}
+
+.file-permissions-field:first-child input {
+  width: 0;
+  min-width: 100%;
 }
 
 .file-permissions-field:nth-child(2) {

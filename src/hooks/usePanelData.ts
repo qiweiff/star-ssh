@@ -1,6 +1,6 @@
 import { tr } from "../i18n";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { appErrorMessage } from "../utils/errors";
+import { appErrorMessage, errorText } from "../utils/errors";
 import { useWorkspaceActive } from "../utils/workspaceActivity";
 
 export type PanelDataStatus<T = unknown> = {
@@ -78,7 +78,7 @@ export function usePanelData<T>(
         setSnapshot((previous) => ({
           lifetime,
           data: previous?.lifetime === lifetime ? previous.data : undefined,
-          error: appErrorMessage(error),
+          error: errorText(error),
           loading: false,
         }));
       } finally {
@@ -99,7 +99,7 @@ export function usePanelData<T>(
     request.detach();
     lifetime.stopped = true;
     setSnapshot((previous) => previous?.request === request
-      ? { lifetime, data: previous.data, loading: false, stopped: true, error: tr("已停止等待") }
+      ? { lifetime, data: previous.data, loading: false, stopped: true }
       : previous);
   }, [lifetime, request]);
 
@@ -132,7 +132,8 @@ export function usePanelData<T>(
   const loaded = current?.data !== undefined;
   const loading = current?.loading ?? (scope !== undefined && !loaded);
   return {
-    data: current?.data, loaded, loading, error: current?.error, refresh, setData,
+    data: current?.data, loaded, loading, refresh, setData,
+    error: current?.stopped ? tr("已停止等待") : current?.error !== undefined ? appErrorMessage(current.error) : undefined,
     startedAt: request?.startedAt, stopWaiting: request ? stopWaiting : undefined, stopped: current?.stopped,
   };
 }

@@ -1,5 +1,6 @@
 import { isValidElement, type ComponentType, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import { selectLanguage, tr } from "../../i18n";
 import { hookDriver } from "../../test/hookDriver";
 import type { ConnectionPayload } from "../../types";
 import { InstallProgress, type InstallChannel } from "../InstallProgress";
@@ -35,6 +36,50 @@ function find<P>(node: ReactNode, type: ComponentType<P> | string): P | undefine
   if (!isValidElement<P & { children?: ReactNode }>(node)) return;
   return node.type === type ? node.props : find(node.props.children, type);
 }
+
+it("translates a cached installation blocker when the language changes", () => {
+  const blocked = "管理商店应用需要 root 权限";
+  const render = () => hookDriver.render(() => CatalogInstaller({
+    app: { id: "tool-demo", name: "Demo", description: "", releases: [] },
+    connection: {} as ConnectionPayload, revision: 1, locked: false, refresh: vi.fn(), onInstalling: vi.fn(),
+    status: { arch: "amd64", dir: "/tmp/demo", version: "", state: "stopped", blocked },
+    details: { source: "", service: "", notice: "" },
+  }));
+  try {
+    for (const locale of ["en", "ja", "ru", "zh-CN"] as const) {
+      selectLanguage(locale);
+      const title = find<{ title: string }>(render(), "alert")?.title;
+      expect(title).toBe(tr(blocked));
+      expect(title === blocked).toBe(locale === "zh-CN");
+    }
+  } finally {
+    selectLanguage("system");
+  }
+});
+
+it("retranslates a failed minimized installation without sending another request", async () => {
+  const reason = "管理商店应用需要 root 权限";
+  const render = () => hookDriver.render(() => CatalogInstaller({
+    app: { id: "tool-demo", name: "Demo", description: "", releases: [{ version: "1.2.3" }] },
+    connection: {} as ConnectionPayload, revision: 1, locked: false, refresh: vi.fn(), onInstalling: vi.fn(),
+    status: { arch: "amd64", dir: "/tmp/demo", version: "", state: "stopped" },
+    details: { source: "", service: "", notice: "" },
+  }));
+  ipc.invoke.mockRejectedValueOnce(new Error(reason));
+  try {
+    selectLanguage("en");
+    find<{ onClick: () => void }>(render(), "button")!.onClick();
+    const dialog = find(render(), InstallDialog)!;
+    (dialog.onOk as () => void)();
+    dialog.onMinimize!();
+    await vi.waitFor(() => expect(ipc.error).toHaveBeenCalledWith(tr(reason)));
+    for (const locale of ["ja", "ru", "zh-CN"] as const) {
+      selectLanguage(locale);
+      expect(find<{ title: string }>(render(), "alert")?.title).toBe(tr(reason));
+    }
+    expect(ipc.invoke).toHaveBeenCalledOnce();
+  } finally { selectLanguage("system"); }
+});
 
 it("installs a new catalog app with automatic card and dialog progress, then refreshes its status", async () => {
   // A test fixture only. Never register this ID in the production allowlist.

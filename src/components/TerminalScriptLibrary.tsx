@@ -255,7 +255,7 @@ function ScriptPicker(props: LibraryProps & { maxHeight: number }) {
             </Tooltip>
             <Tooltip title={!sessionId ? tr("终端未连接") : tr("逐行发送到当前终端并执行")}>
               <Button size="small" type="primary" icon={<Play size={13} />} disabled={!enabled}
-                onClick={() => send("execute")}>{tr("执行")}</Button>
+                onClick={() => send("execute")}>{tr("执行脚本")}</Button>
             </Tooltip>
           </>
         )}
@@ -284,7 +284,7 @@ export function TerminalScriptDraft({ scripts, content, onClose }: {
           onClick={() => {
             onClose();
             void scripts.onSend(content, "execute").catch((error) => message.error(localizeMessage(String(error))));
-          }}>{tr("执行")}</Button>
+          }}>{tr("执行脚本")}</Button>
       </div>
     </div>
   );

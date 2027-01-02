@@ -175,7 +175,7 @@ export function DockerContainers({
     { title: tr("镜像"), dataIndex: "image", ellipsis: true, width: 140 },
     {
       title: tr("状态"),
-      width: 96,
+      width: 140,
       render: (_, container) => {
         const display = containerDisplayStatus(container);
         return (
@@ -298,6 +298,7 @@ export function DockerContainers({
             className="docker-table"
             size="small"
             sticky
+            scroll={{ x: 986 }}
             rowKey={(container) => container.id || container.name}
             pagination={false}
             dataSource={visible}

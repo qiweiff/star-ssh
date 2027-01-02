@@ -230,7 +230,7 @@ export function DockerPanel({
             }}
             onDetail={(name) => openView({ kind: "container-detail", name })}
             onLogs={(name) =>
-              void startLogStream({ title: tr("{0} 日志", name), streamKind: "container", target: name, tail: 200 })
+              void startLogStream({ streamKind: "container", target: name, tail: 200 })
             }
             onExec={onExecContainer}
           />
@@ -258,7 +258,6 @@ export function DockerPanel({
             onOpenDetail={(project: DockerComposeProject) => setView({ kind: "compose-detail", project })}
             onLogs={(project) =>
               void startLogStream({
-                title: tr("{0} Compose 日志", project.name),
                 streamKind: "compose",
                 target: project.configFiles,
                 project: project.name,
@@ -269,7 +268,7 @@ export function DockerPanel({
             onOpenFile={onOpenRemoteFile}
             onExecContainer={onExecContainer}
             onContainerLogs={(name) =>
-              void startLogStream({ title: tr("{0} 日志", name), streamKind: "container", target: name, tail: 200 })
+              void startLogStream({ streamKind: "container", target: name, tail: 200 })
             }
             onContainerDetail={(name) =>
               openView({
@@ -377,7 +376,7 @@ export function DockerPanel({
         name={view.name}
         onBack={goBack}
         onLogs={(name) =>
-          void startLogStream({ title: tr("{0} 日志", name), streamKind: "container", target: name, tail: 200 })
+          void startLogStream({ streamKind: "container", target: name, tail: 200 })
         }
         onExec={onExecContainer}
         onOpenPath={onOpenRemotePath ?? onOpenComposeFolder}

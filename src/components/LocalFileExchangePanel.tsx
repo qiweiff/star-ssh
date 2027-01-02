@@ -428,7 +428,7 @@ export function LocalFileExchangePanel({
     <section className="workspace-panel workspace-panel-framed local-exchange-panel">
       <div className="local-exchange-columns">
         <LocalExchangeFileColumn<LocalFileEntry>
-          title="Windows"
+          title={tr("本机")}
           path={localPath}
           state={{ ...local, refresh: () => loadLocal(attemptedLocalPath.current ?? localDirectoryRef.current) }}
           items={localItems}

@@ -1,9 +1,10 @@
-import { tr } from "../../i18n";
+import { localizeMessage, tr } from "../../i18n";
 import { useRef, useState } from "react";
 import { Alert, App, Button, Descriptions, Select, Space, Typography } from "antd";
 import { ArrowUpRight, Download } from "lucide-react";
 import type { ConnectionPayload } from "../../types";
 import { appErrorMessage } from "../../utils/errors";
+import { useStoreIssue } from "./useStoreIssue";
 import { InstallProgress, useAppInstaller } from "../InstallProgress";
 import { InstallDialog } from "./InstallDialog";
 import { newerVersion, requiresStop, type CatalogAppId, type NativeStatus, type StoreApp } from "./store";
@@ -32,7 +33,7 @@ export function CatalogInstaller({ app, revision, connection, status, details, l
   const { message } = App.useApp();
   const installer = useAppInstaller();
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useStoreIssue();
   const [selection, setSelection] = useState({ version: "", revision: 0 });
   const collapsed = useRef(false);
   const { version, state } = status;
@@ -45,14 +46,14 @@ export function CatalogInstaller({ app, revision, connection, status, details, l
 
   function chooseVersion() {
     collapsed.current = false;
-    setError("");
+    setError();
     setSelection({ version: latest, revision });
     setOpen(true);
   }
 
   async function install() {
     if (!canConfirm) return;
-    setError("");
+    setError();
     onInstalling(true);
     try {
       await installer.install(connection, {
@@ -61,16 +62,15 @@ export function CatalogInstaller({ app, revision, connection, status, details, l
       setOpen(false);
       message.success(details.success ?? (version ? tr("{0} 版本已更新", name) : tr("{0} 安装成功", name)));
     } catch (reason) {
-      const detail = appErrorMessage(reason);
-      setError(detail);
-      if (collapsed.current) message.error(detail);
+      setError(reason);
+      if (collapsed.current) message.error(appErrorMessage(reason));
     } finally {
       onInstalling(false);
     }
   }
 
-  const failure = error && <Alert showIcon type="error" title={error} closable onClose={() => setError("")} />;
-  if (status.blocked) return <><Alert type="warning" title={status.blocked} showIcon />{failure}</>;
+  const failure = error && <Alert showIcon type="error" title={error} closable onClose={() => setError()} />;
+  if (status.blocked) return <><Alert type="warning" title={localizeMessage(status.blocked)} showIcon />{failure}</>;
   return (
     <>
       <div className={styles.foot}>
@@ -89,7 +89,7 @@ export function CatalogInstaller({ app, revision, connection, status, details, l
       {!open && failure}
       <InstallDialog open={open} installer={installer} version={selection.version}
         title={version ? tr("切换 {0} 版本", name) : tr("安装 {0}", name)}
-        onCancel={() => { setOpen(false); setError(""); }}
+        onCancel={() => { setOpen(false); setError(); }}
         onMinimize={() => { collapsed.current = true; setOpen(false); }}
         okText={version ? tr("确认切换") : tr("确认安装")} cancelText={tr("取消")}
         okButtonProps={{ disabled: !canConfirm }} onOk={() => void install()}>

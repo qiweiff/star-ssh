@@ -58,6 +58,14 @@ scan("src");
 for (const list of Object.values(JSON.parse(read("src/i18n/native.json")))) {
   for (const key of list) messages.add(key);
 }
+for (const [key, fields] of Object.entries(JSON.parse(read("src/i18n/nativePatterns.json")))) {
+  messages.add(key);
+  const indexes = [...key.matchAll(/\{(\d+)\}/g)].map(m => Number(m[1]));
+  if (!indexes.length || indexes.length !== fields.length || indexes.some((n, i) => n !== i) ||
+      key.includes("}{") || !/\p{Script=Han}/u.test(key)) {
+    problems.push(`Invalid native message pattern: ${key}`);
+  }
+}
 const actions = read("src-tauri/src/management/catalog.rs");
 for (const match of actions.matchAll(/^\s*"[^"]+",\s*"([^"]+)",\s*\w+,\s*(?:true|false),/gm)) {
   messages.add(match[1]);
@@ -73,6 +81,8 @@ for (const locale of ["en", "ru", "ja"]) {
     reordered[key] = value ?? "";
     if (typeof value !== "string" || !value.trim()) {
       problems.push(`${file} missing: ${key}`);
+    } else if (locale !== "ja" && /\p{Script=Han}/u.test(value)) {
+      problems.push(`${file} untranslated Chinese text: ${key}`);
     } else if (/[\x00-\x08\x0b-\x1f\x7f]/.test(value)) {
       problems.push(file + " invalid control character: " + key);
     } else if (slots(key).join() !== slots(value).join()) {

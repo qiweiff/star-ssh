@@ -43,7 +43,7 @@ export function DockerBackendEndpointInput({ connection, dockerNetwork, protocol
       }).then((ports) => {
         if (!cancelled) setLookup({ ...scope, ports });
       }, (error) => {
-        if (!cancelled) setLookup({ ...scope, error: localizeMessage(String(error)) });
+        if (!cancelled) setLookup({ ...scope, error: String(error) });
       });
     }, 350);
     return () => {
@@ -78,7 +78,7 @@ export function DockerBackendEndpointInput({ connection, dockerNetwork, protocol
         />
       ) : (
         <Typography.Text role="status" type={result?.error ? "danger" : "secondary"} className={styles.feedback}>
-          {result?.error ?? (result ? tr("没有找到候选端口，请手动填写。") : tr("正在查找容器内部端口…"))}
+          {result?.error ? localizeMessage(result.error) : result ? tr("没有找到候选端口，请手动填写。") : tr("正在查找容器内部端口…")}
         </Typography.Text>
       ))}
     </div>

@@ -21,7 +21,7 @@
 .layout {
   display: grid;
   flex: 1 0 auto;
-  grid-template-columns: 156px minmax(0, 1fr);
+  grid-template-columns: minmax(156px, max-content) minmax(0, 1fr);
 }
 
 .navigation {
@@ -30,6 +30,7 @@
   top: 0;
   align-self: start;
   flex-direction: column;
+  max-width: 220px;
   gap: 4px;
   padding: 12px 10px;
   border-inline-end: 1px solid var(--app-border-soft);
@@ -37,6 +38,10 @@
 
 .navigation .navButton {
   justify-content: flex-start;
+  height: auto;
+  min-height: 30px;
+  text-align: start;
+  white-space: normal;
   color: var(--app-text-muted);
 }
 
@@ -59,6 +64,7 @@
   .navigation {
     position: static;
     flex-direction: row;
+    max-width: none;
     flex-wrap: wrap;
     padding: 6px 10px;
     border-inline-end: 0;

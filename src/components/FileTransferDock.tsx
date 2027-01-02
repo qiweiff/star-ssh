@@ -1,4 +1,4 @@
-import { tr } from "../i18n";
+import { localizeMessage, tr } from "../i18n";
 import { LoadingIcon } from "./Loading";
 import { TaskProgress } from "./TaskProgress";
 import { Badge, Button, Tooltip, Typography } from "antd";
@@ -123,7 +123,7 @@ export function FileTransferDock({
                 modal.error({
                   title: tr("传输失败详情"),
                   content: (
-                    <Typography.Paragraph copyable>{task.error}</Typography.Paragraph>
+                    <Typography.Paragraph copyable>{task.error && localizeMessage(task.error)}</Typography.Paragraph>
                   ),
                   okText: tr("关闭"),
                 })
@@ -222,10 +222,10 @@ function TransferTaskStatusLine({
     return (
       <Typography.Text
         className="file-transfer-dock-status-error"
-        ellipsis={{ tooltip: task.error }}
+        ellipsis={{ tooltip: task.error && localizeMessage(task.error) }}
         onClick={task.error ? onShowError : undefined}
       >
-        {task.error ?? tr("传输失败")}
+        {task.error ? localizeMessage(task.error) : tr("传输失败")}
       </Typography.Text>
     );
   }

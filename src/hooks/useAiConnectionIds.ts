@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { App as AntApp } from "antd";
 import { connectionGroupLabel, formatConnectionTarget } from "../utils/connections";
+import { errorText } from "../utils/errors";
 import type { AiConnectionIdRecord, SavedConnection } from "../types";
 
 export type AiConnectionIdsController = ReturnType<typeof useAiConnectionIds>;
@@ -58,7 +59,7 @@ export function useAiConnectionIds(active: boolean, refreshKey = 0) {
       message.success(tr("AI 连接 ID 已生成"));
       return created;
     } catch (cause) {
-      message.error(errorText(cause));
+      message.error(localizeMessage(errorText(cause)));
     } finally {
       creatingRef.current = false;
       setCreating(false);
@@ -80,7 +81,7 @@ export function useAiConnectionIds(active: boolean, refreshKey = 0) {
     try {
       await action();
     } catch (cause) {
-      message.error(errorText(cause));
+      message.error(localizeMessage(errorText(cause)));
       throw cause;
     } finally {
       busyIdsRef.current.delete(id);
@@ -137,9 +138,5 @@ export function useAiConnectionIds(active: boolean, refreshKey = 0) {
     });
   }
 
-  return { items, loading, error, refresh, creating, busyIds, create, createGroup, setEnabled, confirmEnable, confirmDelete };
-}
-
-function errorText(error: unknown) {
-  return localizeMessage(error instanceof Error ? error.message : String(error));
+  return { items, loading, error: localizeMessage(error), refresh, creating, busyIds, create, createGroup, setEnabled, confirmEnable, confirmDelete };
 }

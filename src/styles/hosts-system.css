@@ -45,11 +45,11 @@
 
 .environment-manager-body {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) minmax(180px, 220px);
+  grid-template-rows: minmax(140px, 1fr) minmax(140px, 220px);
   gap: 10px;
   min-height: 0;
   padding: 10px;
-  overflow: hidden;
+  overflow: auto;
 }
 
 .environment-current-section,
@@ -68,7 +68,7 @@
 
 .environment-section-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(120px, 150px);
+  grid-template-columns: minmax(0, 1fr) minmax(120px, 210px);
   align-items: center;
   gap: 8px;
   padding-bottom: 6px;
@@ -144,6 +144,7 @@
 
 .process-manager-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
 }
@@ -153,9 +154,10 @@
 }
 
 .process-manager-toolbar {
-  display: grid;
-  grid-template-columns: minmax(140px, 1fr) auto minmax(360px, auto);
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
   padding: 10px 12px;
   border-bottom: 1px solid var(--app-border-soft);
@@ -163,9 +165,23 @@
   z-index: 2;
 }
 
+.process-manager-filters {
+  flex: 1 0 min(500px, 100%);
+}
+
+.process-manager-filters > :not(.ant-input-search) {
+  flex-shrink: 0;
+}
+
 .process-manager-table {
   min-height: 0;
   overflow: auto;
+}
+
+.process-manager-table .process-manager-state {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .process-manager-pagination {
@@ -187,7 +203,7 @@
 
 .process-manager-detail-item {
   display: grid;
-  grid-template-columns: 92px minmax(0, 1fr);
+  grid-template-columns: minmax(120px, 0.45fr) minmax(0, 1fr);
   align-items: start;
   gap: 8px;
   min-width: 0;
@@ -212,7 +228,7 @@
 
 .host-manager-row {
   display: grid;
-  grid-template-columns: 44px minmax(60px, 0.9fr) minmax(87px, 1.6fr) minmax(54px, 1fr) 42px;
+  grid-template-columns: 68px minmax(60px, 0.9fr) minmax(87px, 1.6fr) minmax(54px, 1fr) 42px;
   min-width: 320px;
   align-items: center;
   gap: 8px;

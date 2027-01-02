@@ -97,6 +97,7 @@ export function CommandPalette({
         title={tr("命令面板")}
         footer={null}
         width={560}
+        centered
         destroyOnHidden
         focusable={{ focusTriggerAfterClose: restoreFocus }}
         onCancel={() => setCommandPaletteOpen(false)}

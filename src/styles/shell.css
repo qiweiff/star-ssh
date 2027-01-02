@@ -379,6 +379,7 @@
 .workspace-sidebar-header {
   grid-area: 1 / 1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-height: 38px;
@@ -389,7 +390,8 @@
 
 .workspace-sidebar-navigation {
   display: flex;
-  flex: 1;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
   align-items: center;
   gap: inherit;
   min-width: 0;
@@ -691,7 +693,7 @@
 }
 
 .command-palette-list {
-  max-height: 420px;
+  max-height: min(420px, calc(100vh - 190px));
   margin-top: 10px;
   overflow: auto;
 }

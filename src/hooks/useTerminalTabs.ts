@@ -14,7 +14,7 @@ import type {
   TmuxSessionInfo,
   SavedConnection,
 } from "../types";
-import { appErrorMessage } from "../utils/errors";
+import { appErrorMessage, errorText } from "../utils/errors";
 import { tmuxAttachCommand, tmuxClientReader, tmuxTerminals } from "../workspace/tmux";
 import { readStoredValue, writeStoredValue } from "../utils/appStorage";
 import {
@@ -440,7 +440,7 @@ export function useTerminalTabs({
       ...currentPane,
       tmux: undefined,
       connecting: false,
-      connectionError: cancelled ? undefined : errorMessage,
+      connectionError: cancelled ? undefined : errorText(error),
       connectAttemptId: undefined,
       output: currentPane.output.append(
         `\r\n\u001b[31m${errorMessage}\u001b[0m\r\n${reconnectHint()}\r\n`,
@@ -698,7 +698,7 @@ export function useTerminalTabs({
         });
         return;
       }
-      updateHelperSetup(tabId, stage, { status: "failed", message: appErrorMessage(error) });
+      updateHelperSetup(tabId, stage, { status: "failed", message: errorText(error) });
     }
   }
 
@@ -873,7 +873,7 @@ export function useTerminalTabs({
       updatePane(tab.id, paneId, (p) => ({
         ...p,
         connecting: false,
-        connectionError: cancelled ? undefined : errorMessage,
+        connectionError: cancelled ? undefined : errorText(error),
         connectAttemptId: undefined,
         output: p.output.append(
           `\r\n\u001b[31m${errorMessage}\u001b[0m\r\n${reconnectHint()}\r\n`,

@@ -1,9 +1,10 @@
-import { tr } from "../../../i18n";
+import { localizeMessage, mark, tr } from "../../../i18n";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Alert, App, Tabs, Typography } from "antd";
 import type { ConnectionPayload } from "../../../types";
 import { usePanelData } from "../../../hooks/usePanelData";
 import { appErrorMessage } from "../../../utils/errors";
+import { useStoreIssue } from "../useStoreIssue";
 import { ScopedModal, useScopedModal } from "../../../utils/tabScopedModal";
 import { copyTextToClipboard } from "../../../utils/clipboard";
 import { LoadingStatus, ReadStatus } from "../../Loading";
@@ -45,7 +46,7 @@ export type DatabaseActions = {
 export function DatabaseConsole({ engine, app, sessionId, connection, binding, containerPort, status, revision,
   locked, setBusy, reload, refresh, renderOverview }: Props) {
   const [tab, setTab] = useState("overview");
-  const [issue, setIssue] = useState("");
+  const [issue, setIssue] = useStoreIssue();
   const [pending, setPending] = useState("");
   const [login, setLogin] = useState<{ username: string; password: string; database: string }>();
   const changing = useRef(false);
@@ -69,11 +70,11 @@ export function DatabaseConsole({ engine, app, sessionId, connection, binding, c
     changing.current = true;
     setBusy(true);
     setPending(op.kind);
-    setIssue("");
+    setIssue();
     try {
       const result = await request(op);
       if (op.kind === "password") {
-        if (!result.password) throw new Error(tr("未取得密码，请刷新后重试。"));
+        if (!result.password) throw new Error(mark("未取得密码，请刷新后重试。"));
         await copyTextToClipboard(copyAddress ? connectionUri(engine, copyAddress, result.password) : result.password);
         message.success(copyAddress ? tr("已复制含密码的连接串") : tr("已复制密码"));
       } else if (op.kind === "grant" && result.username && result.password) {
@@ -83,9 +84,8 @@ export function DatabaseConsole({ engine, app, sessionId, connection, binding, c
       }
       return true;
     } catch (error) {
-      const text = appErrorMessage(error);
-      setIssue(text);
-      message.error(text);
+      setIssue(error);
+      message.error(appErrorMessage(error));
       return false;
     } finally {
       try {
@@ -114,7 +114,7 @@ export function DatabaseConsole({ engine, app, sessionId, connection, binding, c
       ...(engine === "redis" ? [] : [{ key: "databases", label: engine === "mysql" ? tr("数据库与账号") : tr("数据库与角色") }]),
       { key: "backups", label: tr("备份与恢复") }, { key: "settings", label: tr("参数配置") },
     ]} />
-    {(issue || data?.warning) && <Alert showIcon type="warning" title={issue || data?.warning} />}
+    {(issue || data?.warning) && <Alert showIcon type="warning" title={issue || localizeMessage(data?.warning ?? "")} />}
     {tab === "overview" ? renderOverview(
       <DatabaseAccess {...actions} reading={overview.loading && !data} sessionId={sessionId}
         target={target} address={address} forward={forward} />,

@@ -66,6 +66,10 @@
   align-items: center;
   justify-content: center;
   padding-block: 5px;
+  height: 100%;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .modes :global(.ant-segmented-item-icon) {
   display: flex;

@@ -11,7 +11,7 @@ import { SiteCertList, SiteCertListText } from "./SiteCertList";
 import styles from "./WebsiteUpstreams.module.css";
 
 const algorithms = {
-  get round_robin() { return tr("轮询"); },
+  get round_robin() { return tr("轮询分配"); },
   get least_conn() { return tr("最少连接"); },
   get ip_hash() { return tr("IP 哈希"); },
 };

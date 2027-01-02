@@ -60,12 +60,8 @@ export function InboundForm({ connection, rows, index, close, save, locked }: Pr
   const [webSocket, setWebSocket] = useState(!!row.path);
   const [username, setUsername] = useState("");
   const [firstId] = useState(() => crypto.randomUUID());
-  const [error, setError] = useState("");
+  const [showError, setShowError] = useState(false);
   const feedback = useRef<HTMLDivElement>(null);
-  function fail(reason: string) {
-    setError(reason);
-    requestAnimationFrame(() => feedback.current?.scrollIntoView({ block: "nearest" }));
-  }
   const [keysOpen, setKeysOpen] = useState(false);
   const [mode, setMode] = useState(() => initialMode(row.reality));
   const [customSecurity, setCustomSecurity] = useState(() => securityOf(row));
@@ -80,19 +76,19 @@ export function InboundForm({ connection, rows, index, close, save, locked }: Pr
     invoke<SiteCertsCertRecord[]>("site_certs_cert_list", { request: { connection } }), [connection]));
   const eligible = certs.data?.filter(c => c.certType !== "external") ?? [];
   function update(patch: Partial<Inbound>) {
-    setError("");
+    setShowError(false);
     set({ ...row, ...patch });
   }
   function selectSecurity(value: Security) {
     setMode("custom");
     setCustomSecurity(value);
-    setError("");
+    setShowError(false);
     if (value === "reality" && !row.reality) update({ reality: newReality() });
   }
   function selectMode(value: Mode) {
     if (webSocket || locked) return;
     setMode(value);
-    setError("");
+    setShowError(false);
     if (value === "cloudflare" && !row.reality) update({ reality: newReality() });
   }
   function editReality(value: RealitySettings) {
@@ -123,10 +119,14 @@ export function InboundForm({ connection, rows, index, close, save, locked }: Pr
       return domain === host || (domain.startsWith("*.") && host.includes(".") && domain.slice(1) === host.slice(host.indexOf(".")));
     })) warnings.push(tr("连接域名为空或与证书不匹配，客户端可能无法验证证书。"));
   }
+  const error = showError && validateInbound(draft, rows, index);
   function submit() {
     if (locked) return;
-    const validation = validateInbound(draft, rows, index);
-    if (validation) return fail(validation);
+    if (validateInbound(draft, rows, index)) {
+      setShowError(true);
+      requestAnimationFrame(() => feedback.current?.scrollIntoView({ block: "nearest" }));
+      return;
+    }
     save(draft);
   }
   const visionSwitch = row.protocol === "vless" && <Tooltip title={tr("对该入站的所有用户生效，需要客户端支持 Vision。")}>
@@ -167,7 +167,7 @@ export function InboundForm({ connection, rows, index, close, save, locked }: Pr
             options={[{ value: "tcp", label: "TCP" }, { value: "ws", label: "WebSocket", disabled: security === "reality" }]}
             onChange={value => {
               setWebSocket(value === "ws");
-              setError("");
+              setShowError(false);
               if (value === "ws" && !row.path) update({ path: "/" });
             }} />
         </Form.Item>
@@ -206,7 +206,7 @@ export function InboundForm({ connection, rows, index, close, save, locked }: Pr
           onChange={auth => update({ anonymous: auth === "noauth" ? true : undefined })} />
       </Form.Item>}
       {creating && !draft.anonymous && <Form.Item label={tr("首个用户")} tooltip={tr("填写名称后自动生成凭据，也可稍后添加用户。")}>
-        <Input aria-label={tr("首个用户")} autoComplete="off" value={username} placeholder={tr("可选，留空暂不添加用户")} onChange={e => { setUsername(e.target.value); setError(""); }} />
+        <Input aria-label={tr("首个用户")} autoComplete="off" value={username} placeholder={tr("可选，留空暂不添加用户")} onChange={e => { setUsername(e.target.value); setShowError(false); }} />
       </Form.Item>}
       {security === "reality" && row.reality ? <>
         <div className={styles.keyBar}>

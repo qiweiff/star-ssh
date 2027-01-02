@@ -2,7 +2,7 @@ import { tr } from "../../../../i18n";
 import { useId, useState } from "react";
 import { Alert, Button, Input, Space, Typography } from "antd";
 import { ChevronDown, ChevronRight, Shuffle } from "lucide-react";
-import { appErrorMessage } from "../../../../utils/errors";
+import { useStoreIssue } from "../../useStoreIssue";
 import { useScopedModal } from "../../../../utils/tabScopedModal";
 import { newToken, serverConfig, serverForm, type ServerConfig, type ServerForm } from "./model";
 import type { EditProps } from "./FrpManager";
@@ -16,11 +16,11 @@ export function FrpServer({ config, running, locked, saving, save, dirty, setDir
   const initial = serverForm(config);
   const [form, setForm] = useState(initial);
   const [more, setMore] = useState(false);
-  const [issue, setIssue] = useState("");
+  const [issue, setIssue] = useStoreIssue();
   function change(next: ServerForm) {
     setForm(next);
     setDirty(JSON.stringify(next) !== JSON.stringify(initial));
-    setIssue("");
+    setIssue();
   }
   function field(key: keyof ServerForm) {
     return { value: form[key], disabled: locked, onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -30,12 +30,12 @@ export function FrpServer({ config, running, locked, saving, save, dirty, setDir
     try {
       const next = serverConfig(form);
       const changed = next.auth.token !== initial.token || next.bindPort !== config?.bindPort;
-      const apply = () => save(next).catch(error => setIssue(appErrorMessage(error)));
+      const apply = () => save(next).catch(error => setIssue(error));
       if (!running && (!config || !changed)) return void apply();
       modal.confirm({ title: running ? tr("保存配置并重启 frps？") : tr("保存服务端配置？"),
-        content: (running ? tr("重启时现有隧道会短暂中断。") : "") + (changed ? tr("请同步修改使用此服务端的客户端连接信息。") : ""),
+        content: [running && tr("重启时现有隧道会短暂中断。"), changed && tr("请同步修改使用此服务端的客户端连接信息。")].filter(Boolean).join(" "),
         okText: running ? tr("保存并重启") : tr("保存配置"), cancelText: tr("取消"), onOk: apply });
-    } catch (reason) { setIssue(appErrorMessage(reason)); }
+    } catch (reason) { setIssue(reason); }
   }
   return <div className={styles.section}>
     <div>

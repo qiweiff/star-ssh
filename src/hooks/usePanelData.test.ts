@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { hookDriver } from "../test/hookDriver";
+import { selectLanguage, tr } from "../i18n";
 import { usePanelData } from "./usePanelData";
 
 vi.mock("react", async () => {
@@ -14,6 +15,20 @@ afterEach(() => {
   workspace.active = true;
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  selectLanguage("system");
+});
+
+it("redisplays the last error in the selected language without repeating the request", async () => {
+  const load = vi.fn().mockRejectedValue(new Error("用户名已存在"));
+  const render = () => hookDriver.render(() => usePanelData("ssh", load, { auto: false }));
+  selectLanguage("en");
+  await render().refresh();
+  expect(render().error).toBe("Username already exists");
+  for (const language of ["ja", "ru", "zh-CN"] as const) {
+    selectLanguage(language);
+    expect(render().error).toBe(tr("用户名已存在"));
+  }
+  expect(load).toHaveBeenCalledTimes(1);
 });
 
 function deferred<T>() {

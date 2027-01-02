@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { isValidElement, type ReactNode } from "react";
 import { hookDriver } from "../test/hookDriver";
+import { selectLanguage, tr } from "../i18n";
 import { NginxInstaller } from "./site-certs/NginxInstaller";
 import { SiteCertsPanel } from "./SiteCertsPanel";
 import { SiteCertsSidebar } from "./SiteCertsNavigation";
@@ -149,6 +150,7 @@ it("keeps website settings and the form open while editing the Nginx configurati
 
 it("keeps the opening revision when a manual Nginx overwrite was confirmed after another client saved", async () => {
   const connection = {} as ConnectionPayload;
+  const conflict = "网站配置已更新，请重新打开最新配置后保存";
   let record = { ...testWebsite, httpEnabled: true, httpPort: 8080, httpsEnabled: false, httpsPort: 0, revision: "one" };
   ipc.form.validateFields.mockResolvedValue({ name: record.name, domains: record.domains.join(", "), type: "proxy", directTarget: record.target, httpPort: 8080, httpEnabled: true });
   ipc.invoke.mockImplementation(async (cmd, args) => {
@@ -156,7 +158,7 @@ it("keeps the opening revision when a manual Nginx overwrite was confirmed after
     if (cmd === "site_certs_nginx_status") return { installed: true };
     if (cmd === "site_certs_website_save") {
       if (!args.request.forceConfig) throw "CONFIG_MODIFIED";
-      if (args.request.expectedRevision !== record.revision) throw "网站配置已更新";
+      if (args.request.expectedRevision !== record.revision) throw conflict;
     }
     return [];
   });
@@ -168,7 +170,16 @@ it("keeps the opening revision when a manual Nginx overwrite was confirmed after
   await (findElement(render(), WebsiteSettingsPage)!.onSave as () => Promise<unknown>)();
   record = { ...record, httpPort: 9090, revision: "two" };
   await ipc.confirm.mock.calls[0][0].onOk();
-  expect(findElement(render(), WebsiteSettingsPage)?.saveError).toBe("网站配置已更新");
+  expect(findElement(render(), WebsiteSettingsPage)?.saveError).toBe(conflict);
+  try {
+    for (const locale of ["en", "ru", "ja"] as const) {
+      selectLanguage(locale);
+      expect(tr(conflict)).not.toBe(conflict);
+      expect(findElement(render(), WebsiteSettingsPage)?.saveError).toBe(tr(conflict));
+    }
+  } finally {
+    selectLanguage("system");
+  }
   expect(ipc.invoke).toHaveBeenCalledWith("site_certs_website_save", { request: expect.objectContaining({ expectedRevision: "one", forceConfig: true }) });
 });
 

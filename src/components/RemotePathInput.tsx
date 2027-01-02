@@ -1,4 +1,4 @@
-import { getLocale, tr } from "../i18n";
+import { getLocale, localizeMessage, tr } from "../i18n";
 import {
   useCallback,
   useMemo,
@@ -18,6 +18,7 @@ import type {
   RemoteFileList,
 } from "../types";
 import { formatRemoteFileSize, joinRemotePath, parentRemotePath } from "../utils/remoteFiles";
+import { errorText } from "../utils/errors";
 import {
   isRemoteDirectoryKind,
   isRemoteFolderNameValid,
@@ -104,7 +105,7 @@ export function RemotePathInput({
   const jumps = useMemo<JumpChip[]>(() => {
     const chips: JumpChip[] = [
       { key: "root", label: "/", path: "/" },
-      { key: "home", label: "Home", path: homePath || "." },
+      { key: "home", label: tr("主目录"), path: homePath || "." },
     ];
     if (fileManagerPath) {
       chips.push({
@@ -160,7 +161,7 @@ export function RemotePathInput({
           return false;
         }
         if (!silent) {
-          setError(String(loadError));
+          setError(errorText(loadError));
         }
         return false;
       } finally {
@@ -293,7 +294,7 @@ export function RemotePathInput({
         await loadDirectory(currentPath);
       }
     } catch (createError) {
-      message.error(String(createError));
+      message.error(localizeMessage(errorText(createError)));
     } finally {
       setSavingFolder(false);
     }
@@ -459,7 +460,9 @@ export function RemotePathInput({
             <Space>
               <Button onClick={closePicker}>{tr("取消")}</Button>
               <Button type="primary" disabled={!confirmEnabled} onClick={confirmSelection}>
-                {confirmLabel}
+                <Tooltip title={mode === "file" && selected ? confirmLabel : undefined}>
+                  <span className="remote-path-confirm">{confirmLabel}</span>
+                </Tooltip>
               </Button>
             </Space>
           </div>
@@ -548,7 +551,7 @@ export function RemotePathInput({
             {loading ? <PanelLoading label={tr("正在读取目录")} layout="list" /> : (
               <div className="remote-path-list" ref={listRef} role="listbox">
                 {error ? (
-                  <div className="remote-path-list-empty">{error}</div>
+                  <div className="remote-path-list-empty">{localizeMessage(error)}</div>
                 ) : items.length === 0 && !creatingFolder ? (
                   <div className="remote-path-list-empty">
                     {mode === "directory"

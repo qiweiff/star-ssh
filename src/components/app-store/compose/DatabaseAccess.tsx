@@ -75,7 +75,8 @@ export function DatabaseList({ engine, data, locked, ready, confirm, run }: Data
       <div className={css.heading}><Database size={17} />{tr("数据库")}</div>
       <Button type="primary" icon={<Plus size={15} />} disabled={disabled} onClick={() => setName("")}>{tr("创建数据库")}</Button>
     </div>
-    <Typography.Text type="secondary">{tr("每个库可创建一个专用")}{account}。{engine === "postgres"
+    <Typography.Text type="secondary">{engine === "postgres"
+      ? tr("每个库可创建一个专用登录角色。") : tr("每个库可创建一个专用应用账号。")} {engine === "postgres"
       ? tr("授权范围为该库 public 模式的建表、表和序列操作。") : tr("授权范围为该库的全部权限，不含转授权。")} {tr("仅列出符合命名规则的非系统库。")}</Typography.Text>
     <Table<DatabaseRow> rowKey="name" size="small" scroll={{ x: 580 }}
       locale={{ emptyText: ready ? tr("暂无可管理的数据库") : tr("启动服务后可查看数据库") }}

@@ -1,4 +1,4 @@
-import { tr } from "../../i18n";
+import { localizeMessage, tr } from "../../i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { Button, Input, Space, Tooltip, Typography, type InputProps } from "antd";
 import { useRef, useState, type ReactNode } from "react";
@@ -37,9 +37,7 @@ export function BackendEndpointInput({
     target: string;
     protocol?: WebsiteBackendProtocol;
     dockerNetwork?: string;
-    ok: boolean;
-    text: string;
-  }>();
+  } & ({ result: ProbeResult } | { error: string })>();
   const requestId = useRef(0);
 
   async function probe() {
@@ -51,14 +49,9 @@ export function BackendEndpointInput({
       const result = await invoke<ProbeResult>("site_certs_website_backend_probe", {
         request: { connection, target, backendProtocol: protocol, dockerNetwork },
       });
-      if (id === requestId.current) {
-        const detail = result.reachable
-          ? tr("TCP 可连接 · {0} ms", result.durationMs)
-          : probeFailures[result.reason ?? "network"];
-        setFeedback({ target, protocol, dockerNetwork, ok: result.reachable, text: `${result.address} · ${detail}` });
-      }
+      if (id === requestId.current) setFeedback({ target, protocol, dockerNetwork, result });
     } catch (error) {
-      if (id === requestId.current) setFeedback({ target, protocol, dockerNetwork, ok: false, text: String(error) });
+      if (id === requestId.current) setFeedback({ target, protocol, dockerNetwork, error: String(error) });
     } finally {
       setChecking(false);
     }
@@ -97,8 +90,10 @@ export function BackendEndpointInput({
         </Tooltip>
       </div>
       {feedback?.target === target && feedback.protocol === protocol && feedback.dockerNetwork === dockerNetwork && (
-        <Typography.Text role="status" type={feedback.ok ? "success" : "danger"} className={styles.feedback}>
-          {feedback.text}
+        <Typography.Text role="status" type={"result" in feedback && feedback.result.reachable ? "success" : "danger"} className={styles.feedback}>
+          {"error" in feedback ? localizeMessage(feedback.error) : <>{feedback.result.address} · {feedback.result.reachable
+            ? tr("TCP 可连接 · {0} ms", feedback.result.durationMs)
+            : probeFailures[feedback.result.reason ?? "network"]}</>}
         </Typography.Text>
       )}
     </div>

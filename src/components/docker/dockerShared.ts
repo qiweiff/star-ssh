@@ -1,4 +1,4 @@
-import { tr } from "../../i18n";
+import { localizeMessage, tr } from "../../i18n";
 import type {
   DockerComposeProject,
   DockerComposeService,
@@ -298,7 +298,7 @@ export function normalizeContainerDetail(detail: DockerContainerDetail): DockerC
 }
 
 export function formatDockerError(error: unknown) {
-  return String(error);
+  return localizeMessage(error instanceof Error ? error.message : String(error));
 }
 
 export function isImageBusyError(message: string) {

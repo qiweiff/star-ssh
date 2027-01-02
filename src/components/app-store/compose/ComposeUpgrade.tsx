@@ -23,7 +23,7 @@ export function ComposeUpgrade({ plan, database }: { plan: UpgradePlan; database
       <Layers size={16} aria-hidden="true" />
       <div>
         <Typography.Text strong>{tr("保留数据和设置")}</Typography.Text>
-        <div className={styles.descriptionText}>{tr("复用原数据卷、Docker 网络和监听设置。")}{database && tr("数据库配置、密码和备份计划不变。")}</div>
+        <div className={styles.descriptionText}>{tr("复用原数据卷、Docker 网络和监听设置。")} {database && tr("数据库配置、密码和备份计划不变。")}</div>
       </div>
     </div>
     <div className={css.upgradeNote}>
@@ -37,7 +37,7 @@ export function ComposeUpgrade({ plan, database }: { plan: UpgradePlan; database
       </div>
     </div>
     <Alert showIcon type="warning" title={
-      (running ? tr("重建容器会短暂中断服务。") : "") + (recovery ? tr("恢复版本不会还原卷内数据。") : tr("回滚不会撤销数据变更，建议先备份。"))
+      [running && tr("重建容器会短暂中断服务。"), recovery ? tr("恢复版本不会还原卷内数据。") : tr("回滚不会撤销数据变更，建议先备份。")].filter(Boolean).join(" ")
     } />
   </div>;
 }

@@ -36,7 +36,7 @@ export function DockerLogs({
   return (
     <DockerPage>
       <DockerToolbar
-        title={logsState.title}
+        title={logsState.streamKind === "compose" ? tr("{0} Compose 日志", logsState.project) : tr("{0} 日志", logsState.target)}
         subtitle={logsState.target}
         onBack={onBack}
         extra={

@@ -1,4 +1,5 @@
-import { getLocale, tr } from "../../i18n";
+import { errorText } from "../../utils/errors";
+import { listSeparator, localizeMessage, tr } from "../../i18n";
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -49,7 +50,7 @@ export function ConnectionFields({ authType, groupNames, mcpGroups, onSelectPriv
         tooltip={tr("每条连接至少属于一个分组。可同时选择默认分组和其他分组，清空后自动回到默认分组。")}
         extra={shared.length > 0 && (
           <Typography.Text type="warning">
-            {tr("已授权的 AI 可通过「{0}」的分组 ID 访问此连接。", shared.map(connectionGroupLabel).join(getLocale() === "zh-CN" ? "」、「" : ", "))}
+            {tr("已授权的 AI 可通过「{0}」的分组 ID 访问此连接。", shared.map(connectionGroupLabel).join(listSeparator()))}
           </Typography.Text>
         )}
       >
@@ -100,7 +101,7 @@ export function ConnectionFields({ authType, groupNames, mcpGroups, onSelectPriv
           options={[
             { label: tr("密码"), value: "password" },
             { label: tr("私钥"), value: "privateKey" },
-            { label: "Keyboard Interactive", value: "keyboardInteractive" },
+            { label: tr("键盘交互认证"), value: "keyboardInteractive" },
           ]}
           optionType="button"
           buttonStyle="solid"
@@ -202,7 +203,7 @@ export function ConnectionFields({ authType, groupNames, mcpGroups, onSelectPriv
                   try {
                     await invoke("validate_ssh_totp", { value });
                   } catch (error) {
-                    throw new Error(String(error));
+                    throw new Error(localizeMessage(errorText(error)));
                   }
                 },
               }]}

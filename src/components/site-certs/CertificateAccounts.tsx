@@ -1,6 +1,6 @@
 import { localizeMessage, tr } from "../../i18n";
 import { LoadingStatus, PanelLoading } from "../Loading";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { App, Button, Empty, Form, Input, Popconfirm, Segmented, Select, Space, Tag, Typography } from "antd";
 import { Copy, Globe, KeyRound, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
@@ -39,7 +39,7 @@ export function CertificateAccounts({
   const [kind, setKind] = useState(initialKind);
   const [editing, setEditing] = useState<CertificateAccount | "new" | null>(null);
   const [saving, setSaving] = useState(false);
-  const [form] = Form.useForm<AccountInput>();
+  const formId = useId();
   const dns = kind === "dns";
   const list = accounts.filter((item) => item.kind === kind);
   const name = dns ? tr("DNS 账户") : tr("ACME 账户");
@@ -69,13 +69,13 @@ export function CertificateAccounts({
       mask={{ closable: !saving }}
       closable={!saving} keyboard={!saving}
       footer={editing ? undefined : null}
-      onOk={() => form.submit()}
+      okButtonProps={{ form: formId, htmlType: "submit" }}
       okText={tr("保存账户")} cancelText={tr("返回")} confirmLoading={saving}
       cancelButtonProps={{ disabled: saving }}
     >
       {editing ? (
         <Form
-          form={form} layout="vertical" disabled={saving} clearOnDestroy autoComplete="off"
+          id={formId} layout="vertical" disabled={saving} autoComplete="off"
           className="site-certs-website-form"
           initialValues={existing ?? { provider: dns ? "alidns" : ca || "letsencrypt" }}
           onFinish={(input: AccountInput) => void change("save", { ...input, id: existing?.id, kind })}

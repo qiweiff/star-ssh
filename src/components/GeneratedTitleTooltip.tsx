@@ -42,7 +42,7 @@ function observeTitles(root: HTMLElement, refresh: () => void) {
     observer.takeRecords(); // Discard our own writes of the empty title.
     refresh();
   });
-  observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["title", "aria-describedby", "hidden"] });
+  observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["title", "aria-describedby", "aria-expanded", "hidden"] });
   return () => {
     observer.disconnect();
     root.querySelectorAll(`[${hintAttribute}]`).forEach((element) => {
@@ -70,6 +70,16 @@ function popupZIndex(element: Element, base: number) {
   return highest >= base ? highest + 1 : undefined;
 }
 
+// Ant repeats each Select label as a title. When the menu opens upwards,
+// the trigger's tooltip can cover the very option the user wants to click.
+function selectHintIsRedundant(element: Element, text: string) {
+  const trigger = element.matches(".ant-select-content, .ant-select-content-value");
+  if (trigger && element.closest(".ant-select-open")) return true;
+  const label = trigger ? element : element.matches(".ant-select-item-option")
+    ? element.querySelector(".ant-select-item-option-content") : null;
+  return label && label.textContent === text && label.scrollWidth <= label.clientWidth;
+}
+
 export function GeneratedTitleTooltip() {
   const [hint, setHint] = useState<Hint | null>(null);
   const { token } = theme.useToken();
@@ -82,7 +92,8 @@ export function GeneratedTitleTooltip() {
     function refresh() {
       const element = origin?.isConnected ? origin.closest("[title]") : null;
       const text = element?.getAttribute(hintAttribute);
-      const next = element && text && !origin?.closest(".ant-tooltip-open, [hidden]") ? { element, text } : null;
+      const next = element && text && !origin?.closest(".ant-tooltip-open, [hidden]") && !selectHintIsRedundant(element, text)
+        ? { element, text } : null;
       if (pending?.element === next?.element && pending?.text === next?.text) return;
       window.clearTimeout(timer);
       pending = next;

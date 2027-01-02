@@ -6,8 +6,12 @@ export type AppErrorInfo = {
   retryable: boolean;
 };
 
+export function errorText(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export function parseAppError(error: unknown): AppErrorInfo {
-  const raw = error instanceof Error ? error.message : String(error);
+  const raw = errorText(error);
   const normalized = raw.toLowerCase();
   const details = localizeMessage(raw);
   const timedOut = normalized.includes("timed out") || normalized.includes("timeout");

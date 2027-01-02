@@ -1,4 +1,4 @@
-import { tr } from "../i18n";
+import { localizeMessage, tr } from "../i18n";
 import { invoke } from "@tauri-apps/api/core";
 import type { ConnectionPayload, RemoteFileEntry } from "../types";
 import { joinRemotePath, normalizeRemotePath, parentRemotePath } from "./remoteFiles";
@@ -49,8 +49,8 @@ export function isFileWriteConflict(error: unknown) {
 
 export function fileWriteErrorMessage(error: unknown): string {
   if (isFileWriteConflict(error)) return tr("远端配置已变更，请刷新后重新应用修改");
-  if (typeof error === "object" && error !== null && "message" in error) return String(error.message);
-  return String(error);
+  if (typeof error === "object" && error !== null && "message" in error) return localizeMessage(String(error.message));
+  return localizeMessage(String(error));
 }
 
 export function remoteFileActionInitialValue(

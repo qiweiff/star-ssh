@@ -1,4 +1,4 @@
-import { tr } from "../i18n";
+import { localizeMessage, tr } from "../i18n";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Button, Tooltip } from "antd";
 import { AlertTriangle, Circle, FolderOpen, Maximize2, Minimize2, Save, X } from "lucide-react";
@@ -195,15 +195,15 @@ function RemoteEditorNotice({
   onForceRead: () => void;
 }) {
   if (file.state === "loading") {
-    return <PanelLoading layout="editor" label={[file.notice, file.detail].filter(Boolean).join(" · ") || tr("正在读取文件")} />;
+    return <PanelLoading layout="editor" label={[file.notice && localizeMessage(file.notice), file.detail].filter(Boolean).join(" · ") || tr("正在读取文件")} />;
   }
 
   return (
     <div className="remote-editor-notice">
       <AlertTriangle size={52} strokeWidth={1.8} />
-      <div className="remote-editor-notice-title">{file.notice}</div>
+      <div className="remote-editor-notice-title">{file.notice && localizeMessage(file.notice)}</div>
       {file.detail ? (
-        <div className="remote-editor-notice-detail">{file.detail}</div>
+        <div className="remote-editor-notice-detail">{file.state === "blocked" ? localizeMessage(file.detail) : file.detail}</div>
       ) : null}
       {file.state === "large-confirm" ? (
         <Button type="primary" onClick={onContinue}>

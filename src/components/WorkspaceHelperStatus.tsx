@@ -1,4 +1,5 @@
 import { tr } from "../i18n";
+import { appErrorMessage } from "../utils/errors";
 import { useState, type ReactNode } from "react";
 import { Button, Tooltip } from "antd";
 import type { HelperSetup } from "../types";
@@ -72,7 +73,7 @@ export function WorkspaceHelperStatus({
   if (setup.status === "ready") return null;
 
   const preparing = isPreparing(setup);
-  const detail = setup.status === "failed" ? setup.message
+  const detail = setup.status === "failed" ? appErrorMessage(setup.message)
     : setup.status === "incompatible" ? helperVersionDetail(setup) : setupLabels[setup.status];
   return (
     <div className="workspace-helper-status">
@@ -90,7 +91,7 @@ export function WorkspaceHelperWaiting({ setup, inline, children }: {
   inline: boolean;
   children?: ReactNode;
 }) {
-  const detail = setup.status === "failed" ? setup.message
+  const detail = setup.status === "failed" ? appErrorMessage(setup.message)
     : setup.status === "incompatible" ? tr("{0}请升级 StarSSH。", helperVersionDetail(setup)) : undefined;
   return (
     <div className={inline ? "workspace-inline-notice" : "workspace-helper-waiting"}>

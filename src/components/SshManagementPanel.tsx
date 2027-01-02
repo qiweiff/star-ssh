@@ -125,12 +125,12 @@ export function SshManagementPanel({
     void Promise.all([policy.refresh(), local.refresh(), remote.refresh()]);
   }
 
-  async function run(action: () => Promise<void | boolean>, onError = (error: string) => { message.error(error); }) {
+  async function run(action: () => Promise<void | boolean>, onError: (error: string) => void) {
     setBusy(true);
     try {
       return (await action()) !== false;
     } catch (error) {
-      onError(localizeMessage(String(error)));
+      onError(String(error));
       return false;
     } finally {
       setBusy(false);
@@ -365,7 +365,7 @@ export function SshManagementPanel({
       )}
       {(dialog?.kind === "grant" || dialog?.kind === "repair" || dialog?.kind === "installed") && (
         <GrantDialog key={dialog.kind} action={dialog.kind} local={dialog.local} connection={connection}
-          busy={busy} error={keyError} onClose={() => setDialog(undefined)}
+          busy={busy} error={keyError && localizeMessage(keyError)} onClose={() => setDialog(undefined)}
           onSubmit={() => dialog.kind === "installed"
             ? openKeyAction({ kind: "verify", local: dialog.local })
             : void install(dialog.local, dialog.kind === "repair")} />
@@ -431,7 +431,7 @@ function KeyActionDialog({
     >
       <div className={styles.fields}>
         {error && <Alert type="error" showIcon title={quickClose ? tr("当前连接命中了例外规则") : action.kind === "policy" || action.kind === "scope" ? tr("应用登录策略失败") : action.kind === "revoke" ? tr("撤销授权失败") : tr("密钥登录验证失败")}
-          description={<div className={styles.ruleError}>{error.details}</div>}
+          description={<div className={styles.ruleError}>{localizeMessage(error.details)}</div>}
         />}
         {scope && draft && (
           <>

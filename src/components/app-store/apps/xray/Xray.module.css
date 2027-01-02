@@ -121,7 +121,7 @@
   display: grid;
   align-items: center;
   gap: 12px;
-  grid-template-columns: minmax(0, 1fr) minmax(114px, 1fr) 216px;
+  grid-template-columns: minmax(0, 1fr) minmax(114px, 1fr) 256px;
   padding: 10px;
   border-bottom: 1px solid var(--app-border-soft);
 }
@@ -181,14 +181,8 @@
 .transport {
   grid-column: 1 / -1;
   display: grid;
-}
-.transport {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: inherit;
-}
-.listener {
-  grid-template-columns: 1.5fr 1fr 1.3fr .85fr;
-  column-gap: 14px;
 }
 .form > :global(.ant-form-item),
 .transport > :global(.ant-form-item),
@@ -212,11 +206,6 @@
 }
 .feedback:empty {
   display: none;
-}
-@container (max-width: 510px) {
-  .listener {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 @container (max-width: 285px) {
   .listener,

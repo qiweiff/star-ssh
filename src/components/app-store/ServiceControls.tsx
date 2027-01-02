@@ -22,7 +22,7 @@ export function ServiceControls({ controller, title, interrupt, dirty, restart, 
   if (!info) return null;
   function confirm(type: "stop" | "restart") {
     const label = type === "stop" ? tr("停止") : tr("重启");
-    modal.confirm({ title: `${label}${title}？`, content: interrupt ?? tr("现有连接会断开，配置将保留。"),
+    modal.confirm({ title: type === "stop" ? tr("停止 {0}？", title) : tr("重启 {0}？", title), content: interrupt ?? tr("现有连接会断开，配置将保留。"),
       okText: label, cancelText: tr("取消"), okButtonProps: { danger: type === "stop" }, onOk: () => control(type) });
   }
   return <>

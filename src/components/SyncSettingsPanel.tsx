@@ -1,3 +1,4 @@
+import { errorText } from "../utils/errors";
 import { getLocale, localizeMessage, tr } from "../i18n";
 import { Alert, App, Button, Divider, Form, Input, List, Popconfirm, QRCode, Space, Typography } from "antd";
 import { ChevronRight, Globe, History, Layers, LogOut, RefreshCw, ShieldCheck, UserRound } from "lucide-react";
@@ -17,6 +18,14 @@ type ConflictDetail = {
   fields: { field: string; current: string; saved: string }[];
 };
 type Setup = { ticket: string; uri: string; secret: string };
+
+// These fields only contain redaction labels from config_sync::engine.
+// Other values (including user-supplied names that resemble labels) are literal.
+function conflictValue(field: string, value: string) {
+  return ["password", "privateKey", "privateKeyPassphrase", "totpSecret", "keyPem"].includes(field)
+    ? localizeMessage(value)
+    : value;
+}
 
 export function SyncSettingsPanel({ sync, onOpenSecurity, prefill, onPrefilled }: {
   sync: ConfigSync; onOpenSecurity: () => void; prefill?: { url: string }; onPrefilled?: () => void;
@@ -41,7 +50,7 @@ export function SyncSettingsPanel({ sync, onOpenSecurity, prefill, onPrefilled }
     try {
       await task();
     } catch (e) {
-      message.error(localizeMessage(String(e)));
+      message.error(localizeMessage(errorText(e)));
     } finally {
       setWorking(false);
     }
@@ -185,7 +194,7 @@ function SignedInSettings({ sync, s, working, perform, onOpenSecurity }: {
           </div>
           <button className="sync-row" type="button" onClick={onOpenSecurity}>
             <span><ShieldCheck size={16} />{tr("账号安全")}</span>
-            <span>{tr("双重验证（2FA）")}{s.mfa ? tr("已开启") : tr("未开启")}</span>
+            <span>{tr("{0}：{1}", tr("双重验证（2FA）"), s.mfa ? tr("已开启") : tr("未开启"))}</span>
             <ChevronRight size={16} />
           </button>
         </section>
@@ -261,8 +270,8 @@ function SignedInSettings({ sync, s, working, perform, onOpenSecurity }: {
                         title={row.field}
                         description={
                           <div className="sync-difference">
-                            <pre>{row.current}</pre>
-                            <pre>{row.saved}</pre>
+                            <pre>{conflictValue(row.field, row.current)}</pre>
+                            <pre>{conflictValue(row.field, row.saved)}</pre>
                           </div>
                         }
                       />
@@ -326,7 +335,7 @@ export function SyncSecurityDialog({ sync, onClose }: { sync: ConfigSync; onClos
       }
     } catch (error) {
       if (action === "enable") setSetup(null);
-      message.error(localizeMessage(String(error)));
+      message.error(localizeMessage(errorText(error)));
     } finally {
       setWorking(false);
     }

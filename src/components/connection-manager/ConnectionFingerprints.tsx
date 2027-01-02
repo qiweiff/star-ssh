@@ -1,3 +1,4 @@
+import { errorText } from "../../utils/errors";
 import { localizeMessage, tr } from "../../i18n";
 import { SkeletonBar } from "../Loading";
 import { Alert, App, Button, Checkbox, Tag, Typography } from "antd";
@@ -93,7 +94,7 @@ function FingerprintDialog({ selection, sync, stale, loading, refresh, close }: 
       message.success(batch ? tr("已在本机信任 {0} 台服务器的指纹", selection.rows.length) : tr("已在本机信任该服务器指纹"));
     } catch (cause) {
       setChecked(false);
-      message.error(localizeMessage(String(cause)));
+      message.error(localizeMessage(errorText(cause)));
     } finally {
       await refresh();
       setSaving(false);

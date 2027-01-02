@@ -1,3 +1,4 @@
+import { errorText } from "../utils/errors";
 import { localizeMessage, tr } from "../i18n";
 import { App as AntApp, Button, Switch, Tag, Tooltip, Typography } from "antd";
 import { AccessButton, accessLabel } from "./McpManagement";
@@ -29,7 +30,7 @@ export function AiConnectionIdCard({
       await copyTextToClipboard(item.id);
       message.success(tr("ID 已复制"));
     } catch (error) {
-      message.error(localizeMessage(error instanceof Error ? error.message : String(error)));
+      message.error(localizeMessage(errorText(error)));
     }
   }
 
@@ -39,12 +40,12 @@ export function AiConnectionIdCard({
         <div className="mcp-id-icon">{isGroup ? <Folder size={17} /> : <Server size={17} />}</div>
         <div className="mcp-id-copy">
           <div className="mcp-id-title-row">
-            <Typography.Text strong ellipsis>{aiConnectionLabel(item)}</Typography.Text>
+            <Typography.Text strong ellipsis={{ tooltip: true }}>{aiConnectionLabel(item)}</Typography.Text>
             <Tag color={item.enabled ? "success" : "default"}>
               {item.enabled ? tr("本机可用") : tr("本机未授权")}
             </Tag>
           </div>
-          <Typography.Text type="secondary" ellipsis>
+          <Typography.Text type="secondary" ellipsis={{ tooltip: true }}>
             {target} · {accessLabel(item.management)}
           </Typography.Text>
         </div>

@@ -186,11 +186,11 @@ export function AppStorePanel(props: Props) {
             placeholder={tr("搜索名称、分类或描述")} aria-label={tr("搜索应用")} allowClear autoComplete="off"
             value={filters.query} onChange={e => setFilters({ ...filters, query: e.target.value })}
             suffix={<span className={styles.meta} role="status">{filtered && !pending ? tr("{0} 项", matches) : ""}</span>} />
-          <Select className={styles.category} aria-label={tr("筛选应用分类")} options={choices(tr("全部分类"), categories)}
+          <Select popupMatchSelectWidth={false} className={styles.category} aria-label={tr("筛选应用分类")} options={choices(tr("全部分类"), categories)}
             value={filters.category} onChange={category => setFilters({ ...filters, category })} />
-          <Select className={styles.method} aria-label={tr("筛选安装方式")} options={choices(tr("全部安装方式"), methods)}
+          <Select popupMatchSelectWidth={false} className={styles.method} aria-label={tr("筛选安装方式")} options={choices(tr("全部安装方式"), methods)}
             value={filters.method} onChange={method => setFilters({ ...filters, method })} />
-          <Select className={styles.state} aria-label={tr("筛选应用状态")} options={choices(tr("全部状态"), statuses)}
+          <Select popupMatchSelectWidth={false} className={styles.state} aria-label={tr("筛选应用状态")} options={choices(tr("全部状态"), statuses)}
             disabled={!props.connection} value={filters.status} onChange={status => setFilters({ ...filters, status })} />
           <Tooltip title={tr("重置搜索和筛选")}>
             <Button aria-label={tr("重置搜索和筛选")} type="text" icon={<RotateCcw size={15} />}
@@ -206,7 +206,7 @@ export function AppStorePanel(props: Props) {
       {!props.connection && props.notice}
       {catalog.loading && !listing && <PanelLoading layout="cards" label={tr("正在读取应用目录")} />}
       {catalog.error && <Alert type="error" showIcon title={catalog.error} action={<Button size="small" disabled={!!installing || checking} onClick={() => void check()}>{tr("重试")}</Button>} />}
-      {listing?.warning && <Alert type="warning" showIcon title={listing.warning} />}
+      {listing?.warning && <Alert type="warning" showIcon title={localizeMessage(listing.warning)} />}
       {listing && !matches && (pending ? <PanelLoading layout="cards" label={tr("正在检查应用状态")} /> :
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={filtered ? tr("没有匹配的应用") :
           installedOnly ? tr("当前服务器暂无已安装的商店应用") : tr("应用目录为空")}>
@@ -218,7 +218,7 @@ export function AppStorePanel(props: Props) {
         const Card = app.compose ? ComposeCard : AppCard;
         return <Card key={app.id} {...props} app={app} revision={listing.revision}
           refreshKey={refreshKey} preview={!!menu?.preview} reloadCatalog={check} catalogLoading={checking || catalog.loading}
-          catalogWarning={catalog.error || listing.warning} installing={installing} setInstalling={setInstalling}
+          catalogWarning={catalog.error || (listing.warning && localizeMessage(listing.warning))} installing={installing} setInstalling={setInstalling}
           meta={meta} hidden={hidden} managing={opened} manage={manage} report={report} />;
       })}
     </div>
