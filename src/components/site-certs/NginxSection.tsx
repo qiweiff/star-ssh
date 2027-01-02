@@ -1,4 +1,4 @@
-import { tr } from "../../i18n";
+import { localizeMessage, tr } from "../../i18n";
 import { Alert, Button, Space, Tag, Tooltip, Typography } from "antd";
 import {
   Clipboard,
@@ -78,7 +78,7 @@ export function NginxSection({
       </div>
 
       {status?.listenerWarning && (
-        <Alert type="warning" showIcon title={status.listenerWarning} />
+        <Alert type="warning" showIcon title={localizeMessage(status.listenerWarning)} />
       )}
 
       {canStartService ? (

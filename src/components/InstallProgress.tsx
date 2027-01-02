@@ -1,4 +1,4 @@
-import { localizeMessage, tr } from "../i18n";
+import { localizeMessage, mark, tr } from "../i18n";
 import { useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { ConnectionPayload, NginxChoice, SiteCertsNginxStatus } from "../types";
@@ -35,7 +35,7 @@ export function useAppInstaller() {
     refresh?: () => Promise<void>,
     initial: Step = { stage: "preparing" },
   ) {
-    if (active.current) throw new Error(tr("正在安装，请稍候。"));
+    if (active.current) throw new Error(mark("正在安装，请稍候。"));
     const channel = new Channel<Event>(event => setProgress(toStep(event)));
     active.current = true;
     setProgress(initial);

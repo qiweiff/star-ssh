@@ -1,7 +1,19 @@
 .docker-panel {
   display: grid;
-  grid-template-columns: 148px minmax(0, 1fr);
+  grid-template-columns: minmax(148px, max-content) minmax(0, 1fr);
   overflow: hidden;
+}
+
+.docker-sidebar {
+  overflow: auto;
+}
+
+.docker-sidebar-title {
+  max-width: 164px;
+}
+
+.docker-nav-item {
+  grid-template-columns: auto minmax(max-content, 1fr) auto;
 }
 
 .docker-nav-item strong {
@@ -59,7 +71,7 @@
 }
 
 .docker-status-filter {
-  width: 108px;
+  width: 128px;
 }
 
 .docker-entity-link {
@@ -220,6 +232,9 @@
 
 .docker-status-tag {
   min-width: 64px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
   margin: 0;
   cursor: pointer;
   text-align: center;
@@ -302,16 +317,20 @@
 }
 
 .docker-log-toolbar {
-  display: grid;
-  grid-template-columns: minmax(220px, 1fr) 104px auto auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 10px 12px;
   border-bottom: 1px solid var(--app-border-soft);
   background: var(--app-panel-soft);
 }
 
+.docker-log-toolbar .ant-input-search {
+  flex: 1 1 180px;
+}
+
 .docker-log-tail {
-  width: 104px;
+  width: 136px;
 }
 
 .docker-log-view {
@@ -353,15 +372,28 @@
 
 @media (max-width: 860px) {
   .docker-panel {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
 
   .docker-sidebar {
     flex-direction: row;
     align-items: center;
     overflow-x: auto;
+    padding-block: 6px;
     border-right: 0;
     border-bottom: 1px solid var(--app-border-soft);
+  }
+
+  .docker-nav-item {
+    flex: 1 0 auto;
+    width: auto;
+    gap: 5px;
+    padding-inline: 6px;
+  }
+
+  .docker-nav-item[aria-current="page"] {
+    padding-inline-start: 5px;
   }
 
   .docker-sidebar-title {

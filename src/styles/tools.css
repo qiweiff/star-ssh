@@ -19,7 +19,7 @@
 }
 
 .port-forward-add-form .ant-select {
-  width: 144px;
+  min-width: 180px;
 }
 
 .port-forward-add-form .ant-input {

@@ -107,7 +107,7 @@ export function SiteCertsPanel({
   const [selectedCaId, setSelectedCaId] = useState<string>();
   const isTrustTabActive = activeTool === "ca" && activeCaTab === "trust";
   const [websiteSettings, setWebsiteSettings] = useState<SiteCertsWebsiteRecord | "create" | null>(null);
-  const [websiteSaveError, setWebsiteSaveError] = useState<string | null>(null);
+  const [websiteSaveError, setWebsiteSaveError] = useState<{ message: () => string } | null>(null);
   const editingWebsite = websiteSettings === "create" ? null : websiteSettings;
   const [accountKind, setAccountKind] = useState<CertificateAccount["kind"] | null>(null);
   const [manual, setManual] = useState<ManualDnsChallenge | null>(null);
@@ -548,13 +548,13 @@ export function SiteCertsPanel({
       }
       setManual(null);
       setPublicCertIssueSteps((current) =>
-        applyCertIssueProgress(current, { step: "done", title: tr("申请完成") }, "done"),
+        applyCertIssueProgress(current, { step: "done", title: "" }, "done"),
       );
       clearCertRemoteStatus(result.id);
       await Promise.all([loadCertRecords(), loadStatus()]);
       if (!renewal) setPublicCertModalOpen(false);
       const cleanup = manual ? tr("，可删除本次添加的 TXT 记录") : "";
-      if (result.warning) message.warning(tr("证书已签发{0}。{1}", cleanup, result.warning), 10);
+      if (result.warning) message.warning(tr("证书已签发{0}。{1}", cleanup, localizeMessage(result.warning)), 10);
       else message.success((renewal ? tr("证书已续期") : tr("证书已签发")) + cleanup);
       if (renewal) setCertDialog(null);
     } catch (error) {
@@ -576,12 +576,12 @@ export function SiteCertsPanel({
           }
           return applyCertIssueProgress(
             current,
-            { step: currentStep.step, title: currentStep.title, detail: text },
+            { step: currentStep.step, title: "", detail: text },
             "error",
           );
         });
         setPublicCertIssueError(text);
-        message.error(text);
+        message.error(localizeMessage(text));
         if (settings.method === "http") void loadStatus();
       }
     } finally {
@@ -823,7 +823,7 @@ export function SiteCertsPanel({
         confirmWebsiteCertificateRepair(error, cert, forceConfig, expectedRevision);
         return;
       }
-      setWebsiteSaveError(String(error));
+      setWebsiteSaveError({ message: () => localizeMessage(String(error)) });
     } finally {
       setAction(null);
     }
@@ -835,12 +835,12 @@ export function SiteCertsPanel({
       records = await readWebsites();
       setWebsites(records);
     } catch (error) {
-      setWebsiteSaveError(tr("网站「{0}」已存在，读取网站列表失败。\n{1}", name, String(error)));
+      setWebsiteSaveError({ message: () => tr("网站「{0}」已存在，读取网站列表失败。\n{1}", name, localizeMessage(String(error))) });
       return;
     }
     const existing = records.find((website) => website.name === name);
     if (!existing) {
-      setWebsiteSaveError(tr("最新的网站列表中未找到「{0}」，请重试保存。", name));
+      setWebsiteSaveError({ message: () => tr("最新的网站列表中未找到「{0}」，请重试保存。", name) });
       return;
     }
     modal.confirm({
@@ -1142,7 +1142,7 @@ export function SiteCertsPanel({
         certRecords={certRecords}
         editingWebsite={editingWebsite}
         saving={action === "save-website"}
-        saveError={websiteSaveError}
+        saveError={websiteSaveError?.message() ?? null}
         resetting={action === `reset-website-config:${editingWebsite?.name}`}
         onSave={() => saveWebsite()}
         onOpenConfig={openWebsiteConfig}
@@ -1393,7 +1393,7 @@ function formatExternalCertError(error: string) {
   ) {
     return tr("无法添加外部证书：{0}。请确认路径在远端存在，且当前 SSH 用户可以读取证书和私钥。", detail);
   }
-  return error;
+  return localizeMessage(error);
 }
 
 function formatActionSuccess(action: NginxAction) {

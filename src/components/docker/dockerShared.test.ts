@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { selectLanguage, tr } from "../../i18n";
 import {
   filterContainers,
   filterLogs,
+  formatDockerError,
   isImageBusyError,
   matchesKeyword,
   normalizeComposeProject,
@@ -73,6 +75,22 @@ describe("dockerShared", () => {
     expect(parseDockerAvailability("container not found").reason).toBe("other");
   });
 
+  it("localizes known Docker errors without rewriting remote messages or logs", () => {
+    const known = new Error("请联系管理员启动 Docker 服务。");
+    const output = "remote daemon: 请联系管理员启动 Docker 服务。";
+    try {
+      for (const locale of ["en", "ru", "ja"] as const) {
+        selectLanguage(locale);
+        expect(formatDockerError(known)).toBe(tr(known.message));
+        expect(formatDockerError(known)).not.toBe(known.message);
+        expect(formatDockerError(output)).toBe(output);
+        expect(filterLogs(known.message, "")).toBe(known.message);
+      }
+    } finally {
+      selectLanguage("system");
+    }
+  });
+
   it("converts create form values into helper payload", () => {
     expect(
       toCreateRequest({
@@ -115,7 +133,6 @@ describe("docker overlay views", () => {
     expect(
       isDockerOverlayView({
         kind: "logs",
-        title: "nginx 日志",
         streamKind: "container",
         target: "nginx",
       }),

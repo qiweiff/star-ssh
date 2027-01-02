@@ -5,7 +5,7 @@ import { WorkspaceActivity } from "../../../utils/workspaceActivity";
 import { Alert, App, Button, Space, Tag, Tooltip, Typography } from "antd";
 import { ArrowUpRight, Download, HardDrive } from "lucide-react";
 import { connectionTarget } from "../../../utils/terminalSessions";
-import { appErrorMessage } from "../../../utils/errors";
+import { useStoreIssue } from "../useStoreIssue";
 import { usePanelData } from "../../../hooks/usePanelData";
 import { InstallProgress, useAppInstaller } from "../../InstallProgress";
 import type { CardProps } from "../AppStorePanel";
@@ -30,7 +30,7 @@ export function ComposeCard(props: CardProps) {
   const installer = useAppInstaller();
   const [draft, setDraft] = useState(() => draftBinding(spec.port));
   const [dialog, setDialog] = useState<number>();
-  const [issue, setIssue] = useState("");
+  const [issue, setIssue] = useStoreIssue();
   const read = useCallback(() => composeAction(connection!, id, revision, { type: "status" }), [connection, id, revision]);
   const { data, loading, refresh, error } = usePanelData(target, read,
     { refreshKey: `${refreshKey}:${revision}`, auto: !preview || managing !== id,
@@ -54,12 +54,12 @@ export function ComposeCard(props: CardProps) {
   async function removeVolume(confirm: string) {
     if (locked || !connection || !retained || confirm !== retained.volume) return;
     setInstalling(id);
-    setIssue("");
+    setIssue();
     try {
       await composeAction(connection, id, revision, { type: retained.type, instance: retained.instance, confirm });
       message.success(missing ? tr("已清理 {0} 的保留记录", app.name) : tr("已删除数据卷 {0}", retained.volume));
     } catch (e) {
-      setIssue(appErrorMessage(e));
+      setIssue(e);
     } finally {
       await refresh();
       setInstalling(undefined);
@@ -69,7 +69,7 @@ export function ComposeCard(props: CardProps) {
   async function install() {
     if (!ready || !connection || !binding) return;
     setInstalling(id);
-    setIssue("");
+    setIssue();
     try {
       await installer.run<unknown, ComposeProgress>(
         progress => composeAction(connection, id, revision, { type: "install", binding }, progress),
@@ -77,7 +77,7 @@ export function ComposeCard(props: CardProps) {
       setDialog(undefined);
       message.success(tr("{0} 已安装，健康检查通过", app.name));
     } catch (e) {
-      setIssue(appErrorMessage(e));
+      setIssue(e);
     } finally {
       setInstalling(undefined);
     }
@@ -103,8 +103,8 @@ export function ComposeCard(props: CardProps) {
       </div>
     </div>
     <div className={styles.description}>{localizeMessage(app.description)}</div>
-    {(error || data?.blocked) && <Alert type="warning" showIcon title={error || data?.blocked} />}
-    {issue && !dialog && <Alert type="error" showIcon title={issue} closable onClose={() => setIssue("")} />}
+    {(error || data?.blocked) && <Alert type="warning" showIcon title={error || localizeMessage(data?.blocked ?? "")} />}
+    {issue && !dialog && <Alert type="error" showIcon title={issue} closable onClose={() => setIssue()} />}
     <div className={styles.foot}>
       {installer.progress ? <>
         <div className={styles.workspaceProgress}><InstallProgress step={installer.progress} /></div>
@@ -122,7 +122,7 @@ export function ComposeCard(props: CardProps) {
               if (card?.need !== "ready") return openWorkspace("docker", true);
               if (installed) return manage(id);
               setDraft(draftBinding(spec.port, data?.binding));
-              setIssue("");
+              setIssue();
               setDialog(revision);
             }}>{card?.button || tr("安装")}</Button>}
         </Space>

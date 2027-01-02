@@ -42,11 +42,11 @@ export function useRemoteDataDirForm(
       message.success(result.migrated ? tr("数据目录已迁移") : tr("数据目录已更新"));
       onConfigured(result);
     } catch (error) {
-      setSaveError(localizeMessage(String(error)));
+      setSaveError(String(error));
     } finally {
       setSaving(false);
     }
   }
 
-  return { path, changePath, saving, saveError, submit };
+  return { path, changePath, saving, saveError: localizeMessage(saveError), submit };
 }

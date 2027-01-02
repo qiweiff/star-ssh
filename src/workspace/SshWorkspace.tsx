@@ -1,3 +1,4 @@
+import { appErrorMessage } from "../utils/errors";
 import { tr } from "../i18n";
 import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { LoadingIcon } from "../components/Loading";
@@ -244,7 +245,7 @@ export function SshWorkspace({
         return (
           <PanelDataError
             title={tr("SSH 连接失败")}
-            error={ssh.message}
+            error={appErrorMessage(ssh.message)}
             loaded={false}
             onRetry={onReconnect}
           />

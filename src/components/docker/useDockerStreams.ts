@@ -6,7 +6,7 @@ import { formatDockerError, trimLogBuffer } from "./dockerShared";
 import { openDockerStream } from "./dockerStream";
 import type { DockerLogsState, DockerPullState } from "./types";
 
-export type LogOptions = Pick<DockerLogsState, "title" | "streamKind" | "target" | "tail" | "project">;
+export type LogOptions = Pick<DockerLogsState, "streamKind" | "target" | "tail" | "project">;
 
 export function useDockerStreams(connection: ConnectionPayload) {
   const { message } = App.useApp();

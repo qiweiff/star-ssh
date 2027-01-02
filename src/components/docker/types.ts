@@ -22,7 +22,7 @@ export type DockerView =
   | { kind: "network-create" }
   | { kind: "volume-detail"; name: string }
   | { kind: "volume-create" }
-  | { kind: "logs"; title: string; streamKind: DockerLogsKind; target: string; tail?: number; project?: string }
+  | { kind: "logs"; streamKind: DockerLogsKind; target: string; tail?: number; project?: string }
   | { kind: "pull"; reference: string };
 
 export function isDockerOverlayView(view: DockerView) {
@@ -40,7 +40,6 @@ export type DockerAvailability = {
 };
 
 export type DockerLogsState = {
-  title: string;
   logs: string;
   loading: boolean;
   keyword: string;

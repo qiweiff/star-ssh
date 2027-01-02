@@ -101,7 +101,7 @@ export function DockerContainerCreate({
           <Form.Item name="name" label={tr("容器名称")}>
             <Input placeholder={tr("可选")} />
           </Form.Item>
-          <Form.Item name="hostname" label="Hostname">
+          <Form.Item name="hostname" label={tr("主机名")}>
             <Input placeholder={tr("可选")} />
           </Form.Item>
           <Form.Item name="restartPolicy" label={tr("重启策略")}>
@@ -110,10 +110,10 @@ export function DockerContainerCreate({
         </div>
 
         <Typography.Text strong>{tr("命令")}</Typography.Text>
-        <Form.Item name="entrypoint" label="Entrypoint">
+        <Form.Item name="entrypoint" label={tr("入口点")}>
           <Input placeholder={tr("可选，例如 /bin/sh")} />
         </Form.Item>
-        <Form.Item name="command" label="Command">
+        <Form.Item name="command" label={tr("命令")}>
           <Input placeholder={tr("可选，空格分隔")} />
         </Form.Item>
         <Form.Item name="workingDir" label={tr("工作目录")}>
@@ -128,8 +128,8 @@ export function DockerContainerCreate({
           {(fields, { add, remove }) => (
             <Form.Item label={tr("端口映射")}>
               <Space direction="vertical" className="docker-form-list">
-                {fields.map((field) => (
-                  <Space.Compact block key={field.key}>
+                {fields.map(({ key, ...field }) => (
+                  <Space.Compact block key={key}>
                     <Form.Item {...field} name={[field.name, "host"]} noStyle>
                       <Input placeholder={tr("主机端口")} />
                     </Form.Item>
@@ -160,8 +160,8 @@ export function DockerContainerCreate({
           {(fields, { add, remove }) => (
             <Form.Item label={tr("挂载")}>
               <Space direction="vertical" className="docker-form-list">
-                {fields.map((field) => (
-                  <div className="docker-volume-row" key={field.key}>
+                {fields.map(({ key, ...field }) => (
+                  <div className="docker-volume-row" key={key}>
                     <Form.Item {...field} name={[field.name, "source"]} noStyle>
                       <Input placeholder={tr("主机路径或卷名")} />
                     </Form.Item>
@@ -187,13 +187,13 @@ export function DockerContainerCreate({
           {(fields, { add, remove }) => (
             <Form.Item label={tr("环境变量")}>
               <Space direction="vertical" className="docker-form-list">
-                {fields.map((field) => (
-                  <Space.Compact block key={field.key}>
+                {fields.map(({ key, ...field }) => (
+                  <Space.Compact block key={key}>
                     <Form.Item {...field} name={[field.name, "key"]} noStyle>
-                      <Input placeholder="KEY" />
+                      <Input placeholder={tr("变量名")} />
                     </Form.Item>
                     <Form.Item {...field} name={[field.name, "value"]} noStyle>
-                      <Input placeholder="VALUE" />
+                      <Input placeholder={tr("变量值")} />
                     </Form.Item>
                     <Button onClick={() => remove(field.name)}>{tr("删除")}</Button>
                   </Space.Compact>

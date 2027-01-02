@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ConnectionPayload } from "../../types";
-import { appErrorMessage } from "../../utils/errors";
+import { appErrorMessage, errorText } from "../../utils/errors";
 import { useWorkspaceVisible } from "../../utils/workspaceActivity";
 import { appendSample, type OverviewSample } from "./metrics";
 
@@ -52,7 +52,7 @@ export function useOverview(connection: ConnectionPayload, interval: number) {
       } catch (error) {
         if (stopped) return;
         reset.current = true;
-        setSnapshot((previous) => ({ ...previous, error: appErrorMessage(error) }));
+        setSnapshot((previous) => ({ ...previous, error: errorText(error) }));
         delay = Math.max(5000, interval);
       } finally {
         pending.current = undefined;
@@ -79,5 +79,5 @@ export function useOverview(connection: ConnectionPayload, interval: number) {
     };
   }, [connection, interval, visible]);
 
-  return { ...snapshot, refreshing, refresh: () => manualRead.current?.() };
+  return { ...snapshot, error: snapshot.error && appErrorMessage(snapshot.error), refreshing, refresh: () => manualRead.current?.() };
 }

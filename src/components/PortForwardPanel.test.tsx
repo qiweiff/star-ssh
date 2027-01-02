@@ -75,15 +75,15 @@ it("refreshes saved rules after opening, closing and deleting a forward", async 
   expect(findProps(render(), Button, "历史记录")).toBeUndefined();
 
   ipc.panel.refresh.mockImplementationOnce(async () => { ipc.panel.data = [{ ...rule, enabled: false }]; });
-  click(rowActions(rule), "关闭");
+  click(rowActions(rule), "停用");
   expect(ipc.invoke).toHaveBeenLastCalledWith("set_ssh_port_forward_enabled", {
     sessionId: "session", id: rule.id, enabled: false,
   });
   await vi.waitFor(() => expect(table().dataSource).toEqual([{ ...rule, enabled: false }]));
-  expect(findProps(rowActions(ipc.panel.data[0]), Button, "开启")?.disabled).toBe(false);
+  expect(findProps(rowActions(ipc.panel.data[0]), Button, "启用")?.disabled).toBe(false);
 
   ipc.panel.refresh.mockImplementationOnce(async () => { ipc.panel.data = [rule]; });
-  click(rowActions(ipc.panel.data[0]), "开启");
+  click(rowActions(ipc.panel.data[0]), "启用");
   expect(ipc.invoke).toHaveBeenLastCalledWith("set_ssh_port_forward_enabled", {
     sessionId: "session", id: rule.id, enabled: true,
   });

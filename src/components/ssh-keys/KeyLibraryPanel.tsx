@@ -6,7 +6,7 @@ import { SkeletonBar } from "../Loading";
 import { Alert, App, Button, Input, Typography } from "antd";
 import { ChevronRight, Download, KeyRound, LockKeyhole, LockKeyholeOpen, Plus, Server, Trash2 } from "lucide-react";
 import { usePanelData } from "../../hooks/usePanelData";
-import { appErrorMessage } from "../../utils/errors";
+import { appErrorMessage, errorText } from "../../utils/errors";
 import { ScopedModal } from "../../utils/tabScopedModal";
 import { SettingsPage } from "../connection-manager/SettingsLayout";
 import { PanelData, PanelEmpty } from "../PanelData";
@@ -22,7 +22,8 @@ export function KeyLibraryPanel({ active }: { active: boolean }) {
   const { message } = App.useApp();
   const [dialog, setDialog] = useState<KeyDialog>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const [rawError, setError] = useState<string>();
+  const error = rawError && appErrorMessage(rawError);
   const keys = local.data?.keys ?? [];
   const targets = dialog?.kind === "choose" ? getTargets() : [];
 
@@ -38,7 +39,7 @@ export function KeyLibraryPanel({ active }: { active: boolean }) {
       await action();
       show();
     } catch (err) {
-      setError(appErrorMessage(err));
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }

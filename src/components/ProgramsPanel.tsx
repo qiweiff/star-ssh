@@ -1,4 +1,4 @@
-import { tr } from "../i18n";
+import { localizeMessage, tr } from "../i18n";
 import { useCallback, useState } from "react";
 import { Alert, App, Button, Dropdown, Space, Table, Tag, Tooltip, Typography } from "antd";
 import { FileText, MoreHorizontal, Play, Plus, RefreshCw, RotateCw, Square } from "lucide-react";
@@ -59,7 +59,7 @@ export function ProgramsPanel({ connection }: { connection: ConnectionPayload })
 
   const columns: ColumnsType<ProgramEntry> = [
     {
-      title: tr("程序名称"), dataIndex: "name", width: "30%",
+      title: tr("程序名称"), dataIndex: "name", width: "25%",
       render: (_, program) => (
         <div className={styles.identity}>
           <Typography.Text strong ellipsis={{ tooltip: program.name }}>{program.name}</Typography.Text>
@@ -68,26 +68,26 @@ export function ProgramsPanel({ connection }: { connection: ConnectionPayload })
       ),
     },
     {
-      title: tr("状态"), dataIndex: "state", width: 95,
+      title: tr("状态"), dataIndex: "state", width: 118,
       render: (value: ProgramEntry["state"], program) => (
-        <Tooltip title={program.stateError}><Tag color={states[value][1]}>{states[value][0]}</Tag></Tooltip>
+        <Tooltip title={program.stateError && localizeMessage(program.stateError)}><Tag color={states[value][1]}>{states[value][0]}</Tag></Tooltip>
       ),
     },
     {
-      title: tr("启动命令"), dataIndex: "command", ellipsis: { showTitle: false },
+      title: tr("启动命令"), dataIndex: "command",
       render: (command: string) => (
         <Typography.Text className={styles.command} ellipsis={{ tooltip: command }}>{command}</Typography.Text>
       ),
     },
     {
-      title: tr("操作"), key: "actions", width: 250,
+      title: tr("操作"), key: "actions", width: 266,
       render: (_, program) => {
         const running = program.state === "running";
         const transition = program.state === "starting" || program.state === "stopping";
         const toggle = running ? "stop" : "start";
         const pending = busy?.id === program.id ? busy.type : undefined;
         return (
-          <Space size={4}>
+          <Space size={4} wrap>
             <Button size="small" icon={running ? <Square size={13} /> : <Play size={13} />}
               loading={pending === toggle} disabled={!controlsEnabled || transition}
               onClick={() => void control(program.id, toggle)}>{running ? tr("停止") : tr("启动")}</Button>
@@ -122,7 +122,7 @@ export function ProgramsPanel({ connection }: { connection: ConnectionPayload })
       {unavailable && <Alert showIcon type="warning" title={unavailable} />}
       <PanelData state={state} label={tr("正在读取程序列表")} skeletonColumns={columns} empty={!data?.programs.length && !unavailable ? tr("尚未添加程序") : undefined}>
         {Boolean(data?.programs.length) && <Table<ProgramEntry> rowKey="id" size="small" tableLayout="fixed"
-          columns={columns} dataSource={data?.programs} pagination={false} scroll={{ x: 680 }} />}
+          columns={columns} dataSource={data?.programs} pagination={false} scroll={{ x: 640 }} />}
       </PanelData>
       {draft && <ProgramFormDialog key={draft.id} connection={connection} id={draft.id} initial={draft.initial}
         onClose={() => setDraft(undefined)} onSaved={state.refresh} />}

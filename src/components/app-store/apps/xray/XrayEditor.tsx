@@ -19,25 +19,25 @@ function ClientForm({ row, index, save, close, locked }: {
   row: Inbound; index: number; save: (users: Client[]) => void; close: () => void; locked: boolean;
 }) {
   const [name, setName] = useState(row.users[index]?.name ?? "");
-  const [error, setError] = useState("");
+  const [duplicate, setDuplicate] = useState(false);
   function submit() {
     if (locked) return;
     const trimmed = name.trim();
     const users = index < 0 ? [...row.users, newUser(trimmed, row.protocol)]
       : row.users.map((u, i) => i === index ? { ...u, name: trimmed } : u);
-    if (duplicateUsernames(row.protocol, users)) return setError(tr("此入站已有同名用户，名称不区分大小写。"));
+    if (duplicateUsernames(row.protocol, users)) return setDuplicate(true);
     save(users);
   }
   return <ScopedModal open title={index < 0 ? tr("添加用户") : tr("编辑用户")} okText={tr("保存到草稿")} okButtonProps={{ disabled: locked }} cancelText={tr("取消")} onCancel={close} onOk={submit}>
     <div className={styles.dialog}>
       <Typography.Text type="secondary">{row.tag} · {names[row.protocol]} · {row.port}</Typography.Text>
       <label>{tr("用户名称")}<Input value={name} autoFocus autoComplete="off" placeholder={row.protocol === "socks" ? tr("SOCKS 登录账号") : tr("可选，例如 个人手机")} onPressEnter={submit}
-        onChange={e => { setName(e.target.value); setError(""); }} /></label>
+        onChange={e => { setName(e.target.value); setDuplicate(false); }} /></label>
       {row.protocol === "socks" && (!name.trim() || row.users.some((u, i) => u.name === name.trim() && i !== index)) &&
         <Alert type="warning" showIcon title={name.trim() ? tr("同名账号只有最后一个密码生效。") : tr("用户名为空时，部分客户端无法登录。")} />}
       {row.anonymous ? <Alert type="info" showIcon title={tr("当前无需认证。账号会保留，切换到「用户名和密码」并应用后才会生效。")} />
         : index < 0 && <Typography.Text type="secondary">{tr("自动生成独立凭据，应用后生效。")}</Typography.Text>}
-      {error && <Alert showIcon type="error" title={error} />}
+      {duplicate && <Alert showIcon type="error" title={tr("此入站已有同名用户，名称不区分大小写。")} />}
     </div>
   </ScopedModal>;
 }
@@ -228,7 +228,7 @@ export function XrayEditor({ connection, version, text, dirty, locked, page, cha
                 {external && <><Tooltip title={hint}><Button size="small" type="link" disabled={!link} onClick={() => link && void copy(link)}
                   icon={<Copy size={14} />}>{tr("复制链接")}</Button></Tooltip>
                   <Tooltip title={longLink ? tr("链接较长，请直接复制") : link ? tr("连接二维码") : hint}><Button size="small" type="text" disabled={!link || longLink}
-                    aria-label={label + " " + tr("的二维码")} icon={<QrCode size={16} />} onClick={() => setDialog({ kind: "qr", user: u })} /></Tooltip></>}
+                    aria-label={tr("{0} 的二维码", label)} icon={<QrCode size={16} />} onClick={() => setDialog({ kind: "qr", user: u })} /></Tooltip></>}
                 <Tooltip title={tr("连接参数")}><Button size="small" type={external ? "text" : "link"} disabled={dirty || locked} aria-label={tr("{0} 的连接参数", label)}
                   icon={<KeyRound size={15} />} onClick={() => setDialog({ kind: "params", user: u })}>{!external && tr("连接参数")}</Button></Tooltip>
                 <Tooltip title={tr("编辑用户")}><Button size="small" type="text" disabled={locked} aria-label={tr("编辑用户") + " " + label}

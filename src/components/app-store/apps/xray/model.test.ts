@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { selectLanguage, tr } from "../../../../i18n";
 import { clientSettings, configWarnings, decode, describeChanges, encode, newInbound, newUser, protocols, shareLink, validateInbound, visionFlow, type Inbound, type Protocol } from "./model";
 import { newReality, normalizeReality, publicKeyForClient, validateReality } from "./reality";
 import { inboundWarnings } from "./warnings";
@@ -9,6 +10,20 @@ function example(protocol: Protocol = "vless"): Inbound {
     ...(protocol !== "socks" && { listen: "0.0.0.0", host: "service.example.com", cert: "测试证书", path: "/work" }),
   };
 }
+
+it.each(["en", "ru"] as const)("separates the inbound name from the change in %s", locale => {
+  selectLanguage(locale);
+  try {
+    const row = { ...example(), tag: "web" };
+    const added = encode({ inbounds: [row] });
+    const label = tr("「{0}」", row.tag);
+    expect(describeChanges("", added).join(" ")).toContain(`${label} VLESS`);
+    const changed = encode({ inbounds: [{ ...row, users: [] }] });
+    expect(describeChanges(added, changed).join(" ")).toContain(`${label} `);
+  } finally {
+    selectLanguage("system");
+  }
+});
 
 it.each(protocols)("round trips %s without losing credentials, logs or the selected outbound", protocol => {
   const row = example(protocol);

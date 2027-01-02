@@ -176,9 +176,9 @@ export function DockerVolumes({
           {detail && (
             <div className="docker-details">
               <Typography.Paragraph>{tr("驱动")} {detail.driver || "-"}</Typography.Paragraph>
-              <Typography.Paragraph>Scope {detail.scope || "-"}</Typography.Paragraph>
+              <Typography.Paragraph>{tr("范围")} {detail.scope || "-"}</Typography.Paragraph>
               <Typography.Paragraph>{tr("创建")} {detail.createdAt || "-"}</Typography.Paragraph>
-              <Typography.Paragraph>Mountpoint {detail.mountpoint || "-"}</Typography.Paragraph>
+              <Typography.Paragraph>{tr("挂载点")} {detail.mountpoint || "-"}</Typography.Paragraph>
             </div>
           )}
         </PanelData>
@@ -197,7 +197,7 @@ export function DockerVolumes({
     },
     { title: tr("驱动"), dataIndex: "driver", width: 90 },
     {
-      title: "Mountpoint",
+      title: tr("挂载点"),
       dataIndex: "mountpoint",
       ellipsis: true,
       render: (value: string) => value || "-",

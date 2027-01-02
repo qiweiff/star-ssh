@@ -85,11 +85,11 @@ export function DockerContainerDetailView({
               <Descriptions.Item label={tr("状态")}>{detail.state}</Descriptions.Item>
               <Descriptions.Item label={tr("平台")}>{detail.platform || "-"}</Descriptions.Item>
               <Descriptions.Item label={tr("重启策略")}>{detail.restartPolicy || "no"}</Descriptions.Item>
-              <Descriptions.Item label="Hostname">{detail.hostname || "-"}</Descriptions.Item>
+              <Descriptions.Item label={tr("主机名")}>{detail.hostname || "-"}</Descriptions.Item>
               <Descriptions.Item label={tr("网络模式")}>{detail.networkMode || "-"}</Descriptions.Item>
               <Descriptions.Item label={tr("工作目录")}>{detail.workingDir || "-"}</Descriptions.Item>
-              <Descriptions.Item label="Entrypoint">{detail.entrypoint?.join(" ") || "-"}</Descriptions.Item>
-              <Descriptions.Item label="Cmd">{detail.cmd?.join(" ") || "-"}</Descriptions.Item>
+              <Descriptions.Item label={tr("入口点")}>{detail.entrypoint?.join(" ") || "-"}</Descriptions.Item>
+              <Descriptions.Item label={tr("命令")}>{detail.cmd?.join(" ") || "-"}</Descriptions.Item>
             </Descriptions>
             <DetailBlock title={tr("环境变量")} values={detail.env} />
             <DetailBlock

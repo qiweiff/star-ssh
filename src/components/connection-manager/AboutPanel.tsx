@@ -1,4 +1,4 @@
-import { tr } from "../../i18n";
+import { localizeMessage, tr } from "../../i18n";
 import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Alert, App, Button } from "antd";
@@ -22,7 +22,7 @@ function updateNotice(update: UpdateState) {
     case "available": return tr("发现正式版 v{0}。此构建不支持自动安装。", update.version);
     case "downloading": {
       const { retry, resumed, percent, version } = update;
-      if (retry) return tr("{0}，{1} 秒后自动重试（{2}/{3}）", retry.reason, retry.seconds, retry.attempt, retry.limit);
+      if (retry) return tr("{0}，{1} 秒后自动重试（{2}/{3}）", localizeMessage(retry.reason), retry.seconds, retry.attempt, retry.limit);
       if (percent === 100) return tr("正在验证安装包签名…");
       return tr("正在{0} StarSSH v{1}…", resumed ? tr("续传") : tr("下载"), version);
     }

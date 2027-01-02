@@ -226,7 +226,7 @@ export function describeChanges(before: string, after: string): string[] {
   }
   for (const r of next.inbounds) {
     const prior = old.inbounds.find(i => i.tag === r.tag);
-    const label = `「${r.tag}」`;
+    const label = tr("「{0}」", r.tag);
     const before = new Set(prior?.tcpTargets?.map(tcpTargetLabel));
     const after = new Set(r.tcpTargets?.map(tcpTargetLabel));
     for (const target of after) if (!before.has(target)) lines.push(tr("{0}为此入站的所有用户添加 TCP 放行目标 {1}", label, target));
@@ -237,7 +237,7 @@ export function describeChanges(before: string, after: string): string[] {
     }
     if (securityOf(r) !== securityOf(prior)) lines.push(tr("{0}传输安全　{1} → {2}", label, securityNames[securityOf(prior)], securityNames[securityOf(r)]));
     if (r.protocol === "socks" && r.anonymous !== prior.anonymous) lines.push(tr("{0}SOCKS 认证改为{1}", label, r.anonymous ? tr("无需认证") : tr("用户名和密码")));
-    if (r.vision !== prior.vision) lines.push(`${label}${r.vision ? tr("启用") : tr("停用")} Vision`);
+    if (r.vision !== prior.vision) lines.push(r.vision ? tr("{0}启用 Vision", label) : tr("{0}停用 Vision", label));
     if (r.reality && prior.reality) {
       if (r.reality.target !== prior.reality.target) lines.push(tr("{0}修改 REALITY 目标地址", label));
       if (!equal(r.reality.serverNames, prior.reality.serverNames)) lines.push(tr("{0}修改 REALITY 服务器名称", label));
@@ -248,7 +248,7 @@ export function describeChanges(before: string, after: string): string[] {
     for (const key of Object.keys(fields) as (keyof typeof fields)[]) {
       if (r[key] === prior[key]) continue;
       const display = (i: Inbound) => key === "exit" ? (i.exit === "direct" ? tr("直连") : tr("阻断")) : i[key] === "" ? tr("无") : i[key];
-      lines.push(`${label}${fields[key]}　${display(prior)} → ${display(r)}`);
+      lines.push(tr("{0}{1}　{2} → {3}", label, fields[key], display(prior), display(r)));
     }
     const unmatched = prior.users.map((user, i) => ({ user, i }));
     r.users.forEach((user, i) => {

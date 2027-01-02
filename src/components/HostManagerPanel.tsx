@@ -181,13 +181,14 @@ export function HostManagerPanel({ connection }: HostManagerPanelProps) {
                   readOnly={state.loading}
                   size="small"
                   value={entry.comment}
-                  placeholder="comment"
+                  placeholder={tr("备注")}
                   onChange={(event) => updateEntry(entry.id, { comment: event.target.value })}
                 />
                 <Button
                   size="small"
                   type="text"
                   danger
+                  aria-label={tr("删除")}
                   icon={<Trash2 size={14} />}
                   disabled={state.loading}
                   onClick={() => deleteEntry(entry.id)}

@@ -1,4 +1,4 @@
-import { tr } from "../../i18n";
+import { localizeMessage, tr } from "../../i18n";
 import { Button, Select, Tag, Tooltip } from "antd";
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
@@ -78,8 +78,8 @@ export function CertificateList({
           render: (_, record) => (
             <>
               {formatRecordExpiry(record, certRemoteStatuses[record.id])}
-              {record.lastRenewError && <Tooltip title={record.lastRenewError}><Tag color="warning">{tr("续期异常")}</Tag></Tooltip>}
-              {record.deployError && <Tooltip title={record.deployError}><Tag color="warning">{tr("部署异常")}</Tag></Tooltip>}
+              {record.lastRenewError && <Tooltip title={localizeMessage(record.lastRenewError)}><Tag color="warning">{tr("续期异常")}</Tag></Tooltip>}
+              {record.deployError && <Tooltip title={localizeMessage(record.deployError)}><Tag color="warning">{tr("部署异常")}</Tag></Tooltip>}
             </>
           ),
         },

@@ -23,6 +23,14 @@
   overflow: auto;
 }
 
+.connection-manager-nav-label {
+  display: flex;
+  grid-column: 2 / -1;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+
 .connection-manager-sidebar-title {
   padding: 0 10px 8px;
   color: var(--app-text-dim);
@@ -667,6 +675,10 @@
   padding: 8px var(--saved-row-inset);
 }
 
+.saved-conn-collapse.ant-collapse .ant-collapse-header > .ant-collapse-expand-icon {
+  margin-inline-end: 0;
+}
+
 .saved-conn-collapse.ant-collapse > .ant-collapse-item > .ant-collapse-header > .ant-collapse-title {
   width: 100%;
   min-width: 0;
@@ -955,7 +967,7 @@
 
 .sync-row {
   display: grid;
-  grid-template-columns: clamp(140px, 19cqw, 210px) minmax(0, 1fr) auto;
+  grid-template-columns: clamp(var(--sync-label-width, 140px), 19cqw, 210px) minmax(0, 1fr) auto;
   width: 100%;
   align-items: center;
   gap: 10px;
@@ -971,6 +983,10 @@
 
 .sync-row + .sync-row {
   border-top: 1px solid var(--app-border-soft);
+}
+
+.sync-row:lang(ru) {
+  --sync-label-width: 168px;
 }
 
 .sync-row > span:nth-child(2) {
@@ -994,6 +1010,10 @@ button.sync-row:disabled {
 .sync-row svg,
 .sync-row .ant-btn-text {
   color: var(--app-text-muted);
+}
+
+.sync-row svg {
+  flex: none;
 }
 
 button.sync-row:hover svg {
@@ -1043,6 +1063,19 @@ button.sync-row:hover svg {
     gap: 5px;
     flex: 0 0 auto;
     width: auto;
+  }
+}
+
+/* A second row of translated filters must still leave a usable list. */
+@media (max-height: 460px) and (max-width: 1080px) {
+  .connection-columns {
+    display: none;
+  }
+
+  .saved-connections-pane,
+  .connection-list-tools,
+  .connection-list-shortcuts {
+    gap: 6px;
   }
 }
 

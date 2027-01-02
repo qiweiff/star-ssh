@@ -33,10 +33,14 @@
 }
 
 .connection-manager-nav-item,
+.site-certs-nav-item {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.connection-manager-nav-item,
 .docker-nav-item,
 .site-certs-nav-item {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   width: 100%;

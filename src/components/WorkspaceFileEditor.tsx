@@ -1,4 +1,4 @@
-import { tr } from "../i18n";
+import { mark, tr } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { registerWorkspaceShortcuts } from "../utils/workspaceShortcuts";
 import { invoke } from "@tauri-apps/api/core";
@@ -138,8 +138,8 @@ export function WorkspaceFileEditor({
     if (file.kind !== "file" && file.kind !== "symlink") {
       openBlockedEditor(
         file,
-        tr("无法在文本编辑器中显示。"),
-        tr("只能编辑普通文件。"),
+        mark("无法在文本编辑器中显示。"),
+        mark("只能编辑普通文件。"),
         afterSave,
       );
       return;
@@ -158,7 +158,7 @@ export function WorkspaceFileEditor({
         if (!probe.isText) {
           openBlockedEditor(
             file,
-            tr("此文件是二进制文件或使用了不受支持的文本编码，所以无法在文本编辑器中显示。"),
+            mark("此文件是二进制文件或使用了不受支持的文本编码，所以无法在文本编辑器中显示。"),
             probe.reason,
             afterSave,
             true,
@@ -178,7 +178,7 @@ export function WorkspaceFileEditor({
       if (!result.isText) {
         openBlockedEditor(
           file,
-          tr("此文件是二进制文件或使用了不受支持的文本编码，所以无法在文本编辑器中显示。"),
+          mark("此文件是二进制文件或使用了不受支持的文本编码，所以无法在文本编辑器中显示。"),
           result.reason,
           afterSave,
           true,
@@ -197,7 +197,7 @@ export function WorkspaceFileEditor({
       if (!isCurrentEditorLoad(file.path, loadToken)) {
         return;
       }
-      openBlockedEditor(file, tr("打开文件失败。"), String(error), afterSave);
+      openBlockedEditor(file, mark("打开文件失败。"), String(error), afterSave);
     }
   }
 
@@ -207,7 +207,7 @@ export function WorkspaceFileEditor({
   ) {
     upsertEditorFile(
       createEditorFile(file, "loading", {
-        notice: tr("正在打开文件..."),
+        notice: mark("正在打开文件..."),
         detail: file.path,
         afterSave,
       }),
@@ -239,8 +239,8 @@ export function WorkspaceFileEditor({
     upsertEditorFile(
       createEditorFile(file, "large-confirm", {
         notice: forceReadAfterConfirm
-          ? tr("文件较大，强制按文本读取可能会比较慢。")
-          : tr("文件较大，直接在编辑器中打开可能会比较慢。"),
+          ? mark("文件较大，强制按文本读取可能会比较慢。")
+          : mark("文件较大，直接在编辑器中打开可能会比较慢。"),
         detail: `${file.name} · ${formatRemoteFileSize(file.size)}`,
         afterSave,
         forceReadAfterConfirm,
@@ -267,7 +267,7 @@ export function WorkspaceFileEditor({
       });
     } catch (error) {
       if (isCurrentEditorLoad(file.path, loadToken)) {
-        openBlockedEditor(file, tr("打开文件失败。"), String(error), afterSave, readOnly);
+        openBlockedEditor(file, mark("打开文件失败。"), String(error), afterSave, readOnly);
       }
       return;
     }

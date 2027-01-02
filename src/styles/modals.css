@@ -2,6 +2,14 @@ body .ant-modal .ant-modal-container {
   border: 1px solid var(--app-border);
 }
 
+/* Leave room for wrapped headings and actions below the workspace tab bar. */
+@media (max-height: 880px) {
+  .ant-modal-wrap:not(.ant-modal-centered) > .ant-modal {
+    top: clamp(12px, 100vh - 780px, 100px);
+    padding-bottom: 12px;
+  }
+}
+
 body .ant-modal:where(:not(.ant-modal-confirm)) .ant-modal-container {
   padding: 0;
 }

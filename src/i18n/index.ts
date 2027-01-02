@@ -3,6 +3,7 @@ import { readStoredValue, writeStoredValue } from "../utils/appStorage";
 import en from "./en.json";
 import ja from "./ja.json";
 import ru from "./ru.json";
+import { translateNative } from "./native";
 
 export const languageNames = { "zh-CN": "简体中文", en: "English", ru: "Русский", ja: "日本語" };
 export type Locale = keyof typeof languageNames;
@@ -63,6 +64,15 @@ export function useLanguage() {
   return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
 
+export function onLocaleChange(listener: () => void) {
+  let locale = current.locale;
+  return subscribe(() => {
+    if (locale === current.locale) return;
+    locale = current.locale;
+    listener();
+  });
+}
+
 export function getLocale() {
   return current.locale;
 }
@@ -100,10 +110,5 @@ export function trNode(source: string, ...values: ReactNode[]) {
 // server-provided names, logs, files, protocol comparisons and user data raw.
 export function localizeMessage(source: string): string {
   if (current.locale === "zh-CN") return source;
-  if (source.startsWith("无法连接同步服务：")) return tr("无法连接同步服务：{0}", source.slice("无法连接同步服务：".length));
-  const response = source.match(/^同步服务器未返回 v3 响应（HTTP (\d+)）$/);
-  if (response) return tr("同步服务器未返回 v3 响应（HTTP {0}）", response[1]);
-  const status = source.match(/^GitHub 返回 HTTP (\d+)$/);
-  if (status) return tr("GitHub 返回 HTTP {0}", status[1]);
-  return lookup(source);
+  return translateNative(source, tr);
 }

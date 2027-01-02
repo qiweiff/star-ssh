@@ -1,4 +1,4 @@
-import { localizeMessage, tr } from "../i18n";
+import { localizeMessage, mark, tr } from "../i18n";
 import {
   useCallback,
   useEffect,
@@ -31,7 +31,7 @@ import type {
   RemoteFileEntry,
   RemoteFileList,
 } from "../types";
-import { appErrorMessage } from "../utils/errors";
+import { appErrorMessage, errorText } from "../utils/errors";
 import { finishRemoteFileDrag, startRemoteFileDrag } from "../utils/remoteFileDrag";
 import { parentRemotePath, remotePathsEqual } from "../utils/remoteFiles";
 import {
@@ -130,10 +130,10 @@ type DirectoryReadError = {
 };
 
 function directoryReadError(path: string, scope: DirectoryReadError["scope"], error: unknown): DirectoryReadError {
-  const detail = appErrorMessage(error);
+  const detail = errorText(error);
   return /\bno such (file|path)\b/i.test(detail)
-    ? { path, scope, title: tr("目录不存在") }
-    : { path, scope, title: tr("无法读取目录"), detail };
+    ? { path, scope, title: mark("目录不存在") }
+    : { path, scope, title: mark("无法读取目录"), detail };
 }
 
 export type RemoteFileManagerSnapshot = {
@@ -425,7 +425,7 @@ export function RemoteFileManager({
     fileLoadGenerationRef.current += 1;
     setRead(undefined);
     if (loaded) setPathInput(path);
-    setReadError({ path: read.path, history: read.history, scope: "folder", title: tr("已停止等待"), stopped: true });
+    setReadError({ path: read.path, history: read.history, scope: "folder", title: mark("已停止等待"), stopped: true });
   }
 
   async function navigateBack() {
@@ -924,7 +924,7 @@ export function RemoteFileManager({
           }
           message.success(tr("已删除"));
         } catch (error) {
-          message.error(localizeMessage(String(error)));
+          message.error(localizeMessage(errorText(error)));
         } finally {
           if (deleted.length > 0) {
             removeDeletedFilesFromView(deleted);
@@ -958,7 +958,7 @@ export function RemoteFileManager({
       }
       await refreshDirectory(remoteFileActionRefreshPath(actionPanel.type, actionPanel.file));
     } catch (error) {
-      message.error(localizeMessage(String(error)));
+      message.error(localizeMessage(errorText(error)));
     }
   }
 
@@ -1132,12 +1132,12 @@ export function RemoteFileManager({
         <div className="file-manager-directory-error">
           <PanelDataError
             loaded={loaded}
-            title={readError.title}
+            title={localizeMessage(readError.title)}
             stopped={readError.stopped}
             error={(
               <>
                 <div>{readError.path}</div>
-                {readError.detail && <div>{readError.detail}</div>}
+                {readError.detail && <div>{appErrorMessage(readError.detail)}</div>}
               </>
             )}
             onRetry={() => void retryDirectoryRead(readError)}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { localizeMessage, selectLanguage } from "../i18n";
 import {
   localUploadJobs,
   markTransferCancelled,
@@ -17,6 +18,24 @@ function job(name: string): QueuedTransferJob {
 }
 
 describe("runQueuedFileTransfers", () => {
+  it("keeps the original failure available for later language changes", async () => {
+    let error = "";
+    selectLanguage("ru");
+    try {
+      await runQueuedFileTransfers({
+        jobs: [job("example.txt")],
+        createTasks: () => ["example"],
+        updateTask: (_, patch) => { if (patch.error) error = patch.error; },
+        runJob: async () => { throw new Error("example.txt 不是普通文件"); },
+      });
+      expect(error).toBe("example.txt 不是普通文件");
+      selectLanguage("en");
+      expect(localizeMessage(error)).toContain("not a regular file");
+    } finally {
+      selectLanguage("system");
+    }
+  });
+
   it("creates every job as queued before the first upload starts", async () => {
     const statuses: string[][] = [];
     const started: string[] = [];

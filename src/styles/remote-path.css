@@ -73,6 +73,7 @@
 
 .remote-path-picker-heading {
   display: grid;
+  overflow-wrap: anywhere;
   gap: 3px;
   padding-right: 20px;
 }
@@ -90,7 +91,9 @@
 }
 
 .remote-path-picker {
+  --picker-list-height: clamp(76px, 100vh - 318px, 268px);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 0 16px 4px;
 }
@@ -147,6 +150,9 @@
 .remote-path-crumbs {
   display: flex;
   flex-wrap: wrap;
+  max-height: 3.5em;
+  overflow: auto;
+  overflow-wrap: anywhere;
   align-items: center;
   color: var(--app-text-dim);
   font-family: var(--app-mono);
@@ -170,13 +176,13 @@
 }
 
 .remote-path-list-wrap {
-  min-height: 268px;
+  min-height: var(--picker-list-height);
 }
 
 .remote-path-list {
   display: grid;
   align-content: start;
-  height: 268px;
+  height: var(--picker-list-height);
   overflow: auto;
   border: 1px solid var(--app-border-soft);
   border-radius: var(--app-radius);
@@ -240,7 +246,7 @@
 
 .remote-path-list-empty {
   display: grid;
-  min-height: 268px;
+  min-height: var(--picker-list-height);
   place-items: center;
   padding: 16px;
   color: var(--app-text-muted);
@@ -271,4 +277,22 @@
 .remote-path-current code {
   color: var(--app-accent);
   font-size: 12px;
+}
+
+.remote-path-confirm {
+  max-width: min(300px, 44vw);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@media (max-height: 500px) {
+  .remote-path-picker {
+    gap: 6px;
+  }
+
+  body .ant-modal.remote-path-picker-modal .ant-modal-header,
+  body .ant-modal.remote-path-picker-modal .ant-modal-footer {
+    padding-block: 8px;
+  }
 }

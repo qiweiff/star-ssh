@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { SyncScheduler } from "../utils/syncScheduler";
-import { appErrorMessage } from "../utils/errors";
+import { appErrorMessage, errorText } from "../utils/errors";
 
 export type SyncStatus = {
   username: string;
@@ -23,7 +23,7 @@ export function useConfigSync(onApplied: (profileChanged: boolean) => void) {
   const applied = useRef(onApplied);
   applied.current = onApplied;
   const [status, setStatus] = useState<SyncStatus | null>(null);
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [changeNumber, setChangeNumber] = useState(0);
   const scheduler = useRef<SyncScheduler | null>(null);
@@ -48,13 +48,13 @@ export function useConfigSync(onApplied: (profileChanged: boolean) => void) {
     let disposed = false;
     let refreshTimer: ReturnType<typeof setTimeout>;
     const report = (cause: unknown) => {
-      if (!disposed) setError(appErrorMessage(cause));
+      if (!disposed) setFailure(errorText(cause));
     };
     const clock = new SyncScheduler(async () => {
       setBusy(true);
       try {
         await execute("run");
-        if (!disposed) setError("");
+        if (!disposed) setFailure(undefined);
       } catch (cause) {
         report(cause);
       } finally {
@@ -127,7 +127,7 @@ export function useConfigSync(onApplied: (profileChanged: boolean) => void) {
     if (ok) {
       const s = await refresh();
       if (s) localStorage.setItem(serverKey, s.server);
-      setError("");
+      setFailure(undefined);
     }
     return ok;
   }
@@ -140,14 +140,15 @@ export function useConfigSync(onApplied: (profileChanged: boolean) => void) {
       const result = await execute<T>(name, params);
       if (name !== "history" && name !== "inspect") {
         await refresh();
-        setError("");
+        setFailure(undefined);
       }
       return result;
     } catch (cause) {
-      setError(appErrorMessage(cause));
+      setFailure(errorText(cause));
       await refresh().catch(() => {});
       throw cause;
     }
   }, [execute, refresh]);
+  const error = failure === undefined ? "" : appErrorMessage(failure);
   return { status, busy, error, changeNumber, action, authenticate, run: () => scheduler.current?.run() };
 }

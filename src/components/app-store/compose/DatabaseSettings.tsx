@@ -27,7 +27,7 @@ export function DatabaseSettings({ engine, config, locked, ready, confirm }: Dat
     {mode === "raw" || !parsed
       ? <Input.TextArea autoComplete="off" value={text} rows={5} onChange={e => update(e.target.value)} />
       : <div className={css.columns}>
-        {fields.map((f, i) => <div className={css.field} key={f.label}>
+        {fields.map((f, i) => <div className={css.field} key={i}>
           <label htmlFor={`${id}-${i}`}>{f.label}</label>
           <InputNumber id={`${id}-${i}`} className={css.port} value={parsed[i]} min={f.min} max={f.max}
             precision={0} suffix={f.unit} onChange={n => {
@@ -36,7 +36,7 @@ export function DatabaseSettings({ engine, config, locked, ready, confirm }: Dat
             }}/>
         </div>)}
       </div>}
-    <Typography.Text type="secondary">{tr("仅可修改以上两项参数，监听和凭据由 StarSSH 管理。")}
+    <Typography.Text type="secondary">{tr("仅可修改以上两项参数，监听和凭据由 StarSSH 管理。")}{" "}
       {engine === "redis" && tr("使用 RDB 持久化，异常关机可能丢失上次快照后的写入。")} {tr("应用时将重启服务并检查运行状态。")}</Typography.Text>
     {(!parsed || stale) && <Alert type="warning" showIcon title={stale ? tr("配置已变化，请重置后再编辑。") : tr("配置无效，请核对原有参数的名称、顺序、单位和数值范围。")} />}
     <Space>

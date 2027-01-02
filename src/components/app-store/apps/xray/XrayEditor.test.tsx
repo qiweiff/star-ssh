@@ -1,5 +1,6 @@
 import { isValidElement, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import { selectLanguage, tr } from "../../../../i18n";
 import { hookDriver } from "../../../../test/hookDriver";
 import type { ConnectionPayload } from "../../../../types";
 import { InboundForm } from "./InboundForm";
@@ -183,6 +184,26 @@ it("preserves the WebSocket path when trying REALITY, then strips inactive setti
   select("传输安全", "none");
   render().props.onOk();
   expect(save.mock.calls[1][0]).toMatchObject({ cert: "", path: "", host: "", reality: undefined, vision: undefined });
+});
+
+it("retranslates inbound validation after a language change and preserves the exact username", () => {
+  const row = inbound("demo", 8443);
+  row.users = [{ name: "删除 {0}", secret: "" }];
+  const save = vi.fn();
+  const render = () => hookDriver.render(() => InboundForm({ connection, rows: [row], index: 0, locked: false, close: vi.fn(), save }));
+  vi.stubGlobal("requestAnimationFrame", vi.fn());
+  try {
+    render().props.onOk();
+    for (const locale of ["zh-CN", "en", "ru", "ja"] as const) {
+      selectLanguage(locale);
+      const expected = tr("{0} 的用户 ID 不能为空。请先移除空密码用户「{1}」，切换协议后再添加。", "VLESS", "删除 {0}");
+      expect(find(render(), p => p.title === expected)).toBeDefined();
+    }
+    expect(save).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+    selectLanguage("system");
+  }
 });
 
 function presetForm(row?: Inbound) {

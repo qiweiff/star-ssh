@@ -52,7 +52,7 @@ export function WebsitesSection({
             loading={action === "reload"}
             onClick={onReloadNginx}
           >
-            nginx reload
+            {tr("重载 Nginx")}
           </Button>
           <Tag color={websites.length ? "success" : "default"}>
             {websites.length ? tr("{0} 个", websites.length) : tr("未配置")}

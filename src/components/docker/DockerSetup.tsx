@@ -32,7 +32,7 @@ export function useDockerSetup(connection: ConnectionPayload, onSuccess: (state:
       onSuccess(state);
       message.success({ install: tr("Docker 已安装并启动"), start: tr("Docker 已启动"), compose: tr("Compose 已安装") }[request.action]);
     } catch (e) {
-      setError(localizeMessage(String(e)));
+      setError(e instanceof Error ? e.message : String(e));
     }
   }
   return { progress, busy, lines, error, apply, clear: () => { setError(""); setLines([]); } };
@@ -134,14 +134,14 @@ export function DockerSetup({ connection, engine, setup, refresh, loading }: Pro
           </div>}
         </div> : <div className={styles.notice}>
           {engine.state === "running" && engine.version && <Tag color="success">Docker {engine.version} {tr("运行中")}</Tag>}
-          <span>{engine.blocked || (start ? tr("启动 Docker 服务后，即可管理已有的容器、镜像和编排。")
+          <span>{engine.blocked ? localizeMessage(engine.blocked) : (start ? tr("启动 Docker 服务后，即可管理已有的容器、镜像和编排。")
             : tr("从 Docker 官方 APT 源补装 Compose 插件，保留现有引擎和容器配置。"))}</span>
         </div>}
         {setup.lines.length > 0 && <div className={styles.logs} role="log" ref={log} aria-label={tr("操作日志")}>
-          {setup.lines.map(({ label, time }, i) => <div key={i}><span>{time}</span>{label}</div>)}
+          {setup.lines.map(({ label, time }, i) => <div key={i}><span>{time}</span>{localizeMessage(label)}</div>)}
         </div>}
         {setup.progress && <InstallProgress step={setup.progress} />}
-        {(hint || setup.error) && <Alert type="error" showIcon title={hint || setup.error} />}
+        {(hint || setup.error) && <Alert type="error" showIcon title={localizeMessage(hint || setup.error)} />}
         {requirement !== "blocked" && requirement !== "ready" && !setup.busy && (
           <footer className={styles.footer}>
             {install && <span>{tr("安装会配置软件源、启动服务，并由 Docker 创建网络与防火墙规则。")}</span>}

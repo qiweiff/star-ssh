@@ -145,7 +145,8 @@
 }
 
 .overview-dial span {
-  max-width: 75%;
+  max-width: 84%;
+  font-size: 12px;
   overflow: hidden;
   color: var(--app-text-muted);
   white-space: nowrap;
@@ -332,11 +333,13 @@
 
 .overview-system dl div {
   display: grid;
-  grid-template-columns: 66px 1fr;
+  grid-template-columns: minmax(66px, max-content) minmax(0, 1fr);
   gap: 10px;
 }
 
 .overview-system dt {
+  max-width: 9em;
+  overflow-wrap: anywhere;
   color: var(--app-text-dim);
 }
 

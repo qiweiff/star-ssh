@@ -28,8 +28,8 @@ const ENV_FILE_PRESETS: EnvFilePreset[] = [
   { name: "~/.zshenv", path: "./.zshenv", get scope() { return tr("Zsh 全局用户配置"); } },
   { name: "~/.zshrc", path: "./.zshrc", get scope() { return tr("Zsh 交互配置"); } },
   { name: "~/.config/fish/config.fish", path: ".config/fish/config.fish", get scope() { return tr("Fish 配置"); } },
-  { name: "/etc/default/locale", path: "/etc/default/locale", scope: "Debian/Ubuntu locale" },
-  { name: "/etc/sysconfig/i18n", path: "/etc/sysconfig/i18n", scope: "RHEL/CentOS locale" },
+  { name: "/etc/default/locale", path: "/etc/default/locale", get scope() { return tr("{0} 区域设置", "Debian/Ubuntu"); } },
+  { name: "/etc/sysconfig/i18n", path: "/etc/sysconfig/i18n", get scope() { return tr("{0} 区域设置", "RHEL/CentOS"); } },
 ];
 
 export function EnvironmentManagerPanel({
@@ -67,6 +67,7 @@ export function EnvironmentManagerPanel({
         </div>
         <Space.Compact size="small">
           <Button
+            aria-label={tr("刷新")}
             icon={<RotateCw size={14} />}
             loading={state.loading}
             onClick={() => void state.refresh()}

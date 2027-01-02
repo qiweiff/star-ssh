@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Alert, Button, Dropdown, Input, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
 import { Cable, Ellipsis, Globe, LockKeyhole, Pause, Pencil, Play, Plus, Radio, Trash2 } from "lucide-react";
 import { ScopedModal } from "../../../../utils/tabScopedModal";
-import { appErrorMessage } from "../../../../utils/errors";
+import { useStoreIssue } from "../../useStoreIssue";
 import type { EditProps } from "./FrpManager";
 import { clientConfig, clientForm, protocols, saveTunnel, tunnelForm, type ClientConfig, type Tunnel } from "./model";
 import shared from "../../AppStorePanel.module.css";
@@ -72,7 +72,7 @@ function ClientDialog({ dialog, close, config, running, locked, saving, save }: 
   const item = config?.proxies[index];
   const [link, setLink] = useState(() => clientForm(config));
   const [form, setForm] = useState(() => tunnelForm(item));
-  const [issue, setIssue] = useState("");
+  const [issue, setIssue] = useStoreIssue();
   const web = form.type === "http" || form.type === "https";
   const connect = dialog.type === "connect";
   const edit = dialog.type === "edit";
@@ -84,7 +84,7 @@ function ClientDialog({ dialog, close, config, running, locked, saving, save }: 
 
   async function submit() {
     try {
-      setIssue("");
+      setIssue();
       if (connect) await save(clientConfig(link, config));
       else if (config) {
         if (edit) await save(saveTunnel(config, form, index));
@@ -96,7 +96,7 @@ function ClientDialog({ dialog, close, config, running, locked, saving, save }: 
         }
       }
       close();
-    } catch (reason) { setIssue(appErrorMessage(reason)); }
+    } catch (reason) { setIssue(reason); }
   }
   return <ScopedModal open width={480} title={title} onCancel={() => { if (!saving) close(); }} closable={!saving}
     cancelText={tr("取消")} cancelButtonProps={{ disabled: saving }} confirmLoading={saving} onOk={() => void submit()}

@@ -1,9 +1,9 @@
-import { tr } from "../../i18n";
+import { mark, tr } from "../../i18n";
 import { Alert, Form, Input, InputNumber, Select, Typography } from "antd";
 import { useCallback, useState } from "react";
 import type { ConnectionPayload, TerminalTab } from "../../types";
 import { usePanelData } from "../../hooks/usePanelData";
-import { appErrorMessage } from "../../utils/errors";
+import { appErrorMessage, errorText } from "../../utils/errors";
 import { ScopedModal } from "../../utils/tabScopedModal";
 import { PanelData } from "../PanelData";
 import { command, pairCandidates, roles, type Catalog, type Certificate, type Change, type ClusterNode,
@@ -63,7 +63,7 @@ export function ClusterDialog({ connection, actor, view, dialog, tabs, sessionId
           break;
         case "add": {
           const target = choices.find((item) => item.value === v.tab);
-          if (!target || !config || !leader || !current) throw new Error(tr("请重新连接并选择成员服务器"));
+          if (!target || !config || !leader || !current) throw new Error(mark("请重新连接并选择成员服务器"));
           const member = await command<ClusterNode>(target.connection, actor, config, {
             action: "prepare", node, name: config.name, user: { name: current.name }, leader,
           });
@@ -85,7 +85,7 @@ export function ClusterDialog({ connection, actor, view, dialog, tabs, sessionId
       const result = await command<boolean | ClusterNode>(connection, actor, config, change);
       await saved(typeof result === "object" ? result.id : undefined);
     } catch (e) {
-      setError(appErrorMessage(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -140,8 +140,9 @@ export function ClusterDialog({ connection, actor, view, dialog, tabs, sessionId
             .filter(({ id }) => !config?.certificates.some((p) => p.name === id)).map(({ id, name }) => ({ value: id, label: name }))} />
         </Form.Item> : <>
           <Form.Item name="domains" label={kind === "grantDNS" ? tr("可申请的域名") : tr("域名")} rules={required}><Input placeholder="example.com, *.example.com" /></Form.Item>
-          <Form.Item name="dnsAccount" label={tr("主节点 DNS 账户")} rules={required} extra={tr("由主节点通过 Let's Encrypt 自动 DNS 验证，密钥算法为 ECDSA P-256。")}>
-            <Select placeholder={tr("请先在主节点的证书管理中添加 DNS 账户")} options={catalog.data?.dns.map(({ id, name }) => ({ value: id, label: name }))} />
+          <Form.Item name="dnsAccount" label={tr("主节点 DNS 账户")} rules={required}
+            extra={catalog.data?.dns.length === 0 ? tr("请先在主节点的证书管理中添加 DNS 账户") : tr("由主节点通过 Let's Encrypt 自动 DNS 验证，密钥算法为 ECDSA P-256。")}>
+            <Select placeholder={tr("请选择 DNS 账户")} options={catalog.data?.dns.map(({ id, name }) => ({ value: id, label: name }))} />
           </Form.Item>
           {kind === "grantDNS" && <Alert type="warning" showIcon title={tr("集群管理员可从成员节点申请这些域名的证书")}
             description={tr("每个名称单独授权。授权 *.example.com 将允许申请通配符证书。DNS 凭据仅保存在主节点。")} />}
@@ -159,7 +160,7 @@ export function ClusterDialog({ connection, actor, view, dialog, tabs, sessionId
         </Form.Item>
         <Alert type="warning" showIcon title={tr("所选节点将获得证书和对应的私钥")} description={tr("仅选择可信服务器。主节点上的 DNS 凭据和 ACME 账户私钥不会分发。")} />
       </>}
-      {error && <Alert showIcon type="error" title={error} />}
+      {error && <Alert showIcon type="error" title={appErrorMessage(error)} />}
     </Form>
   </ScopedModal>;
 }

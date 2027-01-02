@@ -335,11 +335,11 @@ export function SavedConnectionRow({
                 {connection.notes && <div className="saved-conn-notes">{connection.notes}</div>}
                 <dl className="saved-conn-meta">
                   <div>
-                    <dt>{tr("创建")}</dt>
+                    <dt>{tr("创建时间")}</dt>
                     <dd>{formatTimestamp(connection.createdAt)}</dd>
                   </div>
                   <div>
-                    <dt>{tr("更新")}</dt>
+                    <dt>{tr("更新时间")}</dt>
                     <dd>{formatTimestamp(connection.updatedAt)}</dd>
                   </div>
                   <div>

@@ -144,8 +144,9 @@ export function CronPanel({ connection, onOpenPath }: CronPanelProps) {
       onOk: async () => {
         const jobLine = submit ? await submit() : null;
         if (!jobLine) {
-          message.warning(tr("请填写调度和命令"));
-          throw new Error("cron entry incomplete");
+          const warning = tr("请填写调度和命令");
+          message.warning(warning);
+          throw new Error(warning);
         }
         const next = entry
           ? replaceLine(target.content, entry.line, jobLine)
@@ -184,6 +185,7 @@ export function CronPanel({ connection, onOpenPath }: CronPanelProps) {
           <Tooltip title={tr("刷新")}>
             <Button
               size="small"
+              aria-label={tr("刷新")}
               icon={<RefreshCw size={14} />}
               loading={state.loading}
               onClick={() => void state.refresh()}
@@ -264,7 +266,7 @@ function UserCrontabCard(props: UserCrontabCardProps) {
           <UserRound size={14} />
           <Typography.Text strong>{tab.user}</Typography.Text>
           {isCurrent ? <Tag color="processing">{tr("当前用户")}</Tag> : null}
-          <Typography.Text type="secondary">{jobs.length} {tr("任务")}</Typography.Text>
+          <Typography.Text type="secondary">{tr("{0} 个任务", jobs.length)}</Typography.Text>
         </Space>
         <Button size="small" icon={<Plus size={14} />} onClick={onAdd}>
           {tr("新增")}
@@ -293,7 +295,7 @@ function SystemFileCard(props: SystemFileCardProps) {
         <Space size={8}>
           <FileText size={14} />
           <Typography.Text strong code>{file.path}</Typography.Text>
-          <Typography.Text type="secondary">{jobs.length} {tr("任务")}</Typography.Text>
+          <Typography.Text type="secondary">{tr("{0} 个任务", jobs.length)}</Typography.Text>
         </Space>
         <Button size="small" icon={<Plus size={14} />} onClick={onAdd}>
           {tr("新增")}
@@ -319,7 +321,7 @@ function CronEntryTable({ entries, systemFile, onToggle, onEdit, onDelete }: Cro
   const columns = [
     {
       title: tr("启用"),
-      width: 64,
+      width: 82,
       render: (_: unknown, entry: CronEntry) => (
         <Switch size="small" checked={!entry.disabled} onChange={() => onToggle(entry)} />
       ),
@@ -336,7 +338,7 @@ function CronEntryTable({ entries, systemFile, onToggle, onEdit, onDelete }: Cro
           {
             title: tr("用户"),
             dataIndex: "user",
-            width: 90,
+            width: 112,
             ellipsis: true,
           },
         ]
@@ -349,11 +351,11 @@ function CronEntryTable({ entries, systemFile, onToggle, onEdit, onDelete }: Cro
     },
     {
       title: tr("操作"),
-      width: 76,
+      width: 92,
       render: (_: unknown, entry: CronEntry) => (
         <Space size={4}>
-          <Button size="small" type="text" icon={<PencilLine size={13} />} onClick={() => onEdit(entry)} />
-          <Button size="small" type="text" danger icon={<Trash2 size={13} />} onClick={() => onDelete(entry)} />
+          <Button size="small" type="text" aria-label={tr("编辑任务")} icon={<PencilLine size={13} />} onClick={() => onEdit(entry)} />
+          <Button size="small" type="text" danger aria-label={tr("删除")} icon={<Trash2 size={13} />} onClick={() => onDelete(entry)} />
         </Space>
       ),
     },

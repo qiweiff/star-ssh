@@ -17,20 +17,18 @@ const forwardRuleColumns = [
   {
     get title() { return tr("转发方式"); },
     dataIndex: "forwardType",
-    width: 128,
+    width: 152,
     render: (mode: PortForwardEntry["forwardType"]) => forwardModes[mode],
   },
   {
     get title() { return tr("监听地址"); },
     dataIndex: "listenAddr",
-    ellipsis: true,
-    render: (address: string) => address || "—",
+    render: (address: string) => <Typography.Text ellipsis={{ tooltip: address }}>{address || "—"}</Typography.Text>,
   },
   {
     get title() { return tr("目标地址"); },
     dataIndex: "targetAddr",
-    ellipsis: true,
-    render: (address: string) => address || "—",
+    render: (address: string) => <Typography.Text ellipsis={{ tooltip: address }}>{address || "—"}</Typography.Text>,
   },
 ];
 
@@ -79,7 +77,7 @@ export function PortForwardPanel({ sessionId }: { sessionId: string }) {
     {
       title: tr("状态"),
       dataIndex: "enabled",
-      width: 84,
+      width: 100,
       render: (enabled: boolean) => (
         <Tag color={enabled ? "success" : undefined}>{enabled ? tr("已开启") : tr("已关闭")}</Tag>
       ),
@@ -88,9 +86,9 @@ export function PortForwardPanel({ sessionId }: { sessionId: string }) {
     {
       title: tr("操作"),
       key: "actions",
-      width: 122,
+      width: 166,
       render: (_: unknown, { id, enabled }: PortForwardRule) => (
-        <Space size={4}>
+        <Space size={4} wrap>
           <Button
             size="small"
             type={enabled ? "default" : "primary"}
@@ -98,7 +96,7 @@ export function PortForwardPanel({ sessionId }: { sessionId: string }) {
             disabled={pending !== undefined}
             onClick={() => void changeForward(`toggle:${id}`, "set_ssh_port_forward_enabled", { id, enabled: !enabled })}
           >
-            {enabled ? tr("关闭") : tr("开启")}
+            {enabled ? tr("停用") : tr("启用")}
           </Button>
           <Button
             size="small"
@@ -185,7 +183,7 @@ export function PortForwardPanel({ sessionId }: { sessionId: string }) {
           rowKey="id"
           size="small"
           pagination={false}
-          scroll={{ y: "calc(100vh - 280px)" }}
+          scroll={{ x: 660, y: "calc(100vh - 280px)" }}
         />
       </PanelData>
     </div>

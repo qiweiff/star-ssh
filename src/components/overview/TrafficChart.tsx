@@ -21,7 +21,7 @@ export function TrafficChart({ kind, history, updatedAt }: {
   const device = devices.some((d) => d.name === selection) ? selection : "";
   const points = useMemo(() => rateSeries(history, kind, device), [history, kind, device]);
   const last = points[points.length - 1];
-  const labels = network ? [tr("上传"), tr("下载")] : [tr("读取"), tr("写入")];
+  const labels = network ? [tr("上行"), tr("下行")] : [tr("读取"), tr("写入")];
   const nets = current.networks.filter((net) => !device || net.name === device);
   const totals = network ? [
     tr("累计上传 {0}", formatBytes(nets.reduce((sum, n) => sum + n.txBytes, 0))),

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { hookDriver } from "../test/hookDriver";
+import { selectLanguage, tr } from "../i18n";
 import type { AiConnectionIdRecord } from "../types";
 
 const ipc = vi.hoisted(() => ({
@@ -133,6 +134,22 @@ it("reports loading failures and prevents generation until retry succeeds", asyn
   render();
   expect(controller.error).toBe("");
   expect(controller.items).toEqual([existing]);
+});
+
+it("translates an existing error on language change without retrying the request", async () => {
+  ipc.invoke.mockRejectedValueOnce(new Error("MCP 连接 ID 与同步记录不符"));
+  render();
+  await settle();
+  try {
+    for (const language of ["ru", "en", "ja", "zh-CN"] as const) {
+      selectLanguage(language);
+      render();
+      expect(controller.error).toBe(tr("MCP 连接 ID 与同步记录不符"));
+    }
+    expect(ipc.invoke).toHaveBeenCalledTimes(1);
+  } finally {
+    selectLanguage("system");
+  }
 });
 
 it("does not replace a newly created ID with an older snapshot after reopening the manager", async () => {

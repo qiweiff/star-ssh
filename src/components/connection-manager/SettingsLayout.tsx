@@ -63,12 +63,14 @@ export function SettingsSidebar({ current, onChange, newVersion }: {
             onClick={() => onChange(key)}
           >
             <Icon size={16} aria-hidden="true" />
-            <span>{title}</span>
-            {key === "about" && newVersion && (
-              <Tooltip title={`StarSSH v${newVersion}`}>
-                <Tag color="processing" variant="filled">{tr("新版本")}</Tag>
-              </Tooltip>
-            )}
+            <span className="connection-manager-nav-label">
+              {title}
+              {key === "about" && newVersion && (
+                <Tooltip title={`StarSSH v${newVersion}`}>
+                  <Tag color="processing" variant="filled">{tr("新版本")}</Tag>
+                </Tooltip>
+              )}
+            </span>
           </button>
         );
       })}

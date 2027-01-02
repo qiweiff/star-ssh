@@ -14,6 +14,7 @@ import {
   Switch,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from "antd";
 import { RefreshCw, Skull } from "lucide-react";
@@ -168,9 +169,8 @@ export function ProcessManagerPanel({ connection }: ProcessManagerPanelProps) {
       {
         title: tr("状态"),
         dataIndex: "state",
-        width: 112,
-        render: (state?: string) => <Tag>{formatProcessState(state)}</Tag>,
-        shouldCellUpdate: (record, previous) => record.state !== previous.state,
+        width: 148,
+        render: (state?: string) => <Tag className="process-manager-state">{formatProcessState(state)}</Tag>,
       },
       {
         title: tr("监听端口"),
@@ -209,13 +209,13 @@ export function ProcessManagerPanel({ connection }: ProcessManagerPanelProps) {
       {
         title: tr("运行时长"),
         dataIndex: "startedAt",
-        width: 98,
+        width: 114,
         render: (value?: string) => formatDurationSince(value),
-        shouldCellUpdate: (record, previous) => record.startedAt !== previous.startedAt,
       },
       {
         title: tr("命令"),
         dataIndex: "command",
+        width: 180,
         ellipsis: true,
         render: (_: string, process) => process.command || process.name,
         shouldCellUpdate: (record, previous) =>
@@ -225,15 +225,17 @@ export function ProcessManagerPanel({ connection }: ProcessManagerPanelProps) {
         title: "",
         width: 60,
         render: (_, process) => (
-          <Button
-            danger
-            size="small"
-            type="text"
-            icon={<Skull size={14} />}
-            onClick={() => void killProcess(process)}
-          />
+          <Tooltip title={tr("发送信号")}>
+            <Button
+              danger
+              size="small"
+              type="text"
+              aria-label={tr("发送信号")}
+              icon={<Skull size={14} />}
+              onClick={() => void killProcess(process)}
+            />
+          </Tooltip>
         ),
-        shouldCellUpdate: (record, previous) => record.pid !== previous.pid,
       },
     ],
     [killProcess, sortField, sortOrder, locale],
@@ -261,7 +263,7 @@ export function ProcessManagerPanel({ connection }: ProcessManagerPanelProps) {
             setPageSize(nextPageSize);
           }}
         />
-        <Space.Compact size="small">
+        <Space.Compact size="small" className="process-manager-filters">
           <InputNumber
             className="process-manager-port-search"
             min={1}
@@ -277,14 +279,17 @@ export function ProcessManagerPanel({ connection }: ProcessManagerPanelProps) {
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
           />
-          <Select value={signal} options={SIGNAL_OPTIONS} onChange={setSignal} />
+          <Select aria-label={tr("信号")} value={signal} options={SIGNAL_OPTIONS} onChange={setSignal} />
           <Switch
+            aria-label={tr("自动刷新")}
             checked={autoRefresh}
             checkedChildren={tr("轮询")}
             unCheckedChildren={tr("暂停")}
             onChange={setAutoRefresh}
           />
-          <Button icon={<RefreshCw size={14} />} loading={state.loading} onClick={() => void loadProcesses()} />
+          <Tooltip title={tr("刷新")}>
+            <Button aria-label={tr("刷新")} icon={<RefreshCw size={14} />} loading={state.loading} onClick={() => void loadProcesses()} />
+          </Tooltip>
         </Space.Compact>
       </div>
       <PanelData state={state} label={tr("正在读取进程列表")} skeletonColumns={columns} empty={pagedProcesses.length ? undefined : tr("没有匹配的进程")}>

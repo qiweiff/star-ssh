@@ -1,4 +1,5 @@
-import { getLocale, localizeMessage, tr } from "../i18n";
+import { errorText } from "../utils/errors";
+import { getLocale, listSeparator, localizeMessage, mark, tr } from "../i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -156,7 +157,7 @@ export function ConnectionManagerPage({
           return name ? { name, id: current.id } : null;
         });
       })
-      .catch((error) => { if (!disposed) message.error(localizeMessage(String(error))); });
+      .catch((error) => { if (!disposed) message.error(localizeMessage(errorText(error))); });
     return () => { disposed = true; };
   }, [active, message, refreshKey]);
 
@@ -185,13 +186,13 @@ export function ConnectionManagerPage({
           expand(names);
           const shared = names.filter((name) => mcpGroups.has(name));
           if (shared.length) {
-            message.warning(tr("已导入「{0}」，已授权的 AI 可通过「{1}」的分组 ID 访问此连接。", connection.name, shared.map(connectionGroupLabel).join(getLocale() === "zh-CN" ? "」、「" : ", ")));
+            message.warning(tr("已导入「{0}」，已授权的 AI 可通过「{1}」的分组 ID 访问此连接。", connection.name, shared.map(connectionGroupLabel).join(listSeparator())));
           } else {
             message.success(tr("已导入连接：{0}", connection.name));
           }
         } catch (error) {
           const fileName = path.split(/[/\\]/).pop();
-          message.error(tr("无法导入 {0}：{1}", fileName, error));
+          message.error(tr("无法导入 {0}：{1}", fileName, localizeMessage(errorText(error))));
         }
       }
     }
@@ -284,7 +285,7 @@ export function ConnectionManagerPage({
     try {
       await change();
     } catch (error) {
-      message.error(localizeMessage(String(error)));
+      message.error(localizeMessage(errorText(error)));
     } finally {
       setDragSaving(false);
     }
@@ -361,7 +362,7 @@ export function ConnectionManagerPage({
     const originalName = groupDialog?.originalName;
     if (!groupDialog || groupSaving || !name || name === originalName) return;
     if (name === defaultGroupLabel() || groupNames.includes(name)) {
-      setGroupError(tr("该分组名称已存在"));
+      setGroupError(mark("该分组名称已存在"));
       return;
     }
 
@@ -383,7 +384,7 @@ export function ConnectionManagerPage({
       }
       setGroupDialog(null);
     } catch (error) {
-      setGroupError(String(error));
+      setGroupError(errorText(error));
     } finally {
       setGroupSaving(false);
     }
@@ -556,7 +557,7 @@ export function ConnectionManagerPage({
         >
           {editingConnection && (
             <Typography.Text className="editing-connection-hint" type="secondary">
-              {tr("正在编辑：")}{formatConnectionTarget(editingConnection)}
+              {tr("正在编辑：{0}", formatConnectionTarget(editingConnection))}
             </Typography.Text>
           )}
           <Form<ConnectionForm>
@@ -607,7 +608,7 @@ export function ConnectionManagerPage({
           destroyOnHidden
           okButtonProps={{ disabled: !newGroupName.trim() || newGroupName.trim() === groupDialog?.originalName }}
         >
-          <Form.Item validateStatus={groupError ? "error" : undefined} help={groupError || undefined}>
+          <Form.Item validateStatus={groupError ? "error" : undefined} help={localizeMessage(groupError) || undefined}>
             <Input
               aria-label={tr("分组名称")}
               placeholder={tr("分组名称")}

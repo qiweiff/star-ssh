@@ -54,10 +54,11 @@ const xray: AppDefinition = {
   details: (_, status) => ({
     source: tr("XTLS / Xray-core · 本机校验后上传"),
     service: tr("star-ssh-xray.service · systemd 临时用户"),
-    notice: (status.state === "running"
+    notice: [status.state === "running"
       ? tr("切换版本会重启服务并中断现有连接。新版本启动失败时将尝试恢复旧版本。")
-      : tr("安装后保持停止，不修改系统防火墙。已有配置会先校验并保留。"))
-      + (status.services.xray?.configured ? tr("请先核对出站规则。26.11.9 只读取 finalRules，26.12.22 优先读取 firewall。") : ""),
+      : tr("安装后保持停止，不修改系统防火墙。已有配置会先校验并保留。"),
+      status.services.xray?.configured && tr("请先核对出站规则。26.11.9 只读取 finalRules，26.12.22 优先读取 firewall。"),
+    ].filter(Boolean).join(" "),
     success: status.services.xray?.configured ? undefined : tr("安装成功，打开管理页面添加入站或导入 JSON"),
   }),
 };
