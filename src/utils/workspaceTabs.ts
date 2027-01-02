@@ -1,18 +1,19 @@
+import { tr } from "../i18n";
 export const dockPanelLabels = {
-  hosts: "host管理器",
-  environment: "环境变量",
-  "ssh-management": "SSH 管理",
-  "server-settings": "服务器设置",
+  get hosts() { return tr("host管理器"); },
+  get environment() { return tr("环境变量"); },
+  get "ssh-management"() { return tr("SSH 管理"); },
+  get "server-settings"() { return tr("服务器设置"); },
   cron: "Cron",
   tmux: "Tmux",
-  overview: "概览",
-  processes: "进程管理器",
-  programs: "程序运行",
-  "app-store": "应用商店",
-  clusters: "集群",
+  get overview() { return tr("概览"); },
+  get processes() { return tr("进程管理器"); },
+  get programs() { return tr("程序运行"); },
+  get "app-store"() { return tr("应用商店"); },
+  get clusters() { return tr("集群"); },
   docker: "Docker",
-  "port-forwards": "端口转发",
-  "site-certs": "证书/网站",
+  get "port-forwards"() { return tr("端口转发"); },
+  get "site-certs"() { return tr("证书/网站"); },
 } as const;
 
 export type DockPanelKey = keyof typeof dockPanelLabels;
@@ -106,7 +107,7 @@ export function workspaceFullscreenAfterOpeningSide(
 
 export function workspaceAddMenuItems(primarySide: DockSide) {
   const menuItem = (key: WorkspaceAddKey) => ({
-    key, label: key === "files" ? "文件管理器" : key === "terminal" ? "终端" : dockPanelLabels[key],
+    key, label: key === "files" ? tr("文件管理器") : key === "terminal" ? tr("终端") : dockPanelLabels[key],
   });
   const left = LEFT_PRIMARY_ADD_KEYS.map(menuItem);
   const right = RIGHT_PRIMARY_ADD_KEYS.map(menuItem);

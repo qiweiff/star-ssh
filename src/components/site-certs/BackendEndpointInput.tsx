@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { Button, Input, Space, Tooltip, Typography, type InputProps } from "antd";
 import { useRef, useState, type ReactNode } from "react";
@@ -12,11 +13,11 @@ type ProbeResult = {
 };
 
 const probeFailures = {
-  refused: "连接被拒绝",
-  timeout: "连接超时",
-  dns: "无法解析主机名",
-  unreachable: "网络不可达",
-  network: "无法建立 TCP 连接",
+  get refused() { return tr("连接被拒绝"); },
+  get timeout() { return tr("连接超时"); },
+  get dns() { return tr("无法解析主机名"); },
+  get unreachable() { return tr("网络不可达"); },
+  get network() { return tr("无法建立 TCP 连接"); },
 };
 
 export function BackendEndpointInput({
@@ -52,7 +53,7 @@ export function BackendEndpointInput({
       });
       if (id === requestId.current) {
         const detail = result.reachable
-          ? `TCP 可连接 · ${result.durationMs} ms`
+          ? tr("TCP 可连接 · {0} ms", result.durationMs)
           : probeFailures[result.reason ?? "network"];
         setFeedback({ target, protocol, dockerNetwork, ok: result.reachable, text: `${result.address} · ${detail}` });
       }
@@ -84,14 +85,14 @@ export function BackendEndpointInput({
             {input}
           </Space.Compact>
         ) : input}
-        <Tooltip title="从当前服务器探测 TCP 端口">
+        <Tooltip title={tr("从当前服务器探测 TCP 端口")}>
           <Button
             aria-label={probeLabel}
             disabled={!connection || !target || probeDisabled || inputProps.disabled || undefined}
             loading={checking}
             onClick={() => void probe()}
           >
-            连通性探测
+            {tr("连通性探测")}
           </Button>
         </Tooltip>
       </div>

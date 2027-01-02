@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { PanelLoading } from "./Loading";
 import { useState } from "react";
 import { Alert, Button, Empty, Input, Typography } from "antd";
@@ -31,33 +32,33 @@ export function SavedConnectionMcpModal({ target, controller, onClose }: {
   }
 
   return (
-    <Modal title={`${isGroup ? connectionGroupLabel(target.group) : target.connection.name} · MCP 连接 ID`} open footer={null} width={640} onCancel={onClose}>
+    <Modal title={tr("{0} · MCP 连接 ID", isGroup ? connectionGroupLabel(target.group) : target.connection.name)} open footer={null} width={640} onCancel={onClose}>
       <div className="saved-connection-mcp">
         {connection && <Typography.Text type="secondary">{formatConnectionTarget(connection)}</Typography.Text>}
         {isGroup ? <McpGroupNotice group={target.group} /> : (
           <Typography.Text type="secondary">
-            生成后可复制 ID 交给 AI 操作此服务器。停用或删除后，不能再用该 ID 发起访问。
+            {tr("生成后可复制 ID 交给 AI 操作此服务器。停用或删除后，不能再用该 ID 发起访问。")}
           </Typography.Text>
         )}
-        <Typography.Text type="secondary">连接 ID 随账号同步，授权只在本机生效。</Typography.Text>
+        <Typography.Text type="secondary">{tr("连接 ID 随账号同步，授权只在本机生效。")}</Typography.Text>
         <div className="saved-connection-mcp-create">
           <Input name="mcp-connection-label" autoComplete="off" value={label}
-            placeholder={isGroup ? "显示名称（可选，默认使用分组名称）" : "显示名称（可选，默认使用连接名称）"}
+            placeholder={isGroup ? tr("显示名称（可选，默认使用分组名称）") : tr("显示名称（可选，默认使用连接名称）")}
             disabled={controller.creating}
             onChange={(event) => setLabel(event.target.value)} onPressEnter={() => void createId()} />
           <Button type="primary" icon={<Plus size={14} />} loading={controller.creating}
             disabled={controller.loading || Boolean(controller.error)} onClick={() => void createId()}>
-            生成 ID
+            {tr("生成 ID")}
           </Button>
         </div>
         {controller.error ? (
-          <Alert type="error" showIcon title="加载 MCP 连接 ID 失败" description={controller.error}
-            action={<Button size="small" onClick={() => void controller.refresh()}>重试</Button>} />
+          <Alert type="error" showIcon title={tr("加载 MCP 连接 ID 失败")} description={controller.error}
+            action={<Button size="small" onClick={() => void controller.refresh()}>{tr("重试")}</Button>} />
         ) : controller.loading && !ids.length ? (
-          <PanelLoading layout="list" label="正在读取连接 ID" />
+          <PanelLoading layout="list" label={tr("正在读取连接 ID")} />
         ) : ids.length === 0 ? (
           <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description={isGroup ? "此分组尚未生成 MCP 连接 ID" : "此服务器尚未生成 MCP 连接 ID"} />
+            description={isGroup ? tr("此分组尚未生成 MCP 连接 ID") : tr("此服务器尚未生成 MCP 连接 ID")} />
         ) : (
           <div className="mcp-id-grid">
             {ids.map((item) => <AiConnectionIdCard key={item.id} item={item} connection={connection} controller={controller} />)}

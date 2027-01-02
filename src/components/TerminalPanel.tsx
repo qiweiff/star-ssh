@@ -1,3 +1,4 @@
+import { localizeMessage, tr } from "../i18n";
 import { createPortal } from "react-dom";
 import { TerminalScriptDraft, TerminalScriptLibrary, type TerminalScripts } from "./TerminalScriptLibrary";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -104,7 +105,7 @@ export function TerminalPanel({
     return registerTerminalFileDrop(pane, connected && active ? (paths) => {
       const text = terminalPathArguments(paths);
       if (text === null) {
-        void message.warning("路径包含终端控制字符，无法直接填入");
+        void message.warning(tr("路径包含终端控制字符，无法直接填入"));
         return;
       }
       pasteRef.current(text);
@@ -335,13 +336,13 @@ export function TerminalPanel({
   async function copySelection() {
     const selectedText = terminalRef.current?.getSelection() ?? "";
     if (!selectedText) {
-      message.info("请先选中要复制的内容");
+      message.info(tr("请先选中要复制的内容"));
       focusTerminal();
       return;
     }
 
     await copyTextToClipboard(selectedText);
-    message.success("已复制");
+    message.success(tr("已复制"));
     focusTerminal();
   }
 
@@ -355,15 +356,15 @@ export function TerminalPanel({
       pastePendingRef.current = true;
       const lines = text.split(/\r\n|\r|\n/);
       modal.confirm({
-        title: "粘贴含换行的内容到终端？",
+        title: tr("粘贴含换行的内容到终端？"),
         content: (
           <pre className="terminal-paste-preview">
             {lines.slice(0, 6).join("\n")}
             {lines.length > 6 ? "\n…" : ""}
           </pre>
         ),
-        okText: "确认粘贴",
-        cancelText: "取消",
+        okText: tr("确认粘贴"),
+        cancelText: tr("取消"),
         onOk: () => {
           pastePendingRef.current = false;
           paste();
@@ -386,7 +387,7 @@ export function TerminalPanel({
     try {
       pasteText(await navigator.clipboard.readText());
     } catch (error) {
-      message.error(String(error));
+      message.error(localizeMessage(String(error)));
     }
   }
 
@@ -410,7 +411,7 @@ export function TerminalPanel({
     await pasteToTerminal();
   }
 
-  const toggleToolsLabel = toolsCollapsed ? "展开终端工具栏" : "收起终端工具栏";
+  const toggleToolsLabel = toolsCollapsed ? tr("展开终端工具栏") : tr("收起终端工具栏");
 
   const actions = (
     <Space className={toolsHost ? "terminal-inline-actions" : "terminal-floating-actions"} size={toolsHost ? 2 : 8}>
@@ -421,42 +422,42 @@ export function TerminalPanel({
             inline={Boolean(toolsHost)}
             onFocusTerminal={focusTerminal}
           />
-          <Tooltip title="搜索 Ctrl+F">
+          <Tooltip title={tr("搜索 Ctrl+F")}>
             <Button
               type={toolsHost ? "text" : "default"}
               size="small"
-              aria-label="搜索"
+              aria-label={tr("搜索")}
               onClick={() => setSearchVisible((v) => !v)}
             >
               <Search size={16} />
             </Button>
           </Tooltip>
-          <Tooltip title="复制选中">
+          <Tooltip title={tr("复制选中")}>
             <Button
               type={toolsHost ? "text" : "default"}
               size="small"
-              aria-label="复制选中"
+              aria-label={tr("复制选中")}
               onClick={() => void copySelection()}
             >
               <Copy size={16} />
             </Button>
           </Tooltip>
-          <Tooltip title="粘贴到终端">
+          <Tooltip title={tr("粘贴到终端")}>
             <Button
               type={toolsHost ? "text" : "default"}
               size="small"
-              aria-label="粘贴到终端"
+              aria-label={tr("粘贴到终端")}
               disabled={!connected}
               onClick={() => void pasteToTerminal()}
             >
               <ClipboardPaste size={16} />
             </Button>
           </Tooltip>
-          <Tooltip title="中断 Ctrl+C">
+          <Tooltip title={tr("中断 Ctrl+C")}>
             <Button
               type={toolsHost ? "text" : "default"}
               size="small"
-              aria-label="中断 Ctrl+C"
+              aria-label={tr("中断 Ctrl+C")}
               disabled={!connected}
               onClick={() => void sendInterrupt()}
             >
@@ -493,7 +494,7 @@ export function TerminalPanel({
             <Input
               ref={inputRef as React.Ref<any>}
               size="small"
-              placeholder="搜索..."
+              placeholder={tr("搜索...")}
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);

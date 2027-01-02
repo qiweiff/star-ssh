@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { readStoredValue, writeStoredValue } from "../utils/appStorage";
@@ -33,8 +34,8 @@ export function useAppUpdate(preferences: UpdatePreferences, transferring: boole
     setDirtyEditors((count) => count + 1);
     return () => setDirtyEditors((count) => count - 1);
   }, []);
-  const blocked = dirtyEditors > 0 ? "请先在远程文件编辑器中保存或放弃更改。"
-    : transferring ? "请等待文件传输完成，或取消传输后再安装。" : undefined;
+  const blocked = dirtyEditors > 0 ? tr("请先在远程文件编辑器中保存或放弃更改。")
+    : transferring ? tr("请等待文件传输完成，或取消传输后再安装。") : undefined;
   const options = useRef(preferences);
   options.current = preferences;
   const checkedDay = useRef("");

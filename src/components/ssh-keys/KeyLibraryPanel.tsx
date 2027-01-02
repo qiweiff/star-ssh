@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { useCallback, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -47,7 +48,7 @@ export function KeyLibraryPanel({ active }: { active: boolean }) {
     return run(async () => {
       await invoke("ssh_management_generate_key", { name, passphrase });
       await local.refresh();
-      message.success("密钥对已保存到本机");
+      message.success(tr("密钥对已保存到本机"));
     });
   }
 
@@ -55,12 +56,12 @@ export function KeyLibraryPanel({ active }: { active: boolean }) {
     void run(async () => {
       const name = item.name.replace(/[^a-z\d_-]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 42);
       const path = await save({
-        title: publicKey ? "导出 SSH 公钥" : "导出 SSH 私钥",
+        title: publicKey ? tr("导出 SSH 公钥") : tr("导出 SSH 私钥"),
         defaultPath: `id_ed25519${name ? `_${name}` : ""}${publicKey ? ".pub" : ""}`,
       });
       if (!path) return;
       await invoke("ssh_management_export_key", { id: item.id, path, public: publicKey });
-      message.success(publicKey ? "已导出公钥" : "已导出私钥");
+      message.success(publicKey ? tr("已导出公钥") : tr("已导出私钥"));
     });
   }
 
@@ -68,7 +69,7 @@ export function KeyLibraryPanel({ active }: { active: boolean }) {
     void run(async () => {
       await invoke("ssh_management_delete_key", { id: item.id });
       await local.refresh();
-      message.success("已从本机密钥库删除，服务器授权保留");
+      message.success(tr("已从本机密钥库删除，服务器授权保留"));
     });
   }
 
@@ -78,13 +79,13 @@ export function KeyLibraryPanel({ active }: { active: boolean }) {
 
   return (
     <SettingsPage section="keys" actions={
-      <Button type="primary" icon={<Plus size={16} />} disabled={busy} onClick={() => show({ kind: "generate" })}>生成密钥对</Button>
+      <Button type="primary" icon={<Plus size={16} />} disabled={busy} onClick={() => show({ kind: "generate" })}>{tr("生成密钥对")}</Button>
     }>
       <KeyWarning unreadable={local.data?.unreadable} />
-      <PanelData state={local} label="正在读取密钥库" layout="table" empty={keys.length ? undefined : "暂无本机密钥对，生成后即可授权到已连接的服务器。"}>
-        <div className={styles.library} role="table" aria-label="本机密钥对">
+      <PanelData state={local} label={tr("正在读取密钥库")} layout="table" empty={keys.length ? undefined : tr("暂无本机密钥对，生成后即可授权到已连接的服务器。")}>
+        <div className={styles.library} role="table" aria-label={tr("本机密钥对")}>
           <div className={styles.columns} role="row">
-            {["密钥名称", "公钥指纹", "私钥口令", "操作"].map((label) => <span key={label} role="columnheader">{label}</span>)}
+            {[tr("密钥名称"), tr("公钥指纹"), tr("私钥口令"), tr("操作")].map((label) => <span key={label} role="columnheader">{label}</span>)}
           </div>
           {keys.map((key) => {
             const Lock = key.encrypted ? LockKeyhole : LockKeyholeOpen;
@@ -99,11 +100,11 @@ export function KeyLibraryPanel({ active }: { active: boolean }) {
                 </div>
                 <div role="cell"><KeyFingerprint value={key.fingerprint} /></div>
                 <div className={styles.lock} role="cell">
-                  <Lock size={14} />{key.encrypted ? "已设置" : "未设置"}
+                  <Lock size={14} />{key.encrypted ? tr("已设置") : tr("未设置")}
                 </div>
                 <div className={styles.actions} role="cell">
                   <Button type="link" size="small" disabled={disabled} onClick={() => show({ kind: "choose", item: key })}>
-                    授权到服务器
+                    {tr("授权到服务器")}
                   </Button>
                   <MoreKeys name={key.name} disabled={disabled} onClick={() => show({ kind: "details", item: key })} />
                 </div>
@@ -118,8 +119,8 @@ export function KeyLibraryPanel({ active }: { active: boolean }) {
       {item && (
         <ScopedModal
           open width={dialog?.kind === "choose" ? 460 : 520}
-          title={deleting ? "删除本地密钥" : dialog?.kind === "choose" ? "授权到服务器" : "本地密钥详情"}
-          onCancel={() => show()} onOk={() => remove(item)} okText="删除本地密钥"
+          title={deleting ? tr("删除本地密钥") : dialog?.kind === "choose" ? tr("授权到服务器") : tr("本地密钥详情")}
+          onCancel={() => show()} onOk={() => remove(item)} okText={tr("删除本地密钥")}
           footer={deleting ? undefined : null} okButtonProps={{ danger: true, disabled: !!local.error }}
           confirmLoading={busy} cancelButtonProps={{ disabled: busy }} closable={!busy} keyboard={!busy} mask={{ closable: !busy }}
         >
@@ -127,24 +128,24 @@ export function KeyLibraryPanel({ active }: { active: boolean }) {
             {error && <Alert showIcon type="error" title={error} />}
             {dialog?.kind === "choose" ? (
               <>
-                <Typography.Text>为「{item.name}」选择已连接的服务器</Typography.Text>
+                <Typography.Text>{tr("为「{0}」选择已连接的服务器", item.name)}</Typography.Text>
                 {targets.length ? targets.map((target) => (
                   <ServerChoice key={target.sessionId} target={target} fingerprint={item.fingerprint} active={active}
                     onSelect={() => { show(); selectTarget(target, item); }} />
-                )) : <PanelEmpty>请先连接需要授权的服务器</PanelEmpty>}
+                )) : <PanelEmpty>{tr("请先连接需要授权的服务器")}</PanelEmpty>}
               </>
             ) : (
               <>
                 <KeyDetails name={item.name} fingerprint={item.fingerprint} />
                 {deleting ? (
-                  <Alert type="warning" showIcon title="删除后将无法从密钥库找回私钥，请先备份。"
-                    description="已授权的远端公钥和已保存在连接中的私钥副本都会保留。" />
+                  <Alert type="warning" showIcon title={tr("删除后将无法从密钥库找回私钥，请先备份。")}
+                    description={tr("已授权的远端公钥和已保存在连接中的私钥副本都会保留。")} />
                 ) : (
                   <div className={styles.menu}>
-                    <Button type="text" icon={<Server size={16} />} disabled={busy} onClick={() => show({ kind: "choose", item })}>授权到服务器</Button>
-                    <Button type="text" icon={<Download size={16} />} disabled={busy} onClick={() => exportKey(item, true)}>下载公钥</Button>
-                    <Button type="text" icon={<Download size={16} />} disabled={busy} onClick={() => exportKey(item, false)}>下载私钥</Button>
-                    <Button type="text" danger icon={<Trash2 size={16} />} disabled={busy} onClick={() => show({ kind: "delete", item })}>删除本地密钥</Button>
+                    <Button type="text" icon={<Server size={16} />} disabled={busy} onClick={() => show({ kind: "choose", item })}>{tr("授权到服务器")}</Button>
+                    <Button type="text" icon={<Download size={16} />} disabled={busy} onClick={() => exportKey(item, true)}>{tr("下载公钥")}</Button>
+                    <Button type="text" icon={<Download size={16} />} disabled={busy} onClick={() => exportKey(item, false)}>{tr("下载私钥")}</Button>
+                    <Button type="text" danger icon={<Trash2 size={16} />} disabled={busy} onClick={() => show({ kind: "delete", item })}>{tr("删除本地密钥")}</Button>
                   </div>
                 )}
               </>
@@ -186,17 +187,17 @@ function GenerateKeyDialog({
   const [repeat, setRepeat] = useState("");
   return (
     <ScopedModal
-      open title="生成 Ed25519 密钥对" okText="生成" confirmLoading={busy}
+      open title={tr("生成 Ed25519 密钥对")} okText={tr("生成")} confirmLoading={busy}
       okButtonProps={{ disabled: !name.trim() || (!!passphrase && passphrase !== repeat) }}
       cancelButtonProps={{ disabled: busy }} closable={!busy} mask={{ closable: !busy }} keyboard={!busy}
       onCancel={onCancel} onOk={() => void onSubmit(name.trim(), passphrase)}
     >
       <div className={styles.fields}>
         {error && <Alert type="error" showIcon title={error} />}
-        <label>密钥名称<Input autoComplete="off" value={name} onChange={(event) => setName(event.target.value)} maxLength={60} autoFocus /></label>
-        <label>私钥口令（可选）<Input.Password value={passphrase} onChange={(event) => setPassphrase(event.target.value)} autoComplete="new-password" /></label>
-        {passphrase && <label>确认私钥口令<Input.Password value={repeat} onChange={(event) => setRepeat(event.target.value)} autoComplete="new-password" /></label>}
-        <Typography.Text type="secondary">授权时只发送公钥。建议设置口令，未设置口令的私钥将以明文保存在本机。</Typography.Text>
+        <label>{tr("密钥名称")}<Input autoComplete="off" value={name} onChange={(event) => setName(event.target.value)} maxLength={60} autoFocus /></label>
+        <label>{tr("私钥口令（可选）")}<Input.Password value={passphrase} onChange={(event) => setPassphrase(event.target.value)} autoComplete="new-password" /></label>
+        {passphrase && <label>{tr("确认私钥口令")}<Input.Password value={repeat} onChange={(event) => setRepeat(event.target.value)} autoComplete="new-password" /></label>}
+        <Typography.Text type="secondary">{tr("授权时只发送公钥。建议设置口令，未设置口令的私钥将以明文保存在本机。")}</Typography.Text>
       </div>
     </ScopedModal>
   );

@@ -1,3 +1,4 @@
+import { getLocale, tr } from "../i18n";
 import {
   useCallback,
   useMemo,
@@ -94,11 +95,12 @@ export function RemotePathInput({
       : Boolean(confirmPath) && !loading && !error;
   const confirmLabel =
     mode === "directory"
-      ? "选择此文件夹"
+      ? tr("选择此文件夹")
       : selected && !isRemoteDirectoryKind(selected.kind)
-        ? `选择 ${selected.name}`
-        : "选择此文件";
+        ? tr("选择 {0}", selected.name)
+        : tr("选择此文件");
 
+  const locale = getLocale();
   const jumps = useMemo<JumpChip[]>(() => {
     const chips: JumpChip[] = [
       { key: "root", label: "/", path: "/" },
@@ -107,12 +109,12 @@ export function RemotePathInput({
     if (fileManagerPath) {
       chips.push({
         key: "files",
-        label: "文件管理器",
+        label: tr("文件管理器"),
         path: fileManagerPath,
       });
     }
     return chips;
-  }, [fileManagerPath, homePath]);
+  }, [fileManagerPath, homePath, locale]);
 
   const showFileManagerChip =
     !singleLine && Boolean(fileManagerPath) && fileManagerPath !== value?.trim();
@@ -187,7 +189,7 @@ export function RemotePathInput({
 
   const openPicker = useCallback(async () => {
     if (!connection) {
-      message.warning("连接成功后可浏览远端路径");
+      message.warning(tr("连接成功后可浏览远端路径"));
       return;
     }
     setOpen(true);
@@ -267,11 +269,11 @@ export function RemotePathInput({
     }
     const name = newFolderName.trim();
     if (!isRemoteFolderNameValid(name)) {
-      message.warning("请输入不含斜杠的文件夹名称");
+      message.warning(tr("请输入不含斜杠的文件夹名称"));
       return;
     }
     if (items.some((item) => item.name === name)) {
-      message.warning("当前目录已有同名文件或文件夹");
+      message.warning(tr("当前目录已有同名文件或文件夹"));
       return;
     }
     setSavingFolder(true);
@@ -284,7 +286,7 @@ export function RemotePathInput({
           isDirectory: true,
         },
       });
-      message.success("文件夹已创建");
+      message.success(tr("文件夹已创建"));
       setCreatingFolder(false);
       setNewFolderName("");
       if (!(await goTo(nextPath))) {
@@ -408,15 +410,15 @@ export function RemotePathInput({
           onChange={(event) => onChange?.(event.target.value)}
           onBlur={onBlur}
         />
-        <Tooltip title={canBrowse ? "浏览远端" : "连接成功后可浏览远端路径"}>
+        <Tooltip title={canBrowse ? tr("浏览远端") : tr("连接成功后可浏览远端路径")}>
           <Button
             type="default"
             disabled={!canBrowse}
-            aria-label="浏览远端路径"
+            aria-label={tr("浏览远端路径")}
             icon={<FolderOpen size={14} />}
             onClick={() => void openPicker()}
           >
-            {singleLine ? "浏览" : null}
+            {singleLine ? tr("浏览") : null}
           </Button>
         </Tooltip>
       </Space.Compact>
@@ -428,7 +430,7 @@ export function RemotePathInput({
             disabled={disabled}
             onClick={() => onChange?.(fileManagerPath!)}
           >
-            文件管理器 · <em>{fileManagerPath}</em>
+            {tr("文件管理器 ·")} <em>{fileManagerPath}</em>
           </button>
         </div>
       ) : null}
@@ -436,9 +438,9 @@ export function RemotePathInput({
         className="remote-path-picker-modal"
         title={
           <div className="remote-path-picker-heading">
-            <strong>{mode === "directory" ? "选择远端目录" : "选择远端文件"}</strong>
+            <strong>{mode === "directory" ? tr("选择远端目录") : tr("选择远端文件")}</strong>
             <span>
-              {connection?.host ? `${connection.host} · 当前 SSH 用户可访问的路径` : "当前 SSH 用户可访问的路径"}
+              {connection?.host ? tr("{0} · 当前 SSH 用户可访问的路径", connection.host) : tr("当前 SSH 用户可访问的路径")}
             </span>
           </div>
         }
@@ -451,11 +453,11 @@ export function RemotePathInput({
         footer={
           <div className="remote-path-picker-footer">
             <div className="remote-path-current">
-              {mode === "directory" ? "将选择" : "当前"}{" "}
+              {mode === "directory" ? tr("将选择") : tr("当前")}{" "}
               <code>{currentPath || "—"}</code>
             </div>
             <Space>
-              <Button onClick={closePicker}>取消</Button>
+              <Button onClick={closePicker}>{tr("取消")}</Button>
               <Button type="primary" disabled={!confirmEnabled} onClick={confirmSelection}>
                 {confirmLabel}
               </Button>
@@ -501,7 +503,7 @@ export function RemotePathInput({
               icon={<FolderPlus size={14} />}
               onClick={startCreateFolder}
             >
-              新建文件夹
+              {tr("新建文件夹")}
             </Button>
           </div>
           <div className="remote-path-jumps">
@@ -543,22 +545,22 @@ export function RemotePathInput({
             })}
           </div>
           <div className="remote-path-list-wrap">
-            {loading ? <PanelLoading label="正在读取目录" layout="list" /> : (
+            {loading ? <PanelLoading label={tr("正在读取目录")} layout="list" /> : (
               <div className="remote-path-list" ref={listRef} role="listbox">
                 {error ? (
                   <div className="remote-path-list-empty">{error}</div>
                 ) : items.length === 0 && !creatingFolder ? (
                   <div className="remote-path-list-empty">
                     {mode === "directory"
-                      ? "此目录为空。可以直接选择当前文件夹，或新建子文件夹。"
-                      : "此目录为空"}
+                      ? tr("此目录为空。可以直接选择当前文件夹，或新建子文件夹。")
+                      : tr("此目录为空")}
                   </div>
                 ) : (
                   <>
                     {creatingFolder ? (
                       <div className="remote-path-row is-creating">
                         <FileTypeIcon
-                          file={{ kind: "directory", name: newFolderName.trim() || "新建文件夹" }}
+                          file={{ kind: "directory", name: newFolderName.trim() || tr("新建文件夹") }}
                         />
                         <Input
                           ref={newFolderInputRef}
@@ -611,7 +613,7 @@ export function RemotePathInput({
                         <FileTypeIcon file={item} />
                         <span className="remote-path-row-name">{item.name}</span>
                         <span className="remote-path-row-meta">
-                          {directory ? "进入" : formatRemoteFileSize(item.size)}
+                          {directory ? tr("进入") : formatRemoteFileSize(item.size)}
                         </span>
                       </button>
                     );

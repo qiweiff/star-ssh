@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useCallback, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Button, Input, Space, Tooltip, Typography } from "antd";
@@ -30,11 +31,11 @@ function RemoteDataDirSettings({ connection }: ServerSettingsProps) {
     <>
       <section className="server-settings-section">
         <header>
-          <Typography.Text strong>远端数据目录</Typography.Text>
-          <Tooltip title="刷新目录">
+          <Typography.Text strong>{tr("远端数据目录")}</Typography.Text>
+          <Tooltip title={tr("刷新目录")}>
             <Button
               size="small"
-              aria-label="刷新目录"
+              aria-label={tr("刷新目录")}
               icon={<RefreshCw size={14} />}
               loading={state.loading}
               onClick={() => void state.refresh()}
@@ -42,20 +43,20 @@ function RemoteDataDirSettings({ connection }: ServerSettingsProps) {
           </Tooltip>
         </header>
         <Typography.Text type="secondary">
-          此目录用于存放网站、证书和 Nginx 配置等数据。改用空目录时，StarSSH 会自动迁移现有数据。
+          {tr("此目录用于存放网站、证书和 Nginx 配置等数据。改用空目录时，StarSSH 会自动迁移现有数据。")}
         </Typography.Text>
-        <PanelData state={state} label="正在读取服务器设置">
+        <PanelData state={state} label={tr("正在读取服务器设置")}>
           {info && (
             <Space.Compact className="full-width">
               <Input
-                aria-label={info.configured ? "当前目录" : "建议目录"}
+                aria-label={info.configured ? tr("当前目录") : tr("建议目录")}
                 prefix={<FolderOpen size={16} aria-hidden="true" />}
                 value={info.path || info.suggestedPath}
                 readOnly
                 autoComplete="off"
               />
               <Button icon={<Pencil size={14} />} disabled={state.loading} onClick={() => setEditing(true)}>
-                {info.configured ? "修改路径" : "设置路径"}
+                {info.configured ? tr("修改路径") : tr("设置路径")}
               </Button>
             </Space.Compact>
           )}

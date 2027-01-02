@@ -1,11 +1,22 @@
+import { getLocale, mark, tr } from "../i18n";
 import type { ConnectionForm, ConnectionGroup, ConnectionPayload, SavedConnection } from "../types";
 
-export const DEFAULT_GROUP_LABEL = "默认分组";
+export const defaultGroupLabel = () => tr("默认分组");
 
 export function connectionGroupLabel(name: string) {
-  if (!name) return DEFAULT_GROUP_LABEL;
-  // Older installations can have a named group with its own MCP grants.
-  return name === DEFAULT_GROUP_LABEL ? "默认分组（自定义）" : name;
+  if (!name) return defaultGroupLabel();
+  // A user may already have groups called both "Default group" and
+  // "Default group (custom)". Reserve the whole suffix chain for display.
+  const builtIn = defaultGroupLabel();
+  if (!name.startsWith(builtIn)) return name;
+  const suffix = tr("{0}（自定义）", "");
+  const rest = name.slice(builtIn.length);
+  return suffix && !rest.split(suffix).join("") ? name + suffix : name;
+}
+
+// Rust uses this exact fallback when a default-group ID has no custom label.
+export function aiConnectionLabel(item: { group?: string; label: string }) {
+  return item.group === "" && item.label === mark("默认分组") ? defaultGroupLabel() : item.label;
 }
 
 export function connectionGroupOptions(groupNames: string[], selected: string[], search: string) {
@@ -15,7 +26,10 @@ export function connectionGroupOptions(groupNames: string[], selected: string[],
     value, label: connectionGroupLabel(value), create: false, disabled: !value && onlyDefault,
   }));
   if (!query) return options;
-  const exact = options.find(({ label }) => label === query);
+  // The built-in group keeps its reserved search term. For custom groups,
+  // an exact stored name takes precedence over a generated display alias.
+  const exact = query === defaultGroupLabel() ? options[0] :
+    options.find(({ value }) => value === query) ?? options.find(({ label }) => label === query);
   // Enter skips disabled options. Never select a similarly named group by accident.
   if (exact?.disabled) return [exact];
   const matches = options.filter((item) => item !== exact && item.label.toLowerCase().includes(query.toLowerCase()));
@@ -89,7 +103,7 @@ export function toConnectionPayload(values: ConnectionForm, libraryKey?: string)
     : values.privateKeySource === "paste" ? values.pastedPrivateKey.trim()
     : values.privateKeyFile?.content;
   if (values.authType === "privateKey" && values.privateKeySource === "library" && !privateKey) {
-    throw new Error("无法读取所选密钥，请重新选择");
+    throw new Error(tr("无法读取所选密钥，请重新选择"));
   }
 
   return {
@@ -145,7 +159,7 @@ export function matchesSavedConnectionForm(values: ConnectionForm, saved: SavedC
 }
 
 export function formatTimestamp(timestamp: number) {
-  return new Date(timestamp * 1000).toLocaleString();
+  return new Date(timestamp * 1000).toLocaleString(getLocale());
 }
 
 export function formatConnectionTarget(connection: SavedConnection) {

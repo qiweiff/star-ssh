@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { Button, Input, Space, Typography } from "antd";
 import { createPortal } from "react-dom";
 import type { RemoteFileActionType } from "../utils/remoteFileActions";
@@ -21,16 +22,16 @@ type RemoteFileActionPanelProps = {
 };
 
 const actionTitles: Record<FileActionType, string> = {
-  createFolder: "新建文件夹",
-  createFile: "新建文件",
-  rename: "重命名",
-  delete: "删除文件？",
+  get createFolder() { return tr("新建文件夹"); },
+  get createFile() { return tr("新建文件"); },
+  get rename() { return tr("重命名"); },
+  get delete() { return tr("删除文件？"); },
 };
 
 const actionPlaceholders: Record<FileActionType, string> = {
-  createFolder: "文件夹名称",
-  createFile: "文件名称",
-  rename: "新名称",
+  get createFolder() { return tr("文件夹名称"); },
+  get createFile() { return tr("文件名称"); },
+  get rename() { return tr("新名称"); },
   delete: "",
 };
 
@@ -60,10 +61,10 @@ export function RemoteFileActionPanel({
       )}
       <Space size={6}>
         <Button size="small" onClick={onCancel}>
-          取消
+          {tr("取消")}
         </Button>
         <Button size="small" type="primary" danger={panel.type === "delete"} onClick={onSubmit}>
-          {panel.type === "delete" ? "删除" : "确定"}
+          {panel.type === "delete" ? tr("删除") : tr("确定")}
         </Button>
       </Space>
     </div>,

@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useRef, useState } from "react";
 
 const initialHeight = 60;
@@ -17,7 +18,7 @@ export function EditorDivider({ visible }: { visible: boolean }) {
 
   return (
     <div ref={handle} className="workspace-editor-divider" hidden={!visible}
-      role="separator" tabIndex={0} aria-label="调整编辑器和下方面板高度" aria-orientation="horizontal"
+      role="separator" tabIndex={0} aria-label={tr("调整编辑器和下方面板高度")} aria-orientation="horizontal"
       aria-valuemin={minimum} aria-valuemax={maximum} aria-valuenow={height}
       onPointerDown={(event) => {
         if (event.button !== 0 || drag.current) return;

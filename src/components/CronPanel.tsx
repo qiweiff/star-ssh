@@ -1,3 +1,4 @@
+import { localizeMessage, tr } from "../i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { usePanelData } from "../hooks/usePanelData";
@@ -98,24 +99,24 @@ export function CronPanel({ connection, onOpenPath }: CronPanelProps) {
       await saveTarget(target, next);
       await state.refresh();
     } catch (error) {
-      message.error(String(error));
+      message.error(localizeMessage(String(error)));
     }
   }
 
   function deleteEntry(target: CronJobEditTarget, entry: CronEntry) {
     modal.confirm({
-      title: `删除任务 ${entry.schedule ?? ""}？`,
+      title: tr("删除任务 {0}？", entry.schedule ?? ""),
       content: entry.command ?? entry.raw,
-      okText: "删除",
+      okText: tr("删除"),
       okButtonProps: { danger: true },
-      cancelText: "取消",
+      cancelText: tr("取消"),
       onOk: async () => {
         try {
           await saveTarget(target, removeLine(target.content, entry.line));
           await state.refresh();
-          message.success("已删除");
+          message.success(tr("已删除"));
         } catch (error) {
-          message.error(String(error));
+          message.error(localizeMessage(String(error)));
         }
       },
     });
@@ -124,7 +125,7 @@ export function CronPanel({ connection, onOpenPath }: CronPanelProps) {
   function editEntry(target: CronJobEditTarget, systemFile: boolean, entry?: CronEntry) {
     let submit: (() => Promise<string | null>) | null = null;
     modal.confirm({
-      title: entry ? "编辑任务" : "新增任务",
+      title: entry ? tr("编辑任务") : tr("新增任务"),
       icon: null,
       width: 520,
       content: (
@@ -138,12 +139,12 @@ export function CronPanel({ connection, onOpenPath }: CronPanelProps) {
           }}
         />
       ),
-      okText: "保存",
-      cancelText: "取消",
+      okText: tr("保存"),
+      cancelText: tr("取消"),
       onOk: async () => {
         const jobLine = submit ? await submit() : null;
         if (!jobLine) {
-          message.warning("请填写调度和命令");
+          message.warning(tr("请填写调度和命令"));
           throw new Error("cron entry incomplete");
         }
         const next = entry
@@ -152,9 +153,9 @@ export function CronPanel({ connection, onOpenPath }: CronPanelProps) {
         try {
           await saveTarget(target, next);
           await state.refresh();
-          message.success("已保存");
+          message.success(tr("已保存"));
         } catch (error) {
-          message.error(String(error));
+          message.error(localizeMessage(String(error)));
           throw error;
         }
       },
@@ -168,19 +169,19 @@ export function CronPanel({ connection, onOpenPath }: CronPanelProps) {
         <Input
           size="small"
           prefix={<Search size={14} />}
-          placeholder="搜索任务"
+          placeholder={tr("搜索任务")}
           value={keyword}
           onChange={(event) => setKeyword(event.target.value)}
         />
         <Space size={8} wrap>
-          {status?.daemon ? <Tag color="success">运行中</Tag> : null}
+          {status?.daemon ? <Tag color="success">{tr("运行中")}</Tag> : null}
           {status && !status.isRoot ? (
-            <Tooltip title="当前不是 root，仅能管理自己的 crontab">
-              <Tag color="warning">仅当前用户</Tag>
+            <Tooltip title={tr("当前不是 root，仅能管理自己的 crontab")}>
+              <Tag color="warning">{tr("仅当前用户")}</Tag>
             </Tooltip>
           ) : null}
-          {overview && <Typography.Text type="secondary">{totalJobs} 个任务</Typography.Text>}
-          <Tooltip title="刷新">
+          {overview && <Typography.Text type="secondary">{tr("{0} 个任务", totalJobs)}</Typography.Text>}
+          <Tooltip title={tr("刷新")}>
             <Button
               size="small"
               icon={<RefreshCw size={14} />}
@@ -191,7 +192,7 @@ export function CronPanel({ connection, onOpenPath }: CronPanelProps) {
         </Space>
       </div>
 
-      <PanelData state={state} label="正在读取定时任务" layout="table" empty={status?.installed === false ? "远端未安装 crontab" : undefined}>
+      <PanelData state={state} label={tr("正在读取定时任务")} layout="table" empty={status?.installed === false ? tr("远端未安装 crontab") : undefined}>
         <div className="cron-section-list">
           {overview?.crontabs.map((tab) => (
             <UserCrontabCard
@@ -262,11 +263,11 @@ function UserCrontabCard(props: UserCrontabCardProps) {
         <Space size={8}>
           <UserRound size={14} />
           <Typography.Text strong>{tab.user}</Typography.Text>
-          {isCurrent ? <Tag color="processing">当前用户</Tag> : null}
-          <Typography.Text type="secondary">{jobs.length} 任务</Typography.Text>
+          {isCurrent ? <Tag color="processing">{tr("当前用户")}</Tag> : null}
+          <Typography.Text type="secondary">{jobs.length} {tr("任务")}</Typography.Text>
         </Space>
         <Button size="small" icon={<Plus size={14} />} onClick={onAdd}>
-          新增
+          {tr("新增")}
         </Button>
       </div>
       <CronEntryTable entries={jobs} systemFile={false} onToggle={onToggle} onEdit={onEdit} onDelete={onDelete} />
@@ -292,10 +293,10 @@ function SystemFileCard(props: SystemFileCardProps) {
         <Space size={8}>
           <FileText size={14} />
           <Typography.Text strong code>{file.path}</Typography.Text>
-          <Typography.Text type="secondary">{jobs.length} 任务</Typography.Text>
+          <Typography.Text type="secondary">{jobs.length} {tr("任务")}</Typography.Text>
         </Space>
         <Button size="small" icon={<Plus size={14} />} onClick={onAdd}>
-          新增
+          {tr("新增")}
         </Button>
       </div>
       <CronEntryTable entries={jobs} systemFile onToggle={onToggle} onEdit={onEdit} onDelete={onDelete} />
@@ -313,18 +314,18 @@ type CronEntryTableProps = {
 
 function CronEntryTable({ entries, systemFile, onToggle, onEdit, onDelete }: CronEntryTableProps) {
   if (entries.length === 0) {
-    return <Typography.Text type="secondary">暂无任务</Typography.Text>;
+    return <Typography.Text type="secondary">{tr("暂无任务")}</Typography.Text>;
   }
   const columns = [
     {
-      title: "启用",
+      title: tr("启用"),
       width: 64,
       render: (_: unknown, entry: CronEntry) => (
         <Switch size="small" checked={!entry.disabled} onChange={() => onToggle(entry)} />
       ),
     },
     {
-      title: "调度",
+      title: tr("调度"),
       dataIndex: "schedule",
       width: 140,
       ellipsis: true,
@@ -333,7 +334,7 @@ function CronEntryTable({ entries, systemFile, onToggle, onEdit, onDelete }: Cro
     ...(systemFile
       ? [
           {
-            title: "用户",
+            title: tr("用户"),
             dataIndex: "user",
             width: 90,
             ellipsis: true,
@@ -341,13 +342,13 @@ function CronEntryTable({ entries, systemFile, onToggle, onEdit, onDelete }: Cro
         ]
       : []),
     {
-      title: "命令",
+      title: tr("命令"),
       dataIndex: "command",
       ellipsis: true,
       render: (value: string) => <code className="cron-command">{value}</code>,
     },
     {
-      title: "操作",
+      title: tr("操作"),
       width: 76,
       render: (_: unknown, entry: CronEntry) => (
         <Space size={4}>
@@ -386,7 +387,7 @@ function PeriodicSection({
       <div className="cron-card-header">
         <Space size={8}>
           <CalendarClock size={14} />
-          <Typography.Text strong>周期目录</Typography.Text>
+          <Typography.Text strong>{tr("周期目录")}</Typography.Text>
         </Space>
       </div>
       <Space direction="vertical" size={8} className="cron-periodic">
@@ -485,7 +486,7 @@ function CronJobForm({
   return (
     <Space className="cron-modal-form" direction="vertical" size={10}>
       <div>
-        <Typography.Text type="secondary">调度</Typography.Text>
+        <Typography.Text type="secondary">{tr("调度")}</Typography.Text>
         <Input
           value={schedule}
           placeholder="0 3 * * *"
@@ -501,7 +502,7 @@ function CronJobForm({
       </div>
       {systemFile ? (
         <div>
-          <Typography.Text type="secondary">执行用户</Typography.Text>
+          <Typography.Text type="secondary">{tr("执行用户")}</Typography.Text>
           <Input
             value={user}
             placeholder="root"
@@ -510,7 +511,7 @@ function CronJobForm({
         </div>
       ) : null}
       <div>
-        <Typography.Text type="secondary">命令</Typography.Text>
+        <Typography.Text type="secondary">{tr("命令")}</Typography.Text>
         <Input.TextArea
           value={command}
           rows={3}

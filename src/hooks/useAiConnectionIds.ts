@@ -1,3 +1,4 @@
+import { listSeparator, localizeMessage, tr } from "../i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { App as AntApp } from "antd";
@@ -54,7 +55,7 @@ export function useAiConnectionIds(active: boolean, refreshKey = 0) {
       const created = await invoke<AiConnectionIdRecord>(command, { ...target, label, policy: preset === "ssh" ? { mode: "off", raw: true } : { mode: preset, raw: false } });
       mutationRevisionRef.current += 1;
       setItems((current) => [created, ...current.filter((record) => record.id !== created.id)]);
-      message.success("AI 连接 ID 已生成");
+      message.success(tr("AI 连接 ID 已生成"));
       return created;
     } catch (cause) {
       message.error(errorText(cause));
@@ -90,14 +91,14 @@ export function useAiConnectionIds(active: boolean, refreshKey = 0) {
   function confirmEnable(item: AiConnectionIdRecord, connection?: SavedConnection) {
     if (item.group === undefined && !connection) return;
     modal.confirm({
-      title: "允许 AI 在本机使用此 ID？",
-      content: (item.group !== undefined
-        ? `AI 可查看分组「${connectionGroupLabel(item.group)}」中服务器的名称和备注，并连接组内当前及后续加入的服务器。`
-        : `AI 可通过本机访问 ${formatConnectionTarget(connection!)}。`) +
-          (item.management ? `管理权限为${({ off: "关闭", inspect: "只读巡检", operate: "日常运维", full: "完整管理", custom: "自定义（" + item.management.actions.join("、") + "）" })[item.management.mode]}。` : "") +
-          (item.management?.raw === false ? "禁止原始 SSH / SFTP。" : "允许直接执行命令和读写文件。"),
-      okText: "授权本机",
-      cancelText: "取消",
+      title: tr("允许 AI 在本机使用此 ID？"),
+      content: [item.group !== undefined
+        ? tr("AI 可查看分组「{0}」中服务器的名称和备注，并连接组内当前及后续加入的服务器。", connectionGroupLabel(item.group))
+        : tr("AI 可通过本机访问 {0}。", formatConnectionTarget(connection!)),
+          (item.management ? tr("管理权限为{0}。", ({ off: tr("已关闭"), inspect: tr("只读巡检"), operate: tr("日常运维"), full: tr("完整管理"), custom: tr("自定义（{0}）", item.management.actions.join(listSeparator())) })[item.management.mode]) : ""),
+          (item.management?.raw === false ? tr("禁止原始 SSH / SFTP。") : tr("允许直接执行命令和读写文件。"))].filter(Boolean).join(" "),
+      okText: tr("授权本机"),
+      cancelText: tr("取消"),
       onOk: () => setEnabled(item, true, connection),
     });
   }
@@ -122,16 +123,16 @@ export function useAiConnectionIds(active: boolean, refreshKey = 0) {
 
   function confirmDelete(item: AiConnectionIdRecord) {
     modal.confirm({
-      title: "从所有设备删除此 ID？",
-      content: `删除 ${item.id} 后，本机将立即阻止新访问。其他设备在下次同步后生效。只想在这台电脑停用时，请关闭「允许本机使用」。`,
-      okText: "从所有设备删除",
-      cancelText: "取消",
+      title: tr("从所有设备删除此 ID？"),
+      content: tr("删除 {0} 后，本机将立即阻止新访问。其他设备在下次同步后生效。只想在这台电脑停用时，请关闭「允许本机使用」。", item.id),
+      okText: tr("从所有设备删除"),
+      cancelText: tr("取消"),
       okButtonProps: { danger: true },
       onOk: () => withBusy(item.id, async () => {
         await invoke("delete_ai_connection_id", { id: item.id });
         mutationRevisionRef.current += 1;
         setItems((current) => current.filter((record) => record.id !== item.id));
-        message.success("AI 连接 ID 已删除");
+        message.success(tr("AI 连接 ID 已删除"));
       }),
     });
   }
@@ -140,5 +141,5 @@ export function useAiConnectionIds(active: boolean, refreshKey = 0) {
 }
 
 function errorText(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
+  return localizeMessage(error instanceof Error ? error.message : String(error));
 }

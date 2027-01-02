@@ -1,3 +1,4 @@
+import { localizeMessage, mark } from "../../i18n";
 import { invoke } from "@tauri-apps/api/core";
 import type { ConnectionPayload } from "../../types";
 import manifest from "../../../helper/store-apps.json";
@@ -86,16 +87,20 @@ export function loadCatalog(refresh: boolean) {
 }
 
 export function packageLabel(status: PackageStatus) {
-  if (status.external) return "外部安装";
-  if (status.blocked) return "不可用";
+  if (status.external) return mark("外部安装");
+  if (status.blocked) return mark("不可用");
   const configured = Object.values(status.services).some(s => s.configured);
-  if (!status.version) return configured ? "已保留配置" : "未安装";
-  return serviceLabel({ state: status.state, configured });
+  if (!status.version) return configured ? mark("已保留配置") : mark("未安装");
+  return serviceLabelKey({ state: status.state, configured });
+}
+
+function serviceLabelKey(status: Pick<ServiceStatus, "state" | "configured">) {
+  if (!status.configured && status.state === "stopped") return mark("待配置");
+  return { running: mark("运行中"), stopped: mark("已停止"), starting: mark("启动中"), stopping: mark("正在停止"), failed: mark("启动失败") }[status.state];
 }
 
 export function serviceLabel(status: Pick<ServiceStatus, "state" | "configured">) {
-  if (!status.configured && status.state === "stopped") return "待配置";
-  return { running: "运行中", stopped: "已停止", starting: "启动中", stopping: "正在停止", failed: "启动失败" }[status.state];
+  return localizeMessage(serviceLabelKey(status));
 }
 
 export function newerVersion(available: string, installed: string) {

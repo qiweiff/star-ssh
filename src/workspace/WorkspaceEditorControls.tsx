@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { Button, Tooltip } from "antd";
 import { PanelLeft, PanelRight, SquarePen, SquareTerminal } from "lucide-react";
 import { showWorkspaceEditor, type WorkspaceLayout } from "./layout";
@@ -24,15 +25,15 @@ export function WorkspaceEditorControls({ summary, layout, fileLabel, lowerLabel
   const editor = workspace && Boolean(mode) && fullscreen !== fileSide;
   const lower = fullscreen !== fileSide && mode !== "expanded" && mode !== "focus";
   const FileIcon = fileSide === "left" ? PanelLeft : PanelRight;
-  const fileAction = (files ? "收起" : "显示") + fileLabel;
-  const lowerAction = (lower ? "收起" : "显示") + lowerLabel;
-  const editorAction = editor ? "收起编辑器" : "显示编辑器";
+  const fileAction = files ? tr("收起{0}", fileLabel) : tr("显示{0}", fileLabel);
+  const lowerAction = lower ? tr("收起{0}", lowerLabel) : tr("显示{0}", lowerLabel);
+  const editorAction = editor ? tr("收起编辑器") : tr("显示编辑器");
   const editorTip = count
-    ? editorAction + " · " + count + " 个文件" + (dirty ? " · 有未保存修改" : "")
-    : "双击远程文件打开编辑器";
+    ? editorAction + " · " + tr("{0} 个文件", count) + (dirty ? " " + tr("· 有未保存修改") : "")
+    : tr("双击远程文件打开编辑器");
 
   return (
-    <div className="workspace-view-controls" role="group" aria-label="工作区布局">
+    <div className="workspace-view-controls" role="group" aria-label={tr("工作区布局")}>
       {workspace && (
         <Tooltip title={fileAction} placement="bottom">
           <Button type="text" size="small" aria-label={fileAction} aria-pressed={files}
@@ -51,8 +52,8 @@ export function WorkspaceEditorControls({ summary, layout, fileLabel, lowerLabel
           icon={<SquarePen size={15} />} onClick={() => update((state) => editor
             ? { ...state, navigation: { ...state.navigation, editor: undefined } }
             : showWorkspaceEditor(state, mode))}>
-          <span>编辑器</span>
-          {dirty && <i className="workspace-draft-dot" aria-label="有未保存修改" />}
+          <span>{tr("编辑器")}</span>
+          {dirty && <i className="workspace-draft-dot" aria-label={tr("有未保存修改")} />}
         </Button>
       </Tooltip>
       {workspace && (

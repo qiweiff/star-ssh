@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { invoke } from "@tauri-apps/api/core";
 import type { ConnectionPayload, RemoteFileEntry } from "../types";
 import { joinRemotePath, normalizeRemotePath, parentRemotePath } from "./remoteFiles";
@@ -47,7 +48,7 @@ export function isFileWriteConflict(error: unknown) {
 }
 
 export function fileWriteErrorMessage(error: unknown): string {
-  if (isFileWriteConflict(error)) return "远端配置已变更，请刷新后重新应用修改";
+  if (isFileWriteConflict(error)) return tr("远端配置已变更，请刷新后重新应用修改");
   if (typeof error === "object" && error !== null && "message" in error) return String(error.message);
   return String(error);
 }
@@ -91,7 +92,7 @@ export async function runRemoteFileAction({
         isDirectory: type === "createFolder",
       },
     });
-    return { message: type === "createFolder" ? "文件夹已创建" : "文件已创建" };
+    return { message: type === "createFolder" ? tr("文件夹已创建") : tr("文件已创建") };
   }
 
   if (type === "rename") {
@@ -104,7 +105,7 @@ export async function runRemoteFileAction({
       },
     });
     notifyRemoteFileChange(connection, file, newPath);
-    return { message: "已重命名", newPath };
+    return { message: tr("已重命名"), newPath };
   }
 
   await invoke("file_delete", {
@@ -115,5 +116,5 @@ export async function runRemoteFileAction({
     },
   });
   notifyRemoteFileChange(connection, file);
-  return { message: "已删除" };
+  return { message: tr("已删除") };
 }

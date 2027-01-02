@@ -1,3 +1,4 @@
+import { tr } from "../../../i18n";
 import { ipLiteral } from "../../../utils/ipLiteral";
 
 export type Binding =
@@ -7,7 +8,7 @@ export type Binding =
 
 export type BindingDraft = { mode: Binding["mode"]; ip: string; port: number | null };
 
-export const bindingLabels = { local: "仅本机", all: "所有网卡", ip: "指定 IP", none: "不映射端口" };
+export const bindingLabels = { get local() { return tr("仅本机"); }, get all() { return tr("所有网卡"); }, get ip() { return tr("指定 IP"); }, get none() { return tr("不映射端口"); } };
 
 export function draftBinding(port: number, binding?: Binding): BindingDraft {
   return {

@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { Boxes, FileStack, HardDrive, Image, LayoutDashboard, Network } from "lucide-react";
 import { Typography } from "antd";
 import type { ReactNode } from "react";
@@ -18,37 +19,37 @@ const ITEMS: Array<{
 }> = [
   {
     section: "overview",
-    label: "概览",
+    get label() { return tr("概览"); },
     icon: <LayoutDashboard size={16} />,
     badge: (dashboard) => (dashboard ? `${dashboard.containerRunning}/${dashboard.containerTotal}` : "-"),
   },
   {
     section: "containers",
-    label: "容器",
+    get label() { return tr("容器"); },
     icon: <Boxes size={16} />,
     badge: (dashboard) => String(dashboard?.containerTotal ?? "-"),
   },
   {
     section: "compose",
-    label: "编排",
+    get label() { return tr("编排"); },
     icon: <FileStack size={16} />,
     badge: (dashboard) => String(dashboard?.composeCount ?? "-"),
   },
   {
     section: "images",
-    label: "镜像",
+    get label() { return tr("镜像"); },
     icon: <Image size={16} />,
     badge: (dashboard) => String(dashboard?.imageCount ?? "-"),
   },
   {
     section: "networks",
-    label: "网络",
+    get label() { return tr("网络"); },
     icon: <Network size={16} />,
     badge: (dashboard) => String(dashboard?.networkCount ?? "-"),
   },
   {
     section: "volumes",
-    label: "卷",
+    get label() { return tr("卷"); },
     icon: <HardDrive size={16} />,
     badge: (dashboard) => String(dashboard?.volumeCount ?? "-"),
   },
@@ -59,7 +60,7 @@ export function DockerSidebar({ section, dashboard, onSelect }: DockerSidebarPro
     <aside className="docker-sidebar">
       <div className="docker-sidebar-title">
         <Typography.Text strong>Docker</Typography.Text>
-        <Typography.Text type="secondary">容器 / 编排 / 镜像</Typography.Text>
+        <Typography.Text type="secondary">{tr("容器 / 编排 / 镜像")}</Typography.Text>
       </div>
       {ITEMS.map((item) => (
         <button

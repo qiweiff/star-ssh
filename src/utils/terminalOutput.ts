@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 export const MAX_TERMINAL_HISTORY = 512 * 1024;
 
 /** Output is a stream, not application layout state. Only mounted terminals
@@ -30,7 +31,7 @@ export class TerminalOutput {
 
   snapshot() {
     return (
-      (this.truncated ? "\x1b[0m\r\n[较早的终端输出已省略]\r\n" : "") +
+      (this.truncated ? "\u001b[0m\r\n" + tr("[较早的终端输出已省略]") + "\r\n" : "") +
       this.tail
     );
   }

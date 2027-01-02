@@ -44,6 +44,7 @@ These are median measurements of the Rust helper in a container limited to one C
 
 | Feature | Capabilities |
 | --- | --- |
+| Interface language | Choose Simplified Chinese, English, Russian or Japanese under **StarSSH → Preferences → Language**. The default follows your system. Your choice stays on this device. |
 | Connections | Find hosts by name, address or group. Sign in with a password, private key or keyboard-interactive authentication. |
 | SSH terminal | Open multiple tabs and terminals, reconnect, forward ports and attach to tmux sessions. |
 | SFTP | Drag files in to upload, download files, track transfers, change permissions and open a terminal in a directory. |
@@ -63,7 +64,7 @@ Screenshots　[Connections](docs/screenshots/connections.png) · [Files and term
 | Windows x64 | WebView2 | `.exe` |
 | Ubuntu amd64 | A keyring with Secret Service | `.deb` |
 
-[Download the stable release](https://github.com/qiweiff/star-ssh/releases/latest) and install it on your computer. The interface is currently in Simplified Chinese. By default, stable builds check for updates once a day, download and verify the installer in the background, then wait for your approval to install and restart.
+[Download the stable release](https://github.com/qiweiff/star-ssh/releases/latest) and install it on your computer. By default, stable builds check for updates once a day, download and verify the installer in the background, then wait for your approval to install and restart.
 
 Click **新建连接** (New connection), enter the server address, port and username, and choose a sign-in method. Select **仅连接** (Connect only) to try it once. Verify the server fingerprint before continuing. [Installation and first connection guide](docs/getting-started.en.md)
 

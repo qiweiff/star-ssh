@@ -1,3 +1,4 @@
+import { localizeMessage, tr, trNode } from "../i18n";
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import {
   App as AntApp,
@@ -82,7 +83,7 @@ export function ScriptLibraryPanel({
     try {
       await onSaveScripts(reordered);
     } catch (error) {
-      message.error(String(error));
+      message.error(localizeMessage(String(error)));
     }
   }
 
@@ -126,7 +127,7 @@ export function ScriptLibraryPanel({
     const stale = Boolean(editingScript && (!current || !matchesScript(editingScript, current)));
     const nextScript: ScriptLibraryItem = {
       id: (stale ? undefined : editingScript?.id) ?? `script-${crypto.randomUUID()}`,
-      name: stale ? `${values.name.trim()}（草稿副本）` : values.name.trim(),
+      name: stale ? tr("{0}（草稿副本）", values.name.trim()) : values.name.trim(),
       content: values.content,
       description: values.description?.trim() || "",
       sortOrder: current && !stale ? current.sortOrder : (sortedScripts[sortedScripts.length - 1]?.sortOrder ?? -1) + 1,
@@ -137,9 +138,9 @@ export function ScriptLibraryPanel({
       ? sortedScripts.map((script) => (script.id === editingScript.id ? nextScript : script))
       : [...sortedScripts, nextScript];
 
-    try { await onSaveScripts(nextScripts); } catch (error) { message.error(String(error)); return; }
+    try { await onSaveScripts(nextScripts); } catch (error) { message.error(localizeMessage(String(error))); return; }
     setModalOpen(false);
-    message.success(stale ? "原脚本已变更，草稿已保存为副本" : editingScript ? "脚本已更新" : "脚本已添加");
+    message.success(stale ? tr("原脚本已变更，草稿已保存为副本") : editingScript ? tr("脚本已更新") : tr("脚本已添加"));
   }
 
   async function deleteScript(id: string) {
@@ -148,9 +149,9 @@ export function ScriptLibraryPanel({
     }
     try {
       await onSaveScripts(sortedScripts.filter((script) => script.id !== id));
-      message.success("脚本已删除");
+      message.success(tr("脚本已删除"));
     } catch (error) {
-      message.error(String(error));
+      message.error(localizeMessage(String(error)));
     }
   }
 
@@ -160,13 +161,13 @@ export function ScriptLibraryPanel({
       width: 40,
       align: "center",
       render: (_, record, index) => (
-        <Tooltip title="拖动排序，也可按 ↑ ↓ 调整位置" open={drag ? false : undefined}>
+        <Tooltip title={tr("拖动排序，也可按 ↑ ↓ 调整位置")} open={drag ? false : undefined}>
           <Button
             type="text"
             size="small"
             className="script-drag-handle"
             icon={<GripVertical size={16} aria-hidden="true" />}
-            aria-label={`调整「${record.name}」的顺序`}
+            aria-label={tr("调整「{0}」的顺序", record.name)}
             aria-keyshortcuts="ArrowUp ArrowDown"
             aria-disabled={!canMove}
             disabled={sortedScripts.length < 2}
@@ -184,13 +185,13 @@ export function ScriptLibraryPanel({
       ),
     },
     {
-      title: "名称",
+      title: tr("名称"),
       dataIndex: "name",
       width: "20%",
       render: (value) => <Typography.Text strong>{value}</Typography.Text>,
     },
     {
-      title: "脚本内容",
+      title: tr("脚本内容"),
       dataIndex: "content",
       render: (value: string) => (
         <Typography.Paragraph code ellipsis={{ rows: 2 }} className="script-library-code-preview">
@@ -199,36 +200,36 @@ export function ScriptLibraryPanel({
       ),
     },
     {
-      title: "描述",
+      title: tr("描述"),
       dataIndex: "description",
       width: "24%",
       render: (value?: string) => value ? <Typography.Text ellipsis={{ tooltip: true }}>{value}</Typography.Text> : "-",
     },
     {
-      title: "操作",
+      title: tr("操作"),
       width: 88,
       align: "center",
       fixed: "right",
       render: (_, record) => (
         <Space size={6}>
-          <Tooltip title="编辑">
+          <Tooltip title={tr("编辑")}>
             <Button
               size="small"
-              aria-label="编辑脚本"
+              aria-label={tr("编辑脚本")}
               disabled={!canEdit}
               icon={<ClipboardPenLine size={14} />}
               onClick={() => openEditModal(record)}
             />
           </Tooltip>
           <Popconfirm
-            title="删除脚本"
-            description={`确认删除「${record.name}」？`}
-            okText="删除"
-            cancelText="取消"
+            title={tr("删除脚本")}
+            description={tr("确认删除「{0}」？", record.name)}
+            okText={tr("删除")}
+            cancelText={tr("取消")}
             onConfirm={() => void deleteScript(record.id)}
           >
-            <Tooltip title="删除">
-              <Button size="small" danger disabled={!canEdit} aria-label="删除脚本" icon={<Trash2 size={14} />} />
+            <Tooltip title={tr("删除")}>
+              <Button size="small" danger disabled={!canEdit} aria-label={tr("删除脚本")} icon={<Trash2 size={14} />} />
             </Tooltip>
           </Popconfirm>
         </Space>
@@ -239,10 +240,10 @@ export function ScriptLibraryPanel({
   const managerActions = (
     <Space>
       <Button icon={<RefreshCw size={14} />} loading={state.loading} disabled={saving} onClick={() => void state.refresh()}>
-        刷新
+        {tr("刷新")}
       </Button>
       <Button type="primary" icon={<Plus size={14} />} disabled={!canEdit} onClick={openCreateModal}>
-        添加脚本
+        {tr("添加脚本")}
       </Button>
     </Space>
   );
@@ -254,7 +255,7 @@ export function ScriptLibraryPanel({
       actions={managerActions}
       bodyClassName="script-library-manager"
     >
-      <PanelData state={state} label="正在读取脚本库" skeletonColumns={columns} empty={sortedScripts.length ? undefined : "暂无脚本"}>
+      <PanelData state={state} label={tr("正在读取脚本库")} skeletonColumns={columns} empty={sortedScripts.length ? undefined : tr("暂无脚本")}>
         <Table<ScriptLibraryItem>
           rowKey="id"
           size="small"
@@ -286,11 +287,11 @@ export function ScriptLibraryPanel({
 function ScriptLibraryHelp() {
   return (
     <div className="script-library-help">
-      保存常用命令，下次就不用重复输入。比如，把 <code>df -h</code> 存为脚本，就能一键查看磁盘空间。
+      {trNode("保存常用命令，下次就不用重复输入。比如，把 {0} 存为脚本，就能一键查看磁盘空间。", <code>df -h</code>)}
       <ol>
-        <li>在目标终端右上角点击<strong>「脚本库」</strong>，选择脚本并核对下方的服务器和终端。</li>
-        <li><strong>「填入」</strong>只填好命令。多行脚本和控制键会先放入本地草稿。</li>
-        <li><strong>「执行」</strong>会逐行发送命令。点浮窗里的设置按钮，可以把常用脚本排在前面。</li>
+        <li>{trNode("在目标终端右上角点击{0}，选择脚本并核对下方的服务器和终端。", <strong>{tr("「脚本库」")}</strong>)}</li>
+        <li>{trNode("{0}只填好命令。多行脚本和控制键会先放入本地草稿。", <strong>{tr("「填入」")}</strong>)}</li>
+        <li>{trNode("{0}会逐行发送命令。点浮窗里的设置按钮，可以把常用脚本排在前面。", <strong>{tr("「执行」")}</strong>)}</li>
       </ol>
     </div>
   );
@@ -299,10 +300,10 @@ function ScriptLibraryHelp() {
 function ScriptFormatNote() {
   return (
     <div className="script-format-note">
-      <Typography.Text strong>格式说明</Typography.Text>
+      <Typography.Text strong>{tr("格式说明")}</Typography.Text>
       <Typography.Text type="secondary">
-        命令按行发送。要发送控制键，请让 <Typography.Text code>^C</Typography.Text>、
-        <Typography.Text code>^D</Typography.Text> 或 <Typography.Text code>^Z</Typography.Text> 单独占一行。
+        {trNode("命令按行发送。要发送控制键，请让 {0}、{1} 或 {2} 单独占一行。",
+          <Typography.Text code>^C</Typography.Text>, <Typography.Text code>^D</Typography.Text>, <Typography.Text code>^Z</Typography.Text>)}
       </Typography.Text>
     </div>
   );
@@ -327,25 +328,25 @@ function ScriptEditorModal({
 }: ScriptEditorModalProps) {
   return (
     <Modal
-      title={editing ? "编辑脚本" : "添加脚本"}
+      title={editing ? tr("编辑脚本") : tr("添加脚本")}
       open={open}
       onOk={onSave}
       onCancel={onCancel}
-      okText="保存"
-      cancelText="取消"
+      okText={tr("保存")}
+      cancelText={tr("取消")}
       confirmLoading={saving}
       width={660}
       destroyOnHidden
     >
       <Form form={form} layout="vertical" autoComplete="off">
-        <Form.Item name="name" label="脚本名称" rules={[{ required: true, message: "请输入脚本名称" }]}>
-          <Input placeholder="例如：重启服务" maxLength={80} />
+        <Form.Item name="name" label={tr("脚本名称")} rules={[{ required: true, message: tr("请输入脚本名称") }]}>
+          <Input placeholder={tr("例如：重启服务")} maxLength={80} />
         </Form.Item>
         <Form.Item
           name="content"
-          label="脚本内容"
-          rules={[{ required: true, message: "请输入脚本内容" }]}
-          extra="每一行都会追加回车发送。"
+          label={tr("脚本内容")}
+          rules={[{ required: true, message: tr("请输入脚本内容") }]}
+          extra={tr("每一行都会追加回车发送。")}
         >
           <Input.TextArea
             rows={8}
@@ -353,8 +354,8 @@ function ScriptEditorModal({
             className="script-library-editor"
           />
         </Form.Item>
-        <Form.Item name="description" label="描述">
-          <Input.TextArea rows={2} placeholder="脚本用途说明" maxLength={300} showCount />
+        <Form.Item name="description" label={tr("描述")}>
+          <Input.TextArea rows={2} placeholder={tr("脚本用途说明")} maxLength={300} showCount />
         </Form.Item>
       </Form>
     </Modal>

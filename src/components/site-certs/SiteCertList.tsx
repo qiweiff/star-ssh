@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { Empty, Table, Tooltip, Typography, type TableProps } from "antd";
 import type { CSSProperties, ReactNode } from "react";
 import { PanelData } from "../PanelData";
@@ -30,7 +31,7 @@ export function SiteCertList<RecordType extends object>({
       columns={[
         ...columns,
         {
-          title: "操作",
+          title: tr("操作"),
           key: "actions",
           className: styles.actionCell,
           width: actionWidth,
@@ -46,7 +47,7 @@ export function SiteCertList<RecordType extends object>({
         <div className={styles.actions}>{toolbar}</div>
       </div>
       {state
-        ? <PanelData state={state} label={`正在读取${title}`} skeletonColumns={columns}>{table}</PanelData>
+        ? <PanelData state={state} label={tr("正在读取{0}", title)} skeletonColumns={columns}>{table}</PanelData>
         : table}
     </div>
   );

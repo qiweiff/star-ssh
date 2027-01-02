@@ -44,6 +44,7 @@ StarSSH 免费使用，无需注册。你也可以授权 Codex、Claude Code 或
 
 | 功能 | 说明 |
 | --- | --- |
+| 界面语言 | 支持简体中文、英文、俄文和日文。默认跟随系统，也可以在「StarSSH → 偏好设置 → 界面语言」切换，仅保存在本机 |
 | 连接管理 | 按名称、主机或分组查找服务器，支持密码、私钥和交互式验证 |
 | SSH 终端 | 多标签、多终端、断线重连，支持端口转发和 tmux 会话 |
 | SFTP 文件管理 | 拖放上传、下载、查看传输进度、修改权限，右键从当前目录打开终端 |
@@ -63,7 +64,7 @@ StarSSH 免费使用，无需注册。你也可以授权 Codex、Claude Code 或
 | Windows x64 | WebView2 | `.exe` |
 | Ubuntu amd64 | Secret Service 钥匙串服务 | `.deb` |
 
-从 [GitHub Releases 下载正式版](https://github.com/qiweiff/star-ssh/releases/latest)，安装在自己的电脑上。界面目前为简体中文。正式版默认每天检查一次更新，在后台下载并验证安装包，等你确认后再安装并重启。
+从 [GitHub Releases 下载正式版](https://github.com/qiweiff/star-ssh/releases/latest)，安装在自己的电脑上。正式版默认每天检查一次更新，在后台下载并验证安装包，等你确认后再安装并重启。
 
 第一次使用时，点「新建连接」，填写服务器地址、端口和账号，选择认证方式。点「仅连接」即可试用，核对服务器指纹后继续。[安装和首次连接图解](docs/getting-started.md)
 

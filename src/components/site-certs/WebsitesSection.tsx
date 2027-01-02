@@ -1,3 +1,4 @@
+import { getLocale, localizeMessage, tr } from "../../i18n";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { App, Button, Space, Tag, Tooltip, Typography } from "antd";
 import { ExternalLink, RefreshCw, ServerCog } from "lucide-react";
@@ -34,15 +35,15 @@ export function WebsitesSection({
           <ServerCog size={18} />
         </div>
         <div>
-          <Typography.Title level={5}>网站管理</Typography.Title>
+          <Typography.Title level={5}>{tr("网站管理")}</Typography.Title>
           <Typography.Text type="secondary">
-            创建 HTTP/HTTPS 入口，支持反向代理和静态网站。
+            {tr("创建 HTTP/HTTPS 入口，支持反向代理和静态网站。")}
           </Typography.Text>
         </div>
         <Space className="site-certs-card-header-actions" wrap>
           {status?.installed ? (
             <Button size="small" type="primary" onClick={onCreateWebsite}>
-              添加网站
+              {tr("添加网站")}
             </Button>
           ) : null}
           <Button
@@ -54,30 +55,30 @@ export function WebsitesSection({
             nginx reload
           </Button>
           <Tag color={websites.length ? "success" : "default"}>
-            {websites.length ? `${websites.length} 个` : "未配置"}
+            {websites.length ? tr("{0} 个", websites.length) : tr("未配置")}
           </Tag>
         </Space>
       </div>
 
       <SiteCertList
-        title="已配置网站"
+        title={tr("已配置网站")}
         rowKey="name"
         dataSource={websites}
-        emptyText="还没有网站配置"
-        toolbar={<Button size="small" icon={<RefreshCw size={14} />} onClick={onRefreshWebsites}>刷新</Button>}
+        emptyText={tr("还没有网站配置")}
+        toolbar={<Button size="small" icon={<RefreshCw size={14} />} onClick={onRefreshWebsites}>{tr("刷新")}</Button>}
         columns={[
           {
-            title: "站点名称",
+            title: tr("站点名称"),
             key: "name",
             render: (_, website) => <WebsiteName website={website} />,
           },
           {
-            title: "类型",
+            title: tr("类型"),
             key: "type",
-            render: (_, website) => website.type === "static" ? "静态网站" : "反向代理",
+            render: (_, website) => website.type === "static" ? tr("静态网站") : tr("反向代理"),
           },
           {
-            title: "协议",
+            title: tr("协议"),
             key: "protocols",
             render: (_, website) => [
               website.httpEnabled && "HTTP",
@@ -85,7 +86,7 @@ export function WebsitesSection({
             ].filter(Boolean).join(" / ") || "-",
           },
           {
-            title: "证书过期时间",
+            title: tr("证书过期时间"),
             key: "expiry",
             render: (_, website) => <WebsiteExpiryTag website={website} />,
           },
@@ -93,7 +94,7 @@ export function WebsitesSection({
         actionWidth={144}
         actions={(website) => (
           <>
-            <Button size="small" disabled={Boolean(action)} onClick={() => onConfigureWebsite(website)}>配置</Button>
+            <Button size="small" disabled={Boolean(action)} onClick={() => onConfigureWebsite(website)}>{tr("配置")}</Button>
             <Button
               size="small"
               danger
@@ -101,7 +102,7 @@ export function WebsitesSection({
               loading={action === `delete-website:${website.name}`}
               onClick={() => onDeleteWebsite(website)}
             >
-              删除
+              {tr("删除")}
             </Button>
           </>
         )}
@@ -113,7 +114,7 @@ export function WebsitesSection({
 function WebsiteName({ website }: { website: SiteCertsWebsiteRecord }) {
   const { message } = App.useApp();
   const url = website.primaryUrl;
-  const label = url ? `打开 ${url}` : "站点没有可直接打开的地址";
+  const label = url ? tr("打开 {0}", url) : tr("站点没有可直接打开的地址");
   return (
     <div className={styles.name}>
       <SiteCertListText>{website.name}</SiteCertListText>
@@ -126,7 +127,7 @@ function WebsiteName({ website }: { website: SiteCertsWebsiteRecord }) {
           icon={<ExternalLink size={14} />}
           disabled={!url}
           onClick={() => {
-            if (url) void openUrl(url).catch((error) => message.error(String(error)));
+            if (url) void openUrl(url).catch((error) => message.error(localizeMessage(String(error))));
           }}
         />
       </Tooltip>
@@ -139,8 +140,8 @@ function WebsiteExpiryTag({ website }: { website: SiteCertsWebsiteRecord }) {
   if (!expiry) return "-";
 
   return (
-    <Tooltip title={expiry.date.toLocaleString()}>
-      <Tag className={styles.expiry} color={expiry.color}>{expiry.date.toLocaleDateString()}</Tag>
+    <Tooltip title={expiry.date.toLocaleString(getLocale())}>
+      <Tag className={styles.expiry} color={expiry.color}>{expiry.date.toLocaleDateString(getLocale())}</Tag>
     </Tooltip>
   );
 }

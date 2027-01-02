@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { usePanelData } from "../../hooks/usePanelData";
@@ -95,13 +96,13 @@ export function DockerVolumes({
       return;
     }
     modal.confirm({
-      title: `删除卷 ${item.name}？`,
-      okText: "删除",
+      title: tr("删除卷 {0}？", item.name),
+      okText: tr("删除"),
       okButtonProps: { danger: true },
-      cancelText: "取消",
+      cancelText: tr("取消"),
       onOk: async () => {
         await invoke("docker_volume_delete", { request: { connection, name: item.name } });
-        message.success("卷已删除");
+        message.success(tr("卷已删除"));
         onChanged();
       },
     });
@@ -120,7 +121,7 @@ export function DockerVolumes({
           driver: values.driver?.trim() || undefined,
         },
       });
-      message.success("卷已创建");
+      message.success(tr("卷已创建"));
       onChanged();
       onOpenList();
     } catch (error) {
@@ -132,19 +133,19 @@ export function DockerVolumes({
     return (
       <DockerPage>
         <DockerToolbar
-          title="创建卷"
+          title={tr("创建卷")}
           onBack={onOpenList}
           extra={
             <Button type="primary" size="small" onClick={() => void createVolume()}>
-              创建
+              {tr("创建")}
             </Button>
           }
         />
         <Form className="docker-create-form" form={form} layout="vertical">
-          <Form.Item name="name" label="名称" rules={[{ required: true, message: "请输入名称" }]}>
+          <Form.Item name="name" label={tr("名称")} rules={[{ required: true, message: tr("请输入名称") }]}>
             <Input placeholder="data" />
           </Form.Item>
-          <Form.Item name="driver" label="驱动">
+          <Form.Item name="driver" label={tr("驱动")}>
             <Input placeholder="local" />
           </Form.Item>
         </Form>
@@ -157,7 +158,7 @@ export function DockerVolumes({
       <DockerPage>
         <DockerToolbar
           title={name}
-          subtitle="卷详情"
+          subtitle={tr("卷详情")}
           onBack={onOpenList}
           extra={
             detail?.mountpoint && onOpenPath ? (
@@ -166,17 +167,17 @@ export function DockerVolumes({
                 icon={<FolderOpen size={13} />}
                 onClick={() => onOpenPath(detail.mountpoint)}
               >
-                打开目录
+                {tr("打开目录")}
               </Button>
             ) : null
           }
         />
-        <PanelData state={details} label="正在读取数据卷详情">
+        <PanelData state={details} label={tr("正在读取数据卷详情")}>
           {detail && (
             <div className="docker-details">
-              <Typography.Paragraph>驱动 {detail.driver || "-"}</Typography.Paragraph>
+              <Typography.Paragraph>{tr("驱动")} {detail.driver || "-"}</Typography.Paragraph>
               <Typography.Paragraph>Scope {detail.scope || "-"}</Typography.Paragraph>
-              <Typography.Paragraph>创建 {detail.createdAt || "-"}</Typography.Paragraph>
+              <Typography.Paragraph>{tr("创建")} {detail.createdAt || "-"}</Typography.Paragraph>
               <Typography.Paragraph>Mountpoint {detail.mountpoint || "-"}</Typography.Paragraph>
             </div>
           )}
@@ -187,14 +188,14 @@ export function DockerVolumes({
 
   const columns: ColumnsType<DockerVolumeInfo> = [
     {
-      title: "名称",
+      title: tr("名称"),
       dataIndex: "name",
       ellipsis: true,
       render: (value: string) => (
         <DockerEntityLink onOpen={() => openDetail(value)}>{value}</DockerEntityLink>
       ),
     },
-    { title: "驱动", dataIndex: "driver", width: 90 },
+    { title: tr("驱动"), dataIndex: "driver", width: 90 },
     {
       title: "Mountpoint",
       dataIndex: "mountpoint",
@@ -234,11 +235,11 @@ export function DockerVolumes({
         showStatus={false}
         extra={
           <Button size="small" icon={<Plus size={13} />} onClick={onOpenCreate}>
-            创建
+            {tr("创建")}
           </Button>
         }
       />
-      <PanelData state={list} label="正在读取数据卷列表" skeletonColumns={columns} empty={visible.length ? undefined : keyword.trim() ? "没有匹配的数据卷" : "暂无数据卷"}>
+      <PanelData state={list} label={tr("正在读取数据卷列表")} skeletonColumns={columns} empty={visible.length ? undefined : keyword.trim() ? tr("没有匹配的数据卷") : tr("暂无数据卷")}>
         <div ref={locate.tableRef} className="docker-table-wrap">
           <Table<DockerVolumeInfo>
             className="docker-table"

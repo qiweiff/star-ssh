@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import type { MenuProps } from "antd";
 
 type FileMenuActions = {
@@ -26,32 +27,32 @@ function item(key: string, label: string, onClick?: () => void, options?: { disa
 
 export function remoteFileMenuItems(actions: FileMenuActions, selectionCount?: number): MenuItems {
   const groups: MenuItems[] = [
-    [selectionCount ? { key: "selectedCount", label: `已选择 ${selectionCount} 项`, disabled: true } : null],
+    [selectionCount ? { key: "selectedCount", label: tr("已选择 {0} 项", selectionCount), disabled: true } : null],
     [
-      item("createFile", "新建文件", actions.onCreateFile),
-      item("createFolder", "新建文件夹", actions.onCreateFolder),
+      item("createFile", tr("新建文件"), actions.onCreateFile),
+      item("createFolder", tr("新建文件夹"), actions.onCreateFolder),
     ],
     [
-      item("open", "打开", actions.onOpen),
-      item("openTerminal", "打开终端", actions.onOpenTerminal),
-      item("download", "下载", actions.onDownload),
+      item("open", tr("打开"), actions.onOpen),
+      item("openTerminal", tr("打开终端"), actions.onOpenTerminal),
+      item("download", tr("下载"), actions.onDownload),
     ],
     [
-      item("cut", "剪切", actions.onCut),
-      item("copy", "复制", actions.onCopy),
-      item("paste", "粘贴", actions.onPaste, { disabled: !actions.canPaste }),
+      item("cut", tr("剪切"), actions.onCut),
+      item("copy", tr("复制"), actions.onCopy),
+      item("paste", tr("粘贴"), actions.onPaste, { disabled: !actions.canPaste }),
     ],
     [
-      item("copyPath", "复制路径", actions.onCopyPath),
-      item("copyName", "复制名称", actions.onCopyName),
+      item("copyPath", tr("复制路径"), actions.onCopyPath),
+      item("copyName", tr("复制名称"), actions.onCopyName),
     ],
     [
-      item("properties", "属性", actions.onProperties),
-      item("chmod", "修改权限", actions.onChmod),
+      item("properties", tr("属性"), actions.onProperties),
+      item("chmod", tr("修改权限"), actions.onChmod),
     ],
     [
-      item("rename", "重命名", actions.onRename),
-      item("delete", "删除", actions.onDelete, { danger: true }),
+      item("rename", tr("重命名"), actions.onRename),
+      item("delete", tr("删除"), actions.onDelete, { danger: true }),
     ],
   ];
 

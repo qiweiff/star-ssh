@@ -1,9 +1,10 @@
+import { mark, tr } from "../../i18n";
 import { invoke } from "@tauri-apps/api/core";
 import type { ConnectionPayload, TerminalTab } from "../../types";
 import { workspaceReadiness } from "../../utils/workspaceReadiness";
 
 export type Role = "admin" | "operator" | "viewer";
-export const roles = { admin: "管理员", operator: "运维", viewer: "只读" };
+export const roles = { get admin() { return tr("管理员"); }, get operator() { return tr("运维"); }, get viewer() { return tr("只读"); } };
 export type ClusterUser = { name: string; publicKey: string; role: Role };
 export type Address = { name: string; host: string; port: number };
 export type ClusterNode = Address & { id: string; publicKey: string; hostKey: string };
@@ -56,11 +57,11 @@ export function pairCandidates(tabs: TerminalTab[], current: string) {
 
 export function nodeStatus(view: ClusterView, node: ClusterNode) {
   const receipt = view.receipts[node.id];
-  if (node.id === view.config.primary && node.id === view.local) return "主节点";
-  if (receipt?.error) return "待重试";
-  if (receipt && receipt.revision === view.config.revision) return "已同步";
-  if (node.id === view.local || view.local === view.config.primary) return "待同步";
-  return "未查询";
+  if (node.id === view.config.primary && node.id === view.local) return mark("主节点");
+  if (receipt?.error) return mark("待重试");
+  if (receipt && receipt.revision === view.config.revision) return mark("已同步");
+  if (node.id === view.local || view.local === view.config.primary) return mark("待同步");
+  return mark("未查询");
 }
 
 export function deployed(view: ClusterView, cert: Certificate) {
@@ -69,5 +70,5 @@ export function deployed(view: ClusterView, cert: Certificate) {
     const receipt = view.receipts[id];
     return receipt?.revision === view.config.revision && receipt.applied?.[cert.id] === cert.digest;
   }).length;
-  return targets.length ? `${done} / ${targets.length}` : view.local === view.config.primary ? "仅主节点" : "未分配";
+  return targets.length ? `${done} / ${targets.length}` : view.local === view.config.primary ? tr("仅主节点") : tr("未分配");
 }

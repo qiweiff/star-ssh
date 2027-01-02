@@ -1,3 +1,4 @@
+import { getLocale } from "../i18n";
 import type { LocalFileEntry, RemoteFileEntry } from "../types";
 
 export type DisplayFileEntry = LocalFileEntry | RemoteFileEntry;
@@ -13,7 +14,7 @@ export function formatFileSize(size: number) {
 }
 
 export function formatFileTime(timestamp?: number) {
-  return timestamp ? new Date(timestamp * 1000).toLocaleString() : "";
+  return timestamp ? new Date(timestamp * 1000).toLocaleString(getLocale()) : "";
 }
 
 function formatCompactFileDate(timestamp?: number) {

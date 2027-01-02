@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { localizeMessage, selectLanguage } from "../../i18n";
 import { cardBadge, emptyFilters, filterCatalog } from "./catalogFilters";
 import type { StoreApp } from "./store";
 
@@ -13,6 +14,22 @@ const states = {
   "compose-redis": { installed: false, label: "等待 Docker" },
   "tool-demo": { installed: true, label: "已安装" },
 };
+
+it("keeps selected categories, methods and statuses when switching languages", () => {
+  const filters = { query: "", category: "网站服务", method: "原生安装", status: "运行中" };
+  try {
+    for (const locale of ["en", "ru", "ja", "zh-CN"] as const) {
+      selectLanguage(locale);
+      const result = filterCatalog(apps, states, filters, true);
+      expect(result.matches).toBe(1);
+      expect(result.cards[0].meta).toBe([filters.category, filters.method].map(localizeMessage).join(" · "));
+      expect(result.statuses.has(filters.status)).toBe(true);
+      expect(cardBadge({ error: "offline", color: "default" }).label).toBe("检测失败");
+    }
+  } finally {
+    selectLanguage("system");
+  }
+});
 
 it("matches all search terms across fields while keeping hidden installers mounted in catalog order", () => {
   const result = filterCatalog(apps, states, { ...emptyFilters, query: "  rEdIs   数据库 快照 " }, false);

@@ -1,3 +1,4 @@
+import { listSeparator, tr } from "../../i18n";
 import { useId, useMemo, useState } from "react";
 import { Select, Tooltip } from "antd";
 import { ArrowDown, ArrowUp, HardDrive, Network } from "lucide-react";
@@ -20,28 +21,28 @@ export function TrafficChart({ kind, history, updatedAt }: {
   const device = devices.some((d) => d.name === selection) ? selection : "";
   const points = useMemo(() => rateSeries(history, kind, device), [history, kind, device]);
   const last = points[points.length - 1];
-  const labels = network ? ["上传", "下载"] : ["读取", "写入"];
+  const labels = network ? [tr("上传"), tr("下载")] : [tr("读取"), tr("写入")];
   const nets = current.networks.filter((net) => !device || net.name === device);
   const totals = network ? [
-    `累计上传 ${formatBytes(nets.reduce((sum, n) => sum + n.txBytes, 0))}`,
-    `累计下载 ${formatBytes(nets.reduce((sum, n) => sum + n.rxBytes, 0))}`,
+    tr("累计上传 {0}", formatBytes(nets.reduce((sum, n) => sum + n.txBytes, 0))),
+    tr("累计下载 {0}", formatBytes(nets.reduce((sum, n) => sum + n.rxBytes, 0))),
   ] : [
     `IOPS ${last?.iops === undefined ? "—" : Math.round(last.iops)}`,
-    `平均延迟 ${last?.latency === undefined ? "—" : last.latency.toFixed(2) + " ms"}`,
+    tr("平均延迟 {0}", last?.latency === undefined ? "—" : last.latency.toFixed(2) + " ms"),
   ];
   return (
     <section className="overview-block overview-traffic" data-kind={kind}>
       <header className="overview-heading">
-        <h3>{network ? <Network size={17} /> : <HardDrive size={17} />}{network ? "网络流量" : "磁盘 I/O"}</h3>
+        <h3>{network ? <Network size={17} /> : <HardDrive size={17} />}{network ? tr("网络流量") : tr("磁盘 I/O")}</h3>
         <Select
           size="small"
-          aria-label={network ? "选择网卡" : "选择磁盘"}
+          aria-label={network ? tr("选择网卡") : tr("选择磁盘")}
           value={device}
           onChange={setSelection}
           disabled={!devices.length}
           popupMatchSelectWidth={false}
           options={[
-            { value: "", label: network ? "全部网卡" : "全部磁盘" },
+            { value: "", label: network ? tr("全部网卡") : tr("全部磁盘") },
             ...devices.map(({ name }) => ({ value: name, label: name })),
           ]}
         />
@@ -59,7 +60,7 @@ export function TrafficChart({ kind, history, updatedAt }: {
         ))}
       </div>
       <Plot key={device} points={points} labels={labels} updatedAt={updatedAt}
-        empty={devices.length ? "等待下一次采样" : network ? "未检测到网卡" : "未检测到磁盘 I/O 数据"} />
+        empty={devices.length ? tr("等待下一次采样") : network ? tr("未检测到网卡") : tr("未检测到磁盘 I/O 数据")} />
     </section>
   );
 }
@@ -104,7 +105,7 @@ function Plot({ points, updatedAt, labels, empty }: {
 
   return (
     <div className="overview-chart">
-      <div className="overview-plot" tabIndex={0} role="group" aria-label={`最近 60 秒${labels.join("、")}速度，使用左右方向键查看采样`}
+      <div className="overview-plot" tabIndex={0} role="group" aria-label={tr("最近 60 秒{0}速度，使用左右方向键查看采样", labels.join(listSeparator()))}
         onPointerMove={(event) => {
           const rect = event.currentTarget.getBoundingClientRect();
           setCursor(100 * (event.clientX - rect.left) / rect.width);

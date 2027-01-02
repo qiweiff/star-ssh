@@ -1,3 +1,4 @@
+import { getLocale, localizeMessage, tr } from "../i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -15,7 +16,7 @@ import type { ConfigSync } from "../hooks/useConfigSync";
 import type { AppUpdate } from "../hooks/useAppUpdate";
 import { SyncSecurityDialog, SyncSettingsPanel } from "./SyncSettingsPanel";
 import {
-  buildConnectionGroups, connectionGroupLabel, connectionGroupNames, DEFAULT_GROUP_LABEL,
+  buildConnectionGroups, connectionGroupLabel, connectionGroupNames, defaultGroupLabel,
   formatConnectionTarget, initialConnectionFormValues,
 } from "../utils/connections";
 import { elementFromDropPoint, mouseDropTarget, reorderIds } from "../utils/dragDrop";
@@ -155,7 +156,7 @@ export function ConnectionManagerPage({
           return name ? { name, id: current.id } : null;
         });
       })
-      .catch((error) => { if (!disposed) message.error(String(error)); });
+      .catch((error) => { if (!disposed) message.error(localizeMessage(String(error))); });
     return () => { disposed = true; };
   }, [active, message, refreshKey]);
 
@@ -184,13 +185,13 @@ export function ConnectionManagerPage({
           expand(names);
           const shared = names.filter((name) => mcpGroups.has(name));
           if (shared.length) {
-            message.warning(`已导入「${connection.name}」，已授权的 AI 可通过「${shared.map(connectionGroupLabel).join("」、「")}」的分组 ID 访问此连接。`);
+            message.warning(tr("已导入「{0}」，已授权的 AI 可通过「{1}」的分组 ID 访问此连接。", connection.name, shared.map(connectionGroupLabel).join(getLocale() === "zh-CN" ? "」、「" : ", ")));
           } else {
-            message.success(`已导入连接：${connection.name}`);
+            message.success(tr("已导入连接：{0}", connection.name));
           }
         } catch (error) {
           const fileName = path.split(/[/\\]/).pop();
-          message.error(`无法导入 ${fileName}：${error}`);
+          message.error(tr("无法导入 {0}：{1}", fileName, error));
         }
       }
     }
@@ -243,9 +244,10 @@ export function ConnectionManagerPage({
   const groupListRef = useRef<HTMLDivElement>(null);
   const [dragSaving, setDragSaving] = useState(false);
 
+  const locale = getLocale();
   const allGroups = useMemo(
     () => buildConnectionGroups(savedConnections, customGroups),
-    [savedConnections, customGroups],
+    [savedConnections, customGroups, locale],
   );
   const groupNames = useMemo(
     () => allGroups.map((group) => group.name),
@@ -282,7 +284,7 @@ export function ConnectionManagerPage({
     try {
       await change();
     } catch (error) {
-      message.error(String(error));
+      message.error(localizeMessage(String(error)));
     } finally {
       setDragSaving(false);
     }
@@ -295,15 +297,15 @@ export function ConnectionManagerPage({
         if (!connection) return;
         const names = connectionGroupNames(connection);
         if (names.includes(target.group)) {
-          message.info("此连接已在目标分组中");
+          message.info(tr("此连接已在目标分组中"));
           return;
         }
         if (mcpGroups.has(target.group)) {
           const confirmed = await modal.confirm({
             getContainer: () => getModalLayer() ?? document.body,
-            title: `加入分组「${connectionGroupLabel(target.group)}」？`,
-            content: `已授权的 AI 可通过该分组的 MCP 连接 ID 访问「${connection.name}」。`,
-            okText: "加入分组", cancelText: "取消",
+            title: tr("加入分组「{0}」？", connectionGroupLabel(target.group)),
+            content: tr("已授权的 AI 可通过该分组的 MCP 连接 ID 访问「{0}」。", connection.name),
+            okText: tr("加入分组"), cancelText: tr("取消"),
           });
           if (!confirmed) return;
         }
@@ -358,8 +360,8 @@ export function ConnectionManagerPage({
     const name = newGroupName.trim();
     const originalName = groupDialog?.originalName;
     if (!groupDialog || groupSaving || !name || name === originalName) return;
-    if (name === DEFAULT_GROUP_LABEL || groupNames.includes(name)) {
-      setGroupError("该分组名称已存在");
+    if (name === defaultGroupLabel() || groupNames.includes(name)) {
+      setGroupError(tr("该分组名称已存在"));
       return;
     }
 
@@ -409,40 +411,40 @@ export function ConnectionManagerPage({
 
   return (
     <WorkspaceContainerProvider value={getModalLayer}>
-      <section className="connection-manager" aria-label="配置中心" ref={pageRef}>
+      <section className="connection-manager" aria-label={tr("配置中心")} ref={pageRef}>
         <SettingsSidebar current={activeSection} onChange={onSectionChange} newVersion={updater.newVersion} />
         <div className="connection-manager-content">
           {activeSection === "connections" ? (
             <SettingsPage
               section="connections"
-              subtitle={`${savedConnections.length} 个连接 · ${groupNames.length} 个分组`}
-              help="点击指纹状态可核对服务器身份。拖动左侧手柄可排序或移动连接，按住 Ctrl 拖动可加入另一组。筛选时暂停拖动。拖入 StarSSH 的 JSON 文件可导入连接。"
+              subtitle={tr("{0} 个连接 · {1} 个分组", savedConnections.length, groupNames.length)}
+              help={tr("点击指纹状态可核对服务器身份。拖动左侧手柄可排序或移动连接，按住 Ctrl 拖动可加入另一组。筛选时暂停拖动。拖入 StarSSH 的 JSON 文件可导入连接。")}
               bodyClassName="connection-manager-connections"
               actions={
                 <Space>
                   <Button icon={<FolderPlus size={15} />} disabled={dragSaving} onClick={() => openGroupModal()}>
-                    新建分组
+                    {tr("新建分组")}
                   </Button>
                   <Button type="primary" icon={<Plus size={14} />} disabled={dragSaving} onClick={onNewConnection}>
-                    新建连接
+                    {tr("新建连接")}
                   </Button>
                 </Space>
               }
             >
-              <section className="saved-connections-pane" aria-label="已保存连接">
+              <section className="saved-connections-pane" aria-label={tr("已保存连接")}>
                 <div className="connection-list-tools">
                   <Input
                     allowClear
                     autoComplete="off"
                     prefix={<Search size={14} aria-hidden="true" />}
-                    aria-label="搜索已保存连接"
-                    placeholder="搜索名称、主机、用户、分组或备注"
+                    aria-label={tr("搜索已保存连接")}
+                    placeholder={tr("搜索名称、主机、用户、分组或备注")}
                     value={connectionQuery}
                     onChange={(event) => setConnectionQuery(event.target.value)}
                   />
                   <div className="connection-list-shortcuts">
                     {reviewing && !query && fingerprints.batchCount > 1 && (
-                      <Button onClick={fingerprints.reviewBatch} disabled={!!fingerprints.error}>批量核对</Button>
+                      <Button onClick={fingerprints.reviewBatch} disabled={!!fingerprints.error}>{tr("批量核对")}</Button>
                     )}
                     {fingerprints.pendingCount > 0 && (
                       <Button className="fingerprint-filter" aria-pressed={reviewing} icon={<Fingerprint size={15} />}
@@ -450,7 +452,7 @@ export function ConnectionManagerPage({
                           if (!reviewing) setConnectionQuery("");
                           setPendingOnly(!reviewing);
                         }}>
-                        需核对 {fingerprints.pendingCount}
+                        {tr("需核对 {0}", fingerprints.pendingCount)}
                       </Button>
                     )}
                     <Button
@@ -458,23 +460,23 @@ export function ConnectionManagerPage({
                       disabled={!visibleGroups.length}
                       onClick={() => setCollapsed(new Set(anyExpanded ? visibleGroups.map((group) => group.name) : []))}
                     >
-                      {anyExpanded ? "全部折叠" : "全部展开"}
+                      {anyExpanded ? tr("全部折叠") : tr("全部展开")}
                     </Button>
                     <Popover trigger="click" placement="bottomRight" open={showRecent} onOpenChange={setShowRecent}
                       content={<RecentConnections className="connection-manager-recent" connections={recentConnections}
                         onConnect={(connection) => { setShowRecent(false); onConnectSaved(connection); }} />}>
-                      <Button icon={<History size={15} />}>最近连接</Button>
+                      <Button icon={<History size={15} />}>{tr("最近连接")}</Button>
                     </Popover>
                   </div>
                 </div>
-                {fingerprints.error && <Alert showIcon type="warning" title="无法读取服务器指纹" description={fingerprints.error}
-                  action={<Button size="small" onClick={() => void fingerprints.refresh()}>重试</Button>} />}
+                {fingerprints.error && <Alert showIcon type="warning" title={tr("无法读取服务器指纹")} description={fingerprints.error}
+                  action={<Button size="small" onClick={() => void fingerprints.refresh()}>{tr("重试")}</Button>} />}
                 {visibleGroups.length === 0 ? (
-                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有匹配的连接" />
+                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tr("没有匹配的连接")} />
                 ) : (
                   <div ref={groupListRef} className={classNames("saved-group-list", !!(connectionDrag.drag || groupDrag.drag) && "is-dragging")}>
                     <div className="connection-columns" aria-hidden="true">
-                      <span>连接名称</span><span>主机地址</span><span>用户名</span><span>服务器指纹</span><span>操作</span>
+                      <span>{tr("连接名称")}</span><span>{tr("主机地址")}</span><span>{tr("用户名")}</span><span>{tr("服务器指纹")}</span><span>{tr("操作")}</span>
                     </div>
                     {visibleGroups.map((group) => (
                       <SavedGroupPanel
@@ -533,7 +535,7 @@ export function ConnectionManagerPage({
           placement="right"
           size="min(520px, 100%)"
           getContainer={false}
-          title={editingConnection ? "编辑连接" : "新建连接"}
+          title={editingConnection ? tr("编辑连接") : tr("新建连接")}
           open={active && activeSection === "connections" && editorOpen}
           onClose={onCloseEditor}
           mask={{ closable: !saving }}
@@ -542,19 +544,19 @@ export function ConnectionManagerPage({
           footer={(
             <Space wrap>
               <Button type="primary" loading={saving} onClick={onSaveAndConnect}>
-                {editingConnection ? "保存修改并连接" : "保存并连接"}
+                {editingConnection ? tr("保存修改并连接") : tr("保存并连接")}
               </Button>
-              <Button disabled={saving} onClick={onSaveOnly}>仅保存</Button>
-              <Button disabled={saving} onClick={onConnectFromForm}>仅连接</Button>
-              <Tooltip title="关闭抽屉并丢弃草稿。点击蒙版关闭会保留草稿。" trigger={["hover", "focus"]}>
-                <Button disabled={saving} onClick={onCancelEditor}>取消</Button>
+              <Button disabled={saving} onClick={onSaveOnly}>{tr("仅保存")}</Button>
+              <Button disabled={saving} onClick={onConnectFromForm}>{tr("仅连接")}</Button>
+              <Tooltip title={tr("关闭抽屉并丢弃草稿。点击蒙版关闭会保留草稿。")} trigger={["hover", "focus"]}>
+                <Button disabled={saving} onClick={onCancelEditor}>{tr("取消")}</Button>
               </Tooltip>
             </Space>
           )}
         >
           {editingConnection && (
             <Typography.Text className="editing-connection-hint" type="secondary">
-              正在编辑：{formatConnectionTarget(editingConnection)}
+              {tr("正在编辑：")}{formatConnectionTarget(editingConnection)}
             </Typography.Text>
           )}
           <Form<ConnectionForm>
@@ -572,8 +574,8 @@ export function ConnectionManagerPage({
           <div className={classNames(styles.importOverlay, importDropFeedback === "unsupported" && styles.unsupported)}>
             <div className={styles.importZone} role="status">
               <FileDown size={36} aria-hidden="true" />
-              <strong>{importDropFeedback === "ready" ? "松开以导入连接" : "仅支持 StarSSH 连接 JSON 文件"}</strong>
-              {importDropFeedback === "ready" && <span>StarSSH 连接 JSON 文件</span>}
+              <strong>{importDropFeedback === "ready" ? tr("松开以导入连接") : tr("仅支持 StarSSH 连接 JSON 文件")}</strong>
+              {importDropFeedback === "ready" && <span>{tr("StarSSH 连接 JSON 文件")}</span>}
             </div>
           </div>
         )}
@@ -595,20 +597,20 @@ export function ConnectionManagerPage({
         ) : null}
 
         <ScopedModal
-          title={groupDialog?.originalName === undefined ? "新建分组" : "重命名分组"}
+          title={groupDialog?.originalName === undefined ? tr("新建分组") : tr("重命名分组")}
           open={groupDialog !== null}
           onOk={() => void confirmGroupName()}
           onCancel={() => { if (!groupSaving) setGroupDialog(null); }}
-          okText={groupDialog?.originalName === undefined ? "创建" : "保存"}
-          cancelText="取消"
+          okText={groupDialog?.originalName === undefined ? tr("创建") : tr("保存")}
+          cancelText={tr("取消")}
           confirmLoading={groupSaving}
           destroyOnHidden
           okButtonProps={{ disabled: !newGroupName.trim() || newGroupName.trim() === groupDialog?.originalName }}
         >
           <Form.Item validateStatus={groupError ? "error" : undefined} help={groupError || undefined}>
             <Input
-              aria-label="分组名称"
-              placeholder="分组名称"
+              aria-label={tr("分组名称")}
+              placeholder={tr("分组名称")}
               value={newGroupName}
               disabled={groupSaving}
               onChange={(event) => {

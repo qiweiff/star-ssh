@@ -1,3 +1,4 @@
+import { tr } from "../../../../i18n";
 import { x25519 } from "@noble/curves/ed25519.js";
 
 export type RealitySettings = {
@@ -72,13 +73,13 @@ export function endpoint(value: string, defaultPort?: number) {
 
 export function validateReality(settings: RealitySettings) {
   const { target, serverNames, privateKey, shortIds } = settings;
-  if (typeof target !== "string" || !target.trim()) return "请填写 REALITY 目标地址，例如 example.com:443。";
+  if (typeof target !== "string" || !target.trim()) return tr("请填写 REALITY 目标地址，例如 example.com:443。");
   if (!Array.isArray(serverNames) || !serverNames.length || !serverNames.every(s => typeof s === "string")) {
-    return "请填写目标站点支持的服务器名称（SNI）。";
+    return tr("请填写目标站点支持的服务器名称（SNI）。");
   }
-  if (!decodeKey(privateKey)) return "请检查 REALITY 私钥，或重新生成密钥。";
+  if (!decodeKey(privateKey)) return tr("请检查 REALITY 私钥，或重新生成密钥。");
   if (!Array.isArray(shortIds) || !shortIds.length ||
     !shortIds.every(id => typeof id === "string" && /^(?:[a-f\d]{2}){0,8}$/i.test(id))) {
-    return "Short ID 最多 16 位，只能使用偶数位十六进制字符，也可以留空。";
+    return tr("Short ID 最多 16 位，只能使用偶数位十六进制字符，也可以留空。");
   }
 }

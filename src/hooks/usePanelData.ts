@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { appErrorMessage } from "../utils/errors";
 import { useWorkspaceActive } from "../utils/workspaceActivity";
@@ -98,7 +99,7 @@ export function usePanelData<T>(
     request.detach();
     lifetime.stopped = true;
     setSnapshot((previous) => previous?.request === request
-      ? { lifetime, data: previous.data, loading: false, stopped: true, error: "已停止等待" }
+      ? { lifetime, data: previous.data, loading: false, stopped: true, error: tr("已停止等待") }
       : previous);
   }, [lifetime, request]);
 

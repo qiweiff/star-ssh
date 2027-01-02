@@ -1,3 +1,4 @@
+import { listSeparator, localizeMessage, tr } from "../i18n";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -190,7 +191,7 @@ export function SiteCertsPanel({
     if (!nginxRequest || (nginxRequest.proxy && !connection)) return;
     onNginxRequestHandled?.();
     if (websiteSettings) {
-      message.warning("请先保存或退出当前网站设置，再打开 Nginx 管理。");
+      message.warning(tr("请先保存或退出当前网站设置，再打开 Nginx 管理。"));
       return;
     }
     if (nginxRequest.proxy) {
@@ -260,7 +261,7 @@ export function SiteCertsPanel({
       });
       setStatus(result);
       setInstallerOpen(false);
-      message.success(`Nginx ${choice.version} 已安装${result.running ? "并启动" : ""}`);
+      message.success(result.running ? tr("Nginx {0} 已安装并启动", choice.version) : tr("Nginx {0} 已安装", choice.version));
     } finally {
       setAction(null);
     }
@@ -283,7 +284,7 @@ export function SiteCertsPanel({
         setStatus(result);
         message.success(formatActionSuccess(nextAction));
       } catch (error) {
-        message.error(String(error));
+        message.error(localizeMessage(String(error)));
         void loadStatus();
       } finally {
         setAction(null);
@@ -296,11 +297,11 @@ export function SiteCertsPanel({
     }
 
     modal.confirm({
-      title: "删除远端 nginx？",
-      content: "将删除 star-ssh 安装在远端用户目录下的 nginx 文件与配置，并取消开机启动。",
-      okText: "删除",
+      title: tr("删除远端 nginx？"),
+      content: tr("将删除 star-ssh 安装在远端用户目录下的 nginx 文件与配置，并取消开机启动。"),
+      okText: tr("删除"),
       okButtonProps: { danger: true },
-      cancelText: "取消",
+      cancelText: tr("取消"),
       onOk: run,
     });
   }
@@ -314,9 +315,9 @@ export function SiteCertsPanel({
         });
         setSelectedCaId(result.id);
         await loadCas();
-        message.success("CA 已生成");
+        message.success(tr("CA 已生成"));
       } catch (error) {
-        message.error(String(error));
+        message.error(localizeMessage(String(error)));
       } finally {
         setAction(null);
       }
@@ -325,12 +326,12 @@ export function SiteCertsPanel({
     let commonName = cas.length ? "" : "star-ssh local CA";
     let submittedByEnter = false;
     const confirmInstance = modal.confirm({
-      title: "生成本地 CA",
+      title: tr("生成本地 CA"),
       content: (
         <div>
           <Input
             defaultValue={commonName}
-            placeholder="CA 名称"
+            placeholder={tr("CA 名称")}
             onPressEnter={() => {
               submittedByEnter = true;
               confirmInstance?.destroy();
@@ -342,8 +343,8 @@ export function SiteCertsPanel({
           />
         </div>
       ),
-      okText: "生成",
-      cancelText: "取消",
+      okText: tr("生成"),
+      cancelText: tr("取消"),
     });
     const confirmed = await confirmInstance;
     if (confirmed && !submittedByEnter) {
@@ -364,9 +365,9 @@ export function SiteCertsPanel({
       await invoke("site_certs_ca_export_cert", {
         request: { targetPath, caId: selectedCa.id },
       });
-      message.success("CA 证书已导出");
+      message.success(tr("CA 证书已导出"));
     } catch (error) {
-      message.error(String(error));
+      message.error(localizeMessage(String(error)));
     }
   }
 
@@ -374,7 +375,7 @@ export function SiteCertsPanel({
     const certPath = await open({
       multiple: false,
       directory: false,
-      title: "选择 CA 证书",
+      title: tr("选择 CA 证书"),
       filters: [{ name: "Certificate", extensions: ["crt", "pem", "cer"] }],
     });
     if (typeof certPath !== "string") {
@@ -383,7 +384,7 @@ export function SiteCertsPanel({
     const keyPath = await open({
       multiple: false,
       directory: false,
-      title: "选择 CA 私钥",
+      title: tr("选择 CA 私钥"),
       filters: [{ name: "Private Key", extensions: ["key", "pem"] }],
     });
     if (typeof keyPath !== "string") {
@@ -396,9 +397,9 @@ export function SiteCertsPanel({
       });
       setSelectedCaId(result.id);
       await loadCas();
-      message.success("CA 已导入");
+      message.success(tr("CA 已导入"));
     } catch (error) {
-      message.error(String(error));
+      message.error(localizeMessage(String(error)));
     } finally {
       setAction(null);
     }
@@ -429,9 +430,9 @@ export function SiteCertsPanel({
       clearCertRemoteStatus(result.id);
       await loadCertRecords();
       setSelfSignedCertModalOpen(false);
-      message.success("证书已签发并上传到远端");
+      message.success(tr("证书已签发并上传到远端"));
     } catch (error) {
-      message.error(String(error));
+      message.error(localizeMessage(String(error)));
     } finally {
       setAction(null);
     }
@@ -458,7 +459,7 @@ export function SiteCertsPanel({
       });
       await loadCertRecords();
       setExternalCertModalOpen(false);
-      message.success("外部证书已添加；证书文件仍由外部服务管理");
+      message.success(tr("外部证书已添加；证书文件仍由外部服务管理"));
     } catch (error) {
       message.error(formatExternalCertError(String(error)));
     } finally {
@@ -480,9 +481,9 @@ export function SiteCertsPanel({
       );
       clearCertRemoteStatus(record.id);
       await loadCertRecords();
-      message.success("证书已重新签发");
+      message.success(tr("证书已重新签发"));
     } catch (error) {
-      message.error(String(error));
+      message.error(localizeMessage(String(error)));
     } finally {
       setAction(null);
     }
@@ -491,28 +492,28 @@ export function SiteCertsPanel({
   async function confirmDeployment(settings: CertificateSettings | null | undefined, autoRenew: boolean, onlyRenew = false) {
     if (!settings || (!settings.directories?.length && !settings.script?.trim())) return true;
     return modal.confirm({
-      title: "确认签发后的部署操作",
+      title: tr("确认签发后的部署操作"),
       width: 560,
       content: (
         <div>
-          {onlyRenew ? "续期成功后" : "证书签发成功后"}将在 {connection?.host} 上执行以下操作。
-          {autoRenew && "服务器上的 root 定时任务会在每次自动续期后重复执行。"}
+          {onlyRenew ? tr("续期成功后将在 {0} 上执行以下操作。", connection?.host ?? "") : tr("证书签发成功后将在 {0} 上执行以下操作。", connection?.host ?? "")}
+          {autoRenew && tr("服务器上的 root 定时任务会在每次自动续期后重复执行。")}
           {!!settings.directories?.length && (
             <>
-              <div>覆盖以下目录中的 fullchain.pem 和 privkey.pem</div>
+              <div>{tr("覆盖以下目录中的 fullchain.pem 和 privkey.pem")}</div>
               <pre className="site-certs-deploy-preview">{settings.directories.join("\n")}</pre>
             </>
           )}
           {settings.script?.trim() && (
             <>
-              <div>以远端用户权限执行脚本</div>
+              <div>{tr("以远端用户权限执行脚本")}</div>
               <pre className="site-certs-deploy-preview">{settings.script}</pre>
             </>
           )}
         </div>
       ),
-      okText: onlyRenew ? "确认开启" : "确认部署",
-      cancelText: "返回修改",
+      okText: onlyRenew ? tr("确认开启") : tr("确认部署"),
+      cancelText: tr("返回修改"),
     });
   }
 
@@ -547,14 +548,14 @@ export function SiteCertsPanel({
       }
       setManual(null);
       setPublicCertIssueSteps((current) =>
-        applyCertIssueProgress(current, { step: "done", title: "申请完成" }, "done"),
+        applyCertIssueProgress(current, { step: "done", title: tr("申请完成") }, "done"),
       );
       clearCertRemoteStatus(result.id);
       await Promise.all([loadCertRecords(), loadStatus()]);
       if (!renewal) setPublicCertModalOpen(false);
-      const cleanup = manual ? "，可删除本次添加的 TXT 记录" : "";
-      if (result.warning) message.warning(`证书已签发${cleanup}。${result.warning}`, 10);
-      else message.success((renewal ? "证书已续期" : "证书已签发") + cleanup);
+      const cleanup = manual ? tr("，可删除本次添加的 TXT 记录") : "";
+      if (result.warning) message.warning(tr("证书已签发{0}。{1}", cleanup, result.warning), 10);
+      else message.success((renewal ? tr("证书已续期") : tr("证书已签发")) + cleanup);
       if (renewal) setCertDialog(null);
     } catch (error) {
       if (publicCertTaskIdRef.current !== taskId) {
@@ -563,7 +564,7 @@ export function SiteCertsPanel({
       const text = sanitizeCertIssueError(String(error));
       const cancelled = text.toLowerCase().includes("cancelled");
       if (cancelled) {
-        message.info(renewal ? "已取消续期" : "已取消申请");
+        message.info(renewal ? tr("已取消续期") : tr("已取消申请"));
         if (!renewal) setPublicCertModalOpen(false);
       } else {
         setPublicCertIssueSteps((current) => {
@@ -634,12 +635,12 @@ export function SiteCertsPanel({
       return true;
     }
     return modal.confirm({
-      title: "证书名称已存在",
+      title: tr("证书名称已存在"),
       content: overwritesFiles
-        ? "继续会覆盖同名证书记录及其远端证书文件。通常这用于续期或重新签发。"
-        : "继续只会覆盖同名证书记录，改为引用本次填写的外部证书路径；不会修改或删除任何证书文件。",
-      okText: "确认覆盖",
-      cancelText: "取消",
+        ? tr("继续会覆盖同名证书记录及其远端证书文件。通常这用于续期或重新签发。")
+        : tr("继续只会覆盖同名证书记录，改为引用本次填写的外部证书路径；不会修改或删除任何证书文件。"),
+      okText: tr("确认覆盖"),
+      cancelText: tr("取消"),
       okButtonProps: { danger: true },
     });
   }
@@ -657,7 +658,7 @@ export function SiteCertsPanel({
       return true;
     }
     message.error(
-      `证书目录已被 ${conflict.name} 使用。请更换证书名称，避免覆盖远端证书文件。`,
+      tr("证书目录已被 {0} 使用。请更换证书名称，避免覆盖远端证书文件。", conflict.name),
     );
     return false;
   }
@@ -673,9 +674,9 @@ export function SiteCertsPanel({
       setCertRecords((records) => records.filter((item) => item.id !== record.id));
       clearCertRemoteStatus(record.id);
       await loadCertRecords();
-      message.success(files ? "远端证书文件和证书记录已删除" : "证书记录已删除");
+      message.success(files ? tr("远端证书文件和证书记录已删除") : tr("证书记录已删除"));
     } catch (error) {
-      message.error(String(error));
+      message.error(localizeMessage(String(error)));
     } finally {
       setAction(null);
     }
@@ -703,10 +704,10 @@ export function SiteCertsPanel({
       );
       setCertRemoteStatuses((items) => ({ ...items, [record.id]: result }));
       message[result.ok ? "success" : "warning"](
-        result.ok ? "远端证书文件正常" : "远端证书文件缺失",
+        result.ok ? tr("远端证书文件正常") : tr("远端证书文件缺失"),
       );
     } catch (error) {
-      message.error(String(error));
+      message.error(localizeMessage(String(error)));
     } finally {
       setAction(null);
     }
@@ -734,10 +735,10 @@ export function SiteCertsPanel({
         httpPort: updated.renewalHttpPort || 80,
       });
       await loadCertRecords();
-      message.success("自动续期设置已保存");
+      message.success(tr("自动续期设置已保存"));
       return true;
     } catch (error) {
-      message.error(String(error));
+      message.error(localizeMessage(String(error)));
       return false;
     } finally {
       setAction(null);
@@ -757,14 +758,14 @@ export function SiteCertsPanel({
     }
     const websiteName = sanitizeWebsiteName(values.name);
     if (!values.httpEnabled && !values.httpsEnabled) {
-      message.warning("请至少开启一个 HTTP 或 HTTPS 入口");
+      message.warning(tr("请至少开启一个 HTTP 或 HTTPS 入口"));
       return;
     }
     const cert = values.httpsEnabled
       ? certRecords.find((record) => record.id === values.certId)
       : undefined;
     if (values.httpsEnabled && !cert) {
-      message.warning("请选择证书");
+      message.warning(tr("请选择证书"));
       return;
     }
     const backendMode = values.type === "static" ? undefined : values.backendMode ?? "direct";
@@ -797,7 +798,7 @@ export function SiteCertsPanel({
         },
       });
       await Promise.all([loadWebsites(), loadStatus()]);
-      message.success("网站配置已保存");
+      message.success(tr("网站配置已保存"));
       closeWebsiteSettings();
     } catch (error) {
       if (!editingWebsite && String(error).includes("WEBSITE_ALREADY_EXISTS")) {
@@ -809,11 +810,11 @@ export function SiteCertsPanel({
       }
       if (!forceConfig && String(error).includes("CONFIG_MODIFIED")) {
         modal.confirm({
-          title: "配置文件已被手动修改",
+          title: tr("配置文件已被手动修改"),
           content:
-            "远端 nginx 配置与上次由表单生成的内容不一致。继续保存会用当前表单重新生成配置，并覆盖手动编辑的内容。",
-          okText: "覆盖为表单配置",
-          cancelText: "取消",
+            tr("远端 nginx 配置与上次由表单生成的内容不一致。继续保存会用当前表单重新生成配置，并覆盖手动编辑的内容。"),
+          okText: tr("覆盖为表单配置"),
+          cancelText: tr("取消"),
           onOk: () => saveWebsite(true, expectedRevision),
         });
         return;
@@ -834,19 +835,19 @@ export function SiteCertsPanel({
       records = await readWebsites();
       setWebsites(records);
     } catch (error) {
-      setWebsiteSaveError(`网站「${name}」已存在，读取网站列表失败。\n${String(error)}`);
+      setWebsiteSaveError(tr("网站「{0}」已存在，读取网站列表失败。\n{1}", name, String(error)));
       return;
     }
     const existing = records.find((website) => website.name === name);
     if (!existing) {
-      setWebsiteSaveError(`最新的网站列表中未找到「${name}」，请重试保存。`);
+      setWebsiteSaveError(tr("最新的网站列表中未找到「{0}」，请重试保存。", name));
       return;
     }
     modal.confirm({
-      title: "同名网站已存在",
-      content: `网站「${existing.name}」已同步到列表。可以保留当前表单，切换到这个网站继续编辑。`,
-      okText: "编辑已有网站",
-      cancelText: "返回新建",
+      title: tr("同名网站已存在"),
+      content: tr("网站「{0}」已同步到列表。可以保留当前表单，切换到这个网站继续编辑。", existing.name),
+      okText: tr("编辑已有网站"),
+      cancelText: tr("返回新建"),
       onOk: () => setWebsiteSettings(existing),
     });
   }
@@ -862,22 +863,22 @@ export function SiteCertsPanel({
     const canRepair = Boolean(affectedWebsites.length && cert?.certPath && cert.keyPath &&
       cert.certPath !== missing.path && cert.keyPath !== missing.path);
     modal.confirm({
-      title: `Nginx 找不到${missing.kind}文件`,
+      title: tr("Nginx 找不到{0}文件", missing.kind === "证书" ? tr("证书") : tr("私钥")),
       content: (
         <div>
-          <p>文件「{missing.path}」已缺失，引用它的 HTTPS 配置导致 Nginx 校验失败，网站尚未保存。</p>
+          <p>{tr("文件「{0}」已缺失，引用它的 HTTPS 配置导致 Nginx 校验失败，网站尚未保存。", missing.path)}</p>
           {affectedWebsites.length > 0 && (
-            <p>受影响的站点：{affectedWebsites.map((website) => website.name).join("、")}</p>
+            <p>{tr("受影响的站点：")}{affectedWebsites.map((website) => website.name).join(listSeparator())}</p>
           )}
           {canRepair ? (
-            <p>继续会为这些站点换绑当前选择的证书「{cert?.name}」，校验通过后再保存本次网站配置。</p>
+            <p>{tr("继续会为这些站点换绑当前选择的证书「{0}」，校验通过后再保存本次网站配置。", cert?.name ?? "")}</p>
           ) : (
-            <p>{affectedWebsites.length ? "请选择另一张可用的证书后再试，或自行修正站点配置。" : "未能从网站记录中定位引用，请先修正对应的 Nginx 配置。"}</p>
+            <p>{affectedWebsites.length ? tr("请选择另一张可用的证书后再试，或自行修正站点配置。") : tr("未能从网站记录中定位引用，请先修正对应的 Nginx 配置。")}</p>
           )}
         </div>
       ),
-      cancelText: "取消，我自行修正",
-      okText: "继续，使用当前证书",
+      cancelText: tr("取消，我自行修正"),
+      okText: tr("继续，使用当前证书"),
       okButtonProps: { disabled: !canRepair },
       onOk: async () => {
         if (!canRepair || !cert || !connection) return;
@@ -903,7 +904,7 @@ export function SiteCertsPanel({
           await loadWebsites();
           await saveWebsite(forceConfig, repairedRevision || expectedRevision);
         } catch (error) {
-          message.error(String(error));
+          message.error(localizeMessage(String(error)));
         } finally {
           setAction(null);
         }
@@ -1012,10 +1013,10 @@ export function SiteCertsPanel({
       return;
     }
     const confirmed = await modal.confirm({
-      title: "删除网站配置？",
-      content: "将删除远端 nginx 站点配置并重载 nginx，不会删除证书文件。",
-      okText: "删除",
-      cancelText: "取消",
+      title: tr("删除网站配置？"),
+      content: tr("将删除远端 nginx 站点配置并重载 nginx，不会删除证书文件。"),
+      okText: tr("删除"),
+      cancelText: tr("取消"),
       okButtonProps: { danger: true },
     });
     if (!confirmed) {
@@ -1027,9 +1028,9 @@ export function SiteCertsPanel({
         request: { connection, name: website.name },
       });
       await Promise.all([loadWebsites(), loadStatus()]);
-      message.success("网站配置已删除");
+      message.success(tr("网站配置已删除"));
     } catch (error) {
-      message.error(String(error));
+      message.error(localizeMessage(String(error)));
     } finally {
       setAction(null);
     }
@@ -1037,7 +1038,7 @@ export function SiteCertsPanel({
 
   function openWebsiteConfig(website: SiteCertsWebsiteRecord) {
     if (!onOpenRemoteFile) {
-      message.error("远程编辑器不可用");
+      message.error(tr("远程编辑器不可用"));
       return;
     }
     onOpenRemoteFile(remoteFileFromWebsite(website), async () => {
@@ -1062,9 +1063,9 @@ export function SiteCertsPanel({
       });
       setWebsiteSettings({ ...website, revision: result.revision });
       await Promise.all([loadWebsites(), loadStatus()]);
-      message.success("配置已重置并重载");
+      message.success(tr("配置已重置并重载"));
     } catch (error) {
-      message.error(String(error));
+      message.error(localizeMessage(String(error)));
     } finally {
       setAction(null);
     }
@@ -1080,9 +1081,9 @@ export function SiteCertsPanel({
         request: { connection, caId },
       });
       setTrustStatus(result);
-      message.success("远端已安装当前 CA");
+      message.success(tr("远端已安装当前 CA"));
     } catch (error) {
-      message.error(String(error));
+      message.error(localizeMessage(String(error)));
     } finally {
       setAction(null);
     }
@@ -1099,10 +1100,10 @@ export function SiteCertsPanel({
       });
       setTrustStatus(result);
       message[result.trusted ? "success" : "warning"](
-        result.trusted ? "远端已信任当前 CA" : "远端尚未信任当前 CA",
+        result.trusted ? tr("远端已信任当前 CA") : tr("远端尚未信任当前 CA"),
       );
     } catch (error) {
-      message.error(String(error));
+      message.error(localizeMessage(String(error)));
     } finally {
       setAction(null);
     }
@@ -1185,9 +1186,9 @@ export function SiteCertsPanel({
               items={[
                 {
                   key: "local",
-                  label: "本地 CA",
+                  label: tr("本地 CA"),
                   children: (
-                    <PanelData state={ca} label="正在读取本地 CA">
+                    <PanelData state={ca} label={tr("正在读取本地 CA")}>
                       <CaSection
                         cas={cas}
                         selectedCa={selectedCa}
@@ -1203,9 +1204,9 @@ export function SiteCertsPanel({
                 },
                 {
                   key: "trust",
-                  label: "远端信任",
+                  label: tr("远端信任"),
                   children: remoteUnavailable ?? (
-                    <PanelData state={ca} label="正在读取本地 CA" empty={!selectedCa ? "请先生成本地 CA" : undefined}>
+                    <PanelData state={ca} label={tr("正在读取本地 CA")} empty={!selectedCa ? tr("请先生成本地 CA") : undefined}>
                       {selectedCa && (
                         <TrustSection
                           cas={cas}
@@ -1225,8 +1226,8 @@ export function SiteCertsPanel({
           )}
 
           {activeTool === "websites" && (remoteUnavailable ?? (
-            <PanelData state={nginx} label="正在读取 Nginx 状态" empty={status?.installed === false ? "请先安装 nginx" : undefined}>
-              <PanelData state={websiteList} label="正在读取网站列表" layout="table">
+            <PanelData state={nginx} label={tr("正在读取 Nginx 状态")} empty={status?.installed === false ? tr("请先安装 nginx") : undefined}>
+              <PanelData state={websiteList} label={tr("正在读取网站列表")} layout="table">
                 <WebsitesSection
                   status={status}
                   websites={websites}
@@ -1242,7 +1243,7 @@ export function SiteCertsPanel({
           ))}
 
           {activeTool === "certs" && (remoteUnavailable ?? (
-            <PanelData state={certs} label="正在读取证书列表" layout="table">
+            <PanelData state={certs} label={tr("正在读取证书列表")} layout="table">
               <CertsSection
                 hasLocalCa={Boolean(selectedCa)}
                 certRecords={certRecords}
@@ -1262,7 +1263,7 @@ export function SiteCertsPanel({
           ))}
 
           {activeTool === "nginx" && (remoteUnavailable ?? (
-            <PanelData state={nginx} label="正在读取 Nginx 状态">
+            <PanelData state={nginx} label={tr("正在读取 Nginx 状态")}>
               <NginxSection
                 status={status}
                 installed={installed}
@@ -1390,7 +1391,7 @@ function formatExternalCertError(error: string) {
   if (
     /does not exist|permission denied|directory|parse certificate/i.test(detail)
   ) {
-    return `无法添加外部证书：${detail}。请确认路径在远端存在，且当前 SSH 用户可以读取证书和私钥。`;
+    return tr("无法添加外部证书：{0}。请确认路径在远端存在，且当前 SSH 用户可以读取证书和私钥。", detail);
   }
   return error;
 }
@@ -1398,18 +1399,18 @@ function formatExternalCertError(error: string) {
 function formatActionSuccess(action: NginxAction) {
   switch (action) {
     case "start":
-      return "nginx 已启动";
+      return tr("nginx 已启动");
     case "stop":
-      return "nginx 已停止";
+      return tr("nginx 已停止");
     case "restart":
-      return "nginx 已重启";
+      return tr("nginx 已重启");
     case "reload":
-      return "nginx 配置已重载";
+      return tr("nginx 配置已重载");
     case "enable-boot":
-      return "nginx 已加入开机启动";
+      return tr("nginx 已加入开机启动");
     case "disable-boot":
-      return "nginx 已取消开机启动";
+      return tr("nginx 已取消开机启动");
     case "uninstall":
-      return "nginx 已删除";
+      return tr("nginx 已删除");
   }
 }

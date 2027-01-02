@@ -1,3 +1,4 @@
+import { getLocale, tr } from "../i18n";
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { App, Button, Dropdown, Input, Popover, Space, Switch, Tooltip, Typography } from "antd";
@@ -46,7 +47,7 @@ export function TmuxPanel({ connection, tabs, onAttach, onInstall }: TmuxPanelPr
   const { sessions = [], installed, updatedAt } = state.data ?? {};
   const local = tmuxTerminals(tabs, connectionTarget(connection), sessions);
   const matches = sessions.filter((session) => session.name.toLowerCase().includes(keyword.trim().toLowerCase()));
-  const lastUpdated = updatedAt ? `上次刷新 ${new Date(updatedAt).toLocaleTimeString()}` : "尚未刷新";
+  const lastUpdated = updatedAt ? tr("上次刷新 {0}", new Date(updatedAt).toLocaleTimeString(getLocale())) : tr("尚未刷新");
 
   function expand(id: number, open: boolean) {
     setExpanded((current) => ({ ...current, [id]: open }));
@@ -78,7 +79,7 @@ export function TmuxPanel({ connection, tabs, onAttach, onInstall }: TmuxPanelPr
       const session = latest.sessions.find((s) => s.id === change.session.id && s.serverPid === change.session.serverPid);
       if (!session) {
         setAction(undefined);
-        throw new Error("原会话已结束，请重新选择");
+        throw new Error(tr("原会话已结束，请重新选择"));
       }
       if (change.kind === "enter") {
         onAttach(session, latest.sessions);
@@ -98,7 +99,7 @@ export function TmuxPanel({ connection, tabs, onAttach, onInstall }: TmuxPanelPr
       const window = session.windows.find((item) => item.id === change.window.id);
       if (!window) {
         setAction(undefined);
-        throw new Error("原窗口已关闭，请重新选择");
+        throw new Error(tr("原窗口已关闭，请重新选择"));
       }
       const target = { ...request, window: window.id };
       if (change.kind === "select") {
@@ -135,21 +136,21 @@ export function TmuxPanel({ connection, tabs, onAttach, onInstall }: TmuxPanelPr
   }
 
   return (
-    <section className="workspace-panel workspace-panel-framed tmux-panel" aria-label="Tmux 会话">
+    <section className="workspace-panel workspace-panel-framed tmux-panel" aria-label={tr("Tmux 会话")}>
       <div className="tmux-toolbar">
         <Input
           prefix={<Search size={15} aria-hidden="true" />}
-          placeholder="搜索会话"
-          aria-label="搜索会话"
+          placeholder={tr("搜索会话")}
+          aria-label={tr("搜索会话")}
           allowClear
           value={keyword}
           onChange={(event) => setKeyword(event.target.value)}
         />
         <Space.Compact>
-          <Tooltip title={`刷新会话和窗口 · ${lastUpdated}`}>
+          <Tooltip title={tr("刷新会话和窗口 · {0}", lastUpdated)}>
             <Button
               icon={<RefreshCw size={15} />}
-              aria-label="刷新会话和窗口"
+              aria-label={tr("刷新会话和窗口")}
               loading={state.loading}
               onClick={() => void state.refresh()}
             />
@@ -160,38 +161,38 @@ export function TmuxPanel({ connection, tabs, onAttach, onInstall }: TmuxPanelPr
             content={(
               <Space orientation="vertical" size={6}>
                 <Space>
-                  <Switch size="small" aria-label="每 3 秒自动刷新" checked={autoRefresh} onChange={setAutoRefresh} />
-                  每 3 秒自动刷新
+                  <Switch size="small" aria-label={tr("每 3 秒自动刷新")} checked={autoRefresh} onChange={setAutoRefresh} />
+                  {tr("每 3 秒自动刷新")}
                 </Space>
                 <Typography.Text type="secondary">{lastUpdated}</Typography.Text>
               </Space>
             )}
           >
-            <Button className="tmux-refresh-options" icon={<ChevronDown size={13} />} aria-label="刷新设置" />
+            <Button className="tmux-refresh-options" icon={<ChevronDown size={13} />} aria-label={tr("刷新设置")} />
           </Popover>
         </Space.Compact>
         {installed !== false && (
           <Button type="primary" icon={<Plus size={15} />} disabled={!installed || busy} onClick={() => setAction({ kind: "session" })}>
-            新建会话
+            {tr("新建会话")}
           </Button>
         )}
       </div>
       <div className="tmux-session-list">
-        <PanelData state={state} label="正在读取会话列表" layout="list">
+        <PanelData state={state} label={tr("正在读取会话列表")} layout="list">
           {!installed ? (
-            <PanelEmpty action={<Button type="primary" onClick={onInstall}>安装 tmux</Button>}>远端未安装 tmux</PanelEmpty>
+            <PanelEmpty action={<Button type="primary" onClick={onInstall}>{tr("安装 tmux")}</Button>}>{tr("远端未安装 tmux")}</PanelEmpty>
           ) : !matches.length ? (
-            <PanelEmpty>{keyword.trim() ? "没有匹配的会话" : "暂无会话"}</PanelEmpty>
+            <PanelEmpty>{keyword.trim() ? tr("没有匹配的会话") : tr("暂无会话")}</PanelEmpty>
           ) : matches.map((session) => {
             const opened = local.has(session.id);
             const attached = session.clientPids.length > 0;
             const open = expanded[session.id] ?? (sessions.length === 1 || attached || opened);
-            const stateLabel = opened ? "本机已打开" : attached ? "有连接" : "后台运行";
+            const stateLabel = opened ? tr("本机已打开") : attached ? tr("有连接") : tr("后台运行");
             const Chevron = open ? ChevronDown : ChevronRight;
             return (
               <article key={session.id} className="tmux-session">
                 <div className="tmux-session-header">
-                  <Tooltip title={`${session.name} · ${session.windows.length} 个窗口`}>
+                  <Tooltip title={tr("{0} · {1} 个窗口", session.name, session.windows.length)}>
                     <button
                       type="button"
                       className="tmux-session-toggle"
@@ -200,13 +201,13 @@ export function TmuxPanel({ connection, tabs, onAttach, onInstall }: TmuxPanelPr
                     >
                       <Chevron size={15} aria-hidden="true" />
                       <strong>{session.name}</strong>
-                      <span className="tmux-count">{session.windows.length} 个窗口</span>
+                      <span className="tmux-count">{tr("{0} 个窗口", session.windows.length)}</span>
                     </button>
                   </Tooltip>
                   <span className="tmux-status" data-state={opened ? "local" : attached ? "attached" : "background"}>
                     {stateLabel}
                   </span>
-                  <Tooltip title={opened ? "转到已打开的终端" : "在右侧终端进入会话"}>
+                  <Tooltip title={opened ? tr("转到已打开的终端") : tr("在右侧终端进入会话")}>
                     <Button
                       color="primary"
                       variant="filled"
@@ -214,14 +215,14 @@ export function TmuxPanel({ connection, tabs, onAttach, onInstall }: TmuxPanelPr
                       disabled={busy}
                       onClick={() => void perform({ kind: "enter", session })}
                     >
-                      {opened ? "转到" : "进入"}
+                      {opened ? tr("转到") : tr("进入")}
                     </Button>
                   </Tooltip>
-                  <Tooltip title="新建窗口">
+                  <Tooltip title={tr("新建窗口")}>
                     <Button
                       type="text"
                       icon={<Plus size={16} />}
-                      aria-label={`在「${session.name}」新建窗口`}
+                      aria-label={tr("在「{0}」新建窗口", session.name)}
                       disabled={busy}
                       onClick={() => setAction({ kind: "window", session })}
                     />
@@ -234,14 +235,14 @@ export function TmuxPanel({ connection, tabs, onAttach, onInstall }: TmuxPanelPr
                       const command = window.command !== window.name ? window.command : "";
                       return (
                         <div className="tmux-window" key={window.id} data-current={current}>
-                          <Tooltip title={`${opened ? "切换到" : "打开"} ${window.name}${command ? " · " + command : ""}`}>
+                          <Tooltip title={`${opened ? tr("切换到") : tr("打开")} ${window.name}${command ? " · " + command : ""}`}>
                             <button type="button" className="tmux-window-open" disabled={busy} onClick={() => void perform({ kind: "select", session, window })}>
                               <span className="tmux-index">{window.index}</span>
                               <span className="tmux-window-name">{window.name}</span>
                               {command && <span className="tmux-command">{command}</span>}
                               {current && (
                                 <span className="tmux-current">
-                                  <Check size={14} aria-hidden="true" />{attached || opened ? "当前" : "默认进入"}
+                                  <Check size={14} aria-hidden="true" />{attached || opened ? tr("当前") : tr("默认进入")}
                                 </span>
                               )}
                             </button>
@@ -250,13 +251,13 @@ export function TmuxPanel({ connection, tabs, onAttach, onInstall }: TmuxPanelPr
                             trigger={["click"]}
                             menu={{
                               items: [
-                                { key: "rename", label: "重命名", icon: <SquarePen size={14} /> },
-                                { key: "close", label: "关闭窗口", danger: true, icon: <X size={14} /> },
+                                { key: "rename", label: tr("重命名"), icon: <SquarePen size={14} /> },
+                                { key: "close", label: tr("关闭窗口"), danger: true, icon: <X size={14} /> },
                               ],
                               onClick: ({ key }) => setAction({ kind: key === "rename" ? "rename" : "close", session, window }),
                             }}
                           >
-                            <Button type="text" size="small" aria-label={`窗口「${window.name}」的更多操作`} icon={<Ellipsis size={16} />} disabled={busy} />
+                            <Button type="text" size="small" aria-label={tr("窗口「{0}」的更多操作", window.name)} icon={<Ellipsis size={16} />} disabled={busy} />
                           </Dropdown>
                         </div>
                       );

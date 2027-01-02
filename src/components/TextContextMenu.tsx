@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { App, Dropdown } from "antd";
 import {
@@ -7,7 +8,7 @@ import {
   type TextMenuTarget,
 } from "../utils/textContextMenu";
 
-const labels = { cut: "剪切", copy: "复制", paste: "粘贴", selectAll: "全选" };
+const labels = { get cut() { return tr("剪切"); }, get copy() { return tr("复制"); }, get paste() { return tr("粘贴"); }, get selectAll() { return tr("全选"); } };
 
 export function TextContextMenu() {
   const { message } = App.useApp();
@@ -48,7 +49,7 @@ export function TextContextMenu() {
       disabled,
       onClick: () => {
         setMenu(null);
-        void runTextMenuAction(action, target).catch(() => message.error(`${labels[action]}失败`));
+        void runTextMenuAction(action, target).catch(() => message.error(tr("{0}失败", labels[action])));
       },
     };
   }

@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useCallback, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { usePanelData } from "../hooks/usePanelData";
@@ -19,14 +20,14 @@ type EnvFilePreset = {
 };
 
 const ENV_FILE_PRESETS: EnvFilePreset[] = [
-  { name: "/etc/environment", path: "/etc/environment", scope: "系统变量" },
-  { name: "/etc/profile", path: "/etc/profile", scope: "登录 shell" },
-  { name: "~/.profile", path: "./.profile", scope: "POSIX 用户配置" },
-  { name: "~/.bashrc", path: "./.bashrc", scope: "Bash 交互配置" },
-  { name: "~/.bash_profile", path: "./.bash_profile", scope: "Bash 登录配置" },
-  { name: "~/.zshenv", path: "./.zshenv", scope: "Zsh 全局用户配置" },
-  { name: "~/.zshrc", path: "./.zshrc", scope: "Zsh 交互配置" },
-  { name: "~/.config/fish/config.fish", path: ".config/fish/config.fish", scope: "Fish 配置" },
+  { name: "/etc/environment", path: "/etc/environment", get scope() { return tr("系统变量"); } },
+  { name: "/etc/profile", path: "/etc/profile", get scope() { return tr("登录 shell"); } },
+  { name: "~/.profile", path: "./.profile", get scope() { return tr("POSIX 用户配置"); } },
+  { name: "~/.bashrc", path: "./.bashrc", get scope() { return tr("Bash 交互配置"); } },
+  { name: "~/.bash_profile", path: "./.bash_profile", get scope() { return tr("Bash 登录配置"); } },
+  { name: "~/.zshenv", path: "./.zshenv", get scope() { return tr("Zsh 全局用户配置"); } },
+  { name: "~/.zshrc", path: "./.zshrc", get scope() { return tr("Zsh 交互配置"); } },
+  { name: "~/.config/fish/config.fish", path: ".config/fish/config.fish", get scope() { return tr("Fish 配置"); } },
   { name: "/etc/default/locale", path: "/etc/default/locale", scope: "Debian/Ubuntu locale" },
   { name: "/etc/sysconfig/i18n", path: "/etc/sysconfig/i18n", scope: "RHEL/CentOS locale" },
 ];
@@ -61,8 +62,8 @@ export function EnvironmentManagerPanel({
     <section className="workspace-panel environment-manager-panel">
       <div className="environment-manager-toolbar">
         <div className="environment-manager-title">
-          <Typography.Text strong>环境变量</Typography.Text>
-          {variables && <Typography.Text type="secondary">{variables.length} 个当前变量</Typography.Text>}
+          <Typography.Text strong>{tr("环境变量")}</Typography.Text>
+          {variables && <Typography.Text type="secondary">{tr("{0} 个当前变量", variables.length)}</Typography.Text>}
         </div>
         <Space.Compact size="small">
           <Button
@@ -74,26 +75,26 @@ export function EnvironmentManagerPanel({
             icon={<RefreshCw size={14} />}
             onClick={async () => {
               await onReloadEnvironment();
-              message.success("已向当前终端发送重新加载命令");
+              message.success(tr("已向当前终端发送重新加载命令"));
             }}
           >
-            重新加载
+            {tr("重新加载")}
           </Button>
         </Space.Compact>
       </div>
       <div className="environment-manager-body">
         <div className="environment-current-section">
           <div className="environment-section-header">
-            <Typography.Text strong>当前环境</Typography.Text>
+            <Typography.Text strong>{tr("当前环境")}</Typography.Text>
             <Input.Search
               allowClear
               size="small"
-              placeholder="搜索变量"
+              placeholder={tr("搜索变量")}
               value={keyword}
               onChange={(event) => setKeyword(event.target.value)}
             />
           </div>
-          <PanelData state={state} label="正在读取环境变量" layout="list" empty={filteredVariables.length ? undefined : keyword.trim() ? "没有匹配的变量" : "暂无环境变量"}>
+          <PanelData state={state} label={tr("正在读取环境变量")} layout="list" empty={filteredVariables.length ? undefined : keyword.trim() ? tr("没有匹配的变量") : tr("暂无环境变量")}>
             <div className="environment-variable-list">
               {filteredVariables.map((item) => (
                 <div className="environment-variable-item" key={item.key}>
@@ -110,7 +111,7 @@ export function EnvironmentManagerPanel({
         </div>
         <div className="environment-files-section">
           <div className="environment-section-header">
-            <Typography.Text strong>配置文件</Typography.Text>
+            <Typography.Text strong>{tr("配置文件")}</Typography.Text>
           </div>
           <div className="environment-file-list">
             {ENV_FILE_PRESETS.map((preset) => (
@@ -132,7 +133,7 @@ export function EnvironmentManagerPanel({
       </div>
       <div className="environment-manager-footer">
         <Space size={6} wrap>
-          <Typography.Text type="secondary">重新加载会 source 当前 shell 可用的 profile、bash 或 zsh 配置。</Typography.Text>
+          <Typography.Text type="secondary">{tr("重新加载会 source 当前 shell 可用的 profile、bash 或 zsh 配置。")}</Typography.Text>
         </Space>
       </div>
     </section>

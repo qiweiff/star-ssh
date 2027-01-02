@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useEffect, useState } from "react";
 import { Button, Tooltip } from "antd";
 import { CircleAlert, Loader2 } from "lucide-react";
@@ -41,25 +42,25 @@ export function LoadingStatus({ label, startedAt, stopWaiting, delayed }: WaitPr
   return <span className={styles.status}>
     <span role="status">{label}</span>
     {elapsed > 0 && <>
-      <span>{elapsed} 秒</span>
-      {stopWaiting && <Button type="link" size="small" onClick={stopWaiting}>停止等待</Button>}
+      <span>{tr("{0} 秒", elapsed)}</span>
+      {stopWaiting && <Button type="link" size="small" onClick={stopWaiting}>{tr("停止等待")}</Button>}
     </>}
   </span>;
 }
 
 // Use within a card heading when only part of the card depends on the read.
 export function ReadStatus({ state, label }: { state: PanelDataStatus; label: string }) {
-  if (state.loading) return <LoadingStatus label={state.loaded ? "正在刷新" : label}
+  if (state.loading) return <LoadingStatus label={state.loaded ? tr("正在刷新") : label}
     startedAt={state.startedAt} stopWaiting={state.stopWaiting} />;
   if (!state.error) return null;
-  const message = state.stopped ? "已停止等待" : state.loaded ? "刷新失败，显示上次数据" : "读取失败";
+  const message = state.stopped ? tr("已停止等待") : state.loaded ? tr("刷新失败，显示上次数据") : tr("读取失败");
   return <span className={styles.status}>
     <Tooltip title={state.error}>
       <span role="status" tabIndex={0} className={state.stopped ? undefined : styles.issue}>
         {!state.stopped && <CircleAlert size={14} aria-hidden="true" />}{message}
       </span>
     </Tooltip>
-    <Button size="small" type="link" onClick={() => void state.refresh()}>重试</Button>
+    <Button size="small" type="link" onClick={() => void state.refresh()}>{tr("重试")}</Button>
   </span>;
 }
 
@@ -71,7 +72,7 @@ export type LoadingLayout = {
 
 const widths = [48, 72, 60, 53, 76];
 
-export function PanelLoading({ layout = "details", skeletonColumns: columns, label = "正在加载数据", startedAt, stopWaiting }:
+export function PanelLoading({ layout = "details", skeletonColumns: columns, label = tr("正在加载数据"), startedAt, stopWaiting }:
   LoadingLayout & Pick<WaitProps, "startedAt" | "stopWaiting">) {
   const table = layout === "table" || !!columns;
   const cells = columns ?? [{}, {}, {}];

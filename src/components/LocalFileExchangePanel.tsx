@@ -1,3 +1,4 @@
+import { localizeMessage, tr } from "../i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { usePanelData } from "../hooks/usePanelData";
@@ -199,7 +200,7 @@ export function LocalFileExchangePanel({
   }
 
   async function chooseLocalFolder() {
-    const selected = await open({ directory: true, multiple: false, title: "选择本地目录" });
+    const selected = await open({ directory: true, multiple: false, title: tr("选择本地目录") });
     if (typeof selected === "string") {
       await loadLocal(selected);
     }
@@ -212,7 +213,7 @@ export function LocalFileExchangePanel({
     try {
       await openPath(localPath);
     } catch (error) {
-      message.error(String(error));
+      message.error(localizeMessage(String(error)));
     }
   }
 
@@ -234,7 +235,7 @@ export function LocalFileExchangePanel({
       files.length > 0
         ? {
         key: "upload",
-        label: files.length > 1 ? `上传 ${files.length} 项` : "上传",
+        label: files.length > 1 ? tr("上传 {0} 项", files.length) : tr("上传"),
         icon: <ArrowUpFromLine size={14} />,
         onClick: () => void uploadLocalItems(files),
       }
@@ -242,7 +243,7 @@ export function LocalFileExchangePanel({
       files.length > 0 ? { type: "divider" as const } : null,
       {
         key: "openExplorer",
-        label: "在资源管理器打开",
+        label: tr("在资源管理器打开"),
         icon: <ExternalLink size={14} />,
         onClick: () => void openLocalFolderInExplorer(),
       },
@@ -358,7 +359,7 @@ export function LocalFileExchangePanel({
       }
       await loadRemote(remotePath);
     } catch (error) {
-      message.error(String(error));
+      message.error(localizeMessage(String(error)));
     }
   }
 
@@ -371,11 +372,11 @@ export function LocalFileExchangePanel({
       return;
     }
     modal.confirm({
-      title: `删除 ${files.length} 项？`,
+      title: tr("删除 {0} 项？", files.length),
       content: deleteConfirmationContent(files),
-      okText: "删除",
+      okText: tr("删除"),
       okButtonProps: { danger: true },
-      cancelText: "取消",
+      cancelText: tr("取消"),
       onOk: async () => {
         const deleted: RemoteFileEntry[] = [];
         try {
@@ -383,9 +384,9 @@ export function LocalFileExchangePanel({
             await runRemoteFileAction({ connection, type: "delete", file, value: "" });
             deleted.push(file);
           }
-          message.success("已删除");
+          message.success(tr("已删除"));
         } catch (error) {
-          message.error(String(error));
+          message.error(localizeMessage(String(error)));
         } finally {
           if (deleted.length > 0) {
             const deletedPaths = new Set(deleted.map((file) => file.path));
@@ -420,7 +421,7 @@ export function LocalFileExchangePanel({
   }
 
   if (!connected) {
-    return connectionNotice ?? <PanelEmpty>SSH 未连接</PanelEmpty>;
+    return connectionNotice ?? <PanelEmpty>{tr("SSH 未连接")}</PanelEmpty>;
   }
 
   return (
@@ -438,7 +439,7 @@ export function LocalFileExchangePanel({
           onParent={localParentPath ? () => void loadLocal(localParentPath) : undefined}
           onRefresh={() => void loadLocal(localPath)}
           headerActions={toolbarAction}
-          openPathLabel="选择"
+          openPathLabel={tr("选择")}
           openingPath={openingLocalPath}
           onOpenItem={(item) => {
             if (item.kind === "directory") {
@@ -452,7 +453,7 @@ export function LocalFileExchangePanel({
           }}
         />
         <LocalExchangeFileColumn<RemoteFileEntry>
-          title="远程"
+          title={tr("远程")}
           path={remotePath}
           state={{ ...remote, refresh: () => loadRemote(attemptedRemotePath.current ?? remoteRoot) }}
           items={remoteItems}

@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { useEffect, useRef, useState } from "react";
 import { App } from "antd";
 import type { ConnectionPayload } from "../../types";
@@ -105,7 +106,7 @@ export function useDockerStreams(connection: ConnectionPayload) {
               break;
             case "closed":
               if (failed) break;
-              message.success("镜像拉取完成");
+              message.success(tr("镜像拉取完成"));
               setPull((state) => state && { ...state, status: "closed" });
               break;
           }

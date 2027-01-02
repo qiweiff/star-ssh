@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 export type PublicKeyScope = {
   kind: "system" | "account" | "legacy" | "restricted" | "allowlist";
   source: string;
@@ -56,13 +57,13 @@ type AccountPolicy = {
 };
 
 const names: Record<string, string> = {
-  password: "密码",
-  publickey: "密钥",
-  "keyboard-interactive": "键盘交互",
-  "keyboard-interactive:pam": "键盘交互（PAM）",
-  hostbased: "主机认证",
+  get password() { return tr("密码"); },
+  get publickey() { return tr("密钥"); },
+  get "keyboard-interactive"() { return tr("键盘交互"); },
+  get "keyboard-interactive:pam"() { return tr("键盘交互（PAM）"); },
+  get hostbased() { return tr("主机认证"); },
   "gssapi-with-mic": "GSSAPI",
-  none: "空密码",
+  get none() { return tr("空密码"); },
 };
 
 export function accountPolicy(raw: LoginPolicy): AccountPolicy {
@@ -70,26 +71,26 @@ export function accountPolicy(raw: LoginPolicy): AccountPolicy {
   const uniform = (heading: string, status: PolicyStatus): AccountPolicy => ({
     heading, password: status, keyboardInteractive: status, publicKey: status, notes,
   });
-  if (raw.startupOverride) notes.push("已计入当前 sshd 启动参数中的认证设置。");
-  if (raw.configOnly) notes.push("未能读取 sshd 启动参数，结果仅依据配置文件。");
+  if (raw.startupOverride) notes.push(tr("已计入当前 sshd 启动参数中的认证设置。"));
+  if (raw.configOnly) notes.push(tr("未能读取 sshd 启动参数，结果仅依据配置文件。"));
   if (raw.refuseConnection) {
-    notes.push("当前连接匹配了 RefuseConnection yes。");
-    return uniform("当前连接禁止登录", "denied");
+    notes.push(tr("当前连接匹配了 RefuseConnection yes。"));
+    return uniform(tr("当前连接禁止登录"), "denied");
   }
 
   const root = raw.loginUid === 0 ? raw.permitRootLogin : "yes";
   if (root === "no") {
-    notes.push("PermitRootLogin no 禁止 root 登录。");
-    return uniform("当前账号禁止 SSH 登录", "denied");
+    notes.push(tr("PermitRootLogin no 禁止 root 登录。"));
+    return uniform(tr("当前账号禁止 SSH 登录"), "denied");
   }
   const forced = root === "forced-commands-only";
   const noPassword = root === "prohibit-password" || root === "without-password";
   if (raw.loginUid == null || (!forced && !noPassword && root !== "yes") || !raw.authenticationMethods?.trim()) {
-    notes.push("未能读取完整的账号认证规则。");
-    return uniform("登录策略未知", "unknown");
+    notes.push(tr("未能读取完整的账号认证规则。"));
+    return uniform(tr("登录策略未知"), "unknown");
   }
-  if (forced) notes.push("PermitRootLogin forced-commands-only 仅允许 root 使用绑定了指定命令的密钥，无法打开交互终端。");
-  if (noPassword) notes.push(`PermitRootLogin ${root} 禁止 root 使用密码和键盘交互认证。`);
+  if (forced) notes.push(tr("PermitRootLogin forced-commands-only 仅允许 root 使用绑定了指定命令的密钥，无法打开交互终端。"));
+  if (noPassword) notes.push(tr("PermitRootLogin {0} 禁止 root 使用密码和键盘交互认证。", root));
 
   const enabled: Record<string, boolean | null> = {
     password: root === "yes" && raw.password,
@@ -126,33 +127,33 @@ export function accountPolicy(raw: LoginPolicy): AccountPolicy {
 
   let heading: string;
   if (uncertain.length) {
-    heading = "登录策略未完全确认";
-    notes.push("部分认证方式的状态未知，请查看规则来源。");
+    heading = tr("登录策略未完全确认");
+    notes.push(tr("部分认证方式的状态未知，请查看规则来源。"));
   } else if (!allowed.length) {
-    heading = "当前账号无可用的认证方式";
+    heading = tr("当前账号无可用的认证方式");
   } else if (forced) {
-    heading = "仅允许密钥执行指定命令";
+    heading = tr("仅允许密钥执行指定命令");
   } else if (allowed.every((path) => path.length > 1)) {
-    heading = "登录需要组合认证";
+    heading = tr("登录需要组合认证");
   } else if (allowed.some((path) => path.length > 1) || allowed.length > 3) {
-    heading = "允许多种登录方式";
+    heading = tr("允许多种登录方式");
   } else {
     const labels = allowed.map(([method]) => names[method]);
-    heading = labels.length === 1 ? `仅允许${labels[0]}登录` : `允许${labels.join("或")}登录`;
+    heading = labels.length === 1 ? tr("仅允许{0}登录", labels[0]) : tr("允许{0}登录", labels.reduce((a, b) => tr("{0}或{1}", a, b)));
   }
   if (methods !== "any") {
     notes.push(`AuthenticationMethods ${methods}`);
     if (raw.usePam === false && methods.includes("keyboard-interactive:pam")) {
-      notes.push("UsePAM no 禁用了需要 PAM 的键盘交互认证。");
+      notes.push(tr("UsePAM no 禁用了需要 PAM 的键盘交互认证。"));
     }
     if (allowed.length === 1 && allowed[0].length > 1) {
       const steps = allowed[0].map((method) => names[method]);
       notes.push(allowed[0].join(",") === "publickey,publickey"
-        ? "需要依次验证两把不同的密钥。"
-        : `先验证${steps.join("，再验证")}。`);
+        ? tr("需要依次验证两把不同的密钥。")
+        : tr("验证顺序：{0}。", steps.join(" → ")));
     } else if (allowed.some((path) => path.length > 1)) {
       const steps = allowed.map((path) => path.map((method) => names[method]).join(" → "));
-      notes.push(`可选择「${steps.join("」或「")}」完成认证。`);
+      notes.push(tr("可选择「{0}」完成认证。", steps.join(tr("」或「"))));
     }
   }
   return {

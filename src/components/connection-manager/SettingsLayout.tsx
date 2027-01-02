@@ -1,42 +1,43 @@
+import { tr } from "../../i18n";
 import { useId, type ReactNode } from "react";
 import { Button, Tag, Tooltip } from "antd";
 import { Bot, CircleHelp, Cloud, Code2, Info, KeyRound, Server, Settings } from "lucide-react";
 
 const sections = {
   connections: {
-    title: "连接管理",
+    get title() { return tr("连接管理"); },
     icon: Server,
-    description: "按住 Ctrl 拖动连接可同时加入另一组。拖入 StarSSH 的 JSON 文件可导入连接。",
+    get description() { return tr("按住 Ctrl 拖动连接可同时加入另一组。拖入 StarSSH 的 JSON 文件可导入连接。"); },
   },
   keys: {
-    title: "密钥库",
+    get title() { return tr("密钥库"); },
     icon: KeyRound,
-    description: "密钥对保存在本机，可用于多个连接。",
+    get description() { return tr("密钥对保存在本机，可用于多个连接。"); },
   },
   sync: {
-    title: "配置同步",
+    get title() { return tr("配置同步"); },
     icon: Cloud,
-    description: "前台活跃时，每分钟同步连接、服务器指纹、MCP 连接 ID、分组、脚本库和自建 CA。",
+    get description() { return tr("前台活跃时，每分钟同步连接、服务器指纹、MCP 连接 ID、分组、脚本库和自建 CA。"); },
   },
   mcp: {
     title: "AI / MCP",
     icon: Bot,
-    description: "按连接授权 AI 巡检或管理服务器，在操作记录中核对敏感请求。",
+    get description() { return tr("按连接授权 AI 巡检或管理服务器，在操作记录中核对敏感请求。"); },
   },
   scripts: {
-    title: "脚本库管理",
+    get title() { return tr("脚本库管理"); },
     icon: Code2,
-    description: "登录同步账号后，保存的脚本会自动同步到其他设备。",
+    get description() { return tr("登录同步账号后，保存的脚本会自动同步到其他设备。"); },
   },
   preferences: {
-    title: "偏好设置",
+    get title() { return tr("偏好设置"); },
     icon: Settings,
-    description: "设置颜色主题、工作区菜单、启动与通知、服务器指纹确认和应用更新。",
+    get description() { return tr("设置语言、颜色主题、工作区菜单、启动与通知、服务器指纹确认和应用更新。"); },
   },
   about: {
-    title: "关于",
+    get title() { return tr("关于"); },
     icon: Info,
-    description: "查看 StarSSH 版本、更新状态和项目链接。",
+    get description() { return tr("查看 StarSSH 版本、更新状态和项目链接。"); },
   },
 };
 
@@ -49,8 +50,8 @@ export function SettingsSidebar({ current, onChange, newVersion }: {
   newVersion?: string;
 }) {
   return (
-    <nav className="connection-manager-sidebar" aria-label="设置">
-      <div className="connection-manager-sidebar-title">设置</div>
+    <nav className="connection-manager-sidebar" aria-label={tr("设置")}>
+      <div className="connection-manager-sidebar-title">{tr("设置")}</div>
       {sectionKeys.map((key) => {
         const { title, icon: Icon } = sections[key];
         return (
@@ -65,7 +66,7 @@ export function SettingsSidebar({ current, onChange, newVersion }: {
             <span>{title}</span>
             {key === "about" && newVersion && (
               <Tooltip title={`StarSSH v${newVersion}`}>
-                <Tag color="processing" variant="filled">新版本</Tag>
+                <Tag color="processing" variant="filled">{tr("新版本")}</Tag>
               </Tooltip>
             )}
           </button>
@@ -105,7 +106,7 @@ export function SettingsPage({ section, subtitle, help, actions, bodyClassName, 
                     size="small"
                     className="settings-page-help"
                     icon={<CircleHelp size={16} aria-hidden="true" />}
-                    aria-label={`查看「${title}」说明`}
+                    aria-label={tr("查看「{0}」说明", title)}
                   />
                 </Tooltip>
               )}

@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMonaco } from "@monaco-editor/react";
 import type { editor } from "monaco-editor";
@@ -97,8 +98,8 @@ export function RemoteFileEditor(props: Props) {
       readOnly: Boolean(current.readOnly),
       domReadOnly: Boolean(current.readOnly),
       readOnlyMessage: { value: current.detached
-        ? "原路径已失效，请复制草稿后关闭。"
-        : "此文件已强制按文本读取。为避免损坏原文件，当前为只读模式。" },
+        ? tr("原路径已失效，请复制草稿后关闭。")
+        : tr("此文件已强制按文本读取。为避免损坏原文件，当前为只读模式。") },
     });
     if (doc.view) code.restoreViewState(doc.view);
     const bom = current.content.startsWith("\uFEFF");
@@ -153,7 +154,7 @@ export function RemoteFileEditor(props: Props) {
   return (
     <>
       <div className="remote-editor-surface" ref={container} />
-      {(!monaco || prepared !== language) && <PanelLoading layout="editor" label="正在加载编辑器" />}
+      {(!monaco || prepared !== language) && <PanelLoading layout="editor" label={tr("正在加载编辑器")} />}
     </>
   );
 }

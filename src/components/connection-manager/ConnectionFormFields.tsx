@@ -1,3 +1,4 @@
+import { getLocale, tr } from "../../i18n";
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -37,18 +38,18 @@ export function ConnectionFields({ authType, groupNames, mcpGroups, onSelectPriv
 
   return (
     <>
-      <Form.Item name="name" label="名称">
-        <Input name="ssh-connection-label" placeholder="可选，例如：生产服务器" autoComplete="off" />
+      <Form.Item name="name" label={tr("名称")}>
+        <Input name="ssh-connection-label" placeholder={tr("可选，例如：生产服务器")} autoComplete="off" />
       </Form.Item>
       <Form.Item
         name="groups"
-        label="分组"
+        label={tr("分组")}
         required
         normalize={normalizeGroupNames}
-        tooltip="每条连接至少属于一个分组。可同时选择默认分组和其他分组，清空后自动回到默认分组。"
+        tooltip={tr("每条连接至少属于一个分组。可同时选择默认分组和其他分组，清空后自动回到默认分组。")}
         extra={shared.length > 0 && (
           <Typography.Text type="warning">
-            已授权的 AI 可通过「{shared.map(connectionGroupLabel).join("」、「")}」的分组 ID 访问此连接。
+            {tr("已授权的 AI 可通过「{0}」的分组 ID 访问此连接。", shared.map(connectionGroupLabel).join(getLocale() === "zh-CN" ? "」、「" : ", "))}
           </Typography.Text>
         )}
       >
@@ -60,28 +61,28 @@ export function ConnectionFields({ authType, groupNames, mcpGroups, onSelectPriv
           options={options.map((item) => ({ ...item, title: "" }))}
           optionRender={({ data }) => (
             <Typography.Text ellipsis={{ tooltip: true }}>
-              {data.create ? `新建分组「${data.value}」` : data.label}
+              {data.create ? tr("新建分组「{0}」", data.value) : data.label}
             </Typography.Text>
           )}
           allowClear={selected.some(Boolean)}
-          notFoundContent="输入组名后按回车创建"
-          placeholder="可多选，输入新组名后按回车"
+          notFoundContent={tr("输入组名后按回车创建")}
+          placeholder={tr("可多选，输入新组名后按回车")}
         />
       </Form.Item>
-      <Form.Item name="notes" label="备注">
+      <Form.Item name="notes" label={tr("备注")}>
         <Input.TextArea
           name="ssh-connection-notes"
-          placeholder="可选，最多 1000 字"
+          placeholder={tr("可选，最多 1000 字")}
           rows={3}
           maxLength={1000}
           showCount
           autoComplete="off"
         />
       </Form.Item>
-      <Form.Item name="host" label="IP / 主机名" rules={[{ required: true, message: "请输入 IP 或主机名" }]}>
-        <Input name="ssh-target-host" placeholder="IP / 主机名" autoComplete="off" className="connection-field-input" />
+      <Form.Item name="host" label={tr("IP / 主机名")} rules={[{ required: true, message: tr("请输入 IP 或主机名") }]}>
+        <Input name="ssh-target-host" placeholder={tr("IP / 主机名")} autoComplete="off" className="connection-field-input" />
       </Form.Item>
-      <Form.Item name="port" label="端口" rules={[{ required: true, message: "请输入端口" }]}>
+      <Form.Item name="port" label={tr("端口")} rules={[{ required: true, message: tr("请输入端口") }]}>
         <InputNumber
           name="ssh-target-port"
           min={1}
@@ -91,14 +92,14 @@ export function ConnectionFields({ authType, groupNames, mcpGroups, onSelectPriv
           className="connection-field-input"
         />
       </Form.Item>
-      <Form.Item name="sshUser" label="账号" rules={[{ required: true, message: "请输入账号" }]}>
-        <Input name="ssh-login-identity" placeholder="账号" autoComplete="off" className="connection-field-input" />
+      <Form.Item name="sshUser" label={tr("账号")} rules={[{ required: true, message: tr("请输入账号") }]}>
+        <Input name="ssh-login-identity" placeholder={tr("账号")} autoComplete="off" className="connection-field-input" />
       </Form.Item>
-      <Form.Item name="authType" label="认证方式">
+      <Form.Item name="authType" label={tr("认证方式")}>
         <Radio.Group
           options={[
-            { label: "密码", value: "password" },
-            { label: "私钥", value: "privateKey" },
+            { label: tr("密码"), value: "password" },
+            { label: tr("私钥"), value: "privateKey" },
             { label: "Keyboard Interactive", value: "keyboardInteractive" },
           ]}
           optionType="button"
@@ -108,30 +109,30 @@ export function ConnectionFields({ authType, groupNames, mcpGroups, onSelectPriv
       {authType !== "privateKey" ? (
         <Form.Item
           name="sshSecret"
-          label="密码"
+          label={tr("密码")}
           extra={
             authType === "keyboardInteractive"
-              ? "已填写的固定密码会自动提交。"
+              ? tr("已填写的固定密码会自动提交。")
               : undefined
           }
-          rules={authType === "keyboardInteractive" ? [] : [{ required: true, message: "请输入密码" }]}
+          rules={authType === "keyboardInteractive" ? [] : [{ required: true, message: tr("请输入密码") }]}
         >
           <Input.Password
             name="ssh-login-secret"
-            placeholder={authType === "keyboardInteractive" ? "固定密码（可选）" : "密码"}
+            placeholder={authType === "keyboardInteractive" ? tr("固定密码（可选）") : tr("密码")}
             autoComplete="new-password"
             className="connection-field-input"
           />
         </Form.Item>
       ) : (
         <>
-          <Form.Item name="privateKeySource" label="私钥来源">
+          <Form.Item name="privateKeySource" label={tr("私钥来源")}>
             <Radio.Group
               onChange={() => form.setFieldValue("privateKeyPassphrase", "")}
               options={[
-                { label: "选择文件", value: "file" },
-                { label: "粘贴内容", value: "paste" },
-                { label: "密钥库", value: "library" },
+                { label: tr("选择文件"), value: "file" },
+                { label: tr("粘贴内容"), value: "paste" },
+                { label: tr("密钥库"), value: "library" },
               ]}
               optionType="button"
               buttonStyle="solid"
@@ -143,12 +144,12 @@ export function ConnectionFields({ authType, groupNames, mcpGroups, onSelectPriv
             <Form.Item
               key="paste"
               name="pastedPrivateKey"
-              label="私钥内容"
-              rules={[{ required: true, whitespace: true, message: "请粘贴私钥内容" }]}
+              label={tr("私钥内容")}
+              rules={[{ required: true, whitespace: true, message: tr("请粘贴私钥内容") }]}
             >
               <Input.TextArea
                 name="ssh-private-key-content"
-                placeholder="粘贴完整的私钥文件内容"
+                placeholder={tr("粘贴完整的私钥文件内容")}
                 rows={5}
                 autoComplete="off"
                 spellCheck={false}
@@ -159,13 +160,13 @@ export function ConnectionFields({ authType, groupNames, mcpGroups, onSelectPriv
             <Form.Item
               key="file"
               name="privateKeyFile"
-              label="私钥文件"
+              label={tr("私钥文件")}
               rules={[
                 {
                   required: true,
                   validator: async (_, value: ConnectionForm["privateKeyFile"]) => {
                     if (!value?.content.trim()) {
-                      throw new Error("请选择私钥文件");
+                      throw new Error(tr("请选择私钥文件"));
                     }
                   },
                 },
@@ -174,10 +175,10 @@ export function ConnectionFields({ authType, groupNames, mcpGroups, onSelectPriv
               <PrivateKeyFileInput onSelectFile={onSelectPrivateKey} />
             </Form.Item>
           )}
-          <Form.Item name="privateKeyPassphrase" label="私钥口令">
+          <Form.Item name="privateKeyPassphrase" label={tr("私钥口令")}>
             <Input.Password
               name="ssh-private-key-passphrase"
-              placeholder="可选"
+              placeholder={tr("可选")}
               autoComplete="new-password"
               className="connection-field-input"
             />
@@ -186,18 +187,18 @@ export function ConnectionFields({ authType, groupNames, mcpGroups, onSelectPriv
       )}
       {authType === "keyboardInteractive" && (
         <>
-          <Form.Item name="sshTotpEnabled" label="自动填写 2FA 验证码" valuePropName="checked">
+          <Form.Item name="sshTotpEnabled" label={tr("自动填写 2FA 验证码")} valuePropName="checked">
             <Switch />
           </Form.Item>
           {sshTotpEnabled && (
             <Form.Item
               name="sshTotpSeed"
-              label="TOTP 密钥"
-              extra="仅在服务器要求 TOTP 验证码时自动提交。"
+              label={tr("TOTP 密钥")}
+              extra={tr("仅在服务器要求 TOTP 验证码时自动提交。")}
               rules={[{
                 validator: async (_, input?: string) => {
                   const value = input?.trim();
-                  if (!value) throw new Error("请输入 TOTP 密钥或 otpauth 链接");
+                  if (!value) throw new Error(tr("请输入 TOTP 密钥或 otpauth 链接"));
                   try {
                     await invoke("validate_ssh_totp", { value });
                   } catch (error) {
@@ -208,7 +209,7 @@ export function ConnectionFields({ authType, groupNames, mcpGroups, onSelectPriv
             >
               <Input.Password
                 name="ssh-totp-seed"
-                placeholder="Base32 密钥或 otpauth://totp/ 链接"
+                placeholder={tr("Base32 密钥或 otpauth://totp/ 链接")}
                 autoComplete="new-password"
                 spellCheck={false}
                 maxLength={4096}
@@ -229,15 +230,15 @@ function LibraryKeyField() {
   return (
     <Form.Item
       name="libraryKeyId"
-      label="本机密钥"
-      extra="保存连接会复制私钥。启用配置同步后，副本会随连接同步。"
+      label={tr("本机密钥")}
+      extra={tr("保存连接会复制私钥。启用配置同步后，副本会随连接同步。")}
       rules={[{ required: true, validator: async (_, id: string) => {
-        if (!id) throw new Error("请选择本机密钥");
-        if (local.error || !keys.some((key) => key.id === id)) throw new Error("无法读取所选密钥，请重新选择");
+        if (!id) throw new Error(tr("请选择本机密钥"));
+        if (local.error || !keys.some((key) => key.id === id)) throw new Error(tr("无法读取所选密钥，请重新选择"));
       } }]}
     >
       <Select
-        loading={local.loading} placeholder="选择本机密钥" notFoundContent={local.error || "请先在密钥库生成密钥对"}
+        loading={local.loading} placeholder={tr("选择本机密钥")} notFoundContent={local.error || tr("请先在密钥库生成密钥对")}
         options={keys.map((key) => ({ value: key.id, label: `${key.name} · ${shortFingerprint(key.fingerprint)}` }))}
         onChange={() => form.setFieldValue("privateKeyPassphrase", "")}
       />
@@ -258,15 +259,15 @@ function PrivateKeyFileInput({
       {...inputProps}
       name="ssh-private-key-path"
       value={value?.path ?? ""}
-      placeholder={value?.content ? "已保存私钥" : "私钥文件路径"}
+      placeholder={value?.content ? tr("已保存私钥") : tr("私钥文件路径")}
       autoComplete="off"
       readOnly
       addonAfter={
-        <Tooltip title="选择私钥文件并保存内容">
+        <Tooltip title={tr("选择私钥文件并保存内容")}>
           <Button
             type="text"
             size="small"
-            aria-label="选择私钥文件"
+            aria-label={tr("选择私钥文件")}
             icon={<FolderOpen size={14} />}
             onClick={onSelectFile}
           />
@@ -285,37 +286,37 @@ export function AdvancedConnectionOptions() {
       items={[
         {
           key: "advanced",
-          label: "高级功能",
+          label: tr("高级功能"),
           children: (
             <>
               <Form.Item
                 name="autoLoadFileManager"
                 valuePropName="checked"
-                label="自动加载文件管理器"
-                extra="关闭后，连接成功不会自动读取远端目录，需要在文件管理器中手动加载。"
+                label={tr("自动加载文件管理器")}
+                extra={tr("关闭后，连接成功不会自动读取远端目录，需要在文件管理器中手动加载。")}
               >
                 <Switch />
               </Form.Item>
               <Form.Item
                 name="installStarSshHelper"
                 valuePropName="checked"
-                label="传输 star-ssh-helper"
-                extra="开启后，连接时会按需上传、更新并运行 /var/lib/star-ssh/star-ssh-helper。仅支持 Linux amd64 和 arm64，需要远端目录写入权限。"
+                label={tr("传输 star-ssh-helper")}
+                extra={tr("开启后，连接时会按需上传、更新并运行 /var/lib/star-ssh/star-ssh-helper。仅支持 Linux amd64 和 arm64，需要远端目录写入权限。")}
               >
                 <Switch />
               </Form.Item>
               <Form.Item
                 name="enableX11Forwarding"
                 valuePropName="checked"
-                label="启用 X11 转发"
-                extra="需要本机运行 X Server，且远端 sshd 允许 X11Forwarding。Windows 通常使用 VcXsrv/Xming。"
+                label={tr("启用 X11 转发")}
+                extra={tr("需要本机运行 X Server，且远端 sshd 允许 X11Forwarding。Windows 通常使用 VcXsrv/Xming。")}
               >
                 <Switch />
               </Form.Item>
               <Form.Item
                 name="x11Display"
                 label="X11 DISPLAY"
-                extra="本机 X Server 地址，例如 localhost:0 或 127.0.0.1:0。"
+                extra={tr("本机 X Server 地址，例如 localhost:0 或 127.0.0.1:0。")}
               >
                 <Input placeholder="localhost:0" />
               </Form.Item>

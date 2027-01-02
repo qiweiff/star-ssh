@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useState, type ReactNode } from "react";
 import { Button, Tooltip } from "antd";
 import type { HelperSetup } from "../types";
@@ -5,13 +6,13 @@ import { ScopedModal } from "../utils/tabScopedModal";
 import { ProgressTrack } from "./TaskProgress";
 
 const setupLabels: Record<HelperSetup["status"], string> = {
-  installing: "正在准备 star-ssh-helper",
-  "checking-directory": "正在检查远端数据目录",
-  "needs-directory": "请先在工作区顶部设置远端数据目录。",
-  stopped: "已停止等待 helper",
-  incompatible: "版本不兼容，helper 已禁用",
-  failed: "helper 准备失败",
-  ready: "helper 已就绪",
+  get installing() { return tr("正在准备 star-ssh-helper"); },
+  get "checking-directory"() { return tr("正在检查远端数据目录"); },
+  get "needs-directory"() { return tr("请先在工作区顶部设置远端数据目录。"); },
+  get stopped() { return tr("已停止等待 helper"); },
+  get incompatible() { return tr("版本不兼容，helper 已禁用"); },
+  get failed() { return tr("helper 准备失败"); },
+  get ready() { return tr("helper 已就绪"); },
 };
 
 function isPreparing(setup: HelperSetup) {
@@ -33,7 +34,7 @@ function HelperSetupLabel({ setup, detail }: { setup: HelperSetup; detail?: stri
 type IncompatibleHelper = Extract<HelperSetup, { status: "incompatible" }>;
 
 function helperVersionDetail(setup: IncompatibleHelper) {
-  return `远端 helper 协议版本为 ${setup.remoteSchemaVersion}，当前 StarSSH 支持 ${setup.localSchemaVersion}。`;
+  return tr("远端 helper 协议版本为 {0}，当前 StarSSH 支持 {1}。", setup.remoteSchemaVersion, setup.localSchemaVersion);
 }
 
 export function WorkspaceHelperIncompatibleModal({
@@ -47,14 +48,14 @@ export function WorkspaceHelperIncompatibleModal({
   const dismiss = () => setDismissed(true);
   return (
     <ScopedModal
-      title="当前 StarSSH 版本过低"
+      title={tr("当前 StarSSH 版本过低")}
       open={active && !dismissed}
       maskClosable={false}
       onCancel={dismiss}
-      footer={<Button type="primary" onClick={dismiss}>知道了</Button>}
+      footer={<Button type="primary" onClick={dismiss}>{tr("知道了")}</Button>}
     >
       <p>{helperVersionDetail(setup)}</p>
-      <p>本标签页的 helper 功能已禁用。SSH 终端和文件管理仍可使用。请升级 StarSSH 后重新连接。</p>
+      <p>{tr("本标签页的 helper 功能已禁用。SSH 终端和文件管理仍可使用。请升级 StarSSH 后重新连接。")}</p>
     </ScopedModal>
   );
 }
@@ -76,9 +77,9 @@ export function WorkspaceHelperStatus({
   return (
     <div className="workspace-helper-status">
       <HelperSetupLabel setup={setup} detail={detail} />
-      {preparing && <Button size="small" onClick={onStop}>停止等待</Button>}
+      {preparing && <Button size="small" onClick={onStop}>{tr("停止等待")}</Button>}
       {(setup.status === "failed" || setup.status === "stopped") && (
-        <Button size="small" onClick={onRetry}>重试</Button>
+        <Button size="small" onClick={onRetry}>{tr("重试")}</Button>
       )}
     </div>
   );
@@ -90,7 +91,7 @@ export function WorkspaceHelperWaiting({ setup, inline, children }: {
   children?: ReactNode;
 }) {
   const detail = setup.status === "failed" ? setup.message
-    : setup.status === "incompatible" ? `${helperVersionDetail(setup)}请升级 StarSSH。` : undefined;
+    : setup.status === "incompatible" ? tr("{0}请升级 StarSSH。", helperVersionDetail(setup)) : undefined;
   return (
     <div className={inline ? "workspace-inline-notice" : "workspace-helper-waiting"}>
       {children || <HelperSetupLabel setup={setup} />}

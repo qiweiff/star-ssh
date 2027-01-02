@@ -1,3 +1,4 @@
+import { localizeMessage, tr } from "../i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { downloadDir } from "@tauri-apps/api/path";
 import { open, save } from "@tauri-apps/plugin-dialog";
@@ -53,10 +54,10 @@ export function fileTransferActions({
         });
       },
     });
-    const action = jobs[0].direction === "upload" ? "上传" : "下载";
-    if (result.failed) message.error(`${action}失败`);
-    else if (result.cancelled) message.info(`${action}已取消`);
-    else message.success(result.completed > 1 ? `已${action} ${result.completed} 项` : `${action}完成`);
+    const action = jobs[0].direction === "upload" ? tr("上传") : tr("下载");
+    if (result.failed) message.error(tr("{0}失败", action));
+    else if (result.cancelled) message.info(tr("{0}已取消", action));
+    else message.success(result.completed > 1 ? tr("已{0} {1} 项", action, result.completed) : tr("{0}完成", action));
     return result.completed;
   }
 
@@ -65,7 +66,7 @@ export function fileTransferActions({
     try {
       const entries = await planLocalUploads(paths);
       if (!entries.length) {
-        message.info("没有可上传的文件");
+        message.info(tr("没有可上传的文件"));
         return;
       }
       const jobs = localUploadJobs(
@@ -75,8 +76,8 @@ export function fileTransferActions({
       );
       if (await run(jobs)) await afterUpload?.(targetDir);
     } catch (error) {
-      if (isTransferCancelError(error)) message.info("上传已取消");
-      else message.error(String(error));
+      if (isTransferCancelError(error)) message.info(tr("上传已取消"));
+      else message.error(localizeMessage(String(error)));
     }
   }
 
@@ -93,8 +94,8 @@ export function fileTransferActions({
       }));
       if (await run(jobs)) await afterDownload?.();
     } catch (error) {
-      if (isTransferCancelError(error)) message.info("下载已取消");
-      else message.error(String(error));
+      if (isTransferCancelError(error)) message.info(tr("下载已取消"));
+      else message.error(localizeMessage(String(error)));
     }
   }
 
@@ -106,11 +107,11 @@ export function fileTransferActions({
     if (!connection || !files.length) return;
     const [file] = files;
     if (files.length === 1 && file.kind !== "directory") {
-      const targetPath = await save({ defaultPath: file.name, title: "保存文件" });
+      const targetPath = await save({ defaultPath: file.name, title: tr("保存文件") });
       if (targetPath) await download([{ file, targetPath }]);
       return;
     }
-    const directory = await open({ directory: true, multiple: false, title: "选择保存位置" });
+    const directory = await open({ directory: true, multiple: false, title: tr("选择保存位置") });
     if (directory) await downloadToDirectory(files, directory);
   }
 

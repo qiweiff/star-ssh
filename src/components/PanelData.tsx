@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { Alert, Button, Empty } from "antd";
 import type { ReactNode } from "react";
 import type { PanelDataStatus } from "../hooks/usePanelData";
@@ -24,9 +25,9 @@ export function PanelDataError({
       className={styles.error}
       type={stopped ? "info" : loaded ? "warning" : "error"}
       showIcon
-      title={title ?? (stopped ? "已停止等待" : loaded ? "刷新失败，显示上次数据" : "加载失败")}
+      title={title ?? (stopped ? tr("已停止等待") : loaded ? tr("刷新失败，显示上次数据") : tr("加载失败"))}
       description={error}
-      action={onRetry && <Button size="small" onClick={onRetry}>重试</Button>}
+      action={onRetry && <Button size="small" onClick={onRetry}>{tr("重试")}</Button>}
     />
   );
 }
@@ -44,11 +45,11 @@ export function PanelData({
   }
   return (
     <>
-      {state.loading && <LoadingStatus label="正在刷新" delayed
+      {state.loading && <LoadingStatus label={tr("正在刷新")} delayed
         startedAt={state.startedAt} stopWaiting={state.stopWaiting} />}
       {state.error && (
         <PanelDataError stopped={state.stopped} loaded={state.loaded} onRetry={retryDisabled ? undefined : () => void state.refresh()}
-          error={state.stopped ? state.loaded ? "显示上次数据" : undefined : state.error} />
+          error={state.stopped ? state.loaded ? tr("显示上次数据") : undefined : state.error} />
       )}
       {state.loaded && (empty ? <PanelEmpty>{empty}</PanelEmpty> : children)}
     </>

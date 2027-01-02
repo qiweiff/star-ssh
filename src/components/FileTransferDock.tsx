@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { LoadingIcon } from "./Loading";
 import { TaskProgress } from "./TaskProgress";
 import { Badge, Button, Tooltip, Typography } from "antd";
@@ -53,7 +54,7 @@ export function FileTransferDock({
 
   if (!open) {
     return (
-      <Tooltip title="传输任务">
+      <Tooltip title={tr("传输任务")}>
         <Badge count={activeCount} size="small" offset={[-4, 4]}>
           <Button
             className="file-transfer-dock-fab"
@@ -61,7 +62,7 @@ export function FileTransferDock({
             shape="circle"
             size="large"
             icon={activeCount > 0 ? <LoadingIcon size={18} /> : <ArrowUpDown size={18} />}
-            aria-label="传输任务"
+            aria-label={tr("传输任务")}
             onClick={onOpen}
           />
         </Badge>
@@ -70,41 +71,41 @@ export function FileTransferDock({
   }
 
   return (
-    <section className="file-transfer-dock" aria-label="传输任务">
+    <section className="file-transfer-dock" aria-label={tr("传输任务")}>
       <header className="file-transfer-dock-header">
         <ArrowUpDown size={15} className="file-transfer-dock-header-icon" />
         <Typography.Text strong className="file-transfer-dock-title">
-          传输任务
+          {tr("传输任务")}
         </Typography.Text>
         <Typography.Text type="secondary" className="file-transfer-dock-stats">
-          {runningCount} 个进行中 · {queuedCount} 个等待
+          {tr("{0} 个进行中 · {1} 个等待", runningCount, queuedCount)}
         </Typography.Text>
         <div className="file-transfer-dock-actions">
-          <Tooltip title="清理已结束">
+          <Tooltip title={tr("清理已结束")}>
             <Button
               type="text"
               size="small"
               icon={<Eraser size={14} />}
-              aria-label="清理已结束"
+              aria-label={tr("清理已结束")}
               disabled={!hasFinished}
               onClick={onClearFinished}
             />
           </Tooltip>
-          <Tooltip title={collapsed ? "展开" : "折叠"}>
+          <Tooltip title={collapsed ? tr("展开") : tr("折叠")}>
             <Button
               type="text"
               size="small"
               icon={collapsed ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-              aria-label={collapsed ? "展开" : "折叠"}
+              aria-label={collapsed ? tr("展开") : tr("折叠")}
               onClick={() => onCollapsedChange(!collapsed)}
             />
           </Tooltip>
-          <Tooltip title="关闭">
+          <Tooltip title={tr("关闭")}>
             <Button
               type="text"
               size="small"
               icon={<X size={15} />}
-              aria-label="关闭"
+              aria-label={tr("关闭")}
               onClick={onClose}
             />
           </Tooltip>
@@ -120,11 +121,11 @@ export function FileTransferDock({
               onRemove={() => onRemoveTask(task.id)}
               onShowError={() =>
                 modal.error({
-                  title: "传输失败详情",
+                  title: tr("传输失败详情"),
                   content: (
                     <Typography.Paragraph copyable>{task.error}</Typography.Paragraph>
                   ),
-                  okText: "关闭",
+                  okText: tr("关闭"),
                 })
               }
             />
@@ -158,7 +159,7 @@ function TransferTaskRow({
           <Typography.Text ellipsis={{ tooltip: task.name }} className="file-transfer-dock-item-name">
             {task.name}
           </Typography.Text>
-          <Tooltip title={task.direction === "upload" ? "上传" : "下载"}>
+          <Tooltip title={task.direction === "upload" ? tr("上传") : tr("下载")}>
             {task.direction === "upload" ? (
               <Upload size={13} className="file-transfer-dock-direction" />
             ) : (
@@ -171,17 +172,17 @@ function TransferTaskRow({
       <div className="file-transfer-dock-item-actions">
         {active ? (
           <Button type="link" size="small" danger onClick={onCancel}>
-            取消
+            {tr("取消")}
           </Button>
         ) : null}
         {!active && task.retry ? (
           <Button type="link" size="small" onClick={task.retry}>
-            重试
+            {tr("重试")}
           </Button>
         ) : null}
         {!active ? (
           <Button type="link" size="small" onClick={onRemove}>
-            移除
+            {tr("移除")}
           </Button>
         ) : null}
       </div>
@@ -197,13 +198,13 @@ function TransferTaskStatusLine({
   onShowError: () => void;
 }) {
   if (task.status === "queued") {
-    return <Typography.Text type="secondary">等待中</Typography.Text>;
+    return <Typography.Text type="secondary">{tr("等待中")}</Typography.Text>;
   }
 
   if (task.status === "running") {
     const scanning = task.phase === "scanning";
     const measured = !scanning && task.totalBytes > 0;
-    return <TaskProgress label={scanning ? "正在扫描目录" : task.direction === "upload" ? "正在上传" : "正在下载"}
+    return <TaskProgress label={scanning ? tr("正在扫描目录") : task.direction === "upload" ? tr("正在上传") : tr("正在下载")}
       percent={measured ? Math.min(99, Math.floor(task.transferredBytes / task.totalBytes * 100)) : undefined}
       detail={measured && `${formatRemoteFileSize(task.transferredBytes)} / ${formatRemoteFileSize(task.totalBytes)}`} />;
   }
@@ -211,7 +212,7 @@ function TransferTaskStatusLine({
   if (task.status === "completed") {
     return (
       <Typography.Text className="file-transfer-dock-status-success">
-        {task.direction === "upload" ? "已上传" : "已下载"}
+        {task.direction === "upload" ? tr("已上传") : tr("已下载")}
         {task.totalBytes > 0 ? ` · ${formatRemoteFileSize(task.totalBytes)}` : ""}
       </Typography.Text>
     );
@@ -224,12 +225,12 @@ function TransferTaskStatusLine({
         ellipsis={{ tooltip: task.error }}
         onClick={task.error ? onShowError : undefined}
       >
-        {task.error ?? "传输失败"}
+        {task.error ?? tr("传输失败")}
       </Typography.Text>
     );
   }
 
-  return <Typography.Text type="secondary">已取消</Typography.Text>;
+  return <Typography.Text type="secondary">{tr("已取消")}</Typography.Text>;
 }
 
 function compareTransferTasks(left: FileTransferTask, right: FileTransferTask) {

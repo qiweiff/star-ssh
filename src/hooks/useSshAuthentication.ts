@@ -1,3 +1,4 @@
+import { localizeMessage, tr } from "../i18n";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -13,18 +14,18 @@ type PendingRequest = {
 export type PendingAuthenticationAction = { label: string; reopen: () => void };
 
 function actionLabel(request: KeyboardInteractiveRequest) {
-  if (request.hostKey) return "需要确认指纹";
+  if (request.hostKey) return tr("需要确认指纹");
   const challenge = [
     ...request.prompts.map(({ prompt }) => prompt.replace(/^\([^)]*@[^)]*\)\s*/, "")),
     request.name, request.instructions,
   ].join(" ");
   if (/verification code|authenticator code|security code|one[- ]time|\b(?:totp|otp)\b|验证码|动态口令|一次性/i.test(challenge))
-    return "需要输入验证码";
+    return tr("需要输入验证码");
   if (/\b(?:2fa|mfa|duo)\b|two[- ]factor|multi[- ]factor|双重验证|双因素|二次验证/i.test(challenge))
-    return "需要双重验证";
-  if (/passphrase|私钥口令|密钥口令/i.test(challenge)) return "需要输入密钥口令";
-  if (/password|密码/i.test(challenge)) return "需要输入密码";
-  return "需要完成身份验证";
+    return tr("需要双重验证");
+  if (/passphrase|私钥口令|密钥口令/i.test(challenge)) return tr("需要输入密钥口令");
+  if (/password|密码/i.test(challenge)) return tr("需要输入密码");
+  return tr("需要完成身份验证");
 }
 
 function enqueue(current: PendingRequest[], request: KeyboardInteractiveRequest) {
@@ -117,7 +118,7 @@ export function useSshAuthentication(tabs: readonly TerminalTab[]) {
         await invoke("respond_keyboard_interactive", { requestId: request.requestId, responses, cancelled });
         remove(request.requestId);
       } catch (error) {
-        message.error(String(error));
+        message.error(localizeMessage(String(error)));
         const remaining = await invoke<KeyboardInteractiveRequest[]>("list_keyboard_interactive_requests")
           .catch(() => undefined);
         if (remaining && !remaining.some((item) => item.requestId === request.requestId)) remove(request.requestId);

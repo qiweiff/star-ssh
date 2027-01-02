@@ -108,6 +108,10 @@ npm run tauri dev
 
 界面改动请查看 [AGENTS.md](AGENTS.md) 和[自动补全规则](docs/autocomplete-guidelines.md)。修改 helper 行为、输出协议或前端依赖的语义时，更新 `helper/schema-version.txt` 并执行 `npm run build:helper`。新增远端数据目录的顶层条目时，在 [data-layout.json](helper/data-layout.json) 声明并通过 `dataLayout` 引用。应用版本由发布流程单独管理。
 
+## 界面翻译
+
+新增界面文案时，请同时提供英文、俄文和日文译文。运行 `npm run i18n:sync` 更新词表并填好空项，使用 `npm run i18n:check` 单独检查。该检查也包含在 `npm test` 中。插值、原生消息和运行时切换的写法见 [i18n 维护记录](docs/i18n.md)。
+
 ## 运行检查
 
 按改动范围运行以下命令。helper 测试在 Linux 或 WSL 中运行，需要 Rust stable、pkg-config 和 OpenSSL 开发包。

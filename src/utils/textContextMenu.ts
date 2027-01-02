@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import { copyTextToClipboard } from "./clipboard";
 
@@ -99,5 +100,5 @@ export async function runTextMenuAction(action: TextMenuAction, { field, text }:
   const edited = action === "cut"
     ? document.execCommand("delete")
     : document.execCommand("insertText", false, replacement);
-  if (!edited) throw new Error("无法编辑当前输入框");
+  if (!edited) throw new Error(tr("无法编辑当前输入框"));
 }

@@ -1,3 +1,4 @@
+import { tr } from "../../i18n";
 import { useState, type ReactNode } from "react";
 import { Alert, Button, Radio, Segmented, Tag, Tooltip } from "antd";
 import { invoke } from "@tauri-apps/api/core";
@@ -10,10 +11,10 @@ import type { useAppInstaller } from "../InstallProgress";
 import styles from "./NginxInstaller.module.css";
 
 export const nginxSourceLabels: Record<NginxSource, string> = {
-  bundled: "内置版",
-  stable: "官方稳定版",
-  mainline: "官方主线版",
-  starssh: "StarSSH 独立版",
+  get bundled() { return tr("内置版"); },
+  get stable() { return tr("官方稳定版"); },
+  get mainline() { return tr("官方主线版"); },
+  get starssh() { return tr("StarSSH 独立版"); },
 };
 
 type Kind = "bundled" | "official" | "starssh";
@@ -27,9 +28,9 @@ type Props = {
 };
 
 const sources: { value: Kind; label: string; icon: ReactNode }[] = [
-  { value: "bundled", label: "内置版", icon: <Package size={15} /> },
-  { value: "official", label: "Nginx 官方源", icon: <Globe size={15} /> },
-  { value: "starssh", label: "StarSSH 独立版", icon: <Box size={15} /> },
+  { value: "bundled", get label() { return tr("内置版"); }, icon: <Package size={15} /> },
+  { value: "official", get label() { return tr("Nginx 官方源"); }, icon: <Globe size={15} /> },
+  { value: "starssh", get label() { return tr("StarSSH 独立版"); }, icon: <Box size={15} /> },
 ];
 
 function preferredEntry(entries: Entry[], current?: string) {
@@ -67,10 +68,12 @@ export function NginxInstaller({ status, installer, onClose, onInstall }: Props)
   const choice = entry?.choice;
   const older = choice && current && choice.version.localeCompare(current, "en", { numeric: true }) < 0;
   const same = choice && current === choice.version && status.source === choice.source;
-  const action = !installed ? "安装" : same ? "重新安装" : "切换";
   const download = !offline && !entry?.cached;
-  const confirmText = (download && choice ? "下载并" : "") + action +
-    (choice && !same ? (installed ? "到 " : " ") + choice.version : "");
+  const confirmText = !choice ? tr("安装") : same
+    ? download ? tr("下载并重新安装") : tr("重新安装")
+    : installed
+      ? download ? tr("下载并切换到 {0}", choice.version) : tr("切换到 {0}", choice.version)
+      : download ? tr("下载并安装 {0}", choice.version) : tr("安装 {0}", choice.version);
 
   async function install() {
     if (!choice || busy || versions.loading || versions.error) return;
@@ -87,17 +90,17 @@ export function NginxInstaller({ status, installer, onClose, onInstall }: Props)
       open
       installer={installer}
       version={choice?.version}
-      title={installed ? "切换 Nginx 版本" : "安装 Nginx"}
+      title={installed ? tr("切换 Nginx 版本") : tr("安装 Nginx")}
       width={620}
       className="site-certs-form-modal"
       onCancel={onClose}
       onOk={install}
-      okText={busy ? "正在安装…" : confirmText}
+      okText={busy ? tr("正在安装…") : confirmText}
       okButtonProps={{ disabled: !choice || versions.loading || !!versions.error }}
     >
       <div className={styles.panel}>
         <div className={styles.line}>
-          <span>{installed ? ["当前版本 " + (current ?? "未知"), status.source && nginxSourceLabels[status.source]].filter(Boolean).join(" · ") : "尚未安装"}</span>
+          <span>{installed ? [tr("当前版本") + " " + (current ?? tr("未知")), status.source && nginxSourceLabels[status.source]].filter(Boolean).join(" · ") : tr("尚未安装")}</span>
           <span>{[target.repository, target.platform].filter(Boolean).join(" · ")}</span>
         </div>
         <Segmented<Kind> block value={kind} onChange={load} disabled={busy} options={sources} />
@@ -105,10 +108,10 @@ export function NginxInstaller({ status, installer, onClose, onInstall }: Props)
           <div className={styles.card}>
             {bundledVersion ? (
               <>
-                <div className={styles.version}><strong>Nginx {bundledVersion}</strong><Tag color="success">支持离线安装</Tag></div>
-                <span>随客户端提供，包含 StarSSH 扩展模块。只需 SSH 连接，安装时无需访问外网。</span>
+                <div className={styles.version}><strong>Nginx {bundledVersion}</strong><Tag color="success">{tr("支持离线安装")}</Tag></div>
+                <span>{tr("随客户端提供，包含 StarSSH 扩展模块。只需 SSH 连接，安装时无需访问外网。")}</span>
               </>
-            ) : "此开发版未包含内置 Nginx，请选择其他来源。"}
+            ) : tr("此开发版未包含内置 Nginx，请选择其他来源。")}
           </div>
         ) : (
           <>
@@ -117,7 +120,7 @@ export function NginxInstaller({ status, installer, onClose, onInstall }: Props)
                 <Radio.Group
                   optionType="button" buttonStyle="solid" value={source} disabled={busy}
                   options={["stable", "mainline"].map((value) => ({
-                    value, label: value === "stable" ? "稳定版" : "主线版",
+                    value, label: value === "stable" ? tr("稳定版") : tr("主线版"),
                     disabled: !entries.some((e) => e.choice.source === value),
                   }))}
                   onChange={(event) => {
@@ -125,13 +128,13 @@ export function NginxInstaller({ status, installer, onClose, onInstall }: Props)
                     setError("");
                   }}
                 />
-              ) : <strong>StarSSH 发布的独立构建</strong>}
-              <Tooltip title="刷新版本列表">
-                <Button aria-label="刷新版本列表" type="text" disabled={busy} loading={versions.loading}
+              ) : <strong>{tr("StarSSH 发布的独立构建")}</strong>}
+              <Tooltip title={tr("刷新版本列表")}>
+                <Button aria-label={tr("刷新版本列表")} type="text" disabled={busy} loading={versions.loading}
                   onClick={() => { setError(""); void versions.refresh(); }} icon={<RefreshCw size={15} />} />
               </Tooltip>
             </div>
-            <PanelData state={versions} label="正在读取 Nginx 版本" layout="list">
+            <PanelData state={versions} label={tr("正在读取 Nginx 版本")} layout="list">
             {channel.length > 0 ? (
               <Radio.Group className={styles.list} key={source} value={choice?.id} disabled={busy}
                 onChange={(event) => {
@@ -143,23 +146,23 @@ export function NginxInstaller({ status, installer, onClose, onInstall }: Props)
                     <span className={styles.version}>
                       <strong>{item.version}</strong>
                       <span className={styles.filename}>{item.id}</span>
-                      {index === 0 && !catalog?.warning && <Tag color="processing">最新</Tag>}
-                      {current === item.version && status.source === item.source && <Tag>当前版本</Tag>}
-                      {cached && <Tag color="success">已缓存</Tag>}
+                      {index === 0 && !catalog?.warning && <Tag color="processing">{tr("最新")}</Tag>}
+                      {current === item.version && status.source === item.source && <Tag>{tr("当前版本")}</Tag>}
+                      {cached && <Tag color="success">{tr("已缓存")}</Tag>}
                     </span>
                   </Radio>
                 ))}
               </Radio.Group>
-            ) : !error && <span>暂无可用版本，请选择其他来源。</span>}
+            ) : !error && <span>{tr("暂无可用版本，请选择其他来源。")}</span>}
             </PanelData>
             {catalog?.warning && <Alert type="warning" showIcon title={catalog.warning} />}
             <span>{official
-              ? "本机从 nginx.org 下载软件包，服务器验签后只提取 Nginx 程序，仍由 StarSSH 管理。官方版可能缺少扩展模块，切换前会检查现有配置。"
-              : "从 GitHub 下载带有扩展模块的独立版。验签后缓存在本机，其他同架构服务器也可复用。"}</span>
+              ? tr("本机从 nginx.org 下载软件包，服务器验签后只提取 Nginx 程序，仍由 StarSSH 管理。官方版可能缺少扩展模块，切换前会检查现有配置。")
+              : tr("从 GitHub 下载带有扩展模块的独立版。验签后缓存在本机，其他同架构服务器也可复用。")}</span>
           </>
         )}
         {choice && (running || older) && (
-          <Alert type="warning" showIcon title={(older ? "所选版本低于当前版本。" : "") + (running ? "切换会重启 Nginx，网站可能短暂中断。" : "")} />
+          <Alert type="warning" showIcon title={(older ? tr("所选版本低于当前版本。") + " " : "") + (running ? tr("切换会重启 Nginx，网站可能短暂中断。") : "")} />
         )}
         {error && <Alert type="error" showIcon title={<div className={styles.error}>{error}</div>} />}
       </div>
