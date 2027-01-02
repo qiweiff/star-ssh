@@ -11,6 +11,7 @@ export type AppPreferences = {
   restoreWorkspaceOnStartup: boolean;
   notifyAiAuthentication: boolean;
   reduceAiConfirmations: boolean;
+  allowAiSshFallback: boolean;
   autoConfirmSyncedHostKeys: boolean;
   autoConfirmNewAiHostKeys: boolean;
   autoDownloadUpdates: boolean;
@@ -21,11 +22,14 @@ const readErrorPreferences: AppPreferences = {
   restoreWorkspaceOnStartup: true,
   notifyAiAuthentication: true,
   reduceAiConfirmations: false,
+  allowAiSshFallback: false,
   autoConfirmSyncedHostKeys: false,
   autoConfirmNewAiHostKeys: false,
   autoDownloadUpdates: false,
   notifyAppUpdates: false,
 };
+
+export type PreferencesController = NonNullable<ReturnType<typeof useAppPreferences>>;
 
 export function useAppPreferences() {
   const { message } = App.useApp();

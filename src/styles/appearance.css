@@ -1,49 +1,30 @@
-.preferences-window {
-  --settings-gutter: clamp(14px, 2.5vw, 24px);
+.settings-page-body.preferences-panel {
   display: grid;
-  grid-template: 46px minmax(0, 1fr) / clamp(158px, 24.5vw, 242px) minmax(0, 1fr);
-  height: 100vh;
-  padding: 1px;
-  background: var(--app-panel);
-  color: var(--app-text);
-  font-size: 14px;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  gap: var(--settings-gap);
+  padding: var(--settings-gap) 0 0;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
-.preferences-window:lang(ru),
-.preferences-window:lang(ja) {
-  grid-template-columns: clamp(176px, 27vw, 242px) minmax(0, 1fr);
+.preferences-search.ant-input-affix-wrapper {
+  width: clamp(220px, 25cqw, 360px);
 }
 
-.preferences-sidebar {
-  grid-row: 1 / -1;
-  padding: 9px;
-  background: var(--app-panel-soft);
-  border-right: 1px solid var(--app-border-soft);
-  overflow: auto;
-}
-
-.preferences-sidebar .ant-input-affix-wrapper {
-  border-radius: 8px;
-  height: 32px;
-  padding-inline: 8px;
-}
-
-.preferences-sidebar .ant-input-prefix,
-.preferences-header > svg,
+.preferences-search .ant-input-prefix,
 .preference-value > svg {
   color: var(--app-text-dim);
 }
 
-.preferences-sidebar nav {
-  display: grid;
-  gap: 3px;
-  margin-top: 10px;
+.preferences-categories {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-inline: var(--settings-inset);
 }
 
-.preferences-sidebar button,
-.preferences-header button,
+.preferences-categories button,
 button.preference-item {
   background: none;
   border: none;
@@ -52,79 +33,105 @@ button.preference-item {
   cursor: pointer;
 }
 
-.preferences-sidebar button,
 button.preference-item {
   color: inherit;
 }
 
-.preferences-sidebar button {
-  display: flex;
+.preferences-categories button {
+  display: inline-flex;
   align-items: center;
-  gap: 9px;
-  min-height: 32px;
-  padding: 5px 10px;
-  border-radius: 8px;
+  gap: 7px;
+  min-height: 34px;
+  padding: 6px 12px;
+  color: var(--app-text-muted);
+  border-radius: 7px;
 }
 
-.preferences-sidebar button:hover,
+.preferences-categories button:hover,
 .theme-option:hover,
 button.preference-item:hover {
   background: var(--app-hover);
 }
 
-.preferences-sidebar [aria-current="page"] {
-  background: var(--app-border-soft);
+.preferences-categories [aria-current="page"] {
+  color: var(--app-accent);
+  background: var(--app-accent-soft);
 }
 
-.preferences-sidebar svg,
 .preference-item > svg,
-.preference-value > svg {
+.preference-item > .ant-switch {
   flex-shrink: 0;
 }
 
-.preferences-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-inline: var(--settings-gutter) 122px;
-  border-bottom: 1px solid var(--app-border-soft);
-  user-select: none;
-}
-
-.preferences-header h1 {
-  margin: 0;
-  font: inherit;
-}
-
-.preferences-header button {
-  padding: 0;
-  color: var(--app-text-muted);
-}
-
-.preferences-header button:hover {
-  color: var(--app-text);
-}
-
-.preferences-window .window-controls {
-  height: 45px;
-}
-
-.preferences-window .window-controls button:not(:hover) {
-  background: transparent;
-}
-
 .preferences-body {
-  padding: 14px var(--settings-gutter) 20px;
   overflow: auto;
+  padding: 0 var(--settings-inset) var(--settings-gap);
 }
 
 .preference-group {
-  max-width: 820px;
-  margin-inline: auto;
+  min-width: 0;
 }
 
 .preference-group + .preference-group {
-  margin-top: 21px;
+  margin-top: var(--settings-gap);
+}
+
+@container (min-width: 980px) {
+  .preferences-body,
+  .preferences-body > [role="radiogroup"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    align-content: start;
+    gap: var(--settings-gap);
+  }
+
+  .preferences-body > [role="radiogroup"],
+  .preference-mcp-note,
+  .preferences-empty {
+    grid-column: 1 / -1;
+  }
+
+  .preferences-body .preference-group + .preference-group {
+    margin-top: 0;
+  }
+}
+
+@container (max-width: 640px) {
+  .settings-page-header:has(.preferences-search) {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .preferences-search.ant-input-affix-wrapper {
+    width: 35cqw;
+  }
+
+  .preferences-categories button {
+    gap: 5px;
+    padding: 4px 7px;
+    min-height: 30px;
+  }
+}
+
+@media (max-height: 460px) {
+  .settings-page:has(.preferences-panel) {
+    --settings-gap: 8px;
+  }
+
+  .preferences-categories button {
+    min-height: 28px;
+    padding: 3px 7px;
+  }
+
+  .preferences-categories svg {
+    display: none;
+  }
+
+  .preferences-panel .preference-list {
+    --row-padding: 10px;
+  }
 }
 
 .preference-group h2 {
@@ -366,10 +373,5 @@ button.preference-item:hover {
 @media (max-width: 700px) {
   .preference-language.ant-select {
     max-width: 65%;
-  }
-
-  .preferences-sidebar button {
-    gap: 6px;
-    padding-inline: 6px;
   }
 }

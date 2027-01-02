@@ -63,7 +63,8 @@ export function useConnectionManager(
   const editorRevision = useRef(0);
   const activeDraftKey = useRef<string | undefined>(undefined);
   const connectionDrafts = useRef(new Map<string, ConnectionDraft>());
-  const [connectionManagerSection, setConnectionManagerSection] = useState<Exclude<ConnectionManagerSection, "preferences">>("connections");
+  const [connectionManagerSection, setConnectionManagerSection] = useState<ConnectionManagerSection>("connections");
+  const [preferencesEntry, setPreferencesEntry] = useState({ appearance: false, revision: 0 });
   const [syncPrefill, setSyncPrefill] = useState<{ url: string }>();
   const [savedConnections, setSavedConnections] = useState<SavedConnection[]>([]);
   const [mcpSource, setMcpSource] = useState<{ tabId: string; id: string; target: string }>();
@@ -550,21 +551,27 @@ export function useConnectionManager(
     await loadRecentConnectionMeta();
   }
 
-  function openPreferences(appearance = false) {
-    void invoke("open_preferences_window", { title: tr("偏好设置"), appearance })
-      .catch(error => message.error(tr("无法打开偏好设置：{0}", appErrorMessage(error))));
+  function selectSection(section: ConnectionManagerSection, appearance = false) {
+    if (section === "preferences") {
+      // A shortcut can target the current category while a search is still open.
+      setPreferencesEntry(previous => ({ appearance, revision: previous.revision + 1 }));
+    }
+    setConnectionManagerSection(section);
   }
 
-  const pageProps: Omit<ComponentProps<typeof ConnectionManagerPage>, "updater"> = {
+  function openPreferences(appearance = false) {
+    selectSection("preferences", appearance);
+    showConfiguration();
+  }
+
+  const pageProps: Omit<ComponentProps<typeof ConnectionManagerPage>, "updater" | "preferences"> = {
     active,
     activeSection: connectionManagerSection,
     tabMcp: tabMcp && { connection: tabMcp, onClose: () => setMcpSource(undefined) },
     syncPrefill,
     onSyncPrefilled: () => setSyncPrefill(undefined),
-    onSectionChange: (section) => {
-      if (section === "preferences") return openPreferences();
-      setConnectionManagerSection(section);
-    },
+    preferencesEntry,
+    onSectionChange: selectSection,
     refreshKey: customGroupsRefreshKey,
     form,
     savedConnections,

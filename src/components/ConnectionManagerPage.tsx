@@ -7,6 +7,7 @@ import { Alert, App as AntApp, Button, Drawer, Empty, Form, type FormInstance, I
 import { ChevronsDownUp, ChevronsUpDown, FileDown, Fingerprint, FolderPlus, History, Plus, Search } from "lucide-react";
 import type { ConnectionForm, SavedConnection, ScriptLibraryItem } from "../types";
 import type { PanelDataStatus } from "../hooks/usePanelData";
+import type { PreferencesController } from "../hooks/useAppPreferences";
 import { ScriptLibraryPanel } from "./ScriptLibraryPanel";
 import { KeyLibraryPanel } from "./ssh-keys/KeyLibraryPanel";
 import { McpSettingsPanel } from "./McpSettingsPanel";
@@ -25,6 +26,7 @@ import { ScopedModal, useScopedModal, WorkspaceContainerProvider } from "../util
 import styles from "./ConnectionManagerPage.module.css";
 
 import { AboutPanel } from "./connection-manager/AboutPanel";
+import PreferencesPanel from "./connection-manager/PreferencesPanel";
 import { SettingsPage, SettingsSidebar, type ConnectionManagerSection } from "./connection-manager/SettingsLayout";
 import { AdvancedConnectionOptions, ConnectionFields } from "./connection-manager/ConnectionFormFields";
 import { RecentConnections } from "./connection-manager/RecentConnections";
@@ -36,7 +38,9 @@ import { SavedConnectionRow, SavedGroupPanel, type ConnectionDropTarget, type Gr
 type ConnectionManagerPageProps = {
   updater: AppUpdate;
   active: boolean;
-  activeSection: Exclude<ConnectionManagerSection, "preferences">;
+  activeSection: ConnectionManagerSection;
+  preferences: PreferencesController;
+  preferencesEntry: { appearance: boolean; revision: number };
   onSectionChange: (section: ConnectionManagerSection) => void;
   refreshKey: number;
   tabMcp?: { connection: SavedConnection; onClose: () => void };
@@ -80,6 +84,8 @@ export function ConnectionManagerPage({
   updater,
   active,
   activeSection,
+  preferences,
+  preferencesEntry,
   onSectionChange,
   refreshKey,
   tabMcp,
@@ -514,6 +520,9 @@ export function ConnectionManagerPage({
               groupNames={groupNames}
               connectionIds={connectionIds}
             />
+          ) : activeSection === "preferences" ? (
+            <PreferencesPanel key={preferencesEntry.revision} active={active} preferences={preferences}
+              appearance={preferencesEntry.appearance} onAbout={() => onSectionChange("about")} />
           ) : activeSection === "about" ? (
             <AboutPanel updater={updater} />
           ) : (

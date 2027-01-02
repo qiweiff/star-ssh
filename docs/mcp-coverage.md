@@ -4,7 +4,7 @@
 
 | 功能 | 管理操作 | 行为与交互边界 | 桌面命令 |
 | --- | --- | --- | --- |
-| 应用更新和偏好 | `desktop.version`、`desktop.update`、`desktop.install`、`desktop.open`、`preferences.*` | `desktop.open` 的 `preferences` 分区由主窗口打开或聚焦独立偏好设置窗口。更新交给桌面确认安装，沿用未保存和传输保护。`reduceAiConfirmations` 默认关闭，仅影响下一次 MCP 初始化的提示词。通过 `preferences.set` 修改仍需本机资源授权和桌面审批。 | `app_update::check_app_update`、`app_update::install_app_update`、`open_preferences_window`、`get_app_preferences`、`save_app_preferences` |
+| 应用更新和偏好 | `desktop.version`、`desktop.update`、`desktop.install`、`desktop.open`、`preferences.*` | `desktop.open` 的 `preferences` 分区打开配置中心右侧的偏好设置页。更新交给桌面确认安装，沿用未保存和传输保护。`reduceAiConfirmations` 和 `allowAiSshFallback` 独立生效，默认关闭，仅影响下次 MCP 初始化的提示词。通过 `preferences.set` 修改仍需本机资源授权和桌面审批。 | `app_update::check_app_update`、`app_update::install_app_update`、`get_app_preferences`、`save_app_preferences` |
 | 认证交互 | `desktop.open` | 登录验证由桌面完成。无需向 AI 发送验证码。 | `list_keyboard_interactive_requests`、`respond_keyboard_interactive`、`ssh_totp::validate_ssh_totp` |
 | MCP 与授权 | `desktop.open` | 原有分组查询、会话和连接工具继续可用。授权、扩权和操作审批只在桌面完成，AI 只能请求打开设置。 | `get_ai_mcp_config`、`list_ai_connection_ids`、`create_ai_connection_id`、`create_ai_group_id`、`set_ai_connection_id_enabled`、`delete_ai_connection_id`、`management::set_ai_management`、`management::management_tasks`、`management::management_options`、`management::management_review` |
 | SSH 会话 | `terminal.run` | 只对独立通道执行命令。交互式输入、尺寸和标签页归用户。原始网关另授权。 | `ssh_connect`、`ssh_service::ssh_pool_status`、`ssh_cancel_connect`、`ssh_write`、`ssh_resize`、`ssh_disconnect` |

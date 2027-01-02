@@ -12,6 +12,7 @@ pub(crate) struct AppPreferences {
     pub(crate) restore_workspace_on_startup: bool,
     pub(crate) notify_ai_authentication: bool,
     pub(crate) reduce_ai_confirmations: bool,
+    pub(crate) allow_ai_ssh_fallback: bool,
     pub(crate) auto_confirm_synced_host_keys: bool,
     pub(crate) auto_confirm_new_ai_host_keys: bool,
     pub(crate) auto_download_updates: bool,
@@ -24,6 +25,7 @@ impl Default for AppPreferences {
             restore_workspace_on_startup: true,
             notify_ai_authentication: true,
             reduce_ai_confirmations: false,
+            allow_ai_ssh_fallback: false,
             auto_confirm_synced_host_keys: true,
             auto_confirm_new_ai_host_keys: false,
             auto_download_updates: true,
@@ -38,6 +40,7 @@ pub(crate) enum PreferenceChange {
     RestoreWorkspaceOnStartup(bool),
     NotifyAiAuthentication(bool),
     ReduceAiConfirmations(bool),
+    AllowAiSshFallback(bool),
     AutoConfirmSyncedHostKeys(bool),
     AutoConfirmNewAiHostKeys(bool),
     AutoDownloadUpdates(bool),
@@ -92,7 +95,7 @@ impl PreferencesState {
             .parent()
             .ok_or_else(|| io::Error::other("Missing preferences folder"))?;
         fs::create_dir_all(dir)?;
-        // Serialize read-modify-write across windows, preserving other switches.
+        // Serialize read-modify-write across desktop instances and MCP requests.
         let lock = fs::File::options()
             .read(true)
             .write(true)
@@ -105,6 +108,7 @@ impl PreferencesState {
             RestoreWorkspaceOnStartup(v) => preferences.restore_workspace_on_startup = v,
             NotifyAiAuthentication(v) => preferences.notify_ai_authentication = v,
             ReduceAiConfirmations(v) => preferences.reduce_ai_confirmations = v,
+            AllowAiSshFallback(v) => preferences.allow_ai_ssh_fallback = v,
             AutoConfirmSyncedHostKeys(v) => preferences.auto_confirm_synced_host_keys = v,
             AutoConfirmNewAiHostKeys(v) => preferences.auto_confirm_new_ai_host_keys = v,
             AutoDownloadUpdates(v) => preferences.auto_download_updates = v,
@@ -135,8 +139,7 @@ pub(crate) fn save_app_preferences(
     let preferences = state
         .save(change)
         .map_err(|error| format!("无法保存偏好设置：{error}"))?;
-    // Notify both WebViews after the file has been committed, even if the
-    // settings window closes before the command result reaches JavaScript.
+    // Refresh the desktop even when the change came from an approved MCP request.
     let _ = app.emit("app-preferences-changed", ());
     Ok(preferences)
 }
@@ -160,6 +163,7 @@ mod tests {
         assert!(!unreadable.auto_confirm_synced_host_keys);
         assert!(!unreadable.auto_confirm_new_ai_host_keys);
         assert!(!unreadable.reduce_ai_confirmations);
+        assert!(!unreadable.allow_ai_ssh_fallback);
         assert!(
             !PreferencesState::new(dir.path().to_owned())
                 .get()
@@ -176,6 +180,7 @@ mod tests {
         assert!(prefs.auto_confirm_synced_host_keys);
         assert!(!prefs.auto_confirm_new_ai_host_keys);
         assert!(!prefs.reduce_ai_confirmations);
+        assert!(!prefs.allow_ai_ssh_fallback);
     }
 
     #[test]
@@ -200,6 +205,34 @@ mod tests {
         );
         state
             .save(PreferenceChange::ReduceAiConfirmations(false))
+            .unwrap();
+        assert_eq!(state.get(), original);
+    }
+
+    #[test]
+    fn ssh_fallback_requires_separate_opt_in_and_preserves_existing_preferences() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = PreferencesState::in_config_dir(dir.path());
+        fs::write(&state.path, r#"{"reduceAiConfirmations":true}"#).unwrap();
+        let original = state.get();
+        assert!(original.reduce_ai_confirmations);
+        assert!(!original.allow_ai_ssh_fallback);
+        let change = serde_json::from_str(r#"{"allowAiSshFallback":true}"#).unwrap();
+        state.save(change).unwrap();
+        let stored = PreferencesState::in_config_dir(dir.path()).get();
+        assert_eq!(
+            stored,
+            AppPreferences {
+                allow_ai_ssh_fallback: true,
+                ..original
+            }
+        );
+        assert_eq!(
+            serde_json::to_value(stored).unwrap()["allowAiSshFallback"],
+            true
+        );
+        state
+            .save(PreferenceChange::AllowAiSshFallback(false))
             .unwrap();
         assert_eq!(state.get(), original);
     }

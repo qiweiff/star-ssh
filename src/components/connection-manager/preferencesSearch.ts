@@ -17,7 +17,7 @@ export type PreferenceGroup = {
 };
 
 // Resolve text when rendering so a language change also updates the search index.
-export function preferenceGroups(menuLabels: string[]) {
+export function preferenceGroups(menuLabels: string[], allowAiSshFallback: boolean) {
   const notifications: Preference = {
     key: "notifyAiAuthentication", label: tr("AI 连接需要确认时通知我"),
     description: tr("StarSSH 在后台时发送系统通知"), keywords: ["MCP", "SSH"],
@@ -75,27 +75,34 @@ export function preferenceGroups(menuLabels: string[]) {
   ];
   const about: PreferenceGroup = {
     title: tr("关于"),
-    items: [{ key: "about", label: "StarSSH", description: tr("在主窗口中查看更新和项目链接") }],
+    items: [{ key: "about", label: "StarSSH", description: tr("查看版本、更新和项目链接") }],
   };
+  const sshLabel = tr("原始 SSH / SFTP 需单独授权");
+  const explicitSsh = tr("仅在你明确要求且连接 ID 已授权时使用。");
+  const fallbackSsh = tr("仅限已开启原始 SSH / SFTP 的连接 ID。权限不足、等待审批、操作被拒、失败或结果未知时，不能改走 SSH / SFTP。");
   const confirmation = {
-    title: tr("开启后，仍需先征得同意的情况"),
+    title: tr("授权范围"),
     cases: [
-      { key: "scope", label: tr("目标或范围不明确"), description: tr("例如，未指定服务器，或需要操作授权范围外的服务器。") },
-      { key: "risk", label: tr("新增高风险操作"), description: tr("例如，从排查故障转为重启服务或删除数据。") },
-      { key: "ssh", label: tr("使用原始 SSH / SFTP"), description: tr("仅在你明确要求且连接 ID 已授权时使用。") },
+      { key: "scope", label: tr("目标或范围不明确时先询问"), description: tr("例如，未指定服务器，或需要操作授权范围外的服务器。") },
+      { key: "risk", label: tr("新增高风险操作前先确认"), description: tr("例如，从排查故障转为重启服务或删除数据。") },
+      { key: "ssh", label: sshLabel, description: allowAiSshFallback ? fallbackSsh : explicitSsh },
     ] as const,
     note: tr("仅通过 MCP 提示词引导"),
     behavior: tr("AI 是否遵守取决于模型能力和客户端规则。"),
     limits: tr("此设置不会扩大连接权限，也不会跳过 StarSSH 或客户端的审批。"),
     reconnect: tr("更改后，请在 AI 客户端重新连接 StarSSH MCP。"),
   };
+  const guidance = [confirmation.title, confirmation.note, confirmation.behavior, confirmation.limits, confirmation.reconnect];
   const mcp: PreferenceGroup = {
     title: tr("操作确认"), category: "AI / MCP",
     items: [{
       key: "reduceAiConfirmations", label: tr("同一任务内减少重复确认"),
       description: tr("开启后，提示 AI 在你已授权的服务器和任务范围内连续操作，不再逐步询问。"),
-      keywords: [confirmation.title, confirmation.note, confirmation.behavior, confirmation.limits, confirmation.reconnect,
-        ...confirmation.cases.flatMap(rule => [rule.label, rule.description])],
+      keywords: [...guidance, ...confirmation.cases.filter(rule => rule.key !== "ssh").flatMap(rule => [rule.label, rule.description])],
+    }, {
+      key: "allowAiSshFallback", label: tr("缺少对应工具时使用 SSH / SFTP"),
+      description: tr("AI 先查找 StarSSH 工具。没有对应工具时，可在已授权的任务和服务器范围内自行使用 SSH / SFTP，无需另行询问。"),
+      keywords: [...guidance, sshLabel, explicitSsh, fallbackSsh],
     }],
   };
   return {

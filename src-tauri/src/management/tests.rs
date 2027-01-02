@@ -30,16 +30,18 @@ fn permissions_and_shapes_are_explicit() {
     assert!(catalog::get("ssh_write").is_err());
 }
 #[test]
-fn prompt_preference_still_requires_device_access_and_review() {
+fn prompt_preferences_still_require_device_access_and_review() {
     let action = catalog::get("preferences.set").unwrap();
-    action
-        .validate(&json!({"name":"reduceAiConfirmations","enabled":true}))
-        .unwrap();
     assert!(action.device());
     assert!(action.approval());
-    assert!(action
-        .validate(&json!({"name":"reduceAiConfirmations","enabled":"true"}))
-        .is_err());
+    for name in ["reduceAiConfirmations", "allowAiSshFallback"] {
+        action
+            .validate(&json!({"name":name,"enabled":true}))
+            .unwrap();
+        assert!(action
+            .validate(&json!({"name":name,"enabled":"true"}))
+            .is_err());
+    }
 }
 
 #[test]

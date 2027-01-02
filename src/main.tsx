@@ -1,7 +1,5 @@
 import React, { lazy, Suspense, useEffect, useMemo } from "react";
 import ReactDOM from "react-dom/client";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import { isTauri } from "@tauri-apps/api/core";
 import { App as AntApp, ConfigProvider } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import enUS from "antd/locale/en_US";
@@ -22,13 +20,7 @@ window.addEventListener("contextmenu", (event) => event.preventDefault(), { capt
 applyWorkbenchTheme();
 installNativeClipboardBridge();
 
-// The secondary webview must never restore SSH sessions or start another updater.
-const settings = isTauri()
-  ? getCurrentWindow().label === "preferences"
-  : new URLSearchParams(location.search).get("window") === "preferences";
-const WindowContent = settings
-  ? lazy(() => import("./components/connection-manager/PreferencesPanel"))
-  : lazy(() => import("./App"));
+const WindowContent = lazy(() => import("./App"));
 const antdLocales = { "zh-CN": zhCN, en: enUS, ru: ruRU, ja: jaJP };
 
 function WindowBody() {

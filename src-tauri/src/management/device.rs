@@ -353,6 +353,9 @@ pub(super) async fn execute(
                 update::require_ready(app.state(), &string(args, "version"))?;
             }
             let window = app.get_webview_window("main").ok_or("请打开桌面端")?;
+            if a.name == "desktop.open" && window.is_minimized().unwrap_or(false) {
+                let _ = window.unminimize();
+            }
             window
                 .emit(
                     "management-desktop",

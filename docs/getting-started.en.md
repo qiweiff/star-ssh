@@ -34,7 +34,7 @@ If the check fails, stop and download the matching files from the release page a
 
 </details>
 
-**Preferences.** Choose **StarSSH → Preferences** to open a separate window. Press Ctrl+F to search, change switches directly in the results and press Esc to clear the search. Closing this window keeps SSH sessions open.
+**Preferences.** Click **StarSSH** at the top left and choose **Preferences** in the sidebar. Switch categories at the top of the page on the right. Press Ctrl+F to search, change switches directly in the results and press Esc to clear the search. Your SSH sessions stay open as you navigate.
 
 **Choose your language.** Open **General → Language**. The initial setting, **System default**, follows your computer’s language. You can also choose **简体中文**, **English**, **Русский** or **日本語**. The change takes effect immediately on this device. It doesn’t sync to other devices or change terminal input or output. This guide uses the English labels.
 

@@ -13,8 +13,8 @@ it("classifies every production desktop command exactly once", () => {
   expect(column(4).sort()).toEqual(commands.sort());
 });
 
-it("maps the preferences window to the existing desktop.open section", () => {
-  const entry = rows.find(line => line.split("|")[4].includes("`open_preferences_window`"));
+it("maps the preferences page to the existing desktop.open section", () => {
+  const entry = rows.find(line => line.split("|")[4].includes("`get_app_preferences`"));
   expect(entry?.split("|")[2]).toContain("`desktop.open`");
   expect(read("src-tauri/src/management/catalog.rs"))
     .toMatch(/"desktop\.open"[^;]*"section:[^"]*\bpreferences\b/);

@@ -1,6 +1,5 @@
 import { localizeMessage, tr } from "./i18n";
 import { listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { App as AntApp, Modal, Tabs, Tooltip, type TabsProps } from "antd";
 import { CommandPalette } from "./components/CommandPalette";
@@ -11,7 +10,7 @@ import { PanelLoading } from "./components/PanelData";
 import { KeyboardInteractiveModal } from "./components/KeyboardInteractiveModal";
 import { WindowFrame } from "./components/WindowFrame";
 import { useConnectionManager } from "./hooks/useConnectionManager";
-import { useAppPreferences, type AppPreferences } from "./hooks/useAppPreferences";
+import { useAppPreferences, type PreferencesController } from "./hooks/useAppPreferences";
 import { useAppUpdate } from "./hooks/useAppUpdate";
 import { useFileTransfers } from "./hooks/useFileTransfers";
 import { useSshAuthentication } from "./hooks/useSshAuthentication";
@@ -25,7 +24,6 @@ import { defaultLayout, placePanel, selectWorkspaceSystemPage, showScriptLibrary
 import { SshWorkspace } from "./workspace/SshWorkspace";
 import { dragClassName, handleTabsHorizontalWheel, measureRootTabs, useTabDrag } from "./workspace/tabDrag";
 import { useTabMenus } from "./workspace/useTabMenus";
-import { appErrorMessage } from "./utils/errors";
 
 const CONFIGURATION_TAB = "configuration";
 const ROOT_TAB_SELECTOR = ".terminal-tabs > .ant-tabs-nav .ant-tabs-tab";
@@ -56,11 +54,12 @@ function handleRootTabMouseDown(event: MouseEvent<HTMLElement>) {
 export default function App() {
   const preferences = useAppPreferences();
   return preferences
-    ? <DesktopWorkspace preferences={preferences.values} />
+    ? <DesktopWorkspace settings={preferences} />
     : <main className="app-shell"><PanelLoading label={tr("正在加载偏好设置")} /></main>;
 }
 
-function DesktopWorkspace({ preferences }: { preferences: AppPreferences }) {
+function DesktopWorkspace({ settings }: { settings: PreferencesController }) {
+  const preferences = settings.values;
   const { message } = AntApp.useApp();
   const [modal, modalContextHolder] = Modal.useModal();
   const [configurationSelected, setConfigurationSelected] = useState(false);
@@ -107,7 +106,7 @@ function DesktopWorkspace({ preferences }: { preferences: AppPreferences }) {
   handoff.current = ({ action, section, version }) => {
     if (action === "desktop.open" && section) {
       connections.pageProps.onSectionChange(section);
-      if (section !== "preferences") showConfiguration();
+      showConfiguration();
     } else if (action === "desktop.exit") {
       frame.onClose();
     } else if (action === "desktop.install" && version && !updater.requestInstall(version)) {
@@ -115,12 +114,7 @@ function DesktopWorkspace({ preferences }: { preferences: AppPreferences }) {
     }
   };
   useEffect(() => {
-    const main = getCurrentWindow();
     const listeners = [
-      main.listen("preferences-open-about", () => {
-        handoff.current({ action: "desktop.open", section: "about" });
-        void main.unminimize().then(() => main.setFocus()).catch(error => message.error(appErrorMessage(error)));
-      }),
       listen<Parameters<typeof handoff.current>[0]>("management-desktop", ({ payload }) => handoff.current(payload)),
       listen<string>("management-changed", ({ payload }) => {
         if (!payload.startsWith("desktop.") && !document.hidden) {
@@ -344,7 +338,7 @@ function DesktopWorkspace({ preferences }: { preferences: AppPreferences }) {
                   </span>
                 </Tooltip>
               ),
-              children: <ConnectionManagerPage {...connections.pageProps} updater={updater} />,
+              children: <ConnectionManagerPage {...connections.pageProps} updater={updater} preferences={settings} />,
             },
             ...rootItems,
           ]}
