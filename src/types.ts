@@ -38,6 +38,7 @@ export type ScriptLibraryItem = {
 export type PortForwardRule = PortForwardEntry & {
   id: string;
   enabled: boolean;
+  mcpManaged?: boolean;
 };
 
 export type ConnectionForm = {

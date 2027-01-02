@@ -27,7 +27,7 @@
 
 StarSSH puts the SFTP file manager and SSH terminal side by side. Drag files in to upload, double-click a configuration file to edit it on the server, or right-click a folder to open a terminal there. Each server gets its own tab so you can switch hosts without losing your place.
 
-StarSSH is free to use and requires no account. You can also let Codex, Claude Code or Cursor reuse an authenticated SSH connection while you keep working on the same server.
+StarSSH is free to use and requires no account. You can authorize Codex, Claude Code or Cursor to work on the same server alongside you. StarSSH opens or reuses an SSH connection in the background as needed, so you can leave the terminal closed.
 
 For terminal and file access, all you need is the server’s existing SSH and SFTP services. There’s no extra port to open or persistent agent to install. Enable the optional Rust helper per connection to check resource usage, manage processes or work with Docker. It exits after each system query.
 
@@ -72,7 +72,9 @@ Click **新建连接** (New connection), enter the server address, port and user
 
 Copy the local MCP configuration under **配置中心 → AI / MCP** and create an inspection ID for a test server. Ask your assistant about Docker, websites, certificates or cluster status. You can grant specific actions and review the proposed changes in StarSSH.
 
-Try “Plan a loopback-only Redis deployment, forward it to port 16379 on my computer, and check connectivity after I approve.” Enabling raw SSH / SFTP separately gives the assistant direct command and file access as the login account.
+Try “Plan a loopback-only Redis deployment, forward it to port 16379 on my computer, and check connectivity after I approve.”
+
+Keep StarSSH running. [Background port forwarding](docs/ssh-mcp.en.md#background-port-forwarding) works without an open terminal or raw SSH / SFTP access. Enabling raw SSH / SFTP separately gives the assistant direct command and file access as the login account.
 
 [Codex](docs/ssh-mcp.en.md#codex) · [Claude Code](docs/ssh-mcp.en.md#claude-code) · [Cursor](docs/ssh-mcp.en.md#cursor) · [Access and revocation](docs/ssh-mcp.en.md#access-and-revocation)
 

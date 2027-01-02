@@ -22,6 +22,8 @@
 
 桌面命令与管理操作的分类见 [覆盖清单](docs/mcp-coverage.md)。新增命令时更新对应条目和测试。新增管理动作在 `src-tauri/src/management/catalog.rs` 显式登记，复用原业务层，复查授权、审批、资源版本和输出字段。原始 SSH 与管理权限分开，管理请求不得在拒绝后改走原始网关。
 
+`forward.*` 与 `compose.redisConnect` 使用后台 SSH 连接，与桌面端共用转发规则。转发不能依赖终端标签页。修改时检查无终端、多个终端、关闭终端、跨授权隔离、撤权和断线后的监听清理。
+
 ## i18n 维护
 
 - 桌面界面保留简体中文原文，同时维护英文、俄文和日文。新增或修改界面文案时，用 `tr` 或 `trNode` 标记完整句子，运行 `npm run i18n:sync`，补齐 `src/i18n/{en,ru,ja}.json`，再执行 `npm run i18n:check`。

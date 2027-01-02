@@ -8,6 +8,7 @@ import { appErrorMessage } from "../../../utils/errors";
 import { ScopedModal } from "../../../utils/tabScopedModal";
 import { admins, loadForward, toggleForward, validDatabaseName, type DatabaseRow } from "./database";
 import { SkeletonBar } from "../../Loading";
+import { McpForwardTag } from "../../McpForwardTag";
 import type { DatabaseActions } from "./DatabaseConsole";
 import css from "./Compose.module.css";
 
@@ -40,6 +41,7 @@ export function DatabaseAccess({ engine, locked, ready, run, confirm, data, read
         <Typography.Text type="secondary">{tr("本机连接地址")}</Typography.Text>
         <Typography.Text strong copyable={{ tooltips: [tr("复制本机连接地址"), tr("已复制")] }}>{address}</Typography.Text>
         <Tooltip title={tr("也可在「端口转发」中管理此隧道")}><Tag color="success">{tr("隧道已开启")}</Tag></Tooltip>
+        {active.mcpManaged && <McpForwardTag />}
       </Space> : <Typography.Text type="secondary">{tr("开启 SSH 隧道后，可在本机连接数据库。")}</Typography.Text>}
       <Button type={active ? "default" : "primary"} icon={active ? <Unplug size={15}/> : <Link2 size={15}/>}
         loading={changing} disabled={!sessionId || forward.loading || (!active && (!ready || locked))} onClick={toggle}>

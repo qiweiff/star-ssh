@@ -3,7 +3,7 @@ use catalog::project;
 use serde::de::DeserializeOwned;
 
 // Authenticated desktop bridge for reads that depend on the signed catalog,
-// local cluster identity or a running terminal. Never route writes here.
+// local cluster identity or shared port forwarding state. Never route writes here.
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Lookup {
     selector: String,

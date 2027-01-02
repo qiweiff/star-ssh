@@ -138,6 +138,8 @@
   "JSON 配置": "JSON configuration",
   "JSON 配置尚未应用": "JSON configuration not yet applied",
   "LiteSSL 需要 EAB 凭据": "LiteSSL requires EAB credentials",
+  "MCP 后台": "MCP background",
+  "MCP 在后台维持此转发，无需打开终端。关闭终端后仍会运行，可在「端口转发」中停用或删除。": "MCP keeps this forward running in the background, even if no terminal is open. You can disable or delete it under Port forwarding.",
   "MCP 工具": "MCP tools",
   "MCP 授权目标无效": "Invalid MCP authorization target",
   "MCP 授权适用于整个分组，包括未显示的连接": "MCP access covers the entire group, including hidden connections",

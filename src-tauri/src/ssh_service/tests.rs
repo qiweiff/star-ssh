@@ -148,7 +148,8 @@ impl server::Handler for Remote {
         tokio::spawn(async move {
             let (mut read, mut write) = tokio::io::split(channel.into_stream());
             copy(&mut read, &mut write).await.unwrap();
-            write.shutdown().await.unwrap();
+            // The forwarding client may already have closed both directions.
+            let _ = write.shutdown().await;
         });
         Ok(true)
     }
@@ -349,7 +350,7 @@ async fn connect_to_gateway(
     client
 }
 
-async fn start_remote(
+pub(crate) async fn start_remote(
     connections: Arc<AtomicUsize>,
 ) -> (
     u16,
@@ -384,6 +385,15 @@ async fn start_remote(
     )
 }
 
+pub(crate) async fn start_service(root: &Path) -> tokio::task::JoinHandle<Result<(), String>> {
+    let service = tokio::spawn(serve(root.to_owned()));
+    while !root.join(ENDPOINT_FILE).exists() {
+        assert!(!service.is_finished());
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    service
+}
+
 #[test]
 fn desktop_confirms_a_synced_key_after_mcp_cannot_reach_the_shared_bridge() {
     tokio::runtime::Runtime::new().unwrap().block_on(async {
@@ -393,10 +403,7 @@ fn desktop_confirms_a_synced_key_after_mcp_cannot_reach_the_shared_bridge() {
     });
 }
 
-async fn check_desktop_prompt() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    let (port, fingerprint, shutdown, remote) = start_remote(Arc::default()).await;
+pub(crate) fn write_test_server(root: &Path, port: u16, fingerprint: &str) -> ConnectionConfig {
     let doc = serde_json::json!({
         "id":"server", "name":"Server", "host":"127.0.0.1", "port":port,
         "username":"tester", "authType":"password", "password":"password", "privateKey":"",
@@ -409,18 +416,21 @@ async fn check_desktop_prompt() {
         &serde_json::to_vec(&doc).unwrap(),
     )
     .unwrap();
-    let mut connection: ConnectionConfig = serde_json::from_value(doc).unwrap();
+    serde_json::from_value(doc).unwrap()
+}
+
+async fn check_desktop_prompt() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let (port, fingerprint, shutdown, remote) = start_remote(Arc::default()).await;
+    let mut connection = write_test_server(root, port, &fingerprint);
     let params = SshConnectionParams::from(&connection);
     let access = create_connection_id(root, "server".into(), String::new()).unwrap();
     // A pre-update worker might still be keeping an MCP connection alive.
-    let old_lock = fs::File::create(root.join("_ssh_service_v2.lock")).unwrap();
+    let old_lock = fs::File::create(root.join("_ssh_service_v4.lock")).unwrap();
     old_lock.try_lock().unwrap();
-    let service = tokio::spawn(serve(root.to_owned()));
-    while !root.join(ENDPOINT_FILE).exists() {
-        assert!(!service.is_finished());
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    assert!(!root.join("_ssh_service_v2.json").exists());
+    let service = start_service(root).await;
+    assert!(!root.join("_ssh_service_v4.json").exists());
 
     // A worker has no desktop to ask. Failure must not mutate the trust store
     // or prevent the next desktop attempt from reaching its own UI.
@@ -499,6 +509,94 @@ async fn check_desktop_prompt() {
     let _ = service.await;
 }
 
+#[test]
+fn legacy_managed_sessions_keep_their_command_channels() {
+    let request = serde_json::json!({
+        "ManagedSession": {"target": "server", "key": "key", "action": "query"}
+    });
+    let decoded: Request = serde_json::from_value(request.clone()).unwrap();
+    assert!(matches!(
+        decoded,
+        Request::ManagedSession {
+            forward_only: false,
+            ..
+        }
+    ));
+    assert_eq!(serde_json::to_value(decoded).unwrap(), request);
+}
+
+#[test]
+fn background_forwards_are_isolated_and_leave_command_slots_available() {
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        timeout(Duration::from_secs(30), check_managed_forwards())
+            .await
+            .unwrap();
+    });
+}
+
+async fn check_managed_forwards() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let count = Arc::new(AtomicUsize::new(0));
+    let (port, fingerprint, shutdown, remote) = start_remote(count.clone()).await;
+    let connection = write_test_server(root, port, &fingerprint);
+    crate::host_keys::write_trusted(
+        root,
+        &[(crate::host_keys::identity("127.0.0.1", port), fingerprint)].into(),
+    )
+    .unwrap();
+    let access = create_connection_id(root, "server".into(), String::new()).unwrap();
+    let mut records = crate::ai_ssh::list_connection_ids(root).unwrap();
+    records[0].management =
+        Some(serde_json::from_value(serde_json::json!({"mode":"full","raw":false})).unwrap());
+    crate::ai_ssh::write_connection_ids(root, &records).unwrap();
+    let service = start_service(root).await;
+    let params = SshConnectionParams::from(&connection);
+    let key = params.cache_key();
+    let pin = params.trusted_host(root).unwrap().unwrap();
+    let forward =
+        |pin| managed_forward_link(root, access.id.clone(), key.clone(), "forward".into(), pin);
+
+    // Keep more links open than the eight AI command slots, with no desktop
+    // terminal and no permission to open the raw SSH gateway.
+    let mut links = Vec::new();
+    for _ in 0..10 {
+        links.push(forward(&pin).await.unwrap());
+    }
+    let mcp = McpClient::default();
+    assert!(mcp.status(root, access.id.clone(), true).await.is_err());
+    let command = managed_link(root, access.id.clone(), key.clone(), "query".into())
+        .await
+        .unwrap();
+    assert_exec(&command.0, "management command").await;
+    drop(command);
+
+    let first = &links[0].0;
+    assert!(first.channel_open_session().await.is_err());
+    assert!(crate::pure_ssh::open_sftp(first).await.is_err());
+    check_local_forward(first.clone()).await;
+    let (port, mut control) = check_remote_forward(&links[1].0).await;
+    crate::port_forward::stop_remote_forward(&mut control)
+        .await
+        .unwrap();
+    assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+        .await
+        .is_err());
+    assert_eq!(count.load(Ordering::Relaxed), 1);
+
+    // A stale approval cannot attach a forward to a different trusted host.
+    let mut changed = serde_json::to_value(&pin).unwrap();
+    changed["fingerprint"] = "different".into();
+    let mismatch = serde_json::from_value(changed).unwrap();
+    assert!(forward(&mismatch).await.err().unwrap().contains("指纹"));
+    assert!(!first.is_closed());
+    drop(links);
+    shutdown.shutdown("server stopped".into());
+    remote.await.unwrap();
+    service.abort();
+    let _ = service.await;
+}
+
 async fn check_shared_transport() {
     let data_dir =
         std::env::temp_dir().join(format!("star-ssh-service-test-{}", uuid::Uuid::new_v4()));
@@ -540,10 +638,7 @@ async fn check_shared_transport() {
     .unwrap();
     let access = create_connection_id(&data_dir, saved.id.clone(), String::new()).unwrap();
     let group_access = create_group_id(&data_dir, "team".into(), String::new()).unwrap();
-    let service_task = tokio::spawn(serve(data_dir.clone()));
-    while !data_dir.join(ENDPOINT_FILE).exists() {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    let service_task = start_service(&data_dir).await;
     // Another process starting for the same profile cannot replace the owner.
     serve(data_dir.clone()).await.unwrap();
 

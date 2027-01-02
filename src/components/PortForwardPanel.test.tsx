@@ -3,6 +3,7 @@ import { isValidElement, type ReactNode } from "react";
 import { Button, Form, Table } from "antd";
 import { hookDriver } from "../test/hookDriver";
 import type { PortForwardEntry, PortForwardRule } from "../types";
+import { McpForwardTag } from "./McpForwardTag";
 import { PortForwardPanel } from "./PortForwardPanel";
 
 const ipc = vi.hoisted(() => ({
@@ -62,13 +63,29 @@ const rule: PortForwardRule = { ...values, id: "saved-rule", enabled: true };
 const render = () => hookDriver.render(() => PortForwardPanel({ sessionId: "session" }));
 const table = () => findProps(render(), Table)!;
 
-function rowActions(row: PortForwardRule) {
+function rowCell(row: PortForwardRule, key: "actions" | "forwardType") {
   const columns = table().columns as {
     key?: string;
+    dataIndex?: string;
     render: (value: unknown, record: PortForwardRule) => ReactNode;
   }[];
-  return columns.find((column) => column.key === "actions")!.render(undefined, row);
+  return columns.find(column => (column.key ?? column.dataIndex) === key)!.render(
+    key === "actions" ? undefined : row.forwardType, row,
+  );
 }
+
+const rowActions = (row: PortForwardRule) => rowCell(row, "actions");
+
+it("identifies active MCP forwards without blocking the user's stop and delete actions", () => {
+  for (const forwardType of ["local", "remote"] as const) {
+    const managed = { ...rule, forwardType, mcpManaged: true };
+    expect(findProps(rowCell(managed, "forwardType"), McpForwardTag)).toBeDefined();
+    expect(findProps(rowActions(managed), Button, "停用")?.disabled).toBe(false);
+    expect(findProps(rowActions(managed), Button, "删除")?.disabled).toBe(false);
+    expect(findProps(rowCell({ ...managed, enabled: false }, "forwardType"), McpForwardTag)).toBeUndefined();
+  }
+  expect(findProps(rowCell(rule, "forwardType"), McpForwardTag)).toBeUndefined();
+});
 
 it("refreshes saved rules after opening, closing and deleting a forward", async () => {
   ipc.panel.data = [rule];

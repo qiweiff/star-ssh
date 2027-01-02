@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { App as AntApp, Button, Form, Input, Select, Space, Table, Tag, Typography } from "antd";
 import { Plus, RefreshCw } from "lucide-react";
 import { usePanelData } from "../hooks/usePanelData";
+import { McpForwardTag } from "./McpForwardTag";
 import { PanelData } from "./PanelData";
 import type { PortForwardEntry, PortForwardRule } from "../types";
 
@@ -18,7 +19,13 @@ const forwardRuleColumns = [
     get title() { return tr("转发方式"); },
     dataIndex: "forwardType",
     width: 152,
-    render: (mode: PortForwardEntry["forwardType"]) => forwardModes[mode],
+    render: (mode: PortForwardEntry["forwardType"], rule: PortForwardRule) =>
+      rule.enabled && rule.mcpManaged ? (
+        <Space orientation="vertical" size={2}>
+          {forwardModes[mode]}
+          <McpForwardTag />
+        </Space>
+      ) : forwardModes[mode],
   },
   {
     get title() { return tr("监听地址"); },

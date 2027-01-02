@@ -1,7 +1,14 @@
-use super::{parse_addr, start_port_forward, stop_port_forward, ForwardAddr, PortForwardState};
+use super::{
+    parse_addr, start_port_forward, stop_port_forward, ForwardAddr, ForwardLink, ForwardOwner,
+    PortForwardState,
+};
 use crate::{file_replace::LocalDownload, paths::ensure_data_dir, session::SshState};
 use serde::{Deserialize, Serialize};
-use std::{fs::File, io::ErrorKind, path::Path};
+use std::{
+    fs::File,
+    io::ErrorKind,
+    path::{Path, PathBuf},
+};
 use tauri::{AppHandle, State};
 
 const RULES_FILE: &str = "_port_forward_rules.json";
@@ -42,7 +49,7 @@ pub(crate) struct CreatePortForwardRequest {
     target_addr: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PortForwardRuleInfo {
     id: String,
@@ -51,6 +58,7 @@ pub(crate) struct PortForwardRuleInfo {
     target_addr: String,
     enabled: bool,
     in_this_session: bool,
+    mcp_managed: bool,
 }
 
 #[tauri::command]
@@ -59,26 +67,7 @@ pub(crate) fn list_ssh_port_forwards(
     state: State<'_, SshState>,
     session_id: String,
 ) -> Result<Vec<PortForwardRuleInfo>, String> {
-    let (connection, _) = state.port_forward_session(&session_id)?;
-    Ok(read_rules(&ensure_data_dir(&app)?.join(RULES_FILE))?
-        .into_iter()
-        .filter(|saved| saved.connection == connection)
-        .map(|saved| {
-            let rule = saved.rule;
-            let running = state.port_forward_state.running(&rule.id);
-            let listen_addr = running
-                .as_ref()
-                .map_or(&rule.listen_addr, |forward| &forward.listen_addr);
-            PortForwardRuleInfo {
-                id: rule.id,
-                forward_type: rule.forward_type,
-                listen_addr: listen_addr.to_string(),
-                target_addr: rule.target_addr.to_string(),
-                enabled: running.is_some(),
-                in_this_session: running.as_ref().is_some_and(|r| r.session_id == session_id),
-            }
-        })
-        .collect())
+    RuleContext::desktop(&app, &state, session_id)?.list()
 }
 
 #[tauri::command]
@@ -88,39 +77,9 @@ pub(crate) async fn create_ssh_port_forward(
     session_id: String,
     request: CreatePortForwardRequest,
 ) -> Result<(), String> {
-    let rule = PortForwardRule {
-        id: uuid::Uuid::new_v4().to_string(),
-        forward_type: request.forward_type,
-        listen_addr: parse_addr(&request.listen_addr)?,
-        target_addr: parse_addr(&request.target_addr)?,
-    };
-    if rule.target_addr.port == 0 {
-        return Err("目标端口必须在 1 到 65535 之间".into());
-    }
-
-    let forwards = &state.port_forward_state;
-    let _updates = forwards.rule_updates.lock().await;
-    let (connection, session) = state.port_forward_session(&session_id)?;
-    let path = ensure_data_dir(&app)?.join(RULES_FILE);
-    let mut rules = read_rules(&path)?;
-    if rules.iter().any(|saved| {
-        saved.connection == connection
-            && saved.rule.forward_type == rule.forward_type
-            && saved.rule.listen_addr == rule.listen_addr
-            && saved.rule.target_addr == rule.target_addr
-    }) {
-        return Err("此端口转发规则已存在".into());
-    }
-
-    let running = start_port_forward(&app, session, session_id, &rule).await?;
-    rules.push(SavedRule { connection, rule });
-    if let Err(error) = write_rules(&path, &rules) {
-        if let Err(stop_error) = stop_port_forward(forwards, &running.id).await {
-            return Err(format!("{error}\n关闭转发失败：{stop_error}"));
-        }
-        return Err(error);
-    }
-    Ok(())
+    RuleContext::desktop(&app, &state, session_id)?
+        .create(request)
+        .await
 }
 
 #[tauri::command]
@@ -131,48 +90,9 @@ pub(crate) async fn set_ssh_port_forward_enabled(
     id: String,
     enabled: bool,
 ) -> Result<(), String> {
-    change_forward(app, state, session_id, id, enabled, false).await
-}
-
-fn require_owner(forwards: &PortForwardState, id: &str, session: &str) -> Result<(), String> {
-    if forwards
-        .running(id)
-        .is_some_and(|r| r.session_id != session)
-    {
-        return Err("规则由其他桌面会话持有".into());
-    }
-    Ok(())
-}
-
-pub(crate) async fn change_forward(
-    app: AppHandle,
-    state: State<'_, SshState>,
-    session_id: String,
-    id: String,
-    enabled: bool,
-    own_only: bool,
-) -> Result<(), String> {
-    let forwards = &state.port_forward_state;
-    let _updates = forwards.rule_updates.lock().await;
-    if own_only {
-        require_owner(forwards, &id, &session_id)?;
-    }
-    let (connection, session) = state.port_forward_session(&session_id)?;
-    let rules = read_rules(&ensure_data_dir(&app)?.join(RULES_FILE))?;
-    let rule = rules
-        .iter()
-        .find(|saved| saved.connection == connection && saved.rule.id == id)
-        .map(|saved| &saved.rule)
-        .ok_or("端口转发规则不存在")?;
-
-    if enabled {
-        if forwards.running(&id).is_none() {
-            start_port_forward(&app, session, session_id, rule).await?;
-        }
-    } else {
-        stop_rule(forwards, &id).await?;
-    }
-    Ok(())
+    RuleContext::desktop(&app, &state, session_id)?
+        .change(&id, enabled, None)
+        .await
 }
 
 #[tauri::command]
@@ -182,30 +102,210 @@ pub(crate) async fn delete_ssh_port_forward(
     session_id: String,
     id: String,
 ) -> Result<(), String> {
-    remove_forward(app, state, session_id, id, false).await
+    RuleContext::desktop(&app, &state, session_id)?
+        .remove(&id, None)
+        .await
 }
-pub(crate) async fn remove_forward(
-    app: AppHandle,
-    state: State<'_, SshState>,
-    session_id: String,
-    id: String,
-    own_only: bool,
-) -> Result<(), String> {
-    let forwards = &state.port_forward_state;
-    let _updates = forwards.rule_updates.lock().await;
-    if own_only {
-        require_owner(forwards, &id, &session_id)?;
+
+// Persist the endpoint and rule as before. Ownership is only for the running
+// listener, and is never taken from an MCP argument or a persisted session ID.
+pub(crate) struct RuleContext<'a> {
+    state: &'a SshState,
+    path: PathBuf,
+    connection: PortForwardConnection,
+    owner: ForwardOwner,
+}
+
+impl<'a> RuleContext<'a> {
+    fn desktop(app: &AppHandle, state: &'a SshState, id: String) -> Result<Self, String> {
+        let (connection, _) = state.port_forward_session(&id)?;
+        Ok(Self {
+            state,
+            path: ensure_data_dir(app)?.join(RULES_FILE),
+            connection,
+            owner: ForwardOwner::Desktop(id),
+        })
     }
-    let (connection, _) = state.port_forward_session(&session_id)?;
-    let path = ensure_data_dir(&app)?.join(RULES_FILE);
-    let mut rules = read_rules(&path)?;
-    let count = rules.len();
-    rules.retain(|saved| saved.connection != connection || saved.rule.id != id);
-    if rules.len() < count {
-        stop_rule(forwards, &id).await?;
-        write_rules(&path, &rules)?;
+
+    pub(crate) fn background(
+        state: &'a SshState,
+        root: &Path,
+        connection: PortForwardConnection,
+        grant: crate::management::ForwardGrant,
+    ) -> Self {
+        Self {
+            state,
+            path: root.join(RULES_FILE),
+            connection,
+            owner: ForwardOwner::Mcp(grant),
+        }
     }
-    Ok(())
+
+    async fn connect(&self) -> Result<ForwardLink, String> {
+        match &self.owner {
+            ForwardOwner::Desktop(id) => {
+                Ok(ForwardLink::Desktop(self.state.port_forward_session(id)?.1))
+            }
+            ForwardOwner::Mcp(grant) => grant.connect().await.map(ForwardLink::Mcp),
+        }
+    }
+
+    fn verify(&self) -> Result<(), String> {
+        match &self.owner {
+            ForwardOwner::Desktop(id) => self.state.port_forward_session(id).map(|_| ()),
+            ForwardOwner::Mcp(grant) => grant.verify(),
+        }
+    }
+
+    pub(crate) fn list(&self) -> Result<Vec<PortForwardRuleInfo>, String> {
+        self.verify()?;
+        Ok(read_rules(&self.path)?
+            .into_iter()
+            .filter(|saved| saved.connection == self.connection)
+            .map(|saved| self.info(&saved.rule))
+            .collect())
+    }
+
+    fn info(&self, rule: &PortForwardRule) -> PortForwardRuleInfo {
+        let running = self.state.port_forward_state.running(&rule.id);
+        let listen_addr = running
+            .as_ref()
+            .map_or(&rule.listen_addr, |forward| &forward.listen_addr);
+        PortForwardRuleInfo {
+            id: rule.id.clone(),
+            forward_type: rule.forward_type,
+            listen_addr: listen_addr.to_string(),
+            target_addr: rule.target_addr.to_string(),
+            enabled: running.is_some(),
+            in_this_session: running
+                .as_ref()
+                .is_some_and(|r| self.owner.matches(&r.owner)),
+            mcp_managed: running
+                .as_ref()
+                .is_some_and(|r| matches!(r.owner, ForwardOwner::Mcp(_))),
+        }
+    }
+
+    // Compare inside the same rule update lock as the mutation. Desktop
+    // changes can happen while the MCP plan waits for approval.
+    fn check_snapshot(
+        &self,
+        rule: &PortForwardRule,
+        expected: Option<&PortForwardRuleInfo>,
+    ) -> Result<(), String> {
+        if matches!(self.owner, ForwardOwner::Mcp(_)) && expected != Some(&self.info(rule)) {
+            return Err("转发规则已变化，请重新生成计划".into());
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn create(&self, request: CreatePortForwardRequest) -> Result<(), String> {
+        let rule = PortForwardRule {
+            id: uuid::Uuid::new_v4().to_string(),
+            forward_type: request.forward_type,
+            listen_addr: parse_addr(&request.listen_addr)?,
+            target_addr: parse_addr(&request.target_addr)?,
+        };
+        if rule.target_addr.port == 0 {
+            return Err("目标端口必须在 1 到 65535 之间".into());
+        }
+        // Authentication can require user input. Don't hold the global rule lock while waiting.
+        let link = self.connect().await?;
+        let forwards = &self.state.port_forward_state;
+        let _updates = forwards.rule_updates.lock().await;
+        self.verify()?;
+        let mut rules = read_rules(&self.path)?;
+        if rules.iter().any(|saved| {
+            saved.connection == self.connection
+                && saved.rule.forward_type == rule.forward_type
+                && saved.rule.listen_addr == rule.listen_addr
+                && saved.rule.target_addr == rule.target_addr
+        }) {
+            return Err("此端口转发规则已存在".into());
+        }
+        let running = start_port_forward(self.state, &self.owner, link, &rule).await?;
+        rules.push(SavedRule {
+            connection: self.connection.clone(),
+            rule,
+        });
+        if let Err(error) = write_rules(&self.path, &rules) {
+            if let Err(stop_error) = stop_port_forward(forwards, &running.id).await {
+                return Err(format!("{error}\n关闭转发失败：{stop_error}"));
+            }
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    fn require_owner(&self, id: &str) -> Result<(), String> {
+        if matches!(self.owner, ForwardOwner::Mcp(_))
+            && self
+                .state
+                .port_forward_state
+                .running(id)
+                .is_some_and(|running| !self.owner.matches(&running.owner))
+        {
+            return Err("转发由其他会话持有".into());
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn change(
+        &self,
+        id: &str,
+        enabled: bool,
+        expected: Option<&PortForwardRuleInfo>,
+    ) -> Result<(), String> {
+        self.require_owner(id)?;
+        let link = if enabled {
+            Some(self.connect().await?)
+        } else {
+            None
+        };
+        let forwards = &self.state.port_forward_state;
+        let _updates = forwards.rule_updates.lock().await;
+        self.verify()?;
+        self.require_owner(id)?;
+        let rules = read_rules(&self.path)?;
+        let rule = rules
+            .iter()
+            .find(|saved| saved.connection == self.connection && saved.rule.id == id)
+            .map(|saved| &saved.rule)
+            .ok_or("端口转发规则不存在")?;
+        self.check_snapshot(rule, expected)?;
+        if let Some(link) = link {
+            if forwards.running(id).is_none() {
+                start_port_forward(self.state, &self.owner, link, rule).await?;
+            }
+        } else {
+            stop_rule(forwards, id).await?;
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn remove(
+        &self,
+        id: &str,
+        expected: Option<&PortForwardRuleInfo>,
+    ) -> Result<(), String> {
+        let forwards = &self.state.port_forward_state;
+        let _updates = forwards.rule_updates.lock().await;
+        self.verify()?;
+        self.require_owner(id)?;
+        let mut rules = read_rules(&self.path)?;
+        if let Some(index) = rules
+            .iter()
+            .position(|saved| saved.connection == self.connection && saved.rule.id == id)
+        {
+            self.check_snapshot(&rules[index].rule, expected)?;
+            rules.remove(index);
+            stop_rule(forwards, id).await?;
+            write_rules(&self.path, &rules)?;
+        } else if expected.is_some() {
+            return Err("转发规则已变化，请重新生成计划".into());
+        }
+        Ok(())
+    }
 }
 
 async fn stop_rule(forwards: &PortForwardState, id: &str) -> Result<(), String> {
